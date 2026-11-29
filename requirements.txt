@@ -20,3 +20,6 @@ python-dotenv>=1.0.1
 
 # Cross-process locking for safe local workspace updates.
 filelock>=3.16.0
+
+# Required by the default TF-IDF evidence retrieval fallback:
+scikit-learn>=1.4.0
