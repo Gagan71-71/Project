@@ -3,23 +3,26 @@ name: Research Workspace CI
 on:
   pull_request:
     branches:
+      - main
       - engineering/source-integrity-remediation
   push:
     branches:
-      - engineering/source-integrity-remediation
-      - engineering/symlink-copy-hardening
+      - main
+      - "engineering/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: research-workspace-ci-${{ github.ref }}
+  group: research-workspace-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   python-tests:
     name: Python ${{ matrix.python-version }} regression
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -42,3 +45,15 @@ jobs:
         run: python -m pytest -q
       - name: Compile application and package
         run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Build distributable wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Upload test and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-workspace-python-${{ matrix.python-version }}-evidence
+          path: |
+            .pytest_cache/
+            dist/
+          if-no-files-found: ignore
+          retention-days: 14
