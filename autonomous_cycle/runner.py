@@ -34,6 +34,33 @@ def workspace_copy_ignore(directory, names):
         "kubeconfig", "id_rsa*", "id_ed25519*",
     )(directory, names))
 
+def reject_symlinks(root):
+    """Reject symlinks in a source tree before it is copied into an agent workspace.
+
+    The copy operation also preserves symlinks (rather than dereferencing them) and
+    validates the destination afterward to close the common check/copy race.
+    A source tree containing symlinks is rejected; callers must replace them with
+    regular files/directories before starting an autonomous cycle.
+    """
+    root = Path(root).resolve(strict=True)
+    for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+        for name in [*dirs, *files]:
+            candidate = Path(current) / name
+            if candidate.is_symlink():
+                raise ValueError(f"Symlink is not allowed in autonomous workspace copy: {candidate.relative_to(root)}")
+
+def copy_workspace_safely(source, destination):
+    """Copy a quiescent source tree without following symlinks."""
+    source = Path(source).resolve(strict=True)
+    destination = Path(destination)
+    reject_symlinks(source)
+    shutil.copytree(source, destination, ignore=workspace_copy_ignore, symlinks=True)
+    try:
+        reject_symlinks(destination)
+    except Exception:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
+
 def safe_subprocess_env(workspace, source_env=None):
     """Build a minimal child environment without inherited credentials."""
     source = os.environ if source_env is None else source_env
@@ -155,7 +182,7 @@ def main():
     # 4. Isolated workspace
     src=Path(args.workspace).resolve()
     work=out/"isolated_workspace"
-    shutil.copytree(src,work,ignore=workspace_copy_ignore)
+    copy_workspace_safely(src,work)
     stage("isolated_build_workspace","ready",{"path":"isolated_workspace","source_read_only":True})
     # 5. Build: optional coding agent adapter. Explicitly no agent = spec-only.
     build={"status":"build_not_executed","reason":"No RESEARCH_AGENT_COMMAND configured; no coding agent was invoked."}
