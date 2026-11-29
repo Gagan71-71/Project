@@ -56,3 +56,73 @@ def test_agent_command_is_argument_parsed_without_shell_semantics():
         pass
     else:
         raise AssertionError("empty agent command accepted")
+
+
+def test_copy_workspace_rejects_external_file_symlink(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    outside = tmp_path / ".env"
+    outside.write_text("SECRET_VALUE=must_not_copy")
+    (source / "innocent.txt").symlink_to(outside)
+    destination = tmp_path / "isolated"
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError as exc:
+        assert "Symlink is not allowed" in str(exc)
+    else:
+        raise AssertionError("external file symlink was accepted")
+    assert not destination.exists()
+
+
+def test_copy_workspace_rejects_symlinked_directory_and_nested_link(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "credential.txt").write_text("SECRET")
+    (source / "linked_dir").symlink_to(outside, target_is_directory=True)
+    destination = tmp_path / "isolated"
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("symlinked directory was accepted")
+    assert not destination.exists()
+
+    (source / "linked_dir").unlink()
+    nested = source / "nested"
+    nested.mkdir()
+    (nested / "apparently_safe.txt").symlink_to(outside / "credential.txt")
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("nested external symlink was accepted")
+    assert not destination.exists()
+
+
+def test_copy_workspace_rejects_broken_and_internal_symlinks(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "broken").symlink_to(source / "missing")
+    destination = tmp_path / "isolated"
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("broken symlink was accepted")
+    assert not destination.exists()
+
+    (source / "broken").unlink()
+    (source / "real.txt").write_text("ordinary content")
+    (source / "internal_link").symlink_to(source / "real.txt")
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("internal symlink was accepted")
+    assert not destination.exists()
