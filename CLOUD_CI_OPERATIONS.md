@@ -50,4 +50,4 @@ GitHub-hosted runner consumption, artifact storage and included minutes depend o
 
 ## Current validation status
 
-The workflow definition is committed, but no workflow run has yet been returned by the connected GitHub integration. Therefore installation, pytest, compile, wheel build and matrix compatibility are pending actual Actions execution. The repository owner must ensure GitHub Actions is enabled and hosted runners are permitted. No CI pass is claimed by this document.
+A real GitHub-hosted matrix run (run 6, 29 Nov 2026) successfully installed the package and dependencies on Python 3.11, 3.12 and 3.13, then exposed one dependency defect: the default TF-IDF retrieval fallback imports scikit-learn, which was not declared in the base runtime dependencies. Each matrix job reported 368 passed and 1 failed. The defect was corrected by declaring `scikit-learn>=1.4.0` in both `pyproject.toml` and `requirements.txt`. The workflow now emits JUnit XML so test results are retained as downloadable artifacts. The corrected matrix run (run 11) is pending at the time of this update; compilation, wheel build and green regression status are not yet claimed.
