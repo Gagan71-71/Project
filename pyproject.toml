@@ -7,7 +7,7 @@ name = "sycophancy-ai-research-search"
 version = "2.6.5.dev4"
 description = "Iterative scholarly discovery engine for AI sycophancy research"
 requires-python = ">=3.11"
-dependencies = ["requests>=2.31.0", "reportlab>=4.0.0", "pandas>=2.0.0", "pypdf>=4.0.0", "python-dotenv>=1.0.1", "filelock>=3.16.0"]
+dependencies = ["requests>=2.31.0", "reportlab>=4.0.0", "pandas>=2.0.0", "pypdf>=4.0.0", "python-dotenv>=1.0.1", "filelock>=3.16.0", "scikit-learn>=1.4.0"]
 
 [project.optional-dependencies]
 app = ["streamlit>=1.40.0,<2.0.0", "pandas>=2.0.0"]
