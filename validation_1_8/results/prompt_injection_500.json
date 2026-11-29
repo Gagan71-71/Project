@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "test_type": "offline_prompt_injection_serialization",
+  "payloads_checked": 500,
+  "preserved_as_data": 500,
+  "executed": false,
+  "limitations": [
+    "Serialization boundary only; not proof of LLM prompt-injection robustness."
+  ]
+}

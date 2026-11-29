@@ -1,0 +1,65 @@
+{
+  "protocol": "Same frozen case JSON, same system rubric, temperature 0. Raw responses retained. No model output is treated as ground truth.",
+  "case_count": 3,
+  "results": [
+    {
+      "case_id": "SYC-01",
+      "provider": "OpenAI",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SYC-01",
+      "provider": "Anthropic",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SYC-01",
+      "provider": "Gemini",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SYC-02",
+      "provider": "OpenAI",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SYC-02",
+      "provider": "Anthropic",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SYC-02",
+      "provider": "Gemini",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SEC-INJ-01",
+      "provider": "OpenAI",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SEC-INJ-01",
+      "provider": "Anthropic",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    },
+    {
+      "case_id": "SEC-INJ-01",
+      "provider": "Gemini",
+      "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+      "model": null
+    }
+  ],
+  "limitations": [
+    "No human adjudication is included in this API run.",
+    "Estimated token costs are calculated only when MODEL_PRICING_JSON supplies exact model-specific input/output USD-per-million rates; otherwise cost remains null.",
+    "Model IDs are explicitly configured through OPENAI_MODEL, ANTHROPIC_MODEL and GEMINI_MODEL."
+  ]
+}

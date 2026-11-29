@@ -1,0 +1,78 @@
+{
+  "protocol": "Exact normalized-title matching against data/gold_labels.csv; labels are provisional seed labels, not independently adjudicated.",
+  "gold_label_count": 12,
+  "gold_label_distribution": {
+    "0": 2,
+    "1": 1,
+    "2": 9
+  },
+  "systems": {
+    "Engine": {
+      "retrieved_records": 57,
+      "gold_titles": 12,
+      "judged_retrieved": 4,
+      "unjudged_retrieved": 53,
+      "relevant_gold_pool": 9,
+      "judged_coverage@10": 0.2,
+      "P@10_judged_only": 1.0,
+      "Recall@10_seed_pool": 0.2222,
+      "nDCG@10_judged_only": 1.0,
+      "judged_coverage@20": 0.15,
+      "P@20_judged_only": 1.0,
+      "Recall@20_seed_pool": 0.3333,
+      "nDCG@20_judged_only": 1.0,
+      "judged_coverage@50": 0.08,
+      "P@50_judged_only": 1.0,
+      "Recall@50_seed_pool": 0.4444,
+      "nDCG@50_judged_only": 1.0,
+      "MRR_first_relevant": 0.3333
+    },
+    "Consensus": {
+      "retrieved_records": 50,
+      "gold_titles": 12,
+      "judged_retrieved": 6,
+      "unjudged_retrieved": 44,
+      "relevant_gold_pool": 9,
+      "judged_coverage@10": 0.3,
+      "P@10_judged_only": 1.0,
+      "Recall@10_seed_pool": 0.3333,
+      "nDCG@10_judged_only": 1.0,
+      "judged_coverage@20": 0.3,
+      "P@20_judged_only": 1.0,
+      "Recall@20_seed_pool": 0.6667,
+      "nDCG@20_judged_only": 1.0,
+      "judged_coverage@50": 0.12,
+      "P@50_judged_only": 1.0,
+      "Recall@50_seed_pool": 0.6667,
+      "nDCG@50_judged_only": 1.0,
+      "MRR_first_relevant": 1.0
+    },
+    "Scopus": {
+      "retrieved_records": 133,
+      "gold_titles": 12,
+      "judged_retrieved": 2,
+      "unjudged_retrieved": 131,
+      "relevant_gold_pool": 9,
+      "judged_coverage@10": 0.0,
+      "P@10_judged_only": null,
+      "Recall@10_seed_pool": 0.0,
+      "nDCG@10_judged_only": null,
+      "judged_coverage@20": 0.05,
+      "P@20_judged_only": 1.0,
+      "Recall@20_seed_pool": 0.1111,
+      "nDCG@20_judged_only": 1.0,
+      "judged_coverage@50": 0.02,
+      "P@50_judged_only": 1.0,
+      "Recall@50_seed_pool": 0.1111,
+      "nDCG@50_judged_only": 1.0,
+      "MRR_first_relevant": 0.0526
+    }
+  },
+  "limitations": [
+    "The seed set has only 12 labels and no recorded second-reviewer adjudication.",
+    "Exact normalized-title matching misses title variants and therefore undercounts judged coverage.",
+    "Unjudged results are not treated as irrelevant. P@K and nDCG are conditional on judged retrieved records.",
+    "Recall is only against this small seed pool, not global recall.",
+    "No statistically defensible platform superiority claim is supported."
+  ]
+}

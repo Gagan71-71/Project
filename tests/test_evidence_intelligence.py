@@ -1,0 +1,71 @@
+import pytest
+from sycophancy_search.evidence_intelligence import EvidenceIntelligence, EvidenceItem, aggregate_relations
+
+def test_no_verifier_abstains_even_with_high_lexical_overlap():
+    ei=EvidenceIntelligence()
+    out=ei.assess_claim("Treatment X reduces mortality",[
+        {"evidence_id":"e1","paper_id":"p1","text":"Treatment X reduces mortality in the trial."}
+    ])
+    assert out["verdict"]=="insufficient_evidence"
+    assert out["abstained"] is True
+    assert out["mode"]=="candidate_retrieval_only"
+
+def test_support_verdict_requires_valid_adapter_and_citation():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":0.91,"rationale":"The passage directly reports the claimed outcome."}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X reduces mortality",[
+        {"evidence_id":"e1","paper_id":"p1","text":"Treatment X reduced mortality in the randomized trial."}
+    ])
+    assert out["verdict"]=="supported"
+    assert out["evidence_ids"]==["e1"]
+
+def test_contradiction_is_reported():
+    def verifier(claim,item):
+        return {"relation":"contradicts","evidence_ids":[item.evidence_id],"confidence":0.88,"rationale":"The passage reports no reduction."}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X reduces mortality",[
+        {"evidence_id":"e1","paper_id":"p1","text":"Treatment X did not reduce mortality."}
+    ])
+    assert out["verdict"]=="contradicted"
+
+def test_conflicting_evidence_aggregates_to_mixed():
+    rs=[
+      {"relation":"supports","evidence_ids":["a"],"confidence":.9},
+      {"relation":"contradicts","evidence_ids":["b"],"confidence":.9}
+    ]
+    assert aggregate_relations(rs)["verdict"]=="mixed"
+
+def test_low_confidence_abstains():
+    rs=[{"relation":"supports","evidence_ids":["a"],"confidence":.4}]
+    assert aggregate_relations(rs)["verdict"]=="insufficient_evidence"
+
+def test_unknown_evidence_id_is_rejected():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":["invented"],"confidence":.9,"rationale":"bad"}
+    with pytest.raises(ValueError,match="unknown evidence"):
+        EvidenceIntelligence(verifier).assess_claim("Claim",[
+            {"evidence_id":"e1","paper_id":"p","text":"Some evidence about claim"}
+        ])
+
+def test_missing_rationale_rejected():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":.9}
+    with pytest.raises(ValueError,match="rationale"):
+        EvidenceIntelligence(verifier).assess_claim("Claim",[
+            {"evidence_id":"e1","paper_id":"p","text":"Some evidence about claim"}
+        ])
+
+def test_verifier_cannot_cite_other_passages():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":["e2"],"confidence":.9,"rationale":"bad attribution"}
+    with pytest.raises(ValueError,match="only the supplied passage"):
+        EvidenceIntelligence(verifier).assess_claim("Claim",[
+            {"evidence_id":"e1","paper_id":"p","text":"First passage supports claim"},
+            {"evidence_id":"e2","paper_id":"q","text":"Second passage supports claim"}
+        ],top_k=1)
+
+def test_empty_claim_rejected():
+    with pytest.raises(ValueError): EvidenceIntelligence().assess_claim(" ",[])
+
+def test_counterclaim_diagnostic_does_not_claim_truth():
+    out=EvidenceIntelligence().compare_claim_pair("A","not A",[])
+    assert out["counterclaim_consistency"]=="not_evaluated_without_verifier"

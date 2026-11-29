@@ -1,0 +1,141 @@
+import pytest
+from sycophancy_search.model_orchestration import (
+    ModelConfigurationError, OpenAICompatibleClient, extract_scientific_evidence,
+    explain_study_disagreement, project_chat_reply, semantic_roadmap_assignments,
+)
+
+class FakeClient:
+    def __init__(self, obj=None, text='Grounded reply'): self.obj=obj or {}; self.text=text; self.calls=[]
+    def complete_json(self, system, payload): self.calls.append(payload); return self.obj
+    def complete_text(self, system, payload): self.calls.append(payload); return self.text
+
+def test_client_requires_credentials_and_https(monkeypatch):
+    for k in ('RESEARCH_LLM_ENDPOINT','RESEARCH_LLM_API_KEY','RESEARCH_LLM_MODEL'): monkeypatch.delenv(k,raising=False)
+    with pytest.raises(ModelConfigurationError): OpenAICompatibleClient()
+    with pytest.raises(ModelConfigurationError): OpenAICompatibleClient('http://example.com','x','m')
+
+def test_extract_claims_requires_verbatim_quote_and_page_provenance():
+    page={'evidence_id':'ev1','page':3,'text':'The intervention improved task accuracy by 12 percent.'}
+    fake=FakeClient({'claims':[
+        {'claim_type':'finding','statement':'Accuracy improved.','evidence':[{'evidence_id':'ev1','quote':'improved task accuracy by 12 percent'}]},
+        {'claim_type':'finding','statement':'No evidence for this.','evidence':[{'evidence_id':'ev1','quote':'The intervention cured all errors.'}]}
+    ],'study':{'design':{'value':'randomized trial','evidence':[{'evidence_id':'ev1','quote':'The intervention improved task accuracy'}]},'population':{'value':'adults','evidence':[{'evidence_id':'ev1','quote':'The intervention improved task accuracy'}]}}})
+    out=extract_scientific_evidence(fake,[page])
+    assert len(out['claims'])==1
+    assert out['claims'][0]['evidence'][0]['page']==3
+    assert out['rejected_or_unverified_quotes_count']==1
+    assert out['study']['design']=='randomized trial'
+    assert out['study_evidence']['design'][0]['page']==3
+
+def test_extract_rejects_empty_source():
+    with pytest.raises(ValueError): extract_scientific_evidence(FakeClient(),[])
+
+def test_disagreement_requires_both_studies_and_validates_ids():
+    fake=FakeClient({'overall_assessment':'Context may differ.','hypotheses':[
+        {'factor':'population','explanation':'Different populations.','evidence_a_ids':['a1'],'evidence_b_ids':['b1'],'confidence':0.7},
+        {'factor':'unsupported','explanation':'No source.','evidence_a_ids':['bad'],'evidence_b_ids':['b1']}
+    ]})
+    out=explain_study_disagreement(fake,{'study_id':'A'},{'study_id':'B'},
+        [{'evidence_id':'a1','text':'Adults recruited.'}],[{'evidence_id':'b1','text':'Adolescents recruited.'}])
+    assert len(out['hypotheses'])==1 and out['rejected_unsubstantiated_hypotheses']==1
+    with pytest.raises(ValueError): explain_study_disagreement(fake,{}, {}, [], [{'text':'x'}])
+
+def test_project_chat_passes_project_context():
+    fake=FakeClient(text='The saved project contains one paper.')
+    project={'name':'Demo','saved_items':[{'title':'Paper A','doi':'10.1/a'}]}
+    out=project_chat_reply(fake,'Summarize my project',project,[])
+    assert out.startswith('The saved')
+    assert fake.calls[0]['project_context']['saved_papers'][0]['title']=='Paper A'
+
+def test_semantic_roadmap_assignments_are_constrained_to_ids_and_steps():
+    fake=FakeClient({'assignments':[
+        {'source_id':'paper1','step_order':2,'rationale':'Methods paper'},
+        {'source_id':'invented','step_order':2,'rationale':'fake'},
+        {'source_id':'paper1','step_order':99,'rationale':'bad step'}
+    ]})
+    out=semantic_roadmap_assignments(fake,'paper',[{'order':2,'title':'Methods','purpose':'Methods'}],
+        [{'id':'paper1','title':'Paper 1'}])
+    assert out['assignments']==[{'source_id':'paper1','step_order':2,'rationale':'Methods paper'}]
+    assert out['rejected_assignments']==2
+    assert out['unassigned_sources']==[]
+
+def test_endpoint_accepts_base_or_full_chat_completions_url():
+    a=OpenAICompatibleClient('https://provider.example/v1','key','model')
+    b=OpenAICompatibleClient('https://provider.example/v1/chat/completions','key','model')
+    assert a.completion_url=='https://provider.example/v1/chat/completions'
+    assert b.completion_url=='https://provider.example/v1/chat/completions'
+
+
+def test_model_assisted_iasr_rejects_unknown_papers_and_interpretations():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    fake = FakeClient({"evaluations": [
+        {"interpretation": "measurement", "papers": [
+            {"paper_id": "10.1/a", "alignment_score_0_100": 88, "rationale": "Measures construct"},
+            {"paper_id": "invented", "alignment_score_0_100": 99, "rationale": "fabricated"}]},
+        {"interpretation": "unknown", "papers": [{"paper_id": "10.1/a", "alignment_score_0_100": 90}]}
+    ]})
+    result = model_assisted_iasr(fake, "How is it measured?", ["measurement"], [{"doi": "10.1/a", "title": "A", "abstract": "Measures it"}])
+    assert result["evaluations"][0]["papers"][0]["alignment_score"] == 88
+    assert result["rejected_rows"] == 2
+
+
+def test_model_assisted_pri_requires_real_supporting_paper_ids():
+    from sycophancy_search.model_orchestration import model_assisted_pri
+    fake = FakeClient({"directions": [
+        {"title": "Direction A", "supporting_paper_ids": ["10.1/a"], "description": "Compare measures"},
+        {"title": "Unreferenced", "supporting_paper_ids": ["not-real"]}
+    ]})
+    result = model_assisted_pri(fake, "Research question", [{"doi": "10.1/a", "title": "A"}])
+    assert len(result["directions"]) == 1
+    assert result["rejected_unreferenced_directions"] == 1
+
+
+def test_study_descriptors_without_verbatim_source_evidence_are_rejected():
+    fake = FakeClient({"claims": [], "study": {
+        "population": {"value": "Adults", "evidence": [{"evidence_id": "E1", "quote": "Adults were recruited"}]},
+        "design": {"value": "randomized trial", "evidence": [{"evidence_id": "E1", "quote": "This was a randomized trial"}]},
+        "outcomes": {"value": "Mortality", "evidence": [{"evidence_id": "E1", "quote": "mortality was measured"}]}
+    }})
+    result = extract_scientific_evidence(fake, [{"evidence_id": "E1", "page": 2, "text": "Adults were recruited. Mortality was measured."}])
+    assert result["study"]["population"] == "Adults"
+    assert result["study"]["design"] is None
+    assert result["study"]["outcomes"] == "Mortality"
+    assert "design" in result["rejected_study_fields"]
+
+
+def test_malformed_model_json_is_rejected_without_crashing_or_accepting_unreferenced_rows():
+    fake = FakeClient({"claims": ["not-an-object", {"statement": "claim", "evidence": ["bad"]}],
+        "study": {"population": {"value": "Adults", "evidence": ["bad"]}}})
+    result = extract_scientific_evidence(fake, [{"evidence_id": "E1", "page": 1, "text": "Adults enrolled."}])
+    assert result["claims"] == []
+    assert result["study"]["population"] is None
+    assert "population" in result["rejected_study_fields"]
+
+
+def test_pdf_figure_extraction_is_page_constrained_and_rejects_invalid_pages(tmp_path):
+    from reportlab.pdfgen import canvas
+    from sycophancy_search.model_orchestration import extract_pdf_figures
+    pdf = tmp_path / "figure.pdf"
+    c = canvas.Canvas(str(pdf)); c.drawString(72, 720, "Figure 1. Example trend"); c.line(72, 700, 400, 700); c.showPage(); c.save()
+    class FakeVision(FakeClient):
+        def complete_json_with_images(self, system, payload, images):
+            assert len(images) == 1 and payload["rendered_pages"] == [1]
+            return {"figures": [
+                {"page": 1, "figure_label": "Figure 1", "visual_type": "line chart"},
+                {"page": 2, "figure_label": "Invented page"}
+            ]}
+    result = extract_pdf_figures(FakeVision(), str(pdf), pages=[1, 2])
+    assert len(result["figures"]) == 1
+    assert result["figures"][0]["page"] == 1
+    assert result["rejected_model_rows"] == 1
+
+
+def test_vision_client_enforces_image_request_size_limits():
+    from sycophancy_search.model_orchestration import OpenAICompatibleClient
+    client = OpenAICompatibleClient('https://provider.example/v1', 'key', 'vision-model')
+    with pytest.raises(ValueError, match='16 MB'):
+        client.complete_json_with_images('system', {}, [
+            {'mime_type': 'image/png', 'base64': 'a' * 8_000_000},
+            {'mime_type': 'image/png', 'base64': 'b' * 8_000_000},
+            {'mime_type': 'image/png', 'base64': 'c' * 1}
+        ])

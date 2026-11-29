@@ -1,0 +1,106 @@
+from __future__ import annotations
+from typing import Any
+from .models import ResearchMap, ResearchNode, ResearchEdge
+
+class ResearchMapService:
+    def __init__(self, store): self.store=store
+
+    def create_from_saved_paper(self, paper: dict[str,Any]) -> ResearchMap:
+        m=ResearchMap.from_saved_paper(paper)
+        self.store.save(m); return m
+
+    def add_direction(self, map_id: str, parent_id: str, title: str, description: str = "",
+                      source: str = "user", pri_payload: dict | None = None,
+                      relation: str = "explores", tags: list[str] | None = None) -> ResearchNode:
+        m=self.store.get(map_id)
+        if parent_id not in m.nodes: raise KeyError(parent_id)
+        siblings=[e for e in m.edges if e.source_id==parent_id]
+        node=ResearchNode.create("research_direction",title,description=description,source=source,
+                                 pri_payload=pri_payload or {},order=len(siblings),tags=tags or [])
+        m.nodes[node.id]=node
+        m.edges.append(ResearchEdge.create(parent_id,node.id,relation=relation,order=len(siblings)))
+        m.record("direction_added",node.id,{"parent_id":parent_id,"source":source,"relation":relation})
+        self.store.save(m); return node
+
+    def add_nested_exploration(self, map_id: str, parent_id: str, title: str,
+                               description: str = "", source: str = "user",
+                               pri_payload: dict | None = None) -> ResearchNode:
+        m=self.store.get(map_id)
+        if parent_id not in m.nodes: raise KeyError(parent_id)
+        siblings=[e for e in m.edges if e.source_id==parent_id]
+        node=ResearchNode.create("exploration",title,description=description,source=source,
+                                 pri_payload=pri_payload or {},order=len(siblings))
+        m.nodes[node.id]=node
+        m.edges.append(ResearchEdge.create(parent_id,node.id,relation="contains",order=len(siblings)))
+        m.record("nested_exploration_added",node.id,{"parent_id":parent_id,"source":source})
+        self.store.save(m); return node
+
+    def attach_saved_paper(self, map_id: str, parent_id: str, paper: dict[str,Any]) -> ResearchNode:
+        m=self.store.get(map_id)
+        if parent_id not in m.nodes: raise KeyError(parent_id)
+        title=paper.get("title") or "Untitled saved paper"
+        siblings=[e for e in m.edges if e.source_id==parent_id]
+        node=ResearchNode.create("saved_paper",title,source="user",paper=dict(paper),order=len(siblings))
+        m.nodes[node.id]=node
+        m.edges.append(ResearchEdge.create(parent_id,node.id,relation="references",order=len(siblings)))
+        m.record("saved_paper_attached",node.id,{"parent_id":parent_id})
+        self.store.save(m); return node
+
+    def add_pri_results(self, map_id: str, parent_id: str, pri_result: dict[str,Any]) -> list[ResearchNode]:
+        """Persist PRI directions as child branches; each direction can later contain nested explorations."""
+        created=[]
+        directions=pri_result.get("directions") or pri_result.get("recommendations") or []
+        for item in directions:
+            if isinstance(item,str): item={"title":item}
+            title=item.get("title") or item.get("label") or item.get("direction") or item.get("question") or "Untitled PRI direction"
+            created.append(self.add_direction(map_id,parent_id,title,
+                description=item.get("description",""),source="PRI",pri_payload=dict(item),
+                relation="PRI_suggested"))
+        return created
+
+    def update_node(self, map_id: str, node_id: str, *, title: str | None = None,
+                    description: str | None = None, status: str | None = None,
+                    tags: list[str] | None = None):
+        m=self.store.get(map_id); n=m.nodes[node_id]
+        before={"title":n.title,"description":n.description,"status":n.status}
+        if title is not None: n.title=title
+        if description is not None: n.description=description
+        if status is not None:
+            if status not in {"active","parked","completed","rejected"}: raise ValueError("Invalid status")
+            n.status=status
+        if tags is not None: n.tags=tags
+        from .models import now
+        n.updated_at=now()
+        m.record("node_updated",node_id,{"before":before,"after":{"title":n.title,"description":n.description,"status":n.status}})
+        self.store.save(m); return n
+
+    def move_node(self, map_id: str, node_id: str, new_parent_id: str, relation: str = "explores"):
+        m=self.store.get(map_id)
+        if node_id==m.root_node_id: raise ValueError("Cannot move the root paper")
+        if node_id not in m.nodes or new_parent_id not in m.nodes: raise KeyError("Node not found")
+        old=[e for e in m.edges if e.target_id==node_id]
+        m.edges=[e for e in m.edges if e.target_id!=node_id]
+        siblings=[e for e in m.edges if e.source_id==new_parent_id]
+        m.edges.append(ResearchEdge.create(new_parent_id,node_id,relation=relation,order=len(siblings)))
+        try: m.validate()
+        except ValueError:
+            m.edges=[e for e in m.edges if e.target_id!=node_id]+old
+            raise
+        m.record("node_reparented",node_id,{"new_parent_id":new_parent_id})
+        self.store.save(m)
+
+    def export(self, map_id: str) -> dict:
+        m=self.store.get(map_id); m.validate(); return m.to_dict()
+
+    def to_mermaid(self, map_id: str) -> str:
+        m=self.store.get(map_id)
+        def safe(s): return s.replace('"',"'").replace("\\n"," ")[:90]
+        lines=["flowchart TD"]
+        for n in m.nodes.values():
+            shape=f'{n.id}["{safe(n.title)}"]'
+            if n.node_type=="saved_paper": shape=f'{n.id}(["{safe(n.title)}"])'
+            elif n.node_type=="exploration": shape=f'{n.id}{{"{safe(n.title)}"}}'
+            lines.append("  "+shape)
+        for e in sorted(m.edges,key=lambda x:(x.source_id,x.order)):
+            lines.append(f'  {e.source_id} -->|"{safe(e.relation)}"| {e.target_id}')
+        return "\n".join(lines)

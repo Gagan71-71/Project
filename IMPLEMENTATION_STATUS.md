@@ -1,0 +1,77 @@
+# Implementation Status — Independent Audit
+
+**Target:** Phase 1.3 Integrated Release ZIP, SHA-256 `d025b0c9cdc54d34c057f762393ae256eeaf05e5ffa04a6f5d6799a472fd8964`.
+
+> This file preserves prior phase status and validation history. The source handoff work below records this remediation only; it is not a declaration that the full Research Workspace project is complete.
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Scholarly discovery | Implemented | Provider modules and regression tests; live provider calls not validated in this environment |
+| IASR | Implemented baseline + model-assisted path | Tests exist; scores are not calibrated and expert relevance evaluation is outstanding |
+| PRI | Implemented baseline + model-assisted path | Corpus-grounded candidate directions; no proof of field-wide gaps or novelty |
+| PDF extraction | Implemented | Synthetic PDF tests; scanned-PDF OCR accuracy not established |
+| Claim/study extraction | Implemented model adapter and quote-ID validation | Live model accuracy and expert review outstanding |
+| Evidence assessment | Implemented adapter with abstention | Scientific support accuracy not independently established |
+| Contradiction investigation | Implemented deterministic and model-assisted paths | Requires real paired-paper expert benchmark |
+| Systematic review | Implemented workflow primitives | Multi-reviewer operational usability and benchmark accuracy not established |
+| Projects/chats | Implemented local persistence | Single-user local store; concurrency/multi-user operation not certified |
+| Citation graph/monitoring | Implemented provider refresh and snapshots | Provider coverage incomplete; missing records are not retractions |
+| Roadmap | Implemented deterministic and model-assisted placement/export | Not a manuscript/media generator |
+| REST/MCP | Implemented local interfaces | Protocol/client integration and live model use need external client testing |
+| Backup/restore | Implemented guarded ZIP workflow | Recovery tested synthetically; cross-OS recovery not tested |
+| macOS/Windows launch | Scripts present | Native execution not performed |
+| Interactive UI | Not validated | Streamlit unavailable in audit runtime; browser E2E not run |
+
+## Audit remediation applied
+- Added strict generated-ID validation for project and chat file access.
+- Validated project existence before storing uploaded document bytes or linking a chat.
+- Added regression tests for path traversal via store and REST API.
+- Aligned Python minimum and Streamlit version declarations between launcher and `pyproject.toml`.
+- Removed the private reviewer unblinding key from the distributable package; retained it outside the release archive for controlled benchmark administration.
+
+## Phase 1.4 implementation update
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Full-text access resolution | Implemented | OpenAlex locations, Crossref metadata/update relationships, Europe PMC OA lookup, optional DOI-specific Unpaywall; provider calls mocked in tests because outbound DNS unavailable |
+| Access-aware paper assessment | Implemented | Ranking output now separates access level and methodological assessment status; metadata/abstract-only records remain `NOT_ASSESSED` methodologically |
+| Hierarchical multi-PDF extraction | Implemented | Per-document map, page coverage ledger, unreadable page reporting, exact candidate passages and stable evidence IDs; lexical recall only, not exhaustive semantic retrieval |
+| Evidence-grounded model synthesis | Implemented | Optional model synthesis validates source evidence IDs and verbatim quotations; interpretation still requires researcher review |
+| Research currency monitor | Implemented | Crossref update-to and OpenAlex retraction/update metadata checks; scheduled runner checks up to 50 saved DOI records per project |
+| Publisher notice completeness | Not established | Crossref/OpenAlex are not exhaustive real-time publisher feeds; publisher verification remains necessary |
+| Real provider endpoint validation | Not run | Environment DNS cannot resolve provider hosts |
+| Interactive UI validation | Not run | Streamlit unavailable in this execution environment |
+
+## Release decision — Phase 1.4
+The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CURRENCY.md` is implemented and covered by automated tests. The release is an evaluation build. Live provider execution, interactive UI/browser checks, native OS launch tests, semantic-recall benchmarking and expert scientific validation remain external validation requirements. Do not describe these as passed.
+
+## Phase 1.4.1 engineering follow-up
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Local workspace concurrency | Implemented | OS-backed `filelock` serializes project/chat/document/monitor read-modify-write operations across local processes; 6-process/72-write regression test passes |
+| Backup handling of internal lock | Implemented | Internal lock/temp files excluded from portable backup; regression test passes |
+| Biomedical publication update signals | Implemented | PubMed E-utilities search by DOI plus publication types and CommentsCorrections relations; mocked retraction-link test passes |
+| Generic URL audit egress | Restricted | Explicit allowlist, HTTPS-only, redirects revalidated and all resolved addresses must be public; DNS connection pinning is not implemented, so public hosted exposure requires an egress proxy/firewall |
+| Hosted multi-user tenancy | Not part of local release | Requires separate hosted architecture and security work; current product remains a local single-user workspace with serialized local writes |
+
+## Phase 1.4.2 implementation update
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Multi-document source persistence | Implemented | Original PDFs saved to project document store with SHA-256 identity |
+| Page-level extraction persistence | Implemented | Page text, extraction method, table extraction output, embedded-image inventory, OCR errors and evidence chunks stored |
+| Collection evidence report persistence | Implemented | Query, coverage ledger, candidate evidence register, summary, synthesis policy and source-artifact references saved as project artifact |
+| Regression | Passed | 362 tests; see `TEST_EVIDENCE.md` |
+| Remaining hosted/security/scientific/external work | Open | See `GAP_REGISTER.md`; not represented as complete |
+
+## Source handoff integrity remediation
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Autonomous secret handling | Remediated | Copy policy excludes `.env*`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
+| Agent command boundary | Remediated | Parsed argv and `shell=False`; OS-level file access remains available to the configured process, so only trusted executables are supported |
+| Ignore rules | Remediated | Environments, caches, build output, egg-info, logs and secret files ignored; `.env.example` and intentional research/test fixtures remain includable |
+| Application setup | Remediated | README and launchers install editable package and application dependencies; launcher execute bits corrected |
+| Generated build copy | Not authoritative | `build/lib/` differs from three `src/` modules; excluded from source handoff and source package authority remains under `src/` |
+| Verification | Targeted and static checks executed | This handoff's results and environment limitations are recorded in `TEST_EVIDENCE.md`; full pytest suite unavailable because pytest is not installed |
