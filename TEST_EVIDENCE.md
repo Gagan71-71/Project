@@ -36,6 +36,7 @@ Synthetic and directional benchmark results inherited from the release report ar
 - macOS launchers: `bash -n` passed for `RUN_RESEARCH_WORKSPACE.command` and `CONTROL_CENTER.command`; both have executable mode. Windows batch file was inspected but not run on Windows.
 - Secret handling: workspace-copy exclusion and allowlisted child environment checks passed; no credential-like literals matched the targeted source scan. `.env.example` is not ignored; local env/secrets, build/egg-info, logs and output artifacts are ignored; tests and intentional research fixtures are not blanket-ignored.
 - Static checks do not establish application installation or launch. Streamlit and multiple runtime dependencies are unavailable in this environment. Native OS launch, browser E2E, network-backed provider tests and live model tests remain not run.
+- Staged whitespace check: `git diff --cached --check` reported trailing whitespace in imported CSV rows and historical Markdown hard-break lines, plus an extra blank line at EOF in an existing test file. These pre-existing handoff artifacts were retained without normalization to preserve the imported datasets and reports.
 - Scope is source handoff/integrity remediation only; project-level scientific, hosted-security, native-platform and live-service validation remains open.
 
 ## Phase 1.4 additional evidence
