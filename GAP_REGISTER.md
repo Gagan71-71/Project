@@ -26,3 +26,8 @@ This register distinguishes implemented local features from optional capability 
 ## Release boundary
 
 Phase 1.4.2 closes the local persistence gap in the multi-document evidence workflow. The application remains a controlled local evaluation build. The open items above are not marked complete, and no claim of zero remaining gaps, production certification, exhaustive publication surveillance, complete semantic recall or scientific correctness is made.
+
+
+## Cloud-agent branch follow-up
+
+- **G-08 remains Open / restricted.** The browser audit now applies its allowlist/request guard at Playwright context scope, including top-level navigation pages. Regression tests cover URL policy decisions. This is a partial mitigation only: HTTP and browser connections are still not pinned to the DNS address that was validated. Closure still requires connection-pinned egress or an enforced proxy/firewall plus network-level tests.
