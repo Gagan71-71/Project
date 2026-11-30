@@ -1,0 +1,97 @@
+name: Cloud Engineering Agent
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cloud-engineering-agent
+  cancel-in-progress: false
+
+jobs:
+  engineer:
+    name: Implement one roadmap milestone
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout trusted engineering branch
+        uses: actions/checkout@v4
+        with:
+          ref: engineering/cloud-autonomous-build-runner
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify required project secret is configured
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Repository secret OPENAI_API_KEY is missing. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,browser]" -r requirements.txt
+
+      - name: Run baseline regression suite
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: python -m pytest -q
+
+      - name: Run Codex engineering agent
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/codex/roadmap-agent.md
+          output-file: codex-final-message.txt
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+
+      - name: Validate agent changes
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          git diff --check
+          python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+          python -m pytest -q
+
+      - name: Create isolated engineering branch and pull request
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No source changes were produced; no pull request will be opened."
+            exit 0
+          fi
+          BRANCH="cloud-agent/run-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "engineering: implement next validated roadmap milestone"
+          gh auth setup-git
+          git push --set-upstream origin "$BRANCH"
+          gh pr create \
+            --base engineering/cloud-autonomous-build-runner \
+            --head "$BRANCH" \
+            --title "Cloud engineering: roadmap milestone (run ${RUN_ID})" \
+            --body "Automated engineering proposal from GitHub-hosted Codex run ${RUN_ID}. The agent ran the repository regression suite before and after changes, plus compile and diff checks. Review the implementation, test evidence, scope and security implications before merging."
+
+      - name: Upload engineering summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-engineering-run-${{ github.run_id }}
+          path: |
+            codex-final-message.txt
+          if-no-files-found: ignore
+          retention-days: 14
