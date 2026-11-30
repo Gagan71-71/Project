@@ -1,4 +1,5 @@
 import tempfile, unittest
+from concurrent.futures import ThreadPoolExecutor
 from sycophancy_search.research_map.models import ResearchMap
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
@@ -33,5 +34,31 @@ class TestResearchMap(unittest.TestCase):
     def test_mermaid_export(self):
         a=self.svc.add_direction(self.m.id,self.m.root_node_id,"A")
         self.assertIn(a.id,self.svc.to_mermaid(self.m.id))
+
+
+    def test_concurrent_mutations_do_not_lose_research_map_nodes(self):
+        root=self.m.root_node_id
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda i:self.svc.add_direction(self.m.id,root,f"Direction {i}"),range(24)))
+        loaded=self.store.get(self.m.id)
+        self.assertEqual(len(loaded.nodes),25)
+        self.assertEqual(len(loaded.edges),24)
+        self.assertTrue(loaded.validate())
+
+    def test_store_rejects_non_generated_ids_and_symlink_reads(self):
+        with self.assertRaises(ValueError):
+            self.store.get("../outside")
+        import os
+        outside=self.tmp.name+"/outside.json"
+        with open(outside,"w",encoding="utf-8") as handle:
+            handle.write("{}")
+        link=self.store.directory/"map_aaaaaaaaaaaa.json"
+        try:
+            os.symlink(outside,link)
+        except (OSError,NotImplementedError):
+            self.skipTest("Symlinks are unavailable on this platform")
+        with self.assertRaises(ValueError):
+            self.store.get("map_aaaaaaaaaaaa")
+        self.assertEqual(self.store.list_maps(),[])
 
 if __name__=="__main__": unittest.main()
