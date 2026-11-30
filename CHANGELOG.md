@@ -76,3 +76,7 @@
 - Redacted credential-like query parameters from link-validation diagnostic URLs; PRI now returns only paper IDs with exact verified passages.
 - Excluded only the active autonomous-run report folder from its nested workspace copy, preventing recursive self-copy while retaining prior reports.
 - Added synthetic adversarial tests and an offline Streamlit AppTest for all eight UI sections. Full evidence and blockers are in `TEST_EVIDENCE.md`.
+
+
+## 2026-11-30 — Engineering CI activation
+- Corrected the regression workflow's pull-request base-branch filter to include `engineering/cloud-autonomous-build-runner`, the target branch used by PR #5. This ensures the engineering PR receives the Python 3.11/3.12/3.13 regression matrix, compile check and wheel build instead of silently missing the CI workflow.
