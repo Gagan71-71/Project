@@ -103,6 +103,41 @@ def test_model_assisted_iasr_rejects_duplicate_paper_ids_before_model_call():
         ])
     assert fake.calls==[]
 
+def test_iasr_duplicate_doi_aliases_are_rejected_before_model_call():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    fake=FakeClient()
+    with pytest.raises(ValueError,match="unique within an IASR request"):
+        model_assisted_iasr(fake,"Question",["Interpretation"],[
+            {"doi":"10.1000/Example","abstract":"A passage about this study and its measured outcome."},
+            {"doi":"https://doi.org/10.1000/example","abstract":"The same study under a DOI resolver URL."},
+        ])
+    assert fake.calls==[]
+
+def test_iasr_title_only_metadata_cannot_support_a_model_verdict():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper={"doi":"10.1000/title-only","title":"Repeated pressure causes models to change their answers"}
+    title_unit=extract_evidence_units(paper)[0]
+    fake=FakeClient({"evaluations":[{"interpretation":"causal effect","papers":[
+        {"paper_id":"10.1000/title-only","alignment_score_0_100":99,"evidence_status":"supported",
+         "evidence":[{"evidence_unit_id":title_unit["evidence_unit_id"],"quote":title_unit["text"]}]}]}]})
+    result=model_assisted_iasr(fake,"Does pressure cause answer changes?",["causal effect"],[paper])
+    row=result["evaluations"][0]["papers"][0]
+    assert row["evidence_status"]=="insufficient_evidence"
+    assert row["evidence"]==[]
+
+def test_pri_title_only_metadata_cannot_support_a_research_direction():
+    from sycophancy_search.model_orchestration import model_assisted_pri
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper={"doi":"10.1000/title-only","title":"Evaluating intervention outcomes across several measures"}
+    title_unit=extract_evidence_units(paper)[0]
+    fake=FakeClient({"directions":[{"title":"Test a related outcome","description":"Assess the proposed measure.",
+        "supporting_paper_ids":["10.1000/title-only"],"supporting_evidence":[
+            {"paper_id":"10.1000/title-only","evidence_unit_id":title_unit["evidence_unit_id"],"quote":title_unit["text"]}]}]})
+    result=model_assisted_pri(fake,"Research question",[paper])
+    assert result["directions"]==[]
+    assert result["rejected_unreferenced_directions"]==1
+
 def test_model_iasr_downgrades_supported_claim_without_verified_passage():
     from sycophancy_search.model_orchestration import model_assisted_iasr
     fake=FakeClient({"evaluations":[{"interpretation":"causality","papers":[

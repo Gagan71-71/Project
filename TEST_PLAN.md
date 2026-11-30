@@ -63,3 +63,4 @@
 - Synthetic IASR/PRI evidence-ID and quote validation tests are local-only; expert review is required to score substantive support, contradiction and undercoverage accuracy.
 - Benchmark fixture metrics may use explicit prior screening labels only when clearly marked directional; no benchmark score represents expert ground truth without adjudicated labels.
 - The Playwright smoke test uses the managed Chromium path when installed. Full UI E2E still requires a browser binary and a permitted local Streamlit bind.
+- Pre-merge audit regressions: title-only evidence cannot ground PRI/IASR; DOI/OpenAlex aliases are duplicate identities; backup refuses symlinks; restore rejects case/Unicode collisions, reserved names, file/ancestor conflicts and existing parent-file conflicts before any write.

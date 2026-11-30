@@ -97,3 +97,9 @@
 - Filter blank evidence passages and honor a zero candidate limit without promoting a result; reject negative and non-integer candidate limits.
 - Added tests for duplicate source IDs, duplicate paper identities, empty passages and zero/invalid candidate limits.
 - Backup restore now verifies all ZIP member CRCs before writing any files, rejects duplicate normalized paths and disallows backslashes in archive paths; tests verify corrupt archives cannot partially restore.
+
+## 2026-11-30 — PR #5 independent pre-merge audit fixes
+
+- Prevented title-only bibliographic metadata from grounding model-assisted PRI/IASR results and canonicalized common DOI/OpenAlex aliases for duplicate detection.
+- Backup creation now rejects symlinks. Restore now rejects Unicode/case path collisions, Windows-reserved/non-portable names and archive file/ancestor conflicts, and preflights existing parent-file conflicts before writing.
+- Regression coverage added for the discovered cases. Local environment and pending audited-head CI evidence are recorded in `TEST_EVIDENCE.md`; this entry does not claim the full suite passed locally.

@@ -33,3 +33,11 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 ## Cloud-agent branch follow-up
 
 - **G-08 remains Open / restricted.** The browser audit now applies its allowlist/request guard at Playwright context scope, including top-level navigation pages. Regression tests cover URL policy decisions. This is a partial mitigation only: HTTP and browser connections are still not pinned to the DNS address that was validated. Closure still requires connection-pinned egress or an enforced proxy/firewall plus network-level tests.
+
+## Independent PR #5 pre-merge audit (2026-11-30)
+
+| ID | Gap / requirement | Classification | Status | Closure condition |
+|---|---|---|---|---|
+| G-21 | Model PRI/IASR can treat bibliographic title metadata as passage evidence | Evidence integrity | Closed for model-assisted PRI/IASR | Title-only units are excluded from grounding; tests prove title metadata alone cannot support a result. Human review/scientific validity remain open under G-14. |
+| G-22 | DOI aliases bypass duplicate-paper guard at model boundaries | Data integrity | Closed for common DOI/OpenAlex aliases | DOI resolver/prefix aliases and OpenAlex URL aliases canonicalize before duplicate detection; regression tests cover DOI case and resolver form. |
+| G-23 | Workspace backup follows symlinked files and restore permits cross-platform path aliases | Local security/data integrity | Improved; local archive behavior regression-covered | Backup refuses symlinks; restore rejects Unicode-normalized/case-folded collisions, reserved/non-portable components, file/ancestor conflicts and existing parent-file conflicts before writing. Filesystem race resistance and native Windows/macOS behavior remain unverified. |

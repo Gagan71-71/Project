@@ -32,3 +32,6 @@ Research question → provider retrieval → ranking/interpretation → project 
 
 ## Persistence
 Workspace root contains `projects/`, `chats/`, `documents/` and `monitors/`. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.
+
+### Evidence and backup boundary audit (2026-11-30)
+Model-assisted PRI/IASR receives passage-bearing evidence units only; title metadata lacking a passage locator is excluded from claim grounding. Duplicate papers are checked using canonical DOI/OpenAlex identities. Workspace backup refuses symlinks. Restore validates portable path names and collisions, checks archive integrity, and preflights destination conflicts before writing. This reduces local integrity risks but does not make filesystem writes transactional against external concurrent mutation or establish native-platform behavior.

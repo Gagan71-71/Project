@@ -7,6 +7,7 @@ from pathlib import Path
 from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from typing import Any
+import unicodedata
 
 
 def _now(): return datetime.now(timezone.utc).isoformat()
@@ -140,6 +141,10 @@ class WorkspaceStore:
     @_workspace_locked
     def create_backup(self) -> bytes:
         """Create a portable ZIP backup of all local workspace data."""
+        # Do not follow workspace links into bytes outside the backup root.
+        for path in self.root.rglob("*"):
+            if path.is_symlink():
+                raise ValueError(f"Workspace backup does not include symlinks: {path.relative_to(self.root)}")
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in sorted(self.root.rglob("*")):
@@ -157,20 +162,53 @@ class WorkspaceStore:
             members=archive.infolist()
             if len(members)>5000: raise ValueError("Backup contains too many entries")
             seen_paths=set()
+            file_paths=set()
+            normalized_paths=[]
             for member in members:
                 if "\\" in member.filename:
                     raise ValueError("Backup paths must use portable forward slashes")
                 name=PurePosixPath(member.filename)
                 if name.is_absolute() or ".." in name.parts or not name.parts or name.parts[0] not in allowed_roots:
                     raise ValueError("Backup contains an unsafe or unsupported path")
-                normalized=name.as_posix()
+                for component in name.parts:
+                    stem=component.split(".",1)[0].rstrip(" .").casefold()
+                    if ":" in component or component.endswith(("."," ")) or stem in {
+                        "con","prn","aux","nul",*(f"com{i}" for i in range(1,10)),*(f"lpt{i}" for i in range(1,10)),
+                    }:
+                        raise ValueError("Backup contains a path that is not portable across supported filesystems")
+                normalized=unicodedata.normalize("NFC",name.as_posix()).casefold()
                 if normalized in seen_paths:
-                    raise ValueError("Backup contains duplicate paths")
+                    raise ValueError("Backup contains duplicate or filesystem-colliding paths")
                 seen_paths.add(normalized)
+                normalized_paths.append((name,normalized,member.is_dir()))
+                if not member.is_dir(): file_paths.add(normalized)
                 mode=(member.external_attr >> 16) & 0o170000
                 if mode==0o120000: raise ValueError("Symbolic links are not permitted in backups")
                 total += member.file_size
                 if total>500_000_000: raise ValueError("Backup expands beyond the 500 MB limit")
+            for name,normalized,is_directory in normalized_paths:
+                if is_directory: continue
+                parent=PurePosixPath()
+                for component in name.parts[:-1]:
+                    parent=parent/component
+                    if unicodedata.normalize("NFC",parent.as_posix()).casefold() in file_paths:
+                        raise ValueError("Backup contains a file/directory path conflict")
+            # Check all destinations and parent components before restoring any member.
+            root=self.root.resolve()
+            for name,_,is_directory in normalized_paths:
+                target=self.root.joinpath(*name.parts)
+                resolved=target.resolve()
+                if root not in resolved.parents and resolved!=root:
+                    raise ValueError("Backup path escapes workspace root")
+                if is_directory:
+                    continue
+                if target.exists() and overwrite and target.is_dir():
+                    raise ValueError("Backup file conflicts with an existing directory")
+                parent=target.parent
+                while parent!=self.root and root in parent.resolve().parents:
+                    if parent.exists() and not parent.is_dir():
+                        raise ValueError("Backup parent conflicts with an existing file")
+                    parent=parent.parent
             corrupt_member=archive.testzip()
             if corrupt_member is not None:
                 raise ValueError(f"Backup member failed its CRC check: {corrupt_member}")

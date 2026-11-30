@@ -85,6 +85,24 @@ class OpenAICompatibleClient:
 def _norm(s: str) -> str:
     return re.sub(r'\s+',' ',str(s or '')).strip().casefold()
 
+def _duplicate_paper_identity(paper: dict[str, Any], fallback_id: str) -> str:
+    """Canonicalize common DOI/OpenAlex aliases for duplicate-request checks."""
+    from urllib.parse import unquote
+    doi=unquote(str(paper.get("doi") or paper.get("DOI") or "")).strip()
+    doi=re.sub(r"^(?:https?://)?(?:dx\.)?doi\.org/|^doi:\s*", "", doi, flags=re.I).rstrip(" .,/;").casefold()
+    if doi:
+        return "doi:"+doi
+    openalex=str(paper.get("openalex_id") or "").strip().rstrip("/")
+    if openalex:
+        return "openalex:"+openalex.rsplit("/",1)[-1].casefold()
+    return "id:"+str(paper.get("id") or fallback_id).strip().casefold()
+
+def _passage_units(paper: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return passage-bearing units; bibliographic titles alone cannot support claims."""
+    from .intent_alignment import extract_evidence_units
+    return [unit for unit in extract_evidence_units(paper)
+            if unit.get("provenance_status") != "title_only_no_passage_locator"]
+
 def extract_scientific_evidence(client: OpenAICompatibleClient, pages: list[dict[str, Any]]) -> dict[str, Any]:
     """Extract claims and study descriptors; every item must quote supplied page text."""
     source=[]
@@ -222,13 +240,12 @@ def model_assisted_iasr(client: OpenAICompatibleClient, question: str, interpret
     """Compare supplied interpretations against corpus records with ID-constrained output."""
     if not question.strip() or not interpretations or not papers:
         raise ValueError("Question, at least one interpretation, and corpus records are required.")
-    from .intent_alignment import extract_evidence_units
     corpus=[]
     for index, paper in enumerate(papers):
         pid=str(paper.get("doi") or paper.get("openalex_id") or paper.get("id") or f"record-{index+1}")
-        units=extract_evidence_units(paper)
+        units=_passage_units(paper)
         corpus.append({"paper_id":pid,"title":paper.get("title"),"evidence_units":units})
-    paper_ids=[record['paper_id'] for record in corpus]
+    paper_ids=[_duplicate_paper_identity(paper,record['paper_id']) for paper,record in zip(papers,corpus)]
     if len(paper_ids)!=len(set(paper_ids)):
         raise ValueError("Paper identifiers must be unique within an IASR request.")
     result=client.complete_json(
@@ -282,12 +299,11 @@ def model_assisted_pri(client: OpenAICompatibleClient, question: str,
                        papers: list[dict[str, Any]]) -> dict[str, Any]:
     """Generate candidate research directions constrained to the retrieved corpus."""
     if not question.strip() or not papers: raise ValueError("Question and corpus records are required.")
-    from .intent_alignment import extract_evidence_units
     corpus=[]
     for index,paper in enumerate(papers):
         pid=str(paper.get("doi") or paper.get("openalex_id") or paper.get("id") or f"record-{index+1}")
-        corpus.append({"paper_id":pid,"title":paper.get("title"),"evidence_units":extract_evidence_units(paper)})
-    paper_ids=[record['paper_id'] for record in corpus]
+        corpus.append({"paper_id":pid,"title":paper.get("title"),"evidence_units":_passage_units(paper)})
+    paper_ids=[_duplicate_paper_identity(paper,record['paper_id']) for paper,record in zip(papers,corpus)]
     if len(paper_ids)!=len(set(paper_ids)):
         raise ValueError("Paper identifiers must be unique within a PRI request.")
     result=client.complete_json(

@@ -94,3 +94,12 @@ Synthetic and directional benchmark results inherited from the release report ar
 - All three CI jobs completed the full pytest suite, `compileall`, and distributable wheel build. CI installed optional PDF/OCR/browser dependencies, managed Chromium and Tesseract, so the PyMuPDF-dependent cases and browser smoke were executed in CI.
 - The only annotations were GitHub Actions Node.js 20 deprecation warnings; no test, compile or wheel failures were reported.
 - These results validate deterministic software regression on the configured Ubuntu/Python matrix. They do not close external scientific, live-provider/model, network-egress, container-runtime, native macOS/Windows, or hosted-tenancy validation gaps.
+
+## PR #5 independent pre-merge audit reproduction — 2026-11-30
+
+- Audited source head `45c9df2` and the complete PR change set/commit history. The previously cited 405-test matrix run is for an earlier commit and does not validate these audit changes.
+- New focused model/evidence and backup/concurrency regression run: **55 passed, 1 failed**. The only failure is an existing PDF figure test that requires optional PyMuPDF (`fitz`), absent in this local environment; the added audit regression cases passed.
+- Full local pytest attempt: `DISABLE_EMBEDDINGS=1 python -m pytest -q -rs` — **406 passed, 1 skipped, 4 failed**. The two API failures are loopback bind `PermissionError` from the sandbox. The two PDF extraction failures require missing optional PyMuPDF. Rerunning the API tests outside the sandbox: `DISABLE_EMBEDDINGS=1 python -m pytest -q tests/test_api_server.py` — **2 passed**. The browser runtime smoke test skipped because Playwright-managed Chromium is absent. Thus 408 test cases passed locally across those runs; the two PyMuPDF cases remain unavailable locally.
+- Suite excluding the two sandbox-blocked API tests and two unavailable PyMuPDF tests: **406 passed, 1 skipped, 4 deselected**.
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed. Offline/no-isolation package wheel build: passed (`sycophancy_ai_research_search-2.6.5.dev4-py3-none-any.whl`).
+- These local outcomes do not establish the complete suite on this machine. The audited commit's GitHub Actions matrix, which installs PDF/browser extras, is pending and must be inspected before the review is complete. Live services, expert scientific validation, native platforms, and real browser interaction remain unverified.

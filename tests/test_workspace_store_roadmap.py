@@ -150,6 +150,46 @@ def test_workspace_restore_rejects_duplicate_and_nonportable_paths_before_writin
         with pytest.raises(ValueError): store.restore_backup(archive_bytes.getvalue())
         assert not (store.projects/"same.json").exists()
 
+def test_workspace_restore_rejects_cross_platform_path_collisions_and_file_ancestors(tmp_path):
+    import io, zipfile, pytest
+    store=WorkspaceStore(tmp_path/"workspace")
+    cases=(
+        [("projects/Record.json",b"one"),("projects/record.json",b"two")],
+        [("projects/caf\u00e9.json",b"one"),("projects/cafe\u0301.json",b"two")],
+        [("projects/parent",b"file"),("projects/parent/child.json",b"child")],
+        [("projects/CON.txt",b"reserved")],
+    )
+    for entries in cases:
+        archive_bytes=io.BytesIO()
+        with zipfile.ZipFile(archive_bytes,"w") as archive:
+            for name,payload in entries: archive.writestr(name,payload)
+        with pytest.raises(ValueError): store.restore_backup(archive_bytes.getvalue())
+    assert not (store.projects/"Record.json").exists()
+    assert not (store.projects/"record.json").exists()
+    assert not (store.projects/"café.json").exists()
+    assert not (store.projects/"parent").exists()
+
+def test_workspace_restore_preflights_existing_parent_conflicts_before_writing(tmp_path):
+    import io, zipfile, pytest
+    store=WorkspaceStore(tmp_path/"workspace")
+    (store.projects/"blocker").write_text("existing file")
+    archive_bytes=io.BytesIO()
+    with zipfile.ZipFile(archive_bytes,"w") as archive:
+        archive.writestr("projects/valid.json",b"valid")
+        archive.writestr("projects/blocker/child.json",b"cannot be placed")
+    with pytest.raises(ValueError,match="parent conflicts"):
+        store.restore_backup(archive_bytes.getvalue())
+    assert not (store.projects/"valid.json").exists()
+
+def test_workspace_backup_refuses_symlinks_that_escape_the_workspace(tmp_path):
+    import pytest
+    store=WorkspaceStore(tmp_path/"workspace")
+    outside=tmp_path/"outside-secret.txt"
+    outside.write_text("must not be included")
+    (store.projects/"linked-secret.txt").symlink_to(outside)
+    with pytest.raises(ValueError,match="does not include symlinks"):
+        store.create_backup()
+
 
 def test_workspace_store_rejects_path_traversal_ids(tmp_path):
     import pytest

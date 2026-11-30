@@ -106,3 +106,7 @@ The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CUR
 - **Implemented:** Workspace path must resolve to an existing directory; comma/newline characters are rejected before forming Docker/Podman mount options.
 - **Added:** Regression tests for digest enforcement and mount-path injection rejection.
 - **Validation:** GitHub Actions for commit `e7f3f1d` is pending at the time of this update. Do not treat the new tests as passed until the workflow completes.
+
+## Independent PR #5 audit remediation (2026-11-30)
+
+The audit fixed two model-boundary integrity defects: title-only metadata is no longer accepted as passage evidence for model-assisted PRI/IASR, and DOI/OpenAlex aliases are canonicalized before duplicate-paper checks. Backup creation now refuses symlinks; restore rejects case/Unicode path collisions and additional portable-path conflicts and preflights destination parent conflicts before writing. See `SECURITY_REVIEW.md`, `GAP_REGISTER.md` and `TEST_EVIDENCE.md` for boundaries and actual run evidence. These changes do not close scientific validation, live-model, network egress, container runtime, browser or native-OS gaps.

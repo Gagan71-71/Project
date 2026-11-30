@@ -79,3 +79,11 @@
 - Autonomous agent, test and benchmark container images must now be referenced by a lowercase SHA-256 digest; mutable tags are rejected to prevent image drift between review and execution.
 - Workspace paths are required to resolve to an existing directory and reject commas/newlines before insertion into Docker/Podman `--mount` syntax, preventing mount-option injection through a crafted path.
 - Regression tests were added for mutable-tag rejection, digest acceptance and comma-path rejection. The new GitHub Actions run is pending; these changes are not marked test-passed until it completes.
+
+## Independent PR #5 pre-merge audit (2026-11-30)
+
+- Model-assisted PRI and IASR now exclude evidence units with `title_only_no_passage_locator`; bibliographic metadata alone cannot ground a supported classification or novelty direction. This is a provenance control, not proof of scientific entailment or model accuracy.
+- Model boundary duplicate-paper checks now canonicalize common DOI resolver/prefix forms and OpenAlex URL IDs, preventing common aliases from bypassing duplicate rejection.
+- Backup creation fails closed if any workspace path is a symlink, avoiding archive inclusion of linked external files. Restore adds Unicode NFC plus casefold collision detection, Windows-reserved/non-portable component rejection, file/ancestor conflict detection and preflight of existing destination parents before the first write.
+- Regression tests cover each newly identified case. Full local validation has environment limitations recorded in `TEST_EVIDENCE.md`; CI on the resulting audited commit is still required before this review is complete.
+- Residual risk: preflight and subsequent writes are not an atomic filesystem transaction against an external process mutating paths concurrently. Native platform behavior is not established here. Existing P0/P1 gaps remain open: generic URL DNS connection pinning/proxy enforcement, prompt injection and live-model behavior, native/container runtime verification, external scientific validation, and hosted multi-tenant controls.
