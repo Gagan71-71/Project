@@ -6,7 +6,7 @@ never proves paper identity. Network/access failures are INCONCLUSIVE, not fake.
 from __future__ import annotations
 import re
 from urllib.parse import quote, urlparse
-from .link_validation import SESSION, clean_doi, title_similarity, request_status
+from .link_validation import SESSION, clean_doi, title_similarity, request_status, redact_url
 
 ARXIV_RE=re.compile(r'^(?:\d{4}\.\d{4,5})(?:v\d+)?$',re.I)
 PMID_RE=re.compile(r'^\d{1,9}$')
@@ -130,7 +130,7 @@ def audit_record(record, timeout=12, require_reachable=True):
         candidate_urls.append("https://doi.org/"+doi)
     link_checks=[]
     for candidate in dict.fromkeys(candidate_urls):
-        link_checks.append({"url":candidate,**request_status(candidate,timeout)})
+        link_checks.append({"url":redact_url(candidate),**request_status(candidate,timeout)})
         if link_checks[-1].get("status")=="reachable":
             break
     link=next((x for x in link_checks if x.get("status")=="reachable"),
@@ -142,8 +142,10 @@ def audit_record(record, timeout=12, require_reachable=True):
         decision="manual_review"; reason="conflicting_identifier_evidence"
     elif mismatches and not verified and not transient:
         decision="reject"; reason="authoritative_identifier_failure_or_title_mismatch"
-    elif verified and (link.get("status")=="reachable" or not require_reachable):
+    elif verified and link.get("status")=="reachable":
         decision="publish"; reason="registry_identity_and_landing_link_verified"
+    elif verified and not require_reachable:
+        decision="publish"; reason="registry_identity_verified_link_not_checked"
     elif verified:
         decision="quarantine"; reason="landing_link_missing_blocked_or_inaccessible"
     else:

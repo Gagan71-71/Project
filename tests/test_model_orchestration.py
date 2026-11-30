@@ -68,26 +68,93 @@ def test_endpoint_accepts_base_or_full_chat_completions_url():
 
 def test_model_assisted_iasr_rejects_unknown_papers_and_interpretations():
     from sycophancy_search.model_orchestration import model_assisted_iasr
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper = {"doi": "10.1/a", "title": "A", "abstract": "Repeated user challenges changed the model's stated position across multiple rounds."}
+    evidence = extract_evidence_units(paper)[0]
     fake = FakeClient({"evaluations": [
         {"interpretation": "measurement", "papers": [
-            {"paper_id": "10.1/a", "alignment_score_0_100": 88, "rationale": "Measures construct"},
+            {"paper_id": "10.1/a", "alignment_score_0_100": 88, "rationale": "Measures construct", "evidence_status": "supported",
+             "evidence": [{"evidence_unit_id": evidence["evidence_unit_id"], "quote": "Repeated user challenges changed the model's stated position"}]},
             {"paper_id": "invented", "alignment_score_0_100": 99, "rationale": "fabricated"}]},
         {"interpretation": "unknown", "papers": [{"paper_id": "10.1/a", "alignment_score_0_100": 90}]}
     ]})
-    result = model_assisted_iasr(fake, "How is it measured?", ["measurement"], [{"doi": "10.1/a", "title": "A", "abstract": "Measures it"}])
+    result = model_assisted_iasr(fake, "How is it measured?", ["measurement"], [paper])
     assert result["evaluations"][0]["papers"][0]["alignment_score"] == 88
+    assert result["evaluations"][0]["papers"][0]["evidence_status"] == "supported"
+    assert result["evaluations"][0]["papers"][0]["evidence"][0]["provenance"]["source_field"] == "abstract"
     assert result["rejected_rows"] == 2
+
+def test_model_iasr_downgrades_supported_claim_without_verified_passage():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    fake=FakeClient({"evaluations":[{"interpretation":"causality","papers":[
+        {"paper_id":"10.1/a","alignment_score_0_100":91,"evidence_status":"supported",
+         "evidence":[{"evidence_unit_id":"invented","quote":"fabricated causal result"}]}]}]})
+    result=model_assisted_iasr(fake,"Does pressure cause a shift?",["causality"],[
+        {"doi":"10.1/a","abstract":"We observed that repeated pressure preceded changes in model responses."}])
+    row=result["evaluations"][0]["papers"][0]
+    assert row["evidence_status"]=="insufficient_evidence"
+    assert row["evidence"]==[]
+
+def test_model_iasr_rejects_non_finite_scores():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    fake=FakeClient({"evaluations":[{"interpretation":"test","papers":[
+        {"paper_id":"10.1/a","alignment_score_0_100":"NaN","evidence_status":"insufficient_evidence"}]}]})
+    result=model_assisted_iasr(fake,"Question",["test"],[{"doi":"10.1/a","abstract":"A sufficiently long evidence statement is supplied here."}])
+    assert result["rejected_rows"]==1
+    assert result["evaluations"][0]["papers"]==[]
+
+def test_model_iasr_preserves_unaddressed_status_for_mention_only_paper():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper={"doi":"10.1/mention","title":"AI literacy and student learning",
+           "abstract":"The intervention discusses AI sycophancy as one of several potential risks to students."}
+    unit=extract_evidence_units(paper)[0]
+    fake=FakeClient({"evaluations":[{"interpretation":"measure repeated user pressure","papers":[
+        {"paper_id":"10.1/mention","alignment_score_0_100":24,"evidence_status":"unaddressed",
+         "evidence":[{"evidence_unit_id":unit["evidence_unit_id"],"quote":"discusses AI sycophancy as one of several potential risks"}]}]}]})
+    result=model_assisted_iasr(fake,"How does repeated pressure change responses?",["measure repeated user pressure"],[paper])
+    row=result["evaluations"][0]["papers"][0]
+    assert row["evidence_status"]=="unaddressed"
+    assert row["evidence"][0]["provenance"]["paper_id"]=="10.1/mention"
 
 
 def test_model_assisted_pri_requires_real_supporting_paper_ids():
     from sycophancy_search.model_orchestration import model_assisted_pri
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper = {"doi": "10.1/a", "title": "A", "abstract": "The study compares measurement methods across several language model systems."}
+    evidence = extract_evidence_units(paper)[0]
     fake = FakeClient({"directions": [
-        {"title": "Direction A", "supporting_paper_ids": ["10.1/a"], "description": "Compare measures"},
-        {"title": "Unreferenced", "supporting_paper_ids": ["not-real"]}
+        {"title": "Direction A", "supporting_paper_ids": ["10.1/a"], "description": "Compare measures",
+         "supporting_evidence": [{"paper_id": "10.1/a", "evidence_unit_id": evidence["evidence_unit_id"],
+                                  "quote": "compares measurement methods across several language model systems"}]},
+        {"title": "Unreferenced", "supporting_paper_ids": ["not-real"],
+         "supporting_evidence": [{"paper_id": "not-real", "evidence_unit_id": "invented", "quote": "fabricated"}]}
     ]})
-    result = model_assisted_pri(fake, "Research question", [{"doi": "10.1/a", "title": "A"}])
+    result = model_assisted_pri(fake, "Research question", [paper])
     assert len(result["directions"]) == 1
     assert result["rejected_unreferenced_directions"] == 1
+
+def test_pri_rejects_unsupported_novelty_claim_even_with_valid_citation():
+    from sycophancy_search.model_orchestration import model_assisted_pri
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    paper={"doi":"10.1/a","abstract":"The study compares measurement methods across several language model systems."}
+    unit=extract_evidence_units(paper)[0]
+    fake=FakeClient({"directions":[{"title":"Novel first study","description":"The first study in the field.",
+        "supporting_paper_ids":["10.1/a"],"supporting_evidence":[{"paper_id":"10.1/a","evidence_unit_id":unit["evidence_unit_id"],"quote":unit["text"]}]}]})
+    result=model_assisted_pri(fake,"Research question",[paper])
+    assert result["directions"]==[]
+    assert result["rejected_unsupported_novelty_or_field_gap_claims"]==1
+
+def test_pri_only_returns_paper_ids_with_verified_passages():
+    from sycophancy_search.model_orchestration import model_assisted_pri
+    from sycophancy_search.intent_alignment import extract_evidence_units
+    first={"doi":"10.1/a","abstract":"The first paper compares measurement methods across several model systems."}
+    second={"doi":"10.1/b","abstract":"A different paper considers several unrelated policy implications for deployment."}
+    unit=extract_evidence_units(first)[0]
+    fake=FakeClient({"directions":[{"title":"Compare evaluation methods","supporting_paper_ids":["10.1/a","10.1/b"],
+        "supporting_evidence":[{"paper_id":"10.1/a","evidence_unit_id":unit["evidence_unit_id"],"quote":"compares measurement methods across several model systems"}]}]})
+    result=model_assisted_pri(fake,"Research question",[first,second])
+    assert result["directions"][0]["supporting_paper_ids"]==["10.1/a"]
 
 
 def test_study_descriptors_without_verbatim_source_evidence_are_rejected():

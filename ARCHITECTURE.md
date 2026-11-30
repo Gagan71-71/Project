@@ -21,8 +21,12 @@ Research question → provider retrieval → ranking/interpretation → project 
 - REST is loopback-bound by default and bearer-token protected for `/v1/*`.
 - MCP executes locally with the OS permissions of the configured client process; connect only trusted clients.
 - Project data is local and single-user oriented; concurrent multi-user service guarantees are absent.
-- The autonomous cycle omits environment files, credential/config directories, private-key files and generated artifacts from its isolated workspace copy. Agent and test subprocesses receive an allowlisted environment with the isolated workspace as `HOME`; agent commands are parsed as argv and run without a shell.
-- This environment filtering is not an OS sandbox: a configured agent executable still runs as the current user and may access other files permitted by the host OS. Configure only trusted executables; use an OS/container sandbox for untrusted code.
+- The autonomous cycle omits `.env` and secret/config files, credential directories, private-key files and generated artifacts from its isolated copy while retaining `.env.example`, tests, research fixtures and benchmark data. Child environments are allowlisted and commands use argv without a shell.
+- Configured agent, test and benchmark commands run only through Docker/Podman with networking disabled, read-only root, dropped capabilities, no-new-privileges, resource limits and the isolated workspace as the only writable mount. Missing runtime/image blocks execution; no host fallback occurs. Container image/runtime provenance remains an operator responsibility.
+- The currently executing autonomous run directory is excluded from its nested source copy, preventing recursive copy growth while preserving earlier reports.
+- Generic publisher-link checks fail closed unless an explicit `SYCO_PUBLIC_EGRESS_PROXY` is configured. URL syntax and DNS results are checked and redirects are revalidated; the proxy must itself enforce public-address-only egress because local DNS validation is not connection pinning. Browser and fixed-provider clients are separate egress paths.
+- IASR evidence units carry deterministic IDs and source field/sentence plus available page, section, table and figure locators. Model-assisted IASR and PRI accept only supplied evidence IDs with exact quoted substrings; this establishes traceability, not scientific support accuracy.
+- Benchmark relevance metrics are withheld when no valid explicit 0/1/2 labels are present. The Engine dataset has no independent labels, and Consensus/Scopus prior screening labels remain directional rather than expert ground truth.
 
 ## Persistence
 Workspace root contains `projects/`, `chats/`, `documents/` and `monitors/`. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.

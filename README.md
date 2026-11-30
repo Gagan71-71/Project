@@ -4,7 +4,7 @@ The current user interface has eight sections: **New Research, Access & Evidence
 
 The application includes model-assisted interpretation alignment (IASR), corpus-grounded research directions (PRI), page/quote-validated scientific extraction, evidence-linked two-study investigations, project-aware chat, source-placement suggestions, saved source PDFs and extraction artefacts with reviewer corrections, persistent literature snapshots, and citation graph snapshots. Model scores remain uncalibrated advisory outputs. The clean UI excludes developer demos and raw diagnostics. QA fixtures and test modules remain in the source archive, outside the normal interface. The release assessment is in `FINAL_BUILD_RELEASE_ASSESSMENT.md`; run instructions and limits are documented below.
 
-**Validation boundary:** existing reports record historical test runs, most recently 362 passing tests for the Phase 1.4.2 source. The source handoff remediation's executed checks and limitations are recorded in `TEST_EVIDENCE.md`; historical results are not represented as current test results. The Streamlit runtime and native macOS/Windows execution still require testing on supported operating systems; live model credentials and external expert adjudication are not bundled. This build does not claim scientific gold-standard certification.
+**Validation boundary:** existing reports record historical test runs. Current Issue #4 implementation results, exact commands and unavailable validations are recorded in `TEST_EVIDENCE.md`; historical results are not represented as current test results. Synthetic/Streamlit AppTest coverage does not establish browser behavior or scientific accuracy. Live providers, expert adjudication and native Windows execution remain unverified.
 
 ---
 
@@ -23,7 +23,7 @@ A reproducible, iterative scholarly-search prototype for discovering research ab
 - Deduplicates by DOI, OpenAlex ID, Semantic Scholar ID and normalized title.
 - Exports a CSV and JSON search ledger with iteration, source, score, decision and expansion provenance.
 - Imports comparison results from Scopus AI, Elicit, Consensus or Semantic Scholar exports for a like-for-like benchmark.
-- Computes precision@k, recall@k (against an explicitly labelled pool), nDCG@k, coverage and irrelevant-domain rate.
+- Computes judged-only precision@k, recall@k (against an explicitly labelled pool), nDCG@k and judged coverage. Missing, malformed or conflicting labels are unjudged; nDCG is withheld when top-k results include unjudged records.
 
 ## Important limitations
 - This is a research prototype, not a replacement for systematic-review protocols or licensed database access.
@@ -61,7 +61,7 @@ python -m pytest -q
 - `api_server.py`: loopback-first authenticated REST API; see `API_INTEGRATION.md`.
 - `mcp_server.py`: local MCP stdio server; see `CLAUDE_DESKTOP_MCP_SETUP.md`.
 - `sycophancy-search` and `sycophancy-link-audit`: installed CLI commands declared in `pyproject.toml`.
-- `autonomous_cycle/runner.py`: opt-in research and isolated implementation workflow. Configured agent commands run without a shell and receive a restricted environment; see `autonomous_cycle/README.md` for the remaining trust boundary.
+- `autonomous_cycle/runner.py`: opt-in research and isolated implementation workflow. Configured agent, test and benchmark commands require a no-network Docker/Podman container and run without shell interpretation; unavailable container support blocks execution. See `autonomous_cycle/README.md` for the trust boundary.
 
 Set `OPENALEX_MAILTO` to an email address to identify polite API use. Optional `SEMANTIC_SCHOLAR_API_KEY` increases Semantic Scholar rate limits.
 

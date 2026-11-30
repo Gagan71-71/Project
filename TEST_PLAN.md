@@ -26,6 +26,12 @@
 - Path traversal, malicious ZIP, prompt injection, unsafe URL/redirect, token handling and local bind checks.
 - Verify autonomous workspace copies omit `.env` variants, credential/key material and generated build state while retaining intentional data, benchmark fixtures and tests.
 - Verify agent commands use argument parsing without shell interpretation and that child subprocess environments exclude credentials and point `HOME` at the isolated workspace.
+- Verify workspace copy preserves `.env.example` while excluding `.env`, secrets and generated state.
+- Assert agent/test/benchmark commands require a no-network container with only the isolated workspace writable; test unavailable runtime/image blocks without host fallback.
+- Test outbound-link validation with malformed URLs, IP/private/loopback/IPv6 cases, mixed DNS answers, redirect downgrade/private targets, redirect loops and missing proxy policy.
+- Verify diagnostic and provider URLs redact API keys, access tokens, signatures and contact query values.
+- Test benchmark metrics remain unavailable for absent, malformed or out-of-range labels; normalize DOI field and DOI resolver URL duplicates.
+- Test IASR and PRI reject unknown evidence IDs and non-verbatim quotes, expose source provenance, and abstain when evidence is insufficient.
 - Check `.gitignore` coverage while confirming `.env.example` remains includable and research fixtures remain unignored.
 - Backup/restore into clean workspace.
 - Native macOS and Windows installation and upgrade tests.
@@ -49,3 +55,9 @@
 - Browser request policy unit tests: synthetic origin, allowlisted HTTPS, disallowed host, HTTP downgrade, hostname-suffix confusion, URL credentials and non-default port.
 - Playwright guard integration check: assert the route handler is installed at browser-context scope so the separate navigation page is covered.
 - Residual DNS rebinding test remains an external security requirement until connections are pinned or egress is enforced at the network boundary.
+
+## 2026-11-29 backlog additions
+
+- Synthetic IASR/PRI evidence-ID and quote validation tests are local-only; expert review is required to score substantive support, contradiction and undercoverage accuracy.
+- Benchmark fixture metrics may use explicit prior screening labels only when clearly marked directional; no benchmark score represents expert ground truth without adjudicated labels.
+- The Playwright smoke test uses the managed Chromium path when installed. Full UI E2E still requires a browser binary and a permitted local Streamlit bind.

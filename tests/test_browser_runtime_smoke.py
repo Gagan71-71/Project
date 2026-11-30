@@ -1,19 +1,18 @@
-"""Optional real browser runtime smoke; skips when Playwright/system Chromium is absent."""
-from pathlib import Path
+"""Optional real browser runtime smoke; uses Playwright's managed browser cache."""
 import pytest
 
-def test_system_chromium_can_launch_and_render_dom():
-    executable = Path('/usr/bin/chromium')
-    if not executable.exists():
-        pytest.skip('System Chromium binary is not installed')
+def test_playwright_chromium_can_launch_and_render_dom():
     playwright = pytest.importorskip('playwright.sync_api')
     with playwright.sync_playwright() as p:
+        executable = p.chromium.executable_path
+        from pathlib import Path
+        if not Path(executable).exists():
+            pytest.skip('Playwright-managed Chromium is not installed')
+        browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--disable-dev-shm-usage'])
         try:
-            browser = p.chromium.launch(headless=True, executable_path=str(executable), args=['--no-sandbox','--disable-dev-shm-usage'])
-        except Exception as exc:
-            pytest.skip(f'Chromium cannot launch in this environment: {exc}')
-        page = browser.new_page()
-        page.set_content('<!doctype html><title>validation-smoke</title><main id="x">rendered</main>')
-        assert page.title() == 'validation-smoke'
-        assert page.locator('#x').inner_text() == 'rendered'
-        browser.close()
+            page = browser.new_page()
+            page.set_content('<!doctype html><title>validation-smoke</title><main id="x">rendered</main>')
+            assert page.title() == 'validation-smoke'
+            assert page.locator('#x').inner_text() == 'rendered'
+        finally:
+            browser.close()

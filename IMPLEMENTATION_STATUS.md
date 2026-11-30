@@ -69,9 +69,22 @@ The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CUR
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
-| Autonomous secret handling | Remediated | Copy policy excludes `.env*`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
-| Agent command boundary | Remediated | Parsed argv and `shell=False`; OS-level file access remains available to the configured process, so only trusted executables are supported |
+| Autonomous secret handling | Remediated | Copy policy excludes local `.env` files and retains `.env.example`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
+| Agent command boundary | Remediated with container requirement | Parsed argv and `shell=False`; agent/test/benchmark execution requires a no-network container and isolated workspace mount, with no host fallback |
 | Ignore rules | Remediated | Environments, caches, build output, egg-info, logs and secret files ignored; `.env.example` and intentional research/test fixtures remain includable |
 | Application setup | Remediated | README and launchers install editable package and application dependencies; launcher execute bits corrected |
 | Generated build copy | Not authoritative | `build/lib/` differs from three `src/` modules; excluded from source handoff and source package authority remains under `src/` |
 | Verification | Targeted and static checks executed | This handoff's results and environment limitations are recorded in `TEST_EVIDENCE.md`; full pytest suite unavailable because pytest is not installed |
+
+## Issue #4 backlog execution — 2026-11-29
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Outbound publisher-link checks | Restricted by default | Requires `SYCO_PUBLIC_EGRESS_PROXY`; rejects unsafe URLs and revalidates redirects. Proxy enforcement and DNS pinning remain deployment concerns |
+| Autonomous agent isolation | Implemented fail closed | Agent, test and benchmark commands require Docker/Podman with no network, read-only root, capability drop, resource limits and one writable project mount. Runtime/image not present here; no autonomous agent was launched |
+| Secret-safe workspace copy | Corrected | `.env.example` is retained while `.env` variants and secret/config artifacts are excluded; tests assert behavior |
+| IASR evidence provenance | Improved | Deterministic evidence IDs and source locators; optional model path requires supplied unit IDs and exact quotes and assigns an explicit evidence status. Scientific validity remains unvalidated |
+| PRI evidence grounding | Improved | Model directions require a supporting paper and exact evidence passage; ungrounded novelty/field-wide-absence language is rejected. Deterministic PRI coverage remains corpus-only |
+| Benchmark validity | Improved | Metrics are withheld with no explicit valid labels; conflicting duplicate identities are quarantined; DOI resolver URLs normalize with DOI fields |
+| Real corpus benchmarking | Blocked for relevance metrics | Existing equal-top-50 review file has 131 unreviewed rows and no labels. Consensus/Scopus files contain prior screening labels, not independent expert ground truth |
+| Retrieval, persistence and UI | Existing capability retained | No evidence supports changing optional embedding/reranker defaults. Local persistence/concurrency tests run; Playwright Chromium binary is absent |

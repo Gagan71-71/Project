@@ -10,6 +10,12 @@ class FakeResponse:
     def json(self): return self.payload
 
 class ProviderTests(unittest.TestCase):
+    def test_provider_diagnostics_redact_api_keys_and_email_values(self):
+        from sycophancy_search.providers import _redact_url, _redact_text
+        self.assertNotIn("secret-token", _redact_url("https://api.example/work?api_key=secret-token&mailto=private@example.org"))
+        self.assertNotIn("private@example.org", _redact_url("https://api.example/work?api_key=secret-token&mailto=private@example.org"))
+        self.assertNotIn("secret-token", _redact_text("GET https://api.example/work?api_key=secret-token"))
+
     @patch("sycophancy_search.providers.requests.get")
     def test_openalex_abstract_reconstruction(self, get):
         get.return_value = FakeResponse({"results":[{"title":"LLM Sycophancy", "doi":"https://doi.org/10.1/test", "publication_year":2025,

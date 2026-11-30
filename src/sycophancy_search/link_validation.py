@@ -1,17 +1,51 @@
 """Real-link and bibliographic verification utilities.
 
 A record is never called reachable solely because it has a DOI string. DOI
-metadata is checked independently; landing-page reachability is checked via
-HTTP. Network failures are recorded as unknown, never misreported as dead.
+metadata is checked independently; landing-page reachability uses only an
+explicitly configured public egress proxy. Network failures are unknown.
 """
 from __future__ import annotations
-import re, time, requests
+import os, re, time, ipaddress, socket, requests
 from difflib import SequenceMatcher
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 
 UA="SycophancyAIResearchEngine/2.1 (research metadata validation)"
 SESSION=requests.Session()
 SESSION.headers.update({"User-Agent":UA,"Accept":"application/json, text/html,*/*"})
+EGRESS_SESSION=requests.Session()
+EGRESS_SESSION.trust_env=False
+EGRESS_SESSION.headers.update({"User-Agent":UA,"Accept":"application/json, text/html,*/*"})
+
+def redact_url(url):
+    """Remove credential-like query values before URLs enter diagnostics or reports."""
+    try:
+        parts=urlsplit(str(url))
+        sensitive={"api_key","apikey","key","token","access_token","auth","authorization","signature","sig","credential","mailto","email"}
+        query=[(k,"[REDACTED]" if k.casefold() in sensitive else v)
+               for k,v in parse_qsl(parts.query,keep_blank_values=True)]
+        return urlunsplit((parts.scheme,parts.netloc,parts.path,urlencode(query),parts.fragment))
+    except Exception:
+        return "[URL REDACTED]"
+
+def _public_https_url(url):
+    """Validate a URL before handing it to an explicitly managed egress proxy."""
+    from urllib.parse import urlsplit
+    try:
+        parts=urlsplit(str(url))
+        if parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password:
+            return None
+        if parts.port not in (None,443): return None
+        host=parts.hostname.rstrip(".").lower()
+        try:
+            ip=ipaddress.ip_address(host)
+            if not ip.is_global: return None
+        except ValueError:
+            answers=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+            addresses={ipaddress.ip_address(item[4][0]) for item in answers}
+            if not addresses or any(not address.is_global for address in addresses): return None
+        return parts
+    except (ValueError, OSError, UnicodeError):
+        return None
 
 def clean_doi(value):
     s=str(value or "").strip()
@@ -48,25 +82,55 @@ def title_similarity(a,b):
     return max(ratio, containment*0.88)
 
 def request_status(url, timeout=12, retries=2):
-    """Check landing-page reachability with bounded retries for transient errors."""
-    if not url or not str(url).startswith(("http://","https://")):
+    """Check links only through a policy-enforcing egress proxy.
+
+    The local DNS check is defense in depth; it is not connection pinning. The
+    configured proxy must enforce public-address-only egress to prevent DNS
+    rebinding between this process and the final TCP connection.
+    """
+    if not url:
         return {"status":"missing_or_invalid_url","http_status":None,"final_url":""}
+    proxy=os.getenv("SYCO_PUBLIC_EGRESS_PROXY","").strip()
+    if not proxy:
+        from urllib.parse import urlsplit
+        try:
+            parts=urlsplit(str(url))
+            if parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password or parts.port not in (None,443):
+                return {"status":"missing_or_invalid_url","http_status":None,"final_url":""}
+        except ValueError:
+            return {"status":"missing_or_invalid_url","http_status":None,"final_url":""}
+        return {"status":"blocked_egress_proxy_unconfigured","http_status":None,"final_url":"",
+            "policy":"external-link checks require a policy-enforcing public egress proxy"}
+    if not _public_https_url(url):
+        return {"status":"missing_or_invalid_url","http_status":None,"final_url":""}
+    from urllib.parse import urljoin
+    proxies={"https":proxy}
     last_error=None
     for attempt in range(retries + 1):
         try:
-            r=SESSION.head(url,allow_redirects=True,timeout=timeout)
-            if r.status_code in (403,405,429) or r.status_code >= 500:
-                r.close()
-                r=SESSION.get(url,allow_redirects=True,timeout=timeout,stream=True)
+            current=str(url); r=None
+            for hop in range(6):
+                if not _public_https_url(current):
+                    return {"status":"blocked_unsafe_redirect","http_status":None,"final_url":"","attempts":attempt+1}
+                r=EGRESS_SESSION.head(current,allow_redirects=False,timeout=timeout,proxies=proxies)
+                if r.status_code in (403,405,429) or r.status_code >= 500:
+                    r.close()
+                    r=EGRESS_SESSION.get(current,allow_redirects=False,timeout=timeout,stream=True,proxies=proxies)
+                if r.is_redirect:
+                    location=r.headers.get("Location",""); next_url=urljoin(current,location); r.close()
+                    if not location or hop==5:
+                        return {"status":"redirect_limit_exceeded","http_status":None,"final_url":"","attempts":attempt+1}
+                    current=next_url; continue
+                break
             code=r.status_code
-            final=r.url
+            final=current
             r.close()
             if code in (429,) or code >= 500:
                 if attempt < retries:
                     time.sleep(0.35 * (attempt + 1))
                     continue
             state="reachable" if 200 <= code < 400 else ("blocked_or_rate_limited" if code in (401,403,429) else "unreachable")
-            return {"status":state,"http_status":code,"final_url":final,"attempts":attempt+1}
+            return {"status":state,"http_status":code,"final_url":redact_url(final),"attempts":attempt+1}
         except requests.RequestException as e:
             last_error=type(e).__name__
             if attempt < retries:
@@ -126,7 +190,7 @@ def validate_row(row, title_key="title", doi_key="doi", url_key="url", timeout=1
     title=str(row.get(title_key) or "")
     doi=clean_doi(row.get(doi_key))
     url=str(row.get(url_key) or "")
-    result={"title":title,"input_doi":doi,"input_url":url}
+    result={"title":title,"input_doi":doi,"input_url":redact_url(url)}
     if doi:
         meta=verify_doi(doi,title,timeout)
         result.update(meta)
@@ -151,14 +215,17 @@ def validate_row(row, title_key="title", doi_key="doi", url_key="url", timeout=1
     return result
 
 def verify_live_candidate(paper, timeout=12):
-    """Fail-closed publication gate: verified identity AND reachable source URL."""
+    """Verify identity; require link reachability only when egress is configured."""
     from .integrity import audit_record
-    audit=audit_record(paper,timeout=timeout,require_reachable=True)
+    proxy_configured=bool(os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "").strip())
+    audit=audit_record(paper,timeout=timeout,require_reachable=proxy_configured)
     paper["integrity_audit"]=audit
     if audit["publication_decision"] != "publish":
         paper["verification_status"]="quarantined_"+audit["integrity_status"]
         return None
-    paper["verification_status"]="verified_identity_and_reachable_link"
+    link_status=audit.get("link_check",{}).get("status")
+    paper["verification_status"]=("verified_identity_and_reachable_link" if link_status=="reachable"
+                                  else "verified_identifier_link_not_checked")
     paper["verified_identifier_types"]=audit["verified_identifier_types"]
     return paper
     title=str(paper.get("title") or "")

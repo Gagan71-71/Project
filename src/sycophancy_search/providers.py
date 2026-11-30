@@ -5,11 +5,12 @@ import hashlib
 import json
 import os
 import random
+import re
 import sqlite3
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
 import requests
 
 UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
@@ -18,6 +19,23 @@ CACHE_TTL = int(os.getenv("SYCO_SEARCH_CACHE_TTL", "86400"))
 RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 # Per-search request telemetry. Cleared by search_all before each provider call.
 _REQUEST_EVENTS = []
+
+
+def _redact_url(url):
+    """Remove credential and personal contact query values from diagnostics."""
+    try:
+        parts = urlsplit(str(url))
+        sensitive = {"api_key", "apikey", "key", "token", "access_token", "mailto", "email"}
+        query = [(k, "[REDACTED]" if k.casefold() in sensitive else v)
+                 for k, v in parse_qsl(parts.query, keep_blank_values=True)]
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, encode_qs(query), parts.fragment))
+    except Exception:
+        return "[URL REDACTED]"
+
+def _redact_text(value):
+    text=str(value or "")
+    return re.sub(r"(?i)([?&](?:api_key|apikey|key|token|access_token|mailto|email)=)[^&\s]+",
+                  r"\1[REDACTED]",text)
 
 
 def _cache_get(key):
@@ -51,7 +69,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     host = request_url.split("/", 3)[2]
     started = time.perf_counter()
-    event = {"host": host, "url": request_url, "cache_hit": False, "http_status": None,
+    event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
              "attempts": 0, "elapsed_ms": 0, "error": ""}
     if cache:
         hit = _cache_get(key)
@@ -87,13 +105,13 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         except (requests.Timeout, requests.ConnectionError) as exc:
             last = exc
             if attempt == 3:
-                event["error"] = f"{type(exc).__name__}: {exc}"
+                event["error"] = f"{type(exc).__name__}"
                 event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
                 _REQUEST_EVENTS.append(event)
                 raise
             time.sleep(min(12.0, (2 ** attempt) + random.random()))
         except Exception as exc:
-            event["error"] = f"{type(exc).__name__}: {exc}"
+            event["error"] = f"{type(exc).__name__}"
             event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
             _REQUEST_EVENTS.append(event)
             raise
@@ -256,7 +274,7 @@ def search_all(query, per_provider=50, providers=None, return_diagnostics=False)
             rows = PROVIDERS[name](query, per_provider)
             results.extend(rows)
         except Exception as e:
-            error = f"{type(e).__name__}: {e}"
+            error = _redact_text(f"{type(e).__name__}: {e}")
             errors.append(f"{name}: {error}")
         elapsed = round((time.perf_counter()-started)*1000, 1)
         events = [dict(x) for x in _REQUEST_EVENTS]

@@ -11,16 +11,16 @@ This register distinguishes implemented local features from optional capability 
 | G-05 | Evidence synthesis scientific correctness | Scientific validation | Open | Independent expert-labelled benchmark, calibrated model and human adjudication |
 | G-06 | Semantic retrieval and reranking | Optional model capability | Partially available by design | Install/configure supported local models and benchmark; lexical fallback remains available |
 | G-07 | Scanned PDF OCR accuracy | External/tool-dependent validation | Open | Test diverse scanned PDFs with installed Tesseract and expert ground truth |
-| G-08 | DNS rebinding / connection pinning for generic URL audit | Security engineering | Open / restricted | Implement connection-pinned egress or enforced proxy/firewall; do not expose arbitrary public URL fetches until closed |
+| G-08 | DNS rebinding / connection pinning for generic URL audit | Security engineering | Open / restricted | Generic link checks now require `SYCO_PUBLIC_EGRESS_PROXY`, revalidate every redirect and reject non-public DNS results. Configure and independently verify an egress proxy that enforces public-address-only destinations; browser/provider clients still need network-level enforcement |
 | G-09 | Publisher-specific correction/retraction coverage | External data coverage | Open | Integrate permitted publisher/registry feeds and measure coverage; current Crossref/OpenAlex/PubMed signals are not exhaustive |
 | G-10 | Hosted multi-tenant service | Separate product architecture | Not implemented | Identity provider, tenant-scoped authorization, transactional database, migrations, secrets management, deployment controls, load/security tests |
 | G-11 | Live scholarly provider reliability | External validation | Open | Network-enabled provider contract and rate-limit tests |
-| G-12 | Interactive UI/browser workflows | External validation | Open | Install supported dependencies and execute Playwright E2E on supported browser engines |
+| G-12 | Interactive UI/browser workflows | External validation | Open | Playwright-managed Chromium is now detected by the smoke test; browser binary is absent here. Install supported browser and execute app workflows on supported engines |
 | G-13 | Native macOS/Windows execution | External validation | Open | Execute launch/install/backup/restore on native OS environments |
 | G-14 | PRI/IASR/retrieval scientific quality | Scientific validation | Open | Blind multi-domain expert labels, adjudication and retrieval/interpretation metrics |
 | G-15 | Live model prompt-injection and output quality | External/security validation | Open | Test configured model endpoints with adversarial documents and human scoring |
-| G-16 | Autonomous workspace copy and subprocess credential exposure | Local security | Closed in source handoff | Secret/config/generated-file exclusion, allowlisted child environment, shell-free argv execution and regression tests; no OS sandbox is provided |
-| G-17 | Untrusted configured agent execution | Security/operations | Open / restricted | Agent process still has the host user's filesystem permissions; use a dedicated OS/container sandbox before running untrusted agents |
+| G-16 | Autonomous workspace copy and subprocess credential exposure | Local security | Improved | Copy excludes `.env` and secret/config/generated material and now preserves `.env.example`; child env is allowlisted and argv is shell-free. Remaining host copy race requires quiescent source and review |
+| G-17 | Untrusted configured agent execution | Security/operations | Implemented fail-closed container boundary; runtime unverified | Optional agent/tests/benchmarks require Docker/Podman, prebuilt image, no network, read-only root and isolated writable workspace. No host fallback. Verify runtime/image hardening before use |
 | G-18 | Native macOS launcher mode and package setup | Local packaging | Addressed; native run unverified | Both `.command` files are executable and use editable package installation; verify on a supported macOS host |
 
 ## Release boundary

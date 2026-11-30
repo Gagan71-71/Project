@@ -64,3 +64,15 @@
 - Gated the API-billed Codex GitHub Action behind the explicit repository variable `ENABLE_PAID_CODEX_AGENT=true`; it remains disabled by default.
 - Documented Pro-signed-in Codex Cloud as the no-API-key AI development path, with plan usage limits and manual task initiation.
 - No schedule, persistent VM, API key, paid service, or auto-merge was enabled.
+
+## 2026-11-29 — Issue #4 backlog engineering
+- Restricted generic landing-page checks to an explicitly configured egress proxy, required HTTPS/default port/no URL credentials, checked public DNS answers, and revalidated every redirect. The proxy must enforce public-only egress; DNS pinning is still open.
+- Changed autonomous agent, test and benchmark subprocesses to require Docker/Podman with no network, a read-only root, dropped capabilities, resource limits and only the isolated workspace writable; unavailable runtime/image now blocks without host fallback.
+- Fixed the workspace copy filter to preserve `.env.example` while excluding `.env` variants.
+- Added stable IASR evidence-unit IDs and source locators; model-assisted IASR validates paper/evidence IDs and verbatim excerpts and normalizes unsupported statuses to insufficient evidence.
+- Model-assisted PRI now requires supporting passages and rejects explicit unsupported novelty/field-wide-absence language.
+- Benchmark evaluation now requires explicit valid 0/1/2 labels, quarantines conflicting duplicate identities and normalizes DOI resolver URLs with DOI fields. Unjudged results are not treated as irrelevant; nDCG is withheld if top-k includes unjudged results.
+- Redacted API key and contact query values from provider diagnostics and removed raw exception strings from model-provider errors.
+- Redacted credential-like query parameters from link-validation diagnostic URLs; PRI now returns only paper IDs with exact verified passages.
+- Excluded only the active autonomous-run report folder from its nested workspace copy, preventing recursive self-copy while retaining prior reports.
+- Added synthetic adversarial tests and an offline Streamlit AppTest for all eight UI sections. Full evidence and blockers are in `TEST_EVIDENCE.md`.

@@ -8,6 +8,7 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 CFG=json.loads((HERE/"config.json").read_text())
 UA="IndependentResearchWorkspace/AutonomousCycle (+mailto:research-qa@example.org)"
+_ACTIVE_RUN_OUTPUT=None
 
 def stamp(): return dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 def write_json(p,obj): p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps(obj,indent=2,ensure_ascii=False))
@@ -25,7 +26,7 @@ def safe_slug(s): return re.sub(r"[^a-z0-9]+","-",s.lower()).strip("-")[:60] or 
 
 def workspace_copy_ignore(directory, names):
     """Exclude generated state and local credentials from an isolated copy."""
-    return set(shutil.ignore_patterns(
+    ignored=set(shutil.ignore_patterns(
         ".git", ".venv", "venv", "env", "__pycache__", "*.py[cod]", "build", "dist", "*.egg-info",
         ".pytest_cache", ".mypy_cache", ".ruff_cache", ".coverage", "htmlcov", "*.log",
         ".env", ".env.*", ".aws", ".ssh", ".azure", ".kube", ".config", ".netrc", ".npmrc", ".pypirc",
@@ -33,6 +34,15 @@ def workspace_copy_ignore(directory, names):
         "*.pem", "*.key", "*.p12", "*.pfx", "*.asc", "*.secret", "*.secrets", "*.tfstate*",
         "kubeconfig", "id_rsa*", "id_ed25519*",
     )(directory, names))
+    # Keep the checked-in, credential-free template for fresh workspace setup.
+    ignored.discard(".env.example")
+    active=Path(_ACTIVE_RUN_OUTPUT).resolve() if _ACTIVE_RUN_OUTPUT else None
+    current=Path(directory).resolve()
+    if active and active.parent==current:
+        ignored.add(active.name)
+    if active and active==current:
+        ignored.update(names)
+    return ignored
 
 def reject_symlinks(root):
     """Reject symlinks in a source tree before it is copied into an agent workspace.
@@ -82,6 +92,18 @@ def parse_agent_command(command):
     if not argv:
         raise ValueError("RESEARCH_AGENT_COMMAND must name an executable.")
     return argv
+
+def container_agent_command(runtime, image, command, workspace):
+    """Build a no-network container invocation; never execute the agent on host."""
+    if Path(runtime).name not in {"docker", "podman"}:
+        raise ValueError("Agent container runtime must be Docker or Podman.")
+    if not image or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*", image):
+        raise ValueError("RESEARCH_AGENT_CONTAINER_IMAGE must name a prebuilt image.")
+    workspace=str(Path(workspace).resolve(strict=True))
+    return [runtime,"run","--rm","-i","--network=none","--read-only","--cap-drop=ALL",
+            "--security-opt=no-new-privileges","--pids-limit=256","--memory=4g","--cpus=2",
+            "--tmpfs","/tmp:rw,nosuid,nodev,size=1g","--mount",f"type=bind,src={workspace},dst=/workspace,rw",
+            "--workdir","/workspace",image,*command]
 def source_entry(provider, record):
     return {
       "provider":provider,
@@ -116,21 +138,21 @@ def dedupe(records):
         key=(str(r.get("doi") or "").lower().replace("https://doi.org/","").strip() or re.sub(r"\W+"," ",r.get("title","").lower()).strip())
         if key and key not in seen: seen.add(key); out.append(r)
     return out
-def run_tests(workspace, out):
+def run_tests(workspace, out, runtime, image):
     env=safe_subprocess_env(workspace)
-    env["PYTHONPATH"]=str(workspace/"src")
+    env["PYTHONPATH"]="/workspace/src"
     env["DISABLE_EMBEDDINGS"]="1"
-    cmd=[sys.executable,"-m","pytest","-q","tests"]
+    cmd=container_agent_command(runtime,image,["python","-m","pytest","-q","tests"],workspace)
     if not (workspace/"tests").exists(): return {"status":"not_run","reason":"No tests directory in isolated workspace"}
     p=subprocess.run(cmd,cwd=workspace,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
     (out/"test.log").write_text(p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"test.log","command":"pytest -q tests"}
-def benchmark(workspace,out):
+def benchmark(workspace,out,runtime,image):
     # Execute existing benchmark tests; do not invent quality scores from absent gold labels.
     candidates=[workspace/"tests/test_large_scale_benchmark.py",workspace/"tests/test_multi_topic_suite.py"]
     existing=[str(p.relative_to(workspace)) for p in candidates if p.exists()]
     if not existing: return {"status":"not_run","reason":"No benchmark test modules found"}
-    p=subprocess.run([sys.executable,"-m","pytest","-q",*existing],cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+    p=subprocess.run(container_agent_command(runtime,image,["python","-m","pytest","-q",*existing],workspace),cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
     (out/"benchmark.log").write_text(p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"modules":existing,"log":"benchmark.log",
             "quality_note":"Passing benchmark code tests is not a retrieval-quality score. Gold-labelled topic runs are reported separately."}
@@ -142,6 +164,8 @@ def main():
     prompt=args.prompt if args.prompt is not None else Path(args.prompt_file).read_text()
     if not prompt.strip(): raise SystemExit("Research prompt is empty.")
     runid=stamp()+"_"+safe_slug(prompt[:70]); out=HERE/"reports"/runid; out.mkdir(parents=True)
+    global _ACTIVE_RUN_OUTPUT
+    _ACTIVE_RUN_OUTPUT=out
     stages=[]
     def stage(name,status,detail): stages.append({"stage":name,"status":status,"detail":detail})
     # 1. Research
@@ -187,19 +211,37 @@ def main():
     # 5. Build: optional coding agent adapter. Explicitly no agent = spec-only.
     build={"status":"build_not_executed","reason":"No RESEARCH_AGENT_COMMAND configured; no coding agent was invoked."}
     if args.agent_command:
-        task=("You are implementing a research improvement. Read the research report at "+str(out/"research_and_gap_report.json")+
-          ". Modify ONLY this isolated workspace: "+str(work)+". Preserve APIs. Add tests. Do not access secrets or deploy. Prompt:\n"+prompt)
         try:
             agent_argv=parse_agent_command(args.agent_command)
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
-        p=subprocess.run(agent_argv,shell=False,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
-        (out/"build_agent.log").write_text(p.stdout)
-        build={"status":"completed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"build_agent.log"}
+        runtime=shutil.which(os.getenv("RESEARCH_AGENT_CONTAINER_RUNTIME","docker"))
+        image=os.getenv("RESEARCH_AGENT_CONTAINER_IMAGE","").strip()
+        if not runtime or not image:
+            build={"status":"blocked_container_unavailable","reason":"Host execution is disabled. Configure Docker/Podman and a prebuilt RESEARCH_AGENT_CONTAINER_IMAGE; no credentials or host filesystem are passed to agents."}
+        else:
+            report_dir=work/".codex-research"; report_dir.mkdir()
+            shutil.copy2(out/"research_and_gap_report.json",report_dir/"gap_report.json")
+            task=("Implement only in /workspace. Read .codex-research/gap_report.json. Preserve APIs; add tests. "
+                  "Do not access external network, credentials, host files, or deploy. Prompt:\n"+prompt)
+            container_cmd=container_agent_command(runtime,image,agent_argv,work)
+            p=subprocess.run(container_cmd,shell=False,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+            (out/"build_agent.log").write_text(p.stdout)
+            build={"status":"completed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"build_agent.log",
+                   "isolation":{"runtime":Path(runtime).name,"network":"disabled","root_filesystem":"read_only","writable_mount":"isolated_workspace_only","credentials":"not_inherited"}}
     write_json(out/"build_result.json",build); stage("implementation",build["status"],build)
     # 6. Test and benchmark isolated workspace
-    tests=run_tests(work,out) if build["status"]=="completed" else {"status":"not_run","reason":"No code patch generated"}
-    bench=benchmark(work,out) if build["status"]=="completed" else {"status":"not_run","reason":"No code patch generated"}
+    runtime=shutil.which(os.getenv("RESEARCH_AGENT_CONTAINER_RUNTIME","docker"))
+    image=os.getenv("RESEARCH_AGENT_CONTAINER_IMAGE","").strip()
+    if build["status"]!="completed":
+        tests={"status":"not_run","reason":"No code patch generated in this run."}
+        bench={"status":"not_run","reason":"No code patch generated in this run."}
+    elif not runtime or not image:
+        tests={"status":"blocked_container_unavailable","reason":"Tests of isolated agent output are never executed on the host; Docker/Podman and an agent image are required."}
+        bench={"status":"blocked_container_unavailable","reason":"Benchmark tests require the same isolated no-network container boundary."}
+    else:
+        tests=run_tests(work,out,runtime,image)
+        bench=benchmark(work,out,runtime,image)
     stage("regression_tests",tests["status"],tests); stage("benchmark_validation",bench["status"],bench)
     # 7. Release gate
     passed=(build["status"]=="completed" and tests["status"]=="passed" and bench["status"]=="passed")

@@ -12,4 +12,47 @@ class BenchmarkTests(unittest.TestCase):
         self.assertAlmostEqual(result["metrics"]["3"]["recall_at_k_within_labelled_pool"], 2/3, places=4)
         self.assertGreater(result["metrics"]["3"]["ndcg_at_k"], 0.7)
 
+    def test_missing_or_invalid_labels_never_become_irrelevant_metrics(self):
+        result = evaluate([{"title": "Candidate"}], [{"title": "Candidate"}, {"title": "Other", "label": "many"}], (1,))
+        self.assertEqual(result["metric_status"], "unavailable_no_validated_labels")
+        self.assertEqual(result["metrics"], {})
+        self.assertEqual(result["invalid_or_unlabelled_gold_rows"], 2)
+
+    def test_doi_url_and_doi_field_deduplicate(self):
+        from sycophancy_search.benchmark import key
+        self.assertEqual(key({"doi": "10.1000/ABC"}), key({"url": "https://doi.org/10.1000/ABC"}))
+
+    def test_labels_outside_supported_scale_are_not_scored(self):
+        result = evaluate([{"title": "Candidate"}], [{"title": "Candidate", "label": 5}], (1,))
+        self.assertEqual(result["metric_status"], "unavailable_no_validated_labels")
+
+    def test_fractional_and_conflicting_duplicate_labels_are_quarantined(self):
+        result=evaluate([], [{"title":"Fractional","label":1.5},
+                             {"doi":"10.1000/conflict","title":"Same","label":2},
+                             {"url":"https://doi.org/10.1000/conflict","title":"Same version","label":0}], (1,))
+        self.assertEqual(result["gold_pool_size"],0)
+        self.assertEqual(result["conflicting_duplicate_gold_identities"],1)
+        self.assertEqual(result["invalid_or_unlabelled_gold_rows"],3)
+
+    def test_identifier_without_title_is_valid_but_unidentified_rows_are_excluded(self):
+        result=evaluate([{"doi":"10.1000/a"},{"title":" "}], [{"doi":"10.1000/a","label":2}], (1,))
+        self.assertEqual(result["gold_pool_size"],1)
+        self.assertEqual(result["metrics"]["1"]["precision_at_k"],1.0)
+        self.assertEqual(result["unidentifiable_returned_rows"],1)
+
+    def test_malformed_doi_url_falls_back_without_crashing(self):
+        from sycophancy_search.benchmark import key
+        self.assertEqual(key({"title":"Fallback title","doi":"not-a-doi","url":"https://[invalid"}),"title:fallbacktitle")
+
+    def test_unjudged_retrieved_rows_are_not_counted_as_irrelevant(self):
+        result=evaluate([{"title":"Unjudged result"},{"title":"Relevant","label":2}],
+                        [{"title":"Relevant","label":2},{"title":"Irrelevant","label":0}], (2,))
+        metrics=result["metrics"]["2"]
+        self.assertEqual(metrics["precision_at_k"],1.0)
+        self.assertEqual(metrics["judged_count_at_k"],1)
+        self.assertEqual(metrics["unjudged_count_at_k"],1)
+        self.assertEqual(metrics["judged_coverage_at_k"],0.5)
+        self.assertIsNone(metrics["ndcg_at_k"])
+        self.assertEqual(metrics["ndcg_status"],"unavailable_unjudged_or_empty_top_k_or_no_relevant_gold")
+
 if __name__ == "__main__": unittest.main()
