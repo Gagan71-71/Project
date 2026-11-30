@@ -46,3 +46,10 @@
 - **Residual boundary:** environment filtering and workspace copying do not sandbox filesystem access. A configured agent executable still has the current OS user's permissions and may read files outside the isolated copy. Only use trusted commands, or add an OS/container sandbox before allowing untrusted agent code.
 - `.gitignore` now excludes common Python environments, caches, generated build/egg-info output, logs and secret material while retaining `.env.example` and intentional source/test/benchmark fixtures.
 - Both macOS `.command` launchers have executable mode and install the editable project plus runtime requirements. Their native execution remains unverified here.
+
+
+## Cloud-agent branch security follow-up
+
+- Browser link-audit request interception is now registered at Playwright browser-context scope rather than only on the initial page. This applies the same HTTPS/exact-host allowlist and redirect checks to the separate top-level navigation page as well as the synthetic-origin fetch page.
+- Added a pure request-policy helper and regression coverage for the synthetic origin, allowlisted HTTPS, disallowed hosts, scheme downgrade, credential-bearing URLs and non-standard ports.
+- **Residual risk remains open:** DNS is checked before the browser or HTTP client connects, but the eventual connection is not pinned to the checked address. This change closes a page-scope guard bypass; it does not close DNS rebinding/TOCTOU risk or replace an enforced egress proxy/firewall.
