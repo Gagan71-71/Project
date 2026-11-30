@@ -103,3 +103,11 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Suite excluding the two sandbox-blocked API tests and two unavailable PyMuPDF tests: **406 passed, 1 skipped, 4 deselected**.
 - `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed. Offline/no-isolation package wheel build: passed (`sycophancy_ai_research_search-2.6.5.dev4-py3-none-any.whl`).
 - These local outcomes do not establish the complete suite on this machine. The audited commit's GitHub Actions matrix, which installs PDF/browser extras, is pending and must be inspected before the review is complete. Live services, expert scientific validation, native platforms, and real browser interaction remain unverified.
+
+### Audited head CI — 2026-11-30
+
+- GitHub Actions run [46482188482](https://github.com/Gagan71-71/Project/actions/runs/46482188482), audited branch head `3537e1795b3f7d3d2624e26bf9ee7f1b67086132` (all three jobs checked against this SHA).
+- Python 3.11: **411 passed, 1 warning** (27.52s); Python 3.12: **411 passed, 1 warning** (29.00s); Python 3.13: **411 passed, 1 warning** (23.48s).
+- All jobs succeeded. Each ran the full pytest suite, `compileall`, and distributable wheel build. CI installed the optional PyMuPDF, browser, OCR dependencies and Playwright Chromium; CI test logs show no browser smoke skip and the full 411 tests include both local PyMuPDF-blocked tests.
+- The test warning is PyMuPDF's deprecated `fitz` import API. GitHub Actions also reported Node.js 20 deprecation notices for the workflow actions; neither affected job conclusions.
+- This confirms deterministic CI coverage on Ubuntu/Python 3.11–3.13 for the audited head. It does not establish native macOS/Windows behavior, live provider/model security, enforced egress policy, runtime container isolation or scientific validity.
