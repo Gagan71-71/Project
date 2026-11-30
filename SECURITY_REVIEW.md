@@ -64,3 +64,10 @@
 - IASR/PRI model responses are untrusted: evidence IDs and exact quotes are checked against supplied passage units; PRI references are restricted to papers with a verified passage; unsupported IASR evidence status is downgraded to insufficient evidence, and overt unsupported novelty/field-gap claims are rejected. Quote correspondence does not prove entailment or scientific correctness.
 - Benchmark import rejects missing, malformed, fractional, out-of-scale and conflicting duplicate labels from relevance metrics; DOI URL/field variants normalize to a common key.
 - Remaining risks: generic link-check DNS pinning and proxy policy are unverified; direct provider APIs and browser clients are not container-egress restricted; workspace copy still assumes a quiescent source tree; no container runtime or browser binary was available for execution; expert and live-model validation remain outstanding. This is not a security sign-off.
+
+
+## 2026-11-30 — Immutable autonomous execution inputs
+
+- Autonomous agent, test and benchmark container images must now be referenced by a lowercase SHA-256 digest; mutable tags are rejected to prevent image drift between review and execution.
+- Workspace paths are required to resolve to an existing directory and reject commas/newlines before insertion into Docker/Podman `--mount` syntax, preventing mount-option injection through a crafted path.
+- Regression tests were added for mutable-tag rejection, digest acceptance and comma-path rejection. The new GitHub Actions run is pending; these changes are not marked test-passed until it completes.
