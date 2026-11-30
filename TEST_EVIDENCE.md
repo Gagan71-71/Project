@@ -83,6 +83,14 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Full deterministic local suite excluding two loopback API tests (sandbox socket restriction) and two PyMuPDF-dependent extraction tests: `DISABLE_EMBEDDINGS=1 python -m pytest -q -rs -k 'not test_api_health_and_bearer_auth and not test_api_rejects_project_path_traversal and not test_pymupdf_extracts_table_cells_when_layout_is_detectable and not test_pdf_figure_extraction_is_page_constrained_and_rejects_invalid_pages'` — **400 passed, 1 skipped, 4 deselected**. The two API tests were run separately outside the socket sandbox: **2 passed**. Thus 402 locally executable test cases passed; the two fitz-dependent cases remain unexecuted in this environment.
 - `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed.
 - `python -m pip wheel --no-deps --no-build-isolation --wheel-dir /private/tmp/research-workspace-wheel .`: wheel build passed. The default isolated build was also attempted but could not download build dependencies because `pypi.org` DNS is unavailable; the offline wheel build used installed setuptools 83.0.0.
-- GitHub Actions on the prior PR head passed all three supported CI Python versions. The current continuation commit still requires its own PR workflow run; no post-change CI result is claimed here.
+- GitHub Actions on the prior PR head passed all three supported CI Python versions. The current continuation commit results are recorded below.
 - Synthetic performance/scale scripts passed: `tests/stress_test_100x100.py` scored 10,000 generated records over 100 corpora with zero failures; `tests/stress_test_100_topics.py` passed all 100 synthetic topic anchors. These measure deterministic ranking behavior only, not real-world retrieval recall or semantic generalization.
 - No live providers/models, proxy-policy checks, container runtime, browser E2E, OCR accuracy benchmark, expert adjudication or native Windows validation was performed.
+
+## PR #5 follow-up GitHub Actions — 2026-11-30
+
+- Workflow run: [46479021180](https://github.com/Gagan71-71/Project/actions/runs/46479021180), head commit `02ce38c99454cf836000613590e75d5859318f21`.
+- Python 3.11: **405 passed** (27.01s); Python 3.12: **405 passed** (22.76s); Python 3.13: **405 passed** (24.23s).
+- All three CI jobs completed the full pytest suite, `compileall`, and distributable wheel build. CI installed optional PDF/OCR/browser dependencies, managed Chromium and Tesseract, so the PyMuPDF-dependent cases and browser smoke were executed in CI.
+- The only annotations were GitHub Actions Node.js 20 deprecation warnings; no test, compile or wheel failures were reported.
+- These results validate deterministic software regression on the configured Ubuntu/Python matrix. They do not close external scientific, live-provider/model, network-egress, container-runtime, native macOS/Windows, or hosted-tenancy validation gaps.

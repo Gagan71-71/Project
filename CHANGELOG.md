@@ -83,13 +83,13 @@
 
 ## 2026-11-30 — Expanded runtime validation setup
 - Declared PyMuPDF as the optional `pdf` extra and Pillow/pytesseract as the optional `ocr` extra, so optional extraction capabilities are installable through project metadata rather than only the broad requirements file.
-- Expanded GitHub Actions installation to include PDF, OCR and browser extras, install Playwright-managed Chromium and Tesseract, and then execute the existing full regression suite. This is a CI capability change; browser/OCR validation is not marked passed until the new run completes.
+- Expanded GitHub Actions installation to include PDF, OCR and browser extras, install Playwright-managed Chromium and Tesseract, and then execute the existing full regression suite. Follow-up PR #5 CI completed all tests on Python 3.11, 3.12 and 3.13.
 
 
 ## 2026-11-30 — Autonomous container input hardening
 - Require content-addressed SHA-256 digests for autonomous agent/test/benchmark images; reject mutable image tags.
 - Validate the workspace is an existing directory and reject comma/newline path characters before building Docker/Podman mount arguments.
-- Added regression tests for immutable image references and mount-path parsing. CI validation is pending.
+- Added regression tests for immutable image references and mount-path parsing. CI passed on Python 3.11, 3.12 and 3.13 (405 tests each) on PR head `02ce38c`.
 
 ## 2026-11-30 — Evidence identity validation
 - Reject duplicate or blank evidence IDs before claim verifier calls and duplicate page IDs before scientific extraction model calls.
