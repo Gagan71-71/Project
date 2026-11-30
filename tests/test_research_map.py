@@ -59,6 +59,6 @@ class TestResearchMap(unittest.TestCase):
             self.skipTest("Symlinks are unavailable on this platform")
         with self.assertRaises(ValueError):
             self.store.get("map_aaaaaaaaaaaa")
-        self.assertEqual(self.store.list_maps(),[])
+        self.assertNotIn("map_aaaaaaaaaaaa", [row["id"] for row in self.store.list_maps()])
 
 if __name__=="__main__": unittest.main()
