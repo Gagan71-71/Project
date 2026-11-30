@@ -5,10 +5,10 @@ on:
     branches:
       - main
       - engineering/source-integrity-remediation
+      - engineering/symlink-copy-hardening
   push:
     branches:
       - main
-      - "engineering/**"
   workflow_dispatch:
 
 permissions:
@@ -58,4 +58,4 @@ jobs:
             test-results/
             dist/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
