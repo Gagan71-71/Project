@@ -111,3 +111,7 @@ Synthetic and directional benchmark results inherited from the release report ar
 - All jobs succeeded. Each ran the full pytest suite, `compileall`, and distributable wheel build. CI installed the optional PyMuPDF, browser, OCR dependencies and Playwright Chromium; CI test logs show no browser smoke skip and the full 411 tests include both local PyMuPDF-blocked tests.
 - The test warning is PyMuPDF's deprecated `fitz` import API. GitHub Actions also reported Node.js 20 deprecation notices for the workflow actions; neither affected job conclusions.
 - This confirms deterministic CI coverage on Ubuntu/Python 3.11–3.13 for the audited head. It does not establish native macOS/Windows behavior, live provider/model security, enforced egress policy, runtime container isolation or scientific validity.
+
+### Final branch head documentation-only CI — 2026-11-30
+
+- After recording the audited implementation results, documentation commit `0b189ba73d1c6831996b609476accaf58b9770dd` was pushed. Its CI run [46482853570](https://github.com/Gagan71-71/Project/actions/runs/46482853570) also passed all three matrix jobs: Python 3.11 **411 passed, 1 warning** (26.98s), Python 3.12 **411 passed, 1 warning** (28.32s), Python 3.13 **411 passed, 1 warning** (19.30s). `compileall` and wheel build passed in each job. This is the final branch head; code content is unchanged from the audited implementation commit `3537e17`.
