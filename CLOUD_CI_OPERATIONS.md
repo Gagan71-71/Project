@@ -2,89 +2,68 @@
 
 ## Purpose
 
-GitHub Actions provides the first cloud execution layer for Research Workspace. It runs repeatable Python regression, compilation and wheel-build checks on GitHub-hosted Ubuntu runners. It does not provide a persistent VM, autonomous coding agent, hosted application, or continuous background process.
+Research Workspace uses GitHub-hosted Actions for repeatable, laptop-independent validation. The low-cost configuration runs tests on pull requests and changes to the default branch. It does not provision a persistent VM or run a continuously active AI agent.
 
-## Workflow
+## Low-cost regression workflow
 
 Workflow: `.github/workflows/research-workspace-ci.yml`
 
 Triggers:
-- Pull requests targeting `main` or `engineering/source-integrity-remediation`
-- Pushes to `main` and `engineering/**`
-- Manual dispatch from the GitHub Actions tab
+- Pull requests targeting `main`, `engineering/source-integrity-remediation` or `engineering/symlink-copy-hardening`
+- Pushes to `main`
+- Manual dispatch on a selected branch
 
-Matrix:
-- Python 3.11, 3.12 and 3.13
-- Editable installation with app and test extras plus `requirements.txt`
-- Full `pytest` suite
-- Python compile check
-- Wheel build
-- Test/build evidence artifact retention for 14 days
+It deliberately does not run on every push to every engineering branch. Work on feature branches is tested when a pull request is opened or updated. No recurring schedule is configured, avoiding idle runner consumption.
 
-The workflow uses read-only repository permissions and does not require application API keys. Live model/provider tests that require credentials are not enabled in this baseline workflow.
+Each run:
+- Tests Python 3.11, 3.12 and 3.13
+- Installs app and test dependencies
+- Runs the full pytest suite
+- Compiles the application and package
+- Builds a distributable wheel
+- Retains test/build artifacts for 7 days
 
-## How to run manually
+The workflow uses read-only repository permissions and does not require OpenAI API keys or other application secrets. It is the default background automation.
 
-1. Open the repository on GitHub.
-2. Select **Actions**.
-3. Select **Research Workspace CI**.
-4. Select **Run workflow** and choose the branch to validate.
-5. Inspect all three Python matrix jobs.
-6. Download the evidence artifact when a job completes.
+## Cost controls
 
-A commit or pull request should also trigger the workflow automatically. If no run appears, check whether Actions are enabled for the repository and whether organization/repository policy blocks GitHub-hosted runners.
+- GitHub-hosted runner minutes and artifact storage are subject to the repository's GitHub plan and usage allowance. Check the repository's Actions billing/usage page; this workflow is not guaranteed to be free in every account configuration.
+- No schedule, persistent VM, paid hosted database or external model endpoint is provisioned.
+- Three Python versions are tested for pull requests and default-branch pushes. If Actions usage approaches the account allowance, the matrix can be reduced to one primary Python version for ordinary PRs and retain the full matrix for release validation.
+- Artifact retention is 7 days to limit storage.
+- Concurrency cancels superseded runs on the same ref.
+- The workflow does not deploy or auto-merge.
 
-## Permissions and cost
-
-The workflow requests only `contents: read`. No cloud-provider account, VM, deployment secret, or paid third-party service is required for this CI design.
-
-GitHub-hosted runner consumption, artifact storage and included minutes depend on repository visibility and the GitHub plan. Check the repository's Actions billing/usage page before increasing frequency or adding long-running browser/live-network jobs. This change does not provision infrastructure or incur a separate server charge.
-
-## Security boundaries
-
-- CI jobs execute untrusted pull-request code; permissions remain read-only.
-- Do not add production credentials to this workflow.
-- Do not run untrusted code with deployment credentials.
-- Provider/model integration tests must use dedicated least-privilege test credentials and a separate protected workflow/environment if added later.
-- GitHub-hosted runners are ephemeral; they are not a persistent research database or worker queue.
-
-## Current validation status
-
-A real GitHub-hosted matrix run (run 6, 29 Nov 2026) successfully installed the package and dependencies on Python 3.11, 3.12 and 3.13, then exposed one dependency defect: the default TF-IDF retrieval fallback imports scikit-learn, which was not declared in the base runtime dependencies. Each matrix job reported 368 passed and 1 failed. The defect was corrected by declaring `scikit-learn>=1.4.0` in both `pyproject.toml` and `requirements.txt`. The workflow now emits JUnit XML so test results are retained as downloadable artifacts. The later corrected matrix run (run 13, GitHub Actions run ID `46282929323`, commit `87db45cc68320e12b3c83ea199cb76997d2cff44`) completed successfully: **369 tests passed on each of Python 3.11, 3.12 and 3.13**. The workflow jobs, including compilation and wheel-build steps, completed successfully. This evidence applies to the source state at that commit; it does not validate later changes on the cloud-agent branch.
-
-
-## Bounded cloud engineering agent
+## AI coding: Pro-first, no API automation by default
 
 Workflow: `.github/workflows/cloud-engineering-agent.yml`
 
-This is separate from the regression-only CI workflow. It runs on GitHub-hosted Ubuntu infrastructure after a manual **workflow_dispatch**. It does not require the user's laptop to be on.
+This workflow uses `openai/codex-action@v1`, which requires an OpenAI API key and can incur API charges. A ChatGPT Pro subscription login is not an API key and does not make this GitHub Actions API workflow free.
 
-### One-time credential setup
+To prevent accidental charges, the workflow's engineering job is disabled unless the repository variable `ENABLE_PAID_CODEX_AGENT` is explicitly set to `true`. Do not set that variable for the low-cost configuration. The workflow also requires `OPENAI_API_KEY` if deliberately enabled.
 
-1. Create an OpenAI API key in the OpenAI Platform.
-2. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**.
-3. Name the secret exactly `OPENAI_API_KEY` and paste the key as its value.
-4. Do not put the key in a file, commit, workflow YAML, issue, or chat message.
+For AI development under the Pro plan, use Codex Cloud / Codex signed in with the Pro account and assign bounded repository tasks. Those tasks use the plan's included usage and limits; they are not a continuously running agent. Start a task when work is ready, then review the proposed changes and pull request. No API key is needed for that Pro-signed-in workflow.
 
-The Codex GitHub Action requires a provider API key. A ChatGPT subscription login is not automatically a GitHub Actions credential. API usage is billed separately under the API account. Set an API usage budget/alert in the OpenAI Platform before enabling runs.
+## How to run regression manually
 
-### Start a cloud engineering run
+1. Open the repository on GitHub.
+2. Select **Actions → Research Workspace CI**.
+3. Select **Run workflow** and choose the branch.
+4. Inspect the Python 3.11, 3.12 and 3.13 jobs.
+5. Download the evidence artifacts within the 7-day retention period.
 
-1. Open **Actions → Cloud Engineering Agent**.
-2. Select **Run workflow** on branch `engineering/cloud-autonomous-build-runner`.
-3. The runner reads the repository's roadmap and selects one bounded incomplete milestone.
-4. It runs the existing regression suite, asks Codex to implement one milestone, reruns the full suite and static checks, then opens a reviewable PR if changes pass.
-5. Review the PR and its evidence. The workflow never auto-merges.
+## Security boundaries
 
-### Security and limits
+- CI jobs execute pull-request code with read-only repository permissions.
+- No production credentials are added to the regression workflow.
+- Do not run untrusted code with deployment credentials.
+- GitHub-hosted runners are ephemeral; they are not a persistent research database or worker queue.
+- The paid Codex Action is gated off by default and does not auto-merge.
+- AI-generated changes must be reviewed; green CI does not establish scientific accuracy.
 
-- Codex runs on an ephemeral GitHub-hosted Linux runner using the action's workspace permission profile and `drop-sudo` safety strategy.
-- The Codex step receives the API key through the action's secure proxy input. The GitHub write token is used only in the later publishing step.
-- The agent is instructed not to change workflows, branch protections, release credentials or deployment settings.
-- One manual dispatch performs one bounded engineering milestone; it is not an always-on worker or an unlimited autonomous loop.
-- A new run requires a separate dispatch. A recurring schedule is intentionally not enabled until API spend limits and cadence are explicitly approved.
-- CI green means automated software checks pass. It does not establish scientific accuracy or external validation.
+## Validation evidence
 
-### Current activation status
-
-The workflow and operating prompt are committed on `engineering/cloud-autonomous-build-runner`. It is **not yet activated**: the repository secret `OPENAI_API_KEY` must be configured by the repository owner. No API key is stored in this repository or supplied by this change. After the secret is added, manually dispatch the workflow. The first cloud run is the end-to-end activation test.
+- Corrected matrix run #13 (GitHub Actions run ID `46282929323`, commit `87db45cc68320e12b3c83ea199cb76997d2cff44`) passed 369 tests on each of Python 3.11, 3.12 and 3.13, including compilation and wheel build.
+- Latest verified run for the cloud-agent branch before this low-cost trigger adjustment: run ID `46334071995`, commit `46eca77d062d452d633d9adc85031d0823f78c97`. All three Python matrix jobs passed; full test suite, compile and wheel build succeeded.
+- These results apply to the commits stated. The current trigger/guard changes require their own pull-request CI run.
+- CI success is software regression evidence, not expert validation of research relevance, synthesis correctness, live scholarly provider reliability, or production readiness.
