@@ -97,9 +97,19 @@ def container_agent_command(runtime, image, command, workspace):
     """Build a no-network container invocation; never execute the agent on host."""
     if Path(runtime).name not in {"docker", "podman"}:
         raise ValueError("Agent container runtime must be Docker or Podman.")
-    if not image or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*", image):
-        raise ValueError("RESEARCH_AGENT_CONTAINER_IMAGE must name a prebuilt image.")
-    workspace=str(Path(workspace).resolve(strict=True))
+    # A mutable tag can silently change the code executed by an autonomous agent.
+    # Require a content-addressed image so the runtime cannot pull a different build
+    # under the same tag between review, test and execution.
+    if not image or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:+-]*@sha256:[a-f0-9]{64}", image):
+        raise ValueError("RESEARCH_AGENT_CONTAINER_IMAGE must be pinned by a lowercase sha256 digest.")
+    workspace_path=Path(workspace).resolve(strict=True)
+    if not workspace_path.is_dir():
+        raise ValueError("Agent workspace must be an existing directory.")
+    # Docker/Podman --mount uses comma-separated options; reject paths that could
+    # inject additional mount options into the generated argument.
+    if any(ch in str(workspace_path) for ch in (",", "\\n", "\\r")):
+        raise ValueError("Agent workspace path contains unsupported mount syntax.")
+    workspace=str(workspace_path)
     return [runtime,"run","--rm","-i","--network=none","--read-only","--cap-drop=ALL",
             "--security-opt=no-new-privileges","--pids-limit=256","--memory=4g","--cpus=2",
             "--tmpfs","/tmp:rw,nosuid,nodev,size=1g","--mount",f"type=bind,src={workspace},dst=/workspace,rw",
