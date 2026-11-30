@@ -59,7 +59,7 @@ def test_agent_command_is_argument_parsed_without_shell_semantics():
         raise AssertionError("empty agent command accepted")
 
 def test_agent_command_requires_no_network_container_and_only_workspace_mount(tmp_path):
-    command=runner.container_agent_command("/usr/bin/docker","research-agent:locked",["agent","--safe"],tmp_path)
+    command=runner.container_agent_command("/usr/bin/docker","research-agent@sha256:"+"a"*64,["agent","--safe"],tmp_path)
     assert "--network=none" in command
     assert "--read-only" in command
     assert "--cap-drop=ALL" in command
@@ -67,8 +67,21 @@ def test_agent_command_requires_no_network_container_and_only_workspace_mount(tm
     assert any(str(tmp_path.resolve()) in part and "dst=/workspace,rw" in part for part in command)
     assert command[-2:]==["agent","--safe"]
 
+
+def test_agent_image_must_be_content_pinned_and_mount_path_unambiguous(tmp_path):
+    valid="research-agent@sha256:"+"b"*64
+    assert runner.container_agent_command("docker",valid,["agent"],tmp_path)[-2] == valid
+    comma_path=tmp_path/"workspace,readonly"
+    comma_path.mkdir()
+    try:
+        runner.container_agent_command("docker",valid,["agent"],comma_path)
+    except ValueError as exc:
+        assert "mount syntax" in str(exc)
+    else:
+        raise AssertionError("comma in workspace path was accepted")
+
 def test_agent_command_rejects_unknown_runtime_or_image(tmp_path):
-    for runtime,image in (("sh", "img:1"),("docker", ""),("podman", "bad image")):
+    for runtime,image in (("sh", "img@sha256:"+"a"*64),("docker", ""),("podman", "bad image"),("docker", "research-agent:latest")):
         try:
             runner.container_agent_command(runtime,image,["agent"],tmp_path)
         except ValueError:
