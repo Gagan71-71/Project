@@ -42,3 +42,10 @@
 - Crossref update-to correction signals are surfaced with publisher confirmation requirement.
 - Discovery ranking reports access and methodological status independently; missing full text is not treated as a methodological zero.
 - App integration and scheduled monitor source-level integration checks.
+
+
+## Cloud-agent branch follow-up
+
+- Browser request policy unit tests: synthetic origin, allowlisted HTTPS, disallowed host, HTTP downgrade, hostname-suffix confusion, URL credentials and non-default port.
+- Playwright guard integration check: assert the route handler is installed at browser-context scope so the separate navigation page is covered.
+- Residual DNS rebinding test remains an external security requirement until connections are pinned or egress is enforced at the network boundary.
