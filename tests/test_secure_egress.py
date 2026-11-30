@@ -175,7 +175,7 @@ def test_invalid_content_length_is_rejected_and_response_closed(monkeypatch, con
         headers = {"Content-Length": content_length}
         closed = False
         def iter_content(self, size):
-            yield b"payload"
+            yield b'"payload"'
         def close(self):
             self.closed = True
 
@@ -199,7 +199,7 @@ def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
 
     class Response:
         status_code = 200
-        headers = {"Content-Length": "7"}
+        headers = {"Content-Length": "9"}
         closed = False
         def iter_content(self, size):
             yield b"payload"
