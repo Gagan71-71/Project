@@ -1,5 +1,9 @@
 name: Cloud Engineering Agent
 
+# Paid API-powered Codex workflow. Disabled by default.
+# To deliberately enable, set repository variable ENABLE_PAID_CODEX_AGENT=true
+# and configure OPENAI_API_KEY. ChatGPT Pro subscription usage is not an API key.
+
 on:
   workflow_dispatch:
 
@@ -9,6 +13,7 @@ concurrency:
 
 jobs:
   engineer:
+    if: vars.ENABLE_PAID_CODEX_AGENT == 'true'
     name: Implement one roadmap milestone
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -66,7 +71,7 @@ jobs:
             cloud-engineering.patch
             codex-final-message.txt
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
 
   publish:
     name: Publish reviewable pull request
