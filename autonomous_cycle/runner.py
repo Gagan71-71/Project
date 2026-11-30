@@ -107,7 +107,7 @@ def container_agent_command(runtime, image, command, workspace):
         raise ValueError("Agent workspace must be an existing directory.")
     # Docker/Podman --mount uses comma-separated options; reject paths that could
     # inject additional mount options into the generated argument.
-    if any(ch in str(workspace_path) for ch in (",", "\\n", "\\r")):
+    if any(ch in str(workspace_path) for ch in (",", "\n", "\r")):
         raise ValueError("Agent workspace path contains unsupported mount syntax.")
     workspace=str(workspace_path)
     return [runtime,"run","--rm","-i","--network=none","--read-only","--cap-drop=ALL",
