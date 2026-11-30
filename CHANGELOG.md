@@ -49,3 +49,18 @@
 - Retained full extracted page text, extraction method, table output and embedded-image inventory in the hierarchical page ledger.
 - Added project persistence for original uploaded PDFs, page-level extraction, evidence chunks and the complete multi-document evidence report from Access & Evidence.
 - Added regression tests for source/report persistence and page text retention.
+
+
+## 2026-11-30 — Browser audit request guard
+
+- Moved Playwright request interception to browser-context scope so both synthetic-origin fetches and top-level navigation requests use the same HTTPS/exact-host allowlist and public-DNS checks.
+- Added regression tests for request-policy edge cases and context-level guard registration.
+- DNS connection pinning remains unresolved; this is not a closure of G-08.
+
+
+## 2026-11-30 — Low-cost cloud execution
+- Restricted regression CI triggers to pull requests targeting the active integration branches, pushes to `main`, and manual dispatch; removed runs on every engineering-branch push.
+- Reduced test/build artifact retention from 14 to 7 days and documented GitHub Actions usage controls.
+- Gated the API-billed Codex GitHub Action behind the explicit repository variable `ENABLE_PAID_CODEX_AGENT=true`; it remains disabled by default.
+- Documented Pro-signed-in Codex Cloud as the no-API-key AI development path, with plan usage limits and manual task initiation.
+- No schedule, persistent VM, API key, paid service, or auto-merge was enabled.

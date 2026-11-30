@@ -69,3 +69,23 @@ def test_browser_runner_supports_managed_executable_paths():
     src=inspect.getsource(m.browser_engine_check)
     assert 'RESEARCH_BROWSER_{engine_name.upper()}_EXECUTABLE' in src
 
+
+
+def test_browser_request_policy_allows_only_synthetic_origin_or_allowlisted_https():
+    from sycophancy_search.browser_compatibility import browser_request_allowed
+    allowed = {"publisher.example"}
+    assert browser_request_allowed("http://research-validator.local/", allowed)
+    assert browser_request_allowed("https://publisher.example/paper", allowed)
+    assert not browser_request_allowed("http://publisher.example/paper", allowed)
+    assert not browser_request_allowed("https://evil.example/paper", allowed)
+    assert not browser_request_allowed("https://publisher.example.evil.test/", allowed)
+    assert not browser_request_allowed("https://user@publisher.example/", allowed)
+    assert not browser_request_allowed("https://publisher.example:8443/", allowed)
+
+
+def test_browser_request_guard_is_registered_on_context_for_navigation_pages():
+    import inspect
+    import sycophancy_search.browser_compatibility as module
+    source = inspect.getsource(module.browser_engine_check)
+    assert 'await context.route("**/*", guard)' in source
+    assert 'await page.route("**/*", guard)' not in source
