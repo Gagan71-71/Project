@@ -88,19 +88,7 @@ def model_post(url: str, *, headers: dict, json: dict, timeout: int):
         if 300 <= response.status_code < 400:
             response.close()
             raise SecureEgressError("Model endpoint redirects are blocked to prevent credential forwarding.")
-        length=response.headers.get("Content-Length") if response.headers else None
-        if length and int(length)>8_000_000:
-            response.close()
-            raise SecureEgressError("Model response exceeds the 8 MB response limit.")
-        body=bytearray()
-        for chunk in response.iter_content(64*1024):
-            body.extend(chunk)
-            if len(body)>8_000_000:
-                response.close()
-                raise SecureEgressError("Model response exceeds the 8 MB response limit.")
-        response._content=bytes(body)
-        response._content_consumed=True
-        return response
+        return _read_bounded_response(response, 8_000_000, "Model response exceeds the 8 MB response limit.")
     finally:
         session.close()
 
@@ -132,15 +120,6 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
             raise SecureEgressError("Outbound redirects are blocked; each destination must be checked explicitly.")
         if 300<=response.status_code<400:
             return response
-        length=response.headers.get("Content-Length") if response.headers else None
-        if length and int(length)>max_response_bytes:
-            response.close(); raise SecureEgressError("Outbound response exceeds its configured size limit.")
-        body=bytearray()
-        for chunk in response.iter_content(64*1024):
-            body.extend(chunk)
-            if len(body)>max_response_bytes:
-                response.close(); raise SecureEgressError("Outbound response exceeds its configured size limit.")
-        response._content=bytes(body); response._content_consumed=True
-        return response
+        return _read_bounded_response(response, max_response_bytes, "Outbound response exceeds its configured size limit.")
     finally:
         session.close()

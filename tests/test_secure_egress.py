@@ -162,3 +162,61 @@ def test_real_provider_get_uses_proxy_and_does_not_follow_proxy_redirect(monkeyp
         server.shutdown(); server.server_close(); thread.join(timeout=2)
     assert accepted and accepted[0].startswith("CONNECT api.crossref.org:443 HTTP/")
 
+
+
+@pytest.mark.parametrize("content_length", ["not-a-number", "-1"])
+def test_invalid_content_length_is_rejected_and_response_closed(monkeypatch, content_length):
+    import sycophancy_search.secure_egress as egress
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
+
+    class Response:
+        status_code = 200
+        headers = {"Content-Length": content_length}
+        closed = False
+        def iter_content(self, size):
+            yield b"payload"
+        def close(self):
+            self.closed = True
+
+    response = Response()
+    class Session:
+        def post(self, *args, **kwargs):
+            return response
+        def close(self):
+            pass
+    monkeypatch.setattr(egress.requests, "Session", Session)
+
+    with pytest.raises(SecureEgressError, match="invalid Content-Length"):
+        model_post("https://model.example/v1/chat/completions", headers={}, json={}, timeout=1)
+    assert response.closed
+
+
+def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
+
+    class Response:
+        status_code = 200
+        headers = {"Content-Length": "7"}
+        closed = False
+        def iter_content(self, size):
+            yield b"payload"
+        def close(self):
+            self.closed = True
+        def json(self):
+            import json
+            return json.loads(self._content)
+
+    response = Response()
+    class Session:
+        def post(self, *args, **kwargs):
+            return response
+        def close(self):
+            pass
+    monkeypatch.setattr(egress.requests, "Session", Session)
+
+    result = model_post("https://model.example/v1/chat/completions", headers={}, json={}, timeout=1)
+    assert response.closed
+    assert result.json() == "payload"
