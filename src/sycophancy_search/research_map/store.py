@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, os, tempfile
+import json, os, tempfile, re
 from pathlib import Path
 from typing import Any
 from .models import ResearchMap, ResearchNode, ResearchEdge, now
@@ -11,9 +11,12 @@ class ResearchMapStore:
         self.directory.mkdir(parents=True, exist_ok=True)
 
     def _path(self, map_id: str) -> Path:
-        if not map_id.replace("_", "").isalnum():
+        if not re.fullmatch(r"map_[0-9a-f]{12}", str(map_id or "")):
             raise ValueError("Invalid map id")
-        return self.directory / f"{map_id}.json"
+        target = self.directory / f"{map_id}.json"
+        if target.is_symlink():
+            raise ValueError("Research map files cannot be symlinks")
+        return target
 
     def save(self, research_map: ResearchMap) -> None:
         research_map.validate()
@@ -35,6 +38,8 @@ class ResearchMapStore:
     def list_maps(self) -> list[dict[str, Any]]:
         rows=[]
         for p in self.directory.glob("*.json"):
+            if p.is_symlink():
+                continue
             try:
                 with p.open(encoding="utf-8") as f: d=json.load(f)
                 rows.append({"id":d["id"],"title":d["title"],"updated_at":d.get("updated_at"),
