@@ -687,26 +687,28 @@ elif page=="Research Map":
                     st.write("Graph edges:", graph.get("diagnostics", {}).get("citation_edges_in_corpus", len(graph.get("edges", []))))
                     st.write("Retraction/correction flags:", len(monitor.get("retraction_or_correction_flags", [])))
                     st.caption("A record disappearing from a search is not evidence of retraction. Flags are surfaced only when returned metadata explicitly contains a retraction/correction field.")
-                    st.markdown("#### Live publication-status checks")
-                    st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
-                    currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
-                    if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
-                        currency_rows=[]
-                        with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
-                            for item in currency_candidates:
-                                try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
-                                except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
-                        currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
-                        STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
-                        st.session_state["currency_result_"+str(pid)]=currency_payload
-                    currency_result=st.session_state.get("currency_result_"+str(pid))
-                    if currency_result:
-                        st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
-                        st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
                     st.session_state["last_citation_graph_artifact"] = graph_artifact["id"]
                     st.session_state["last_literature_monitor_artifact"] = monitor_artifact["id"]
                 except Exception as exc:
                     st.error(f"Citation graph refresh failed: {type(exc).__name__}: {exc}")
+            # Keep publication checks independent of the refresh button so they remain
+            # available on subsequent Streamlit reruns.
+            st.markdown("#### Live publication-status checks")
+            st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
+            currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
+            if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
+                currency_rows=[]
+                with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
+                    for item in currency_candidates:
+                        try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
+                        except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
+                currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
+                STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
+                st.session_state["currency_result_"+str(pid)]=currency_payload
+            currency_result=st.session_state.get("currency_result_"+str(pid))
+            if currency_result:
+                st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
+                st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
             st.markdown("#### Saved papers")
             for item in p.get("saved_items",[]):
                 st.write("• **"+item.get("title","Untitled")+"**")
