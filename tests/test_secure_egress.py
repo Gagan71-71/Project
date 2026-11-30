@@ -202,7 +202,7 @@ def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
         headers = {"Content-Length": "9"}
         closed = False
         def iter_content(self, size):
-            yield b"payload"
+            yield bytes([34]) + b"payload" + bytes([34])
         def close(self):
             self.closed = True
         def json(self):

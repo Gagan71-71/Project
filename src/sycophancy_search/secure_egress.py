@@ -76,6 +76,35 @@ def validate_model_endpoint(endpoint: str, *, resolve_public_dns: bool = True) -
     return endpoint.strip().rstrip("/")
 
 
+
+def _read_bounded_response(response, max_response_bytes: int, size_error: str):
+    """Read a streamed response within a hard byte limit and always release it."""
+    try:
+        raw_length = response.headers.get("Content-Length") if response.headers else None
+        if raw_length is not None:
+            try:
+                declared_length = int(raw_length)
+            except (TypeError, ValueError):
+                raise SecureEgressError("Outbound response has an invalid Content-Length header.") from None
+            if declared_length < 0:
+                raise SecureEgressError("Outbound response has an invalid Content-Length header.")
+            if declared_length > max_response_bytes:
+                raise SecureEgressError(size_error)
+        body = bytearray()
+        for chunk in response.iter_content(64 * 1024):
+            if not chunk:
+                continue
+            body.extend(chunk)
+            if len(body) > max_response_bytes:
+                raise SecureEgressError(size_error)
+        response._content = bytes(body)
+        response._content_consumed = True
+        response.close()
+        return response
+    except Exception:
+        response.close()
+        raise
+
 def model_post(url: str, *, headers: dict, json: dict, timeout: int):
     """POST through the managed proxy, with ambient proxies and redirects disabled."""
     proxy = configured_public_egress_proxy()
