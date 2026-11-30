@@ -6,6 +6,7 @@ on:
       - main
       - engineering/source-integrity-remediation
       - engineering/symlink-copy-hardening
+      - engineering/cloud-autonomous-build-runner
   push:
     branches:
       - main
