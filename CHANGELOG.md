@@ -80,3 +80,7 @@
 
 ## 2026-11-30 — Engineering CI activation
 - Corrected the regression workflow's pull-request base-branch filter to include `engineering/cloud-autonomous-build-runner`, the target branch used by PR #5. This ensures the engineering PR receives the Python 3.11/3.12/3.13 regression matrix, compile check and wheel build instead of silently missing the CI workflow.
+
+## 2026-11-30 — Expanded runtime validation setup
+- Declared PyMuPDF as the optional `pdf` extra and Pillow/pytesseract as the optional `ocr` extra, so optional extraction capabilities are installable through project metadata rather than only the broad requirements file.
+- Expanded GitHub Actions installation to include PDF, OCR and browser extras, install Playwright-managed Chromium and Tesseract, and then execute the existing full regression suite. This is a CI capability change; browser/OCR validation is not marked passed until the new run completes.
