@@ -1,21 +1,20 @@
 from __future__ import annotations
-import json, urllib.parse, urllib.request, urllib.error
+import json, urllib.parse
 from .analysis import retraction_signals
+from ..secure_egress import managed_get
 
 _ALLOWED={"api.crossref.org","api.openalex.org"}
 def _get_json(url: str, timeout: int=12):
     from urllib.parse import urlsplit
     p=urlsplit(url)
     if p.scheme!="https" or p.hostname not in _ALLOWED: raise ValueError("Unapproved metadata endpoint")
-    req=urllib.request.Request(url,headers={"User-Agent":"ResearchIntelligence/0.1 (scholarly metadata check)","Accept":"application/json"})
+    r=managed_get(url,allowed_hosts=_ALLOWED,headers={"User-Agent":"ResearchIntelligence/0.1 (scholarly metadata check)","Accept":"application/json"},
+                  timeout=timeout,max_response_bytes=1_000_000)
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as r:
-            raw=r.read(1_000_001)
-            if len(raw)>1_000_000: raise ValueError("Metadata response exceeded size limit")
-            return json.loads(raw.decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code==404:return None
-        raise
+        if r.status_code==404:return None
+        r.raise_for_status()
+        return json.loads(r.content.decode("utf-8"))
+    finally:r.close()
 
 def check_retraction_by_doi(doi: str) -> dict:
     doi=doi.strip()

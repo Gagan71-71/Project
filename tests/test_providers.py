@@ -5,9 +5,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from sycophancy_search.providers import search_openalex, search_crossref, search_semantic_scholar
 
 class FakeResponse:
-    def __init__(self, payload): self.payload = payload
+    def __init__(self, payload, status_code=200, headers=None):
+        self.payload = payload; self.status_code = status_code; self.headers = headers or {}
     def raise_for_status(self): pass
     def json(self): return self.payload
+    def close(self): pass
 
 class ProviderTests(unittest.TestCase):
     def test_provider_diagnostics_redact_api_keys_and_email_values(self):
@@ -16,28 +18,42 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("private@example.org", _redact_url("https://api.example/work?api_key=secret-token&mailto=private@example.org"))
         self.assertNotIn("secret-token", _redact_text("GET https://api.example/work?api_key=secret-token"))
 
-    @patch("sycophancy_search.providers.requests.get")
-    def test_openalex_abstract_reconstruction(self, get):
-        get.return_value = FakeResponse({"results":[{"title":"LLM Sycophancy", "doi":"https://doi.org/10.1/test", "publication_year":2025,
+    def _provider_session(self, response):
+        factory=patch("sycophancy_search.providers.requests.Session")
+        session_factory=factory.start(); self.addCleanup(factory.stop)
+        session=session_factory.return_value
+        session.get.return_value=response
+        env=patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY":"http://proxy.example:8080"})
+        env.start(); self.addCleanup(env.stop)
+        dns=patch("sycophancy_search.providers.validate_public_host")
+        dns.start(); self.addCleanup(dns.stop)
+        for target in ("sycophancy_search.providers._cache_get", "sycophancy_search.providers._cache_put"):
+            cache=patch(target,return_value=None); cache.start(); self.addCleanup(cache.stop)
+        return session
+
+    def test_openalex_abstract_reconstruction(self):
+        response=FakeResponse({"results":[{"title":"LLM Sycophancy", "doi":"https://doi.org/10.1/test", "publication_year":2025,
             "authorships":[], "abstract_inverted_index":{"Language":[0],"models":[1],"agree":[2]}, "keywords":[], "primary_location":{}, "ids":{}, "cited_by_count":2, "referenced_works":[], "is_retracted":True, "updated_date":"2026-11-20"}]})
-        rows = search_openalex("Sycophancy in AI")
+        session=self._provider_session(response)
+        rows=search_openalex("Sycophancy in AI")
         self.assertEqual(rows[0]["abstract"], "Language models agree")
         self.assertEqual(rows[0]["doi"], "10.1/test")
         self.assertTrue(rows[0]["is_retracted"])
         self.assertEqual(rows[0]["updated_date"], "2026-11-20")
+        self.assertFalse(session.trust_env)
+        self.assertEqual(session.get.call_args.kwargs["proxies"], {"https":"http://proxy.example:8080"})
+        self.assertFalse(session.get.call_args.kwargs["allow_redirects"])
 
-    @patch("sycophancy_search.providers.requests.get")
-    def test_crossref_normalization(self, get):
-        get.return_value = FakeResponse({"message":{"items":[{"title":["Sycophancy in LLMs"],"DOI":"10.2/x","abstract":"<jats:p>LLM sycophancy</jats:p>","published":{"date-parts":[[2026]]},"author":[],"URL":"https://doi.org/10.2/x", "update-to":[{"type":"retraction"}] }]}})
-        rows = search_crossref("Sycophancy in AI")
+    def test_crossref_normalization(self):
+        self._provider_session(FakeResponse({"message":{"items":[{"title":["Sycophancy in LLMs"],"DOI":"10.2/x","abstract":"<jats:p>LLM sycophancy</jats:p>","published":{"date-parts":[[2026]]},"author":[],"URL":"https://doi.org/10.2/x", "update-to":[{"type":"retraction"}]}]}}))
+        rows=search_crossref("Sycophancy in AI")
         self.assertEqual(rows[0]["year"], 2026)
         self.assertIn("LLM sycophancy", rows[0]["abstract"])
         self.assertEqual(rows[0]["crossref_update_to"][0]["type"], "retraction")
 
-    @patch("sycophancy_search.providers.requests.get")
-    def test_semantic_scholar_mapping(self, get):
-        get.return_value = FakeResponse({"data":[{"title":"Sycophancy","abstract":"LLM agreement","year":2025,"authors":[{"name":"A"}],"externalIds":{"DOI":"10.3/x"},"url":"https://example.org","citationCount":3,"fieldsOfStudy":["Computer Science"],"paperId":"abc"}]})
-        rows = search_semantic_scholar("Sycophancy in AI")
+    def test_semantic_scholar_mapping(self):
+        self._provider_session(FakeResponse({"data":[{"title":"Sycophancy","abstract":"LLM agreement","year":2025,"authors":[{"name":"A"}],"externalIds":{"DOI":"10.3/x"},"url":"https://example.org","citationCount":3,"fieldsOfStudy":["Computer Science"],"paperId":"abc"}]}))
+        rows=search_semantic_scholar("Sycophancy in AI")
         self.assertEqual(rows[0]["semantic_scholar_id"], "abc")
         self.assertEqual(rows[0]["doi"], "10.3/x")
 
@@ -54,5 +70,28 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(diagnostics[0]["status"], "zero_results")
         self.assertEqual(diagnostics[1]["status"], "error")
         self.assertIn("offline", diagnostics[1]["error"])
+
+    def test_provider_redirect_is_blocked_and_proxy_is_mandatory(self):
+        from sycophancy_search.providers import _request
+        session=self._provider_session(FakeResponse({},302,{"Location":"https://attacker.example/steal"}))
+        with self.assertRaisesRegex(RuntimeError,"redirects are blocked"):
+            _request("https://api.openalex.org/works",params={"api_key":"secret-provider-key"},cache=False)
+        session.get.assert_called_once()
+        with patch.dict("os.environ",{},clear=True), patch("sycophancy_search.providers.requests.Session") as factory:
+            with self.assertRaisesRegex(RuntimeError,"SYCO_PUBLIC_EGRESS_PROXY"):
+                _request("https://api.openalex.org/works",cache=False)
+            factory.assert_not_called()
+
+    def test_provider_http_errors_do_not_expose_query_secrets(self):
+        from sycophancy_search.providers import _request, _REQUEST_EVENTS
+        import requests
+        class ErrorResponse(FakeResponse):
+            def raise_for_status(self):
+                raise requests.HTTPError("request failed at https://api.openalex.org/works?api_key=supersecret")
+        self._provider_session(ErrorResponse({})); _REQUEST_EVENTS.clear()
+        with self.assertRaises(RuntimeError) as raised:
+            _request("https://api.openalex.org/works",params={"api_key":"supersecret"},cache=False)
+        self.assertNotIn("supersecret",str(raised.exception))
+        self.assertNotIn("supersecret",repr(_REQUEST_EVENTS))
 
 if __name__ == "__main__": unittest.main()

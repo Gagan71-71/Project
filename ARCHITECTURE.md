@@ -35,3 +35,6 @@ Workspace root contains `projects/`, `chats/`, `documents/` and `monitors/`. JSO
 
 ### Evidence and backup boundary audit (2026-11-30)
 Model-assisted PRI/IASR receives passage-bearing evidence units only; title metadata lacking a passage locator is excluded from claim grounding. Duplicate papers are checked using canonical DOI/OpenAlex identities. Workspace backup refuses symlinks. Restore validates portable path names and collisions, checks archive integrity, and preflights destination conflicts before writing. This reduces local integrity risks but does not make filesystem writes transactional against external concurrent mutation or establish native-platform behavior.
+
+### Managed outbound requests (2026-11-30)
+Provider, model, metadata, citation and link-audit requests use managed HTTPS transport requiring `SYCO_PUBLIC_EGRESS_PROXY`, with `trust_env=False`, bounded bodies and disabled automatic redirects. Exact allowlists apply to fixed provider/registry clients; redirects requiring browser/citation traversal are checked one hop at a time. Local DNS is checked for public answers, but the connection is resolved by the proxy and is not pinned to the checked answer. The proxy must enforce destination policy at connect time. Current tests verify routing through a controlled local proxy, not the enforcement behavior of a real egress gateway.

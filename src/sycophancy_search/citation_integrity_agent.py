@@ -2,6 +2,8 @@ from __future__ import annotations
 import json, re, urllib.parse, urllib.request, urllib.error, socket, ipaddress
 from dataclasses import dataclass, asdict
 from typing import Any
+from .secure_egress import managed_get
+from .link_validation import redact_url
 
 ALLOWED_HOSTS = {
     "api.crossref.org", "api.openalex.org", "api.datacite.org", "export.arxiv.org",
@@ -52,38 +54,31 @@ def _safe_url(url: str) -> bool:
     except ValueError:
         return True
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
 def inspect_endpoint(url: str, *, follow_redirects: bool = True) -> HttpResult:
     """Check endpoint with bounded, allowlisted HTTPS redirects. Never treats HTTP 200 as proof of paper identity."""
     if not _safe_url(url):
-        return HttpResult(url, None, None, None, "not_checked_unsafe_or_unapproved_url",
+        return HttpResult(redact_url(url), None, None, None, "not_checked_unsafe_or_unapproved_url",
                           "not_assessed", [], "URL failed HTTPS/host allowlist validation")
-    chain=[]; current=url; opener=urllib.request.build_opener(_NoRedirect)
+    chain=[]; current=url
     for _ in range(MAX_REDIRECTS + 1):
         if not _safe_url(current):
-            return HttpResult(url, current, None, None, "blocked_redirect_target",
+            return HttpResult(redact_url(url), redact_url(current), None, None, "blocked_redirect_target",
                               "not_assessed", chain, "Redirect target is not allowlisted HTTPS")
-        req=urllib.request.Request(current, headers={
+        headers={
             "User-Agent":"CitationIntegrityAgent/1.0 (research link verification)",
             "Accept":"text/html,application/xhtml+xml,application/json,application/pdf;q=0.9,*/*;q=0.5"
-        }, method="GET")
+        }
         try:
-            try:
-                resp=opener.open(req, timeout=TIMEOUT)
-                status=resp.status; headers=resp.headers
-                body=resp.read(MAX_BYTES+1)
-                resp.close()
-                location=None
-            except urllib.error.HTTPError as e:
-                status=e.code; headers=e.headers
-                body=e.read(MAX_BYTES+1); location=e.headers.get("Location")
-            ctype=(headers.get("Content-Type","").split(";")[0].strip().lower() or None)
+            resp=managed_get(current,allowed_hosts=ALLOWED_HOSTS,headers=headers,timeout=TIMEOUT,
+                             max_response_bytes=MAX_BYTES,allow_redirect_response=True)
+            status=resp.status_code; response_headers=resp.headers
+            body=resp.content if not (300<=status<400) else b""
+            location=response_headers.get("Location") if 300<=status<400 else None
+            resp.close()
+            ctype=(response_headers.get("Content-Type","").split(";")[0].strip().lower() or None)
             if status in (301,302,303,307,308) and location and follow_redirects:
                 nxt=urllib.parse.urljoin(current, location)
-                chain.append(nxt)
+                chain.append(redact_url(nxt))
                 current=nxt
                 continue
             if status in (301,302,303,307,308):
@@ -116,24 +111,23 @@ def inspect_endpoint(url: str, *, follow_redirects: bool = True) -> HttpResult:
             title=None
             m=re.search(r"<title[^>]*>(.*?)</title>",sample[:50000],re.I|re.S)
             if m: title=re.sub(r"\s+"," ",re.sub(r"<[^>]+>","",m.group(1))).strip()[:300]
-            return HttpResult(url,current,status,ctype,access,readability,chain,None,title)
-        except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as e:
-            return HttpResult(url,current,None,None,"network_unreachable","not_assessed",chain,
-                              f"{type(e).__name__}: {str(e)[:180]}")
-    return HttpResult(url,current,None,None,"redirect_limit_exceeded","not_assessed",chain,
+            return HttpResult(redact_url(url),redact_url(current),status,ctype,access,readability,chain,None,title)
+        except Exception as e:
+            return HttpResult(redact_url(url),redact_url(current),None,None,"network_unreachable","not_assessed",
+                              chain,type(e).__name__)
+    return HttpResult(redact_url(url),redact_url(current),None,None,"redirect_limit_exceeded","not_assessed",chain,
                       "More than the permitted redirect count")
 
 def _request_json(url: str) -> tuple[int|None, dict[str,Any]|None, str|None]:
     if not _safe_url(url): return None,None,"unsafe URL"
-    req=urllib.request.Request(url,headers={"User-Agent":"CitationIntegrityAgent/1.0","Accept":"application/json"})
     try:
-        opener=urllib.request.build_opener(_NoRedirect)
-        with opener.open(req,timeout=TIMEOUT) as r:
-            raw=r.read(MAX_BYTES+1)
-            if len(raw)>MAX_BYTES: return r.status,None,"response too large"
-            return r.status,json.loads(raw.decode("utf-8")),None
-    except urllib.error.HTTPError as e: return e.code,None,None
-    except Exception as e: return None,None,f"{type(e).__name__}: {str(e)[:180]}"
+        r=managed_get(url,allowed_hosts=ALLOWED_HOSTS,headers={"User-Agent":"CitationIntegrityAgent/1.0","Accept":"application/json"},timeout=TIMEOUT,max_response_bytes=MAX_BYTES)
+        try:
+            if r.status_code==404:return 404,None,None
+            r.raise_for_status()
+            return r.status_code,json.loads(r.content.decode("utf-8")),None
+        finally:r.close()
+    except Exception as e: return None,None,type(e).__name__
 
 def _crossref(doi: str):
     url="https://api.crossref.org/works/"+urllib.parse.quote(doi,safe="/:;()._-")
@@ -173,9 +167,8 @@ def _arxiv(aid: str):
     # arXiv API is Atom XML; parse the XML response directly.
     try:
         import xml.etree.ElementTree as ET
-        req=urllib.request.Request(url,headers={"User-Agent":"CitationIntegrityAgent/1.0"})
-        with urllib.request.urlopen(req,timeout=TIMEOUT) as r: raw=r.read(MAX_BYTES+1)
-        if len(raw)>MAX_BYTES: raise ValueError("response too large")
+        r=managed_get(url,allowed_hosts=ALLOWED_HOSTS,headers={"User-Agent":"CitationIntegrityAgent/1.0"},timeout=TIMEOUT,max_response_bytes=MAX_BYTES)
+        r.raise_for_status(); raw=r.content; r.close()
         root=ET.fromstring(raw)
         ns={"a":"http://www.w3.org/2005/Atom"}
         entry=root.find("a:entry",ns)

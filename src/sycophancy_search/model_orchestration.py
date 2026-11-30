@@ -7,7 +7,7 @@ from __future__ import annotations
 import json, os, re, hashlib, base64, math
 from typing import Any
 from pathlib import Path
-import requests
+from .secure_egress import model_post, validate_model_endpoint
 
 class ModelConfigurationError(RuntimeError): pass
 class ModelResponseError(RuntimeError): pass
@@ -20,8 +20,10 @@ class OpenAICompatibleClient:
         self.timeout=timeout
         if not (self.endpoint and self.api_key and self.model):
             raise ModelConfigurationError('Configure RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL.')
-        if not self.endpoint.startswith('https://'):
-            raise ModelConfigurationError('Model endpoint must use HTTPS.')
+        try:
+            validate_model_endpoint(self.endpoint, resolve_public_dns=False)
+        except RuntimeError as exc:
+            raise ModelConfigurationError(str(exc)) from None
 
     @property
     def completion_url(self):
@@ -32,7 +34,7 @@ class OpenAICompatibleClient:
             {'role':'system','content':system},
             {'role':'user','content':json.dumps(payload,ensure_ascii=False)}]}
         try:
-            response=requests.post(self.completion_url,headers={
+            response=model_post(self.completion_url,headers={
                 'Authorization':'Bearer '+self.api_key,'Content-Type':'application/json'},json=body,timeout=self.timeout)
             response.raise_for_status()
             outer=response.json()
@@ -59,7 +61,7 @@ class OpenAICompatibleClient:
         body={"model":self.model,"temperature":0,"response_format":{"type":"json_object"},"messages":[
             {"role":"system","content":system},{"role":"user","content":content}]}
         try:
-            response=requests.post(self.completion_url,headers={"Authorization":"Bearer "+self.api_key,
+            response=model_post(self.completion_url,headers={"Authorization":"Bearer "+self.api_key,
                 "Content-Type":"application/json"},json=body,timeout=self.timeout)
             response.raise_for_status(); result=json.loads(response.json()["choices"][0]["message"]["content"])
             if not isinstance(result,dict): raise ValueError("Expected JSON object")
@@ -72,7 +74,7 @@ class OpenAICompatibleClient:
             {'role':'system','content':system},
             {'role':'user','content':json.dumps(payload,ensure_ascii=False)}]}
         try:
-            response=requests.post(self.completion_url,headers={
+            response=model_post(self.completion_url,headers={
                 'Authorization':'Bearer '+self.api_key,'Content-Type':'application/json'},json=body,timeout=self.timeout)
             response.raise_for_status()
             text=response.json()['choices'][0]['message']['content']

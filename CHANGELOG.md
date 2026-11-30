@@ -103,3 +103,9 @@
 - Prevented title-only bibliographic metadata from grounding model-assisted PRI/IASR results and canonicalized common DOI/OpenAlex aliases for duplicate detection.
 - Backup creation now rejects symlinks. Restore now rejects Unicode/case path collisions, Windows-reserved/non-portable names and archive file/ancestor conflicts, and preflights existing parent-file conflicts before writing.
 - Regression coverage added for the discovered cases. Local environment and pending audited-head CI evidence are recorded in `TEST_EVIDENCE.md`; this entry does not claim the full suite passed locally.
+
+## 2026-11-30 — Phase 2 egress and validation continuation
+
+- Routed model, scholarly-provider, access-resolution, publication-currency, metadata, citation-integrity, browser-audit, benchmark and autonomous metadata requests through explicit proxy-managed transports; disabled ambient proxy inheritance and automatic redirects where credentials or fixed API origins are involved; added response-size limits and sanitized provider errors.
+- Added egress configuration guidance and regression cases for no-proxy blocking, DNS resolution order, redirect behavior, response bounds, secret redaction and actual process-to-local-policy-proxy TCP routing.
+- This hardening is partial: the actual policy gateway, its DNS rebinding enforcement, real model/provider requests, container runtime, independent research evaluation, representative PDF corpus and complete browser/platform workflows were unavailable. See `TEST_EVIDENCE.md`.

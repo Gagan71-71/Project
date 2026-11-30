@@ -8,10 +8,11 @@ from sycophancy_search.ranker import score_papers
 
 
 class FakeResponse:
-    def __init__(self, payload, status=200): self.payload, self.status_code = payload, status
+    def __init__(self, payload, status=200): self.payload, self.status_code, self.closed = payload, status, False
     def raise_for_status(self):
         if self.status_code >= 400: raise RuntimeError(f"HTTP {self.status_code}")
     def json(self): return self.payload
+    def close(self): self.closed = True
 
 
 class AccessSession:
@@ -184,3 +185,38 @@ def test_workspace_persists_multi_document_report_and_source_pdf(tmp_path):
     assert "improved outcomes" in source_saved["payload"]["full_text"]
     report_saved=next(x for x in saved["artifacts"] if x["id"]==report["id"])
     assert report_saved["payload"]["evidence_register"]
+
+
+def test_default_access_resolver_uses_managed_egress(monkeypatch):
+    from sycophancy_search import secure_egress
+    response=FakeResponse({"results":[]})
+    calls=[]
+    def managed(url, **kwargs):
+        calls.append((url,kwargs)); return response
+    monkeypatch.setattr(secure_egress,"managed_get",managed)
+    from sycophancy_search.access_resolver import _get_json
+    assert _get_json("https://api.openalex.org/works") == {"results":[]}
+    assert calls[0][1]["allowed_hosts"] == {"api.openalex.org","api.crossref.org","www.ebi.ac.uk","api.unpaywall.org"}
+    assert response.closed
+
+
+def test_default_currency_lookup_uses_managed_egress(monkeypatch):
+    from sycophancy_search import secure_egress
+    calls=[]; response=FakeResponse({"message":{}})
+    def managed(url, **kwargs):
+        calls.append((url,kwargs)); return response
+    monkeypatch.setattr(secure_egress,"managed_get",managed)
+    from sycophancy_search.research_currency import _get
+    assert _get("https://api.crossref.org/works/10.1234/abc",timeout=7).json() == {"message":{}}
+    assert calls[0][1]["allowed_hosts"] == {"api.crossref.org","api.openalex.org","eutils.ncbi.nlm.nih.gov"}
+    assert calls[0][1]["timeout"] == 7
+
+
+def test_access_error_does_not_echo_unpaywall_email():
+    class FailingUnpaywall(AccessSession):
+        def get(self,url,**kwargs):
+            if "api.unpaywall.org" in url:
+                raise RuntimeError("request URL contained researcher@example.org")
+            return super().get(url,**kwargs)
+    result=resolve_paper_access({"doi":"10.1234/abc"},email="researcher@example.org",session=FailingUnpaywall())
+    assert "researcher@example.org" not in repr(result["errors"])

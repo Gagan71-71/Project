@@ -30,9 +30,31 @@ def test_browser_sampling_includes_http_failures():
 def test_tier1_empty_input(): assert tier1([],set(),2,1,1,100)==[]
 def test_tier1_reports_http_only(monkeypatch):
     import sycophancy_search.browser_compatibility as m
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(m,"_http_check",lambda *a:{"http_state":"reachable","http_status":200})
     r=tier1(["https://example.com/"],{"example.com"},1,1,1,100)
     assert r[0]["http_state"]=="reachable" and "cors" not in r[0]
+
+def test_browser_audit_fails_closed_without_managed_proxy(monkeypatch):
+    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY",raising=False)
+    r=tier1(["https://example.com/?access_token=secret"],{"example.com"},1,1,1,100)
+    assert r[0]["http_state"]=="blocked_egress_proxy_unconfigured"
+    assert "secret" not in r[0]["url"]
+
+def test_browser_http_check_uses_managed_proxy_and_redacts_query_secrets(monkeypatch):
+    from unittest.mock import MagicMock
+    import sycophancy_search.browser_compatibility as m
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY","http://proxy.example:8080")
+    monkeypatch.setattr(m,"validate_host",lambda *a:None)
+    response=MagicMock(status_code=200,headers={"content-type":"text/html","content-length":"2"})
+    response.iter_content.return_value=[b"ok"]
+    session=MagicMock(); session.get.return_value=response
+    monkeypatch.setattr(m.requests,"Session",lambda:session)
+    result=m._http_check("https://example.com/?access_token=never-print",{"example.com"},2,3,100)
+    assert session.trust_env is False
+    assert session.get.call_args.kwargs["proxies"]=={"https":"http://proxy.example:8080"}
+    assert session.get.call_args.kwargs["allow_redirects"] is False
+    assert "never-print" not in result["final_url"]
 def test_redirect_to_unallowlisted_host_rejected(monkeypatch):
     _public_dns(monkeypatch)
     # Host validation is performed at every redirect hop; an unlisted host fails.

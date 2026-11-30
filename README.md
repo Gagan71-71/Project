@@ -65,6 +65,8 @@ python -m pytest -q
 
 Set `OPENALEX_MAILTO` to an email address to identify polite API use. Optional `SEMANTIC_SCHOLAR_API_KEY` increases Semantic Scholar rate limits.
 
+External provider, model and link-audit requests require `SYCO_PUBLIC_EGRESS_PROXY` in the local environment. Configure an operator-managed HTTP(S) proxy that enforces public-address-only egress, including blocking loopback, private, link-local, reserved and cloud metadata destinations. The app ignores ambient proxy variables, validates DNS answers as defense in depth and blocks automatic redirects. It does not pin DNS answers to the proxy's connection; proxy policy enforcement is required to prevent rebinding at connection time. See `.env.example` and `SECURITY_REVIEW.md`.
+
 ## Benchmarking Scopus AI
 1. Run the exact query `Sycophancy in AI` in Scopus AI.
 2. Export the result list with title, DOI, abstract and year if your subscription permits. If export is unavailable, paste the first N titles/DOIs into a CSV with the same columns.

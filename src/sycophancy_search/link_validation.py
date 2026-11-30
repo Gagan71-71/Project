@@ -10,11 +10,20 @@ from difflib import SequenceMatcher
 from urllib.parse import quote, urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 
 UA="SycophancyAIResearchEngine/2.1 (research metadata validation)"
-SESSION=requests.Session()
-SESSION.headers.update({"User-Agent":UA,"Accept":"application/json, text/html,*/*"})
 EGRESS_SESSION=requests.Session()
 EGRESS_SESSION.trust_env=False
 EGRESS_SESSION.headers.update({"User-Agent":UA,"Accept":"application/json, text/html,*/*"})
+
+def _metadata_json(url, timeout):
+    from .secure_egress import managed_get
+    hosts={"api.crossref.org","api.datacite.org","api.openalex.org"}
+    response=managed_get(url,allowed_hosts=hosts,headers={"User-Agent":UA,"Accept":"application/json"},
+                        timeout=timeout,max_response_bytes=8_000_000)
+    try:
+        if response.status_code==404:return response.status_code,{}
+        response.raise_for_status()
+        return response.status_code,response.json()
+    finally:response.close()
 
 def redact_url(url):
     """Remove credential-like query values before URLs enter diagnostics or reports."""
@@ -90,7 +99,11 @@ def request_status(url, timeout=12, retries=2):
     """
     if not url:
         return {"status":"missing_or_invalid_url","http_status":None,"final_url":""}
-    proxy=os.getenv("SYCO_PUBLIC_EGRESS_PROXY","").strip()
+    from .secure_egress import configured_public_egress_proxy, SecureEgressError
+    try:
+        proxy=configured_public_egress_proxy()
+    except SecureEgressError:
+        proxy=""
     if not proxy:
         from urllib.parse import urlsplit
         try:
@@ -144,14 +157,13 @@ def verify_doi(doi, expected_title="", timeout=12):
         return {"doi_status":"missing","doi":""}
     url="https://api.crossref.org/works/"+quote(doi,safe="/")
     try:
-        r=SESSION.get(url,timeout=timeout)
-        if r.status_code==404:
+        status,msg=_metadata_json(url,timeout)
+        if status==404:
             # Crossref does not register every DOI; check DataCite before rejecting.
-            dr=SESSION.get("https://api.datacite.org/dois/"+quote(doi,safe="/"),timeout=timeout)
-            if dr.status_code==404:
+            dr_status,dr_obj=_metadata_json("https://api.datacite.org/dois/"+quote(doi,safe="/"),timeout)
+            if dr_status==404:
                 return {"doi_status":"not_found_crossref_or_datacite","doi":doi}
-            dr.raise_for_status()
-            attrs=dr.json().get("data",{}).get("attributes",{})
+            attrs=dr_obj.get("data",{}).get("attributes",{})
             titles=attrs.get("titles") or []
             actual=titles[0].get("title","") if titles else ""
             sim=title_similarity(expected_title,actual) if expected_title else None
@@ -159,8 +171,7 @@ def verify_doi(doi, expected_title="", timeout=12):
             return {"doi_status":"verified_datacite" if matched else "title_mismatch",
                     "doi":doi,"registry_title":actual,"title_similarity":round(sim,3) if sim is not None else None,
                     "publisher":attrs.get("publisher","")}
-        r.raise_for_status()
-        msg=r.json().get("message",{})
+        msg=msg.get("message",{})
         titles=msg.get("title") or []
         actual=titles[0] if titles else ""
         sim=title_similarity(expected_title,actual) if expected_title else None
@@ -168,14 +179,15 @@ def verify_doi(doi, expected_title="", timeout=12):
         return {"doi_status":"verified" if matched else "title_mismatch",
                 "doi":doi,"crossref_title":actual,"title_similarity":round(sim,3) if sim is not None else None,
                 "crossref_url":msg.get("URL",""),"publisher":msg.get("publisher","")}
-    except requests.RequestException as e:
+    except Exception as e:
         return {"doi_status":"unknown_network_error","doi":doi,"error":type(e).__name__}
 
 def resolve_title_crossref(title, timeout=12):
     try:
-        r=SESSION.get("https://api.crossref.org/works",params={"query.title":title,"rows":3},timeout=timeout)
-        r.raise_for_status()
-        items=r.json().get("message",{}).get("items",[])
+        from requests import Request
+        url=Request("GET","https://api.crossref.org/works",params={"query.title":title,"rows":3}).prepare().url
+        _,obj=_metadata_json(url,timeout)
+        items=obj.get("message",{}).get("items",[])
         if not items: return {"resolution_status":"not_found"}
         best=max(items,key=lambda x:title_similarity(title,(x.get("title") or [""])[0]))
         actual=(best.get("title") or [""])[0]
@@ -183,7 +195,7 @@ def resolve_title_crossref(title, timeout=12):
         return {"resolution_status":"resolved" if sim>=0.88 else "low_title_match",
                 "resolved_doi":best.get("DOI",""),"resolved_title":actual,
                 "title_similarity":round(sim,3),"crossref_url":best.get("URL","")}
-    except requests.RequestException as e:
+    except Exception as e:
         return {"resolution_status":"unknown_network_error","error":type(e).__name__}
 
 def validate_row(row, title_key="title", doi_key="doi", url_key="url", timeout=12):
@@ -240,11 +252,11 @@ def verify_live_candidate(paper, timeout=12):
         if paper.get("url"): candidate_urls.append(str(paper["url"]))
         # Crossref's deposited full-text or resource URLs can be useful fallbacks.
         try:
-            rr=SESSION.get("https://api.crossref.org/works/"+quote(doi,safe="/"),timeout=timeout)
-            if rr.ok:
-                for item in rr.json().get("message",{}).get("link",[])[:3]:
+            rr_status,rr_obj=_metadata_json("https://api.crossref.org/works/"+quote(doi,safe="/"),timeout)
+            if 200<=rr_status<300:
+                for item in rr_obj.get("message",{}).get("link",[])[:3]:
                     if item.get("URL"): candidate_urls.append(item["URL"])
-        except requests.RequestException:
+        except Exception:
             pass
         checked=[]
         for url in list(dict.fromkeys(candidate_urls)):
@@ -264,8 +276,8 @@ def verify_live_candidate(paper, timeout=12):
         try:
             oid_short=oid.rstrip("/").rsplit("/",1)[-1]
             api_url="https://api.openalex.org/works/"+oid_short
-            r=SESSION.get(api_url,timeout=timeout); r.raise_for_status()
-            actual=r.json().get("title","")
+            _,record=_metadata_json(api_url,timeout)
+            actual=record.get("title","")
             sim=title_similarity(title,actual)
             if sim<0.88:
                 paper.update(verification_status="rejected_openalex_title_mismatch",verification_title_similarity=round(sim,3))
@@ -282,7 +294,7 @@ def verify_live_candidate(paper, timeout=12):
                     return paper
             paper["verification_status"]="rejected_no_reachable_landing_link"
             return None
-        except requests.RequestException as e:
+        except Exception as e:
             paper["verification_status"]="unverified_network_"+type(e).__name__
             return None
     resolved=resolve_title_crossref(title,timeout)

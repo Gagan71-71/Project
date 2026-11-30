@@ -1,14 +1,15 @@
 """Conservative parser for publisher/repository licence evidence; no legal clearance."""
 from __future__ import annotations
-import argparse,json,re,socket,ipaddress,time
+import argparse,json,re,time
 from urllib.parse import urljoin,urlsplit
-import requests
 from html.parser import HTMLParser
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
 from sycophancy_search.browser_compatibility import normalize_url,validate_host
+from sycophancy_search.secure_egress import managed_get,configured_public_egress_proxy
+from sycophancy_search.link_validation import redact_url
 
 class LicenceHTML(HTMLParser):
     def __init__(self): super().__init__(); self.evidence=[]; self.links=[]
@@ -49,22 +50,19 @@ def inspect_page(page):
             'disclaimer':summary['disclaimer']}
 
 def fetch_live(url,allow_hosts,timeout=10,max_bytes=1_000_000):
+    configured_public_egress_proxy()
     current=normalize_url(url); history=[]
     for _ in range(6):
         host=urlsplit(current).hostname or ''; validate_host(host,allow_hosts)
-        response=requests.get(current,headers={'User-Agent':'IndependentResearchWorkspace-LicenceAudit/1.0','Accept':'text/html'},timeout=timeout,allow_redirects=False,stream=True)
+        response=managed_get(current,allowed_hosts=allow_hosts,headers={'User-Agent':'IndependentResearchWorkspace-LicenceAudit/1.0','Accept':'text/html'},timeout=timeout,max_response_bytes=max_bytes,allow_redirect_response=True)
         if response.status_code in (301,302,303,307,308):
             loc=response.headers.get('location'); response.close()
             if not loc: raise ValueError('redirect missing Location header')
-            current=normalize_url(urljoin(current,loc)); history.append(current); continue
-        response.raise_for_status(); chunks=[]; total=0
-        for chunk in response.iter_content(16384):
-            total+=len(chunk)
-            if total>max_bytes: response.close(); raise ValueError('publisher page exceeds 1 MB limit')
-            chunks.append(chunk)
-        ctype=response.headers.get('content-type',''); status=response.status_code; final=response.url; response.close()
+            current=normalize_url(urljoin(current,loc)); history.append(redact_url(current)); continue
+        response.raise_for_status(); body=response.content
+        ctype=response.headers.get('content-type',''); status=response.status_code; final=redact_url(current); response.close()
         if 'html' not in ctype.lower(): raise ValueError('response is not HTML')
-        return b''.join(chunks).decode('utf-8','replace'),{'http_status':status,'final_url':final,'content_type':ctype,'redirects':history}
+        return body.decode('utf-8','replace'),{'http_status':status,'final_url':final,'content_type':ctype,'redirects':history}
     raise ValueError('redirect limit exceeded')
 
 def main():
@@ -75,9 +73,9 @@ def main():
         if a.live:
             try:
                 html,meta=fetch_live(page['url'],set(x.lower() for x in a.allow_host)); current['html']=html; current['fetch_metadata']=meta
-                live_evidence.append({'case_id':page.get('case_id'),'url':page['url'],'fetch':meta,'html_sha256':__import__('hashlib').sha256(html.encode()).hexdigest(),'fetched_unix':int(time.time())})
+                live_evidence.append({'case_id':page.get('case_id'),'url':redact_url(page['url']),'fetch':meta,'html_sha256':__import__('hashlib').sha256(html.encode()).hexdigest(),'fetched_unix':int(time.time())})
             except Exception as exc:
-                results.append({'case_id':page.get('case_id'),'url':page.get('url'),'licence_state':'NOT_VERIFIED','fetch_error':type(exc).__name__+': '+str(exc)[:300]}); continue
+                results.append({'case_id':page.get('case_id'),'url':redact_url(page.get('url') or ''),'licence_state':'NOT_VERIFIED','fetch_error':type(exc).__name__}); continue
         results.append(inspect_page(current))
     report={'mode':'live_allowlisted_fetch' if a.live else 'fixture_or_saved_HTML_parse','records':len(results),'results':results,'live_fetch_evidence':live_evidence,
             'limitations':['Fixture mode parses saved HTML; live mode fetches only explicitly allowlisted HTTPS publisher/repository hosts and archives URL, timestamp, response headers and HTML hash.',

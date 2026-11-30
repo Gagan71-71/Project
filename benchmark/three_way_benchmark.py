@@ -5,6 +5,7 @@ import pandas as pd
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from sycophancy_search.ranker import score_papers
 from sycophancy_search.link_validation import validate_row
+from sycophancy_search.secure_egress import managed_get
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"benchmark"
@@ -114,9 +115,10 @@ def main():
         ranked.to_csv(DATA/(platform.lower().replace(" ","_").replace(".","")+"_common_reranked.csv"),index=False)
     summary=pd.DataFrame(summaries)
     if args.verify_links:
-        import requests
         try:
-            requests.get("https://api.crossref.org/works?rows=1",timeout=5).raise_for_status()
+            response=managed_get("https://api.crossref.org/works?rows=1",allowed_hosts={"api.crossref.org"},
+                                 timeout=5,max_response_bytes=1_000_000)
+            response.raise_for_status(); response.close()
             network_ok=True
         except Exception:
             network_ok=False

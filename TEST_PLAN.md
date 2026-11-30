@@ -64,3 +64,11 @@
 - Benchmark fixture metrics may use explicit prior screening labels only when clearly marked directional; no benchmark score represents expert ground truth without adjudicated labels.
 - The Playwright smoke test uses the managed Chromium path when installed. Full UI E2E still requires a browser binary and a permitted local Streamlit bind.
 - Pre-merge audit regressions: title-only evidence cannot ground PRI/IASR; DOI/OpenAlex aliases are duplicate identities; backup refuses symlinks; restore rejects case/Unicode collisions, reserved names, file/ancestor conflicts and existing parent-file conflicts before any write.
+
+## Phase 2 security/real-world acceptance (2026-11-30)
+
+- For each outbound request class (provider, model, metadata, citation, browser audit), verify absent proxy gives zero socket/DNS/provider activity; configured proxy is the only connection target; environment proxy variables cannot override it; redirects are rejected or individually revalidated; bodies are bounded; secret-bearing errors/diagnostics are redacted. Deterministic mocks are supplementary; actual local proxy TCP tests prove process-to-proxy routing only. Real gateway tests must separately prove gateway-side public-IP enforcement and rebinding resistance.
+- Container acceptance: execute the configured SHA-256 image under Docker/Podman and inspect network, root filesystem, capability, no-new-privileges, resource, mount and host-access behaviors. Missing runtime/image is a blocked result, not a pass.
+- Scientific acceptance: use independent labels and a preregistered annotation guide; report P@5/P@10, R@10, nDCG@10, support precision, unsupported-claim rate, duplicate P/R, and inter-annotator agreement with sample sizes and disagreement resolution.
+- PDF acceptance: manually verify examples by document stratum (born-digital, scan, columns, tables, figures, references/supplements, poor scan); report text/OCR and page/citation provenance accuracy against truth. Synthetic PDF fixtures test code paths only.
+- Browser acceptance: complete upload, extraction, search, filter, evidence review, export, persistence and recovery in Chromium and WebKit; cover local macOS and Windows launch where available. This run only rendered local UI screens and is not full workflow acceptance.

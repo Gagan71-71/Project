@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from sycophancy_search.strict_screen import screen_paper
 from sycophancy_search.engine import merge_records
 from sycophancy_search.link_validation import clean_doi, title_similarity, verify_doi, request_status, verify_live_candidate
+from sycophancy_search import integrity
 
 class V21QualityTests(unittest.TestCase):
     def test_public_link_policy_fails_closed_without_managed_egress_proxy(self):
@@ -62,11 +63,9 @@ class V21QualityTests(unittest.TestCase):
         self.assertEqual(clean_doi("https://doi.org/10.1000/ABC"),"10.1000/ABC")
         self.assertGreater(title_similarity("Sycophancy in LLMs","Sycophancy in LLMs"),0.99)
 
-    @patch("sycophancy_search.link_validation.SESSION.get")
+    @patch("sycophancy_search.link_validation._metadata_json")
     def test_doi_verified_only_after_registry_title_match(self,get):
-        resp=MagicMock(status_code=200)
-        resp.json.return_value={"message":{"title":["Sycophancy in large language models"],"URL":"https://publisher.example/paper","publisher":"Test"}}
-        get.return_value=resp
+        get.return_value=(200,{"message":{"title":["Sycophancy in large language models"],"URL":"https://publisher.example/paper","publisher":"Test"}})
         out=verify_doi("10.1234/test","Sycophancy in large language models")
         self.assertEqual(out["doi_status"],"verified")
 

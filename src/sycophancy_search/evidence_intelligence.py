@@ -145,15 +145,18 @@ class OpenAICompatibleVerifier:
     """Optional structured passage-level NLI adapter. Requires explicit env config."""
     def __init__(self, endpoint:str|None=None, api_key:str|None=None, model:str|None=None, timeout:int=45):
         import os
+        from .secure_egress import validate_model_endpoint
         self.endpoint=(endpoint or os.getenv("RESEARCH_LLM_ENDPOINT","")).rstrip("/")
         self.api_key=api_key or os.getenv("RESEARCH_LLM_API_KEY","")
         self.model=model or os.getenv("RESEARCH_LLM_MODEL","")
         self.timeout=timeout
         if not (self.endpoint and self.api_key and self.model):
             raise ValueError("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL")
+        validate_model_endpoint(self.endpoint, resolve_public_dns=False)
 
     def __call__(self, claim:str, item:EvidenceItem)->dict[str,Any]:
-        import requests, json
+        import json
+        from .secure_egress import model_post
         payload={"model":self.model,"temperature":0,"response_format":{"type":"json_object"},
           "messages":[
             {"role":"system","content":(
@@ -166,7 +169,7 @@ class OpenAICompatibleVerifier:
             {"role":"user","content":json.dumps({"claim":claim,"passage":item.text,"paper_title":item.title,"paper_id":item.paper_id},ensure_ascii=False)}
           ]}
         url=self.endpoint if self.endpoint.endswith("/chat/completions") else self.endpoint+"/chat/completions"
-        r=requests.post(url,headers={"Authorization":"Bearer "+self.api_key,
+        r=model_post(url,headers={"Authorization":"Bearer "+self.api_key,
           "Content-Type":"application/json"},json=payload,timeout=self.timeout)
         r.raise_for_status()
         obj=json.loads(r.json()["choices"][0]["message"]["content"])

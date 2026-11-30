@@ -12,11 +12,20 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
 import requests
+from .secure_egress import configured_public_egress_proxy, validate_public_host
 
 UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
 CACHE_PATH = Path(os.getenv("SYCO_SEARCH_CACHE", str(Path.home() / ".sycophancy_search" / "http_cache.sqlite3")))
 CACHE_TTL = int(os.getenv("SYCO_SEARCH_CACHE_TTL", "86400"))
 RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
+ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semanticscholar.org",
+                          "export.arxiv.org", "www.ebi.ac.uk"}
+
+
+class ProviderRequestError(RuntimeError):
+    """Sanitized provider failure safe to surface to callers."""
+
+
 # Per-search request telemetry. Cleared by search_all before each provider call.
 _REQUEST_EVENTS = []
 
@@ -67,7 +76,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     if headers: h.update(headers)
     request_url = requests.Request("GET", url, params=params).prepare().url
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
-    host = request_url.split("/", 3)[2]
+    parts = urlsplit(request_url)
+    host = (parts.hostname or "").lower().rstrip(".")
     started = time.perf_counter()
     event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
              "attempts": 0, "elapsed_ms": 0, "error": ""}
@@ -77,12 +87,25 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
             _REQUEST_EVENTS.append(event)
             return hit
+    if parts.scheme.lower() != "https" or host not in ALLOWED_PROVIDER_HOSTS or parts.port not in (None, 443) or parts.username or parts.password:
+        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
+                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
+    proxy = configured_public_egress_proxy()
+    validate_public_host(host, 443)
+    session = requests.Session()
+    session.trust_env = False
     last = None
     for attempt in range(4):
         event["attempts"] = attempt + 1
         try:
-            response = requests.get(url, params=params, headers=h, timeout=timeout)
+            response = session.get(url, params=params, headers=h, timeout=timeout,
+                                   proxies={"https":proxy}, allow_redirects=False)
             event["http_status"] = getattr(response, "status_code", None)
+            if 300 <= getattr(response, "status_code", 200) < 400:
+                response.close()
+                raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding")
             if getattr(response, "status_code", 200) in RETRYABLE:
                 if attempt == 3:
                     response.raise_for_status()
@@ -108,13 +131,21 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                 event["error"] = f"{type(exc).__name__}"
                 event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
                 _REQUEST_EVENTS.append(event)
-                raise
+                raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
             time.sleep(min(12.0, (2 ** attempt) + random.random()))
+        except ProviderRequestError as exc:
+            event["error"] = type(exc).__name__
+            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            _REQUEST_EVENTS.append(event)
+            raise
         except Exception as exc:
             event["error"] = f"{type(exc).__name__}"
             event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
             _REQUEST_EVENTS.append(event)
-            raise
+            raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+        finally:
+            # Keep no open sockets after this bounded request attempt.
+            session.close()
     event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
     _REQUEST_EVENTS.append(event)
     if last: raise last

@@ -6,7 +6,11 @@ never proves paper identity. Network/access failures are INCONCLUSIVE, not fake.
 from __future__ import annotations
 import re
 from urllib.parse import quote, urlparse
-from .link_validation import SESSION, clean_doi, title_similarity, request_status, redact_url
+from .link_validation import clean_doi, title_similarity, request_status, redact_url
+from .secure_egress import managed_get
+
+REGISTRY_HOSTS={"api.crossref.org","api.datacite.org","api.openalex.org","api.semanticscholar.org",
+                "export.arxiv.org","eutils.ncbi.nlm.nih.gov"}
 
 ARXIV_RE=re.compile(r'^(?:\d{4}\.\d{4,5})(?:v\d+)?$',re.I)
 PMID_RE=re.compile(r'^\d{1,9}$')
@@ -43,7 +47,11 @@ def classify_identifiers(record):
     return out
 
 def _json_get(url, timeout):
-    r=SESSION.get(url,timeout=timeout); r.raise_for_status(); return r.json()
+    r=managed_get(url,allowed_hosts=REGISTRY_HOSTS,timeout=timeout,max_response_bytes=8_000_000)
+    try:
+        r.raise_for_status()
+        return r.json()
+    finally:r.close()
 
 def verify_identifier(kind, value, expected_title="", timeout=12):
     value=str(value or "").strip()
@@ -66,8 +74,11 @@ def verify_identifier(kind, value, expected_title="", timeout=12):
                 else: raise ce
         elif kind=="arxiv_id":
             aid=value.removesuffix(".pdf")
-            r=SESSION.get("https://export.arxiv.org/api/query",params={"id_list":aid},timeout=timeout)
-            r.raise_for_status(); xml=r.text
+            from requests import Request
+            url=Request("GET","https://export.arxiv.org/api/query",params={"id_list":aid}).prepare().url
+            r=managed_get(url,allowed_hosts=REGISTRY_HOSTS,timeout=timeout,max_response_bytes=8_000_000)
+            try:r.raise_for_status(); xml=r.text
+            finally:r.close()
             entries=re.findall(r'<entry>(.*?)</entry>',xml,re.S)
             if not entries: return {"status":"not_found","identifier":aid,"registry":"arXiv"}
             m=re.search(r'<title>(.*?)</title>',entries[0],re.S)

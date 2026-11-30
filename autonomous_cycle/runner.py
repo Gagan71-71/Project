@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Auditable research -> validate -> build -> test -> benchmark -> local publish cycle."""
 from __future__ import annotations
-import argparse, csv, datetime as dt, hashlib, json, os, re, shlex, shutil, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
+import argparse, csv, datetime as dt, hashlib, json, os, re, shlex, shutil, subprocess, sys, time, urllib.parse
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
+sys.path.insert(0,str(ROOT/"src"))
+from sycophancy_search.secure_egress import managed_get
 CFG=json.loads((HERE/"config.json").read_text())
 UA="IndependentResearchWorkspace/AutonomousCycle (+mailto:research-qa@example.org)"
 _ACTIVE_RUN_OUTPUT=None
@@ -18,10 +20,14 @@ def sha(p):
         for b in iter(lambda:f.read(1024*1024),b""): h.update(b)
     return h.hexdigest()
 def get_json(url, timeout=20):
-    req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"application/json"})
-    with urllib.request.urlopen(req,timeout=timeout) as r:
-        if r.status != 200: raise RuntimeError(f"HTTP {r.status}")
-        return json.loads(r.read(8_000_000).decode("utf-8","replace"))
+    allowed={"api.openalex.org","api.crossref.org","api.semanticscholar.org"}
+    response=managed_get(url,allowed_hosts=allowed,headers={"User-Agent":UA,"Accept":"application/json"},
+                         timeout=timeout,max_response_bytes=8_000_000)
+    try:
+        response.raise_for_status()
+        return json.loads(response.content.decode("utf-8","replace"))
+    finally:
+        response.close()
 def safe_slug(s): return re.sub(r"[^a-z0-9]+","-",s.lower()).strip("-")[:60] or "research-cycle"
 
 def workspace_copy_ignore(directory, names):
