@@ -49,3 +49,10 @@
 - Retained full extracted page text, extraction method, table output and embedded-image inventory in the hierarchical page ledger.
 - Added project persistence for original uploaded PDFs, page-level extraction, evidence chunks and the complete multi-document evidence report from Access & Evidence.
 - Added regression tests for source/report persistence and page text retention.
+
+
+## 2026-11-30 — Browser audit request guard
+
+- Moved Playwright request interception to browser-context scope so both synthetic-origin fetches and top-level navigation requests use the same HTTPS/exact-host allowlist and public-DNS checks.
+- Added regression tests for request-policy edge cases and context-level guard registration.
+- DNS connection pinning remains unresolved; this is not a closure of G-08.
