@@ -88,3 +88,10 @@ The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CUR
 | Benchmark validity | Improved | Metrics are withheld with no explicit valid labels; conflicting duplicate identities are quarantined; DOI resolver URLs normalize with DOI fields |
 | Real corpus benchmarking | Blocked for relevance metrics | Existing equal-top-50 review file has 131 unreviewed rows and no labels. Consensus/Scopus files contain prior screening labels, not independent expert ground truth |
 | Retrieval, persistence and UI | Existing capability retained | No evidence supports changing optional embedding/reranker defaults. Local persistence/concurrency tests run; Playwright Chromium binary is absent |
+
+
+## 2026-11-30 — Autonomous container input hardening
+- **Implemented:** Container image references are content-pinned by lowercase SHA-256 digest; mutable tags are rejected.
+- **Implemented:** Workspace path must resolve to an existing directory; comma/newline characters are rejected before forming Docker/Podman mount options.
+- **Added:** Regression tests for digest enforcement and mount-path injection rejection.
+- **Validation:** GitHub Actions for commit `e7f3f1d` is pending at the time of this update. Do not treat the new tests as passed until the workflow completes.
