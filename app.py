@@ -758,7 +758,7 @@ elif page=="Research Map":
         with tabs[2]:
             st.subheader("Research graph")
             st.caption("Build a persistent, editable map from a saved paper. Add PRI directions, nested questions and supporting papers; every change is saved locally with an event history.")
-            map_store = ResearchMapStore(Path(__file__).parent/"data"/"research_maps")
+            map_store = ResearchMapStore(Path(__file__).parent/"data"/"research_maps"/pid)
             map_service = ResearchMapService(map_store)
             saved_papers = p.get("saved_items", [])
             if saved_papers:
@@ -777,7 +777,7 @@ elif page=="Research Map":
             maps = map_store.list_maps()
             active_map_id = st.session_state.get("active_research_map_id")
             if maps:
-                map_options = {f"{x['title']} · {x['node_count']} nodes": x["id"] for x in maps}
+                map_options = {f"{x['title']} · {x['node_count']} nodes · {x['id'][-6:]}": x["id"] for x in maps}
                 selected_map_label = st.selectbox("Open research map", list(map_options),
                     index=next((i for i,v in enumerate(map_options.values()) if v == active_map_id), 0),
                     key="research_map_open_"+str(pid))
