@@ -43,6 +43,10 @@ def lexical_candidate_score(claim: str, evidence: str) -> float:
 def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int=10,
                         retriever: Any=None) -> list[dict[str, Any]]:
     """Use semantic retriever if provided; otherwise transparent lexical candidates."""
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+        raise ValueError("top_k must be a non-negative integer")
+    if top_k == 0:
+        return []
     items=list(evidence)
     if retriever is not None:
         # Caller may provide a fitted EvidenceRetriever; only matching evidence IDs survive.
@@ -58,7 +62,7 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
     scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
     scored.sort(key=lambda z:z[0],reverse=True)
     return [{**asdict(x),"candidate_score":round(s,6),"candidate_method":"lexical_fallback"}
-            for s,x in scored[:max(1,top_k)]]
+            for s,x in scored[:top_k]]
 
 def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str, Any]:
     if not isinstance(result,dict): raise ValueError("Verifier must return an object")
@@ -104,6 +108,12 @@ class EvidenceIntelligence:
                      top_k:int=10, retriever:Any=None) -> dict[str,Any]:
         if not claim or not claim.strip(): raise ValueError("Claim cannot be empty")
         items=[x if isinstance(x,EvidenceItem) else EvidenceItem.from_dict(x) for x in evidence]
+        ids=[x.evidence_id for x in items]
+        if any(not value.strip() for value in ids):
+            raise ValueError("Evidence IDs must be non-empty")
+        if len(ids)!=len(set(ids)):
+            raise ValueError("Evidence IDs must be unique within a claim assessment")
+        items=[x for x in items if x.text.strip()]
         candidates=retrieve_candidates(claim,items,top_k,retriever)
         if self.verifier is None:
             return {"claim":claim,"verdict":"insufficient_evidence","confidence":0.0,

@@ -90,3 +90,10 @@
 - Require content-addressed SHA-256 digests for autonomous agent/test/benchmark images; reject mutable image tags.
 - Validate the workspace is an existing directory and reject comma/newline path characters before building Docker/Podman mount arguments.
 - Added regression tests for immutable image references and mount-path parsing. CI validation is pending.
+
+## 2026-11-30 — Evidence identity validation
+- Reject duplicate or blank evidence IDs before claim verifier calls and duplicate page IDs before scientific extraction model calls.
+- Reject duplicate paper identifiers before IASR/PRI model calls so a later record cannot overwrite an earlier record's evidence map.
+- Filter blank evidence passages and honor a zero candidate limit without promoting a result; reject negative and non-integer candidate limits.
+- Added tests for duplicate source IDs, duplicate paper identities, empty passages and zero/invalid candidate limits.
+- Backup restore now verifies all ZIP member CRCs before writing any files, rejects duplicate normalized paths and disallows backslashes in archive paths; tests verify corrupt archives cannot partially restore.

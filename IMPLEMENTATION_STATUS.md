@@ -89,6 +89,17 @@ The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CUR
 | Real corpus benchmarking | Blocked for relevance metrics | Existing equal-top-50 review file has 131 unreviewed rows and no labels. Consensus/Scopus files contain prior screening labels, not independent expert ground truth |
 | Retrieval, persistence and UI | Existing capability retained | No evidence supports changing optional embedding/reranker defaults. Local persistence/concurrency tests run; Playwright Chromium binary is absent |
 
+## PR #5 evidence identity hardening — 2026-11-30
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Claim evidence identity | Implemented | Duplicate or blank IDs are rejected before verifier attribution; blank passages are not sent to a verifier |
+| Model extraction source identity | Implemented | Duplicate source evidence IDs are rejected before model calls, avoiding page-provenance overwrite |
+| IASR/PRI corpus identity | Implemented | Duplicate paper IDs are rejected before model calls, preventing per-paper evidence maps from overwriting records |
+| Candidate limit | Implemented | `top_k=0` yields no candidate passages and abstains; negative or non-integer limits are rejected |
+| Backup restore integrity | Implemented | ZIP CRCs are checked before writes; duplicate and non-portable paths are rejected before restore |
+| Regression evidence | Executed locally | Full locally executable suite: 400 passed, 1 skipped, 4 environment-dependent tests deselected; API tests separately 2 passed outside socket sandbox. PyMuPDF-dependent tests remain unavailable locally |
+
 
 ## 2026-11-30 — Autonomous container input hardening
 - **Implemented:** Container image references are content-pinned by lowercase SHA-256 digest; mutable tags are rejected.

@@ -27,6 +27,8 @@ Research question → provider retrieval → ranking/interpretation → project 
 - Generic publisher-link checks fail closed unless an explicit `SYCO_PUBLIC_EGRESS_PROXY` is configured. URL syntax and DNS results are checked and redirects are revalidated; the proxy must itself enforce public-address-only egress because local DNS validation is not connection pinning. Browser and fixed-provider clients are separate egress paths.
 - IASR evidence units carry deterministic IDs and source field/sentence plus available page, section, table and figure locators. Model-assisted IASR and PRI accept only supplied evidence IDs with exact quoted substrings; this establishes traceability, not scientific support accuracy.
 - Benchmark relevance metrics are withheld when no valid explicit 0/1/2 labels are present. The Engine dataset has no independent labels, and Consensus/Scopus prior screening labels remain directional rather than expert ground truth.
+- Evidence assessment and scientific extraction reject duplicate evidence or paper identifiers at model boundaries rather than resolving ambiguous citations through last-write-wins maps. Empty evidence passages are excluded from claim verification; a zero candidate limit returns no candidates.
+- Backup restore validates member CRCs before writing, rejects duplicate normalized paths and requires portable forward-slash paths to avoid partial restores and cross-platform path ambiguity.
 
 ## Persistence
 Workspace root contains `projects/`, `chats/`, `documents/` and `monitors/`. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.

@@ -65,6 +65,14 @@
 - Benchmark import rejects missing, malformed, fractional, out-of-scale and conflicting duplicate labels from relevance metrics; DOI URL/field variants normalize to a common key.
 - Remaining risks: generic link-check DNS pinning and proxy policy are unverified; direct provider APIs and browser clients are not container-egress restricted; workspace copy still assumes a quiescent source tree; no container runtime or browser binary was available for execution; expert and live-model validation remain outstanding. This is not a security sign-off.
 
+## 2026-11-30 — Evidence identity ambiguity
+
+- Claim assessment rejects blank and duplicate evidence IDs before invoking a verifier. Blank text passages are filtered from verification, and `top_k=0` produces no candidates.
+- Scientific page extraction rejects duplicate evidence IDs before calling a configured model, preventing the source-ID lookup from silently selecting the last page with that ID.
+- IASR and PRI reject duplicate paper identifiers before model calls, preventing per-paper evidence maps from silently overwriting records.
+- These guards protect citation attribution and provenance only; they do not establish that a cited passage entails a scientific claim. Regression evidence and local dependency limitations are recorded in `TEST_EVIDENCE.md`.
+- Backup restore now checks every member CRC before the first filesystem write, and rejects duplicate normalized entry names and backslash-based paths before restoring. Existing path, symlink, entry-count and expanded-size checks remain in force.
+
 
 ## 2026-11-30 — Immutable autonomous execution inputs
 

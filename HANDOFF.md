@@ -50,3 +50,11 @@ The Phase 1.4 codebase received a further engineering pass. Workspace JSON read-
 - UI integration: Streamlit AppTest covered eight sections in a temporary copy with no `.env`. Browser E2E was not run because Playwright Chromium is not installed. No provider/model API, paid workflow or production action was used.
 - Exact regression commands and results, synthetic versus corpus checks, and blockers are recorded in `TEST_EVIDENCE.md`. PyMuPDF, Docker/Podman, browser runtime, expert labels, verified proxy policy and live-provider access remain blockers for their respective validation layers.
 - Delivery: commits and a reviewable pull request must be created from `engineering/codex-backlog-handoff` against `engineering/cloud-autonomous-build-runner`; do not merge or deploy. The coding environment is local macOS, not Codex Cloud.
+
+## PR #5 continuation — evidence identity validation (2026-11-30)
+
+- Continued on the current PR #5 head (`engineering/codex-backlog-handoff`) after fast-forwarding the local checkout; existing work and branch history were preserved.
+- Claim assessment, scientific extraction, IASR and PRI now fail closed on ambiguous duplicate identifiers before model calls. Blank passages are excluded from claim verification, and a zero candidate limit no longer returns one passage.
+- Backup restore preflights CRCs and rejects duplicate or non-portable paths before filesystem writes, preventing a late archive error from leaving a partial restore.
+- Exact tests and limitations are recorded in `TEST_EVIDENCE.md`. External scientific validation, browser E2E without a local Chromium binary, and local PyMuPDF-dependent execution remain separate from passing deterministic software tests.
+- Synthetic stress checks scored 10,000 records over 100 corpora without failures, and all 100 generated topic anchors passed. These are performance/smoke checks, not live retrieval or scientific validation.

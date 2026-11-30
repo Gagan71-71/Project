@@ -4,6 +4,7 @@ import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io
 from functools import wraps
 from filelock import FileLock
 from pathlib import Path
+from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from typing import Any
 
@@ -155,14 +156,24 @@ class WorkspaceStore:
         with zipfile.ZipFile(io.BytesIO(content), "r") as archive:
             members=archive.infolist()
             if len(members)>5000: raise ValueError("Backup contains too many entries")
+            seen_paths=set()
             for member in members:
-                name=Path(member.filename)
+                if "\\" in member.filename:
+                    raise ValueError("Backup paths must use portable forward slashes")
+                name=PurePosixPath(member.filename)
                 if name.is_absolute() or ".." in name.parts or not name.parts or name.parts[0] not in allowed_roots:
                     raise ValueError("Backup contains an unsafe or unsupported path")
+                normalized=name.as_posix()
+                if normalized in seen_paths:
+                    raise ValueError("Backup contains duplicate paths")
+                seen_paths.add(normalized)
                 mode=(member.external_attr >> 16) & 0o170000
                 if mode==0o120000: raise ValueError("Symbolic links are not permitted in backups")
                 total += member.file_size
                 if total>500_000_000: raise ValueError("Backup expands beyond the 500 MB limit")
+            corrupt_member=archive.testzip()
+            if corrupt_member is not None:
+                raise ValueError(f"Backup member failed its CRC check: {corrupt_member}")
             for member in members:
                 if member.is_dir(): continue
                 target=(self.root / member.filename).resolve()

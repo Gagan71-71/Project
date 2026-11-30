@@ -30,6 +30,15 @@ def test_extract_claims_requires_verbatim_quote_and_page_provenance():
 def test_extract_rejects_empty_source():
     with pytest.raises(ValueError): extract_scientific_evidence(FakeClient(),[])
 
+def test_extract_rejects_duplicate_source_evidence_ids_before_model_call():
+    fake=FakeClient()
+    with pytest.raises(ValueError,match="unique across extracted pages"):
+        extract_scientific_evidence(fake,[
+            {"evidence_id":"same","page":1,"text":"Text on the first page."},
+            {"evidence_id":"same","page":2,"text":"Different text on the second page."},
+        ])
+    assert fake.calls==[]
+
 def test_disagreement_requires_both_studies_and_validates_ids():
     fake=FakeClient({'overall_assessment':'Context may differ.','hypotheses':[
         {'factor':'population','explanation':'Different populations.','evidence_a_ids':['a1'],'evidence_b_ids':['b1'],'confidence':0.7},
@@ -84,6 +93,16 @@ def test_model_assisted_iasr_rejects_unknown_papers_and_interpretations():
     assert result["evaluations"][0]["papers"][0]["evidence"][0]["provenance"]["source_field"] == "abstract"
     assert result["rejected_rows"] == 2
 
+def test_model_assisted_iasr_rejects_duplicate_paper_ids_before_model_call():
+    from sycophancy_search.model_orchestration import model_assisted_iasr
+    fake=FakeClient()
+    with pytest.raises(ValueError,match="unique within an IASR request"):
+        model_assisted_iasr(fake,"Question",["Interpretation"],[
+            {"doi":"10.1/same","abstract":"First record has enough text to create an evidence passage."},
+            {"doi":"10.1/same","abstract":"Second record has different evidence for the same identifier."},
+        ])
+    assert fake.calls==[]
+
 def test_model_iasr_downgrades_supported_claim_without_verified_passage():
     from sycophancy_search.model_orchestration import model_assisted_iasr
     fake=FakeClient({"evaluations":[{"interpretation":"causality","papers":[
@@ -133,6 +152,16 @@ def test_model_assisted_pri_requires_real_supporting_paper_ids():
     result = model_assisted_pri(fake, "Research question", [paper])
     assert len(result["directions"]) == 1
     assert result["rejected_unreferenced_directions"] == 1
+
+def test_model_assisted_pri_rejects_duplicate_paper_ids_before_model_call():
+    from sycophancy_search.model_orchestration import model_assisted_pri
+    fake=FakeClient()
+    with pytest.raises(ValueError,match="unique within a PRI request"):
+        model_assisted_pri(fake,"Question",[
+            {"doi":"10.1/same","abstract":"First record provides a full text evidence sentence."},
+            {"doi":"10.1/same","abstract":"Second record has different text under the same DOI."},
+        ])
+    assert fake.calls==[]
 
 def test_pri_rejects_unsupported_novelty_claim_even_with_valid_citation():
     from sycophancy_search.model_orchestration import model_assisted_pri

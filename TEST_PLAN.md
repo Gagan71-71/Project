@@ -32,6 +32,8 @@
 - Verify diagnostic and provider URLs redact API keys, access tokens, signatures and contact query values.
 - Test benchmark metrics remain unavailable for absent, malformed or out-of-range labels; normalize DOI field and DOI resolver URL duplicates.
 - Test IASR and PRI reject unknown evidence IDs and non-verbatim quotes, expose source provenance, and abstain when evidence is insufficient.
+- Test that duplicate evidence/page IDs and duplicate IASR/PRI paper identities are rejected before model invocation; blank passages never reach a verifier; zero candidate limits do not promote a passage.
+- Test backup restore preflights CRC integrity before writes and rejects duplicate archive paths and non-portable separators without leaving partial output.
 - Check `.gitignore` coverage while confirming `.env.example` remains includable and research fixtures remain unignored.
 - Backup/restore into clean workspace.
 - Native macOS and Windows installation and upgrade tests.
