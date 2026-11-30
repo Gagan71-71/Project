@@ -20,7 +20,7 @@ This register distinguishes implemented local features from optional capability 
 | G-14 | PRI/IASR/retrieval scientific quality | Scientific validation | Open | Blind multi-domain expert labels, adjudication and retrieval/interpretation metrics |
 | G-15 | Live model prompt-injection and output quality | External/security validation | Open | Test configured model endpoints with adversarial documents and human scoring |
 | G-16 | Autonomous workspace copy and subprocess credential exposure | Local security | Improved | Copy excludes `.env` and secret/config/generated material and now preserves `.env.example`; child env is allowlisted and argv is shell-free. Remaining host copy race requires quiescent source and review |
-| G-17 | Untrusted configured agent execution | Security/operations | Implemented fail-closed container boundary; runtime unverified | Optional agent/tests/benchmarks require Docker/Podman, prebuilt image, no network, read-only root and isolated writable workspace. No host fallback. Verify runtime/image hardening before use |
+| G-17 | Untrusted configured agent execution | Security/operations | Implemented fail-closed container boundary; runtime unverified | Optional agent/tests/benchmarks require Docker/Podman, a SHA-256-pinned prebuilt image, no network, read-only root, safe isolated writable workspace and no host fallback. Verify runtime/image hardening before use |
 | G-18 | Native macOS launcher mode and package setup | Local packaging | Addressed; native run unverified | Both `.command` files are executable and use editable package installation; verify on a supported macOS host |
 
 ## Release boundary
