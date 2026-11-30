@@ -96,6 +96,27 @@ def _http_check(url: str, allow_hosts: set[str], timeout: float, max_redirects: 
         session.close()
 
 
+def browser_request_allowed(url: str, allow_hosts: set[str]) -> bool:
+    """Return whether a browser request may proceed to DNS/public-address validation.
+
+    The synthetic test origin is fulfilled locally by the route handler. All other
+    requests must use HTTPS and an exact allowlisted hostname. This is a policy
+    check only; it does not pin the eventual socket to the validated DNS address.
+    """
+    if url.startswith("http://research-validator.local/"):
+        return True
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            return False
+        if parsed.username or parsed.password or parsed.port not in (None, 443):
+            return False
+        host = parsed.hostname.encode("idna").decode("ascii").lower().rstrip(".")
+        return host in allow_hosts
+    except (UnicodeError, ValueError):
+        return False
+
+
 def load_urls(path: Path, column: str) -> list[str]:
     if path.suffix.lower() == ".txt":
         rows = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -157,15 +178,18 @@ async def browser_engine_check(engine_name: str, urls: list[str], allow_hosts: s
                             await route.fulfill(status=200, content_type="text/html", body="<html><body>validator</body></html>")
                             return
                         try:
-                            p = urlsplit(req_url)
-                            if p.scheme != "https" or not p.hostname or p.hostname.lower() not in allow_hosts:
+                            if not browser_request_allowed(req_url, allow_hosts):
                                 await route.abort("blockedbyclient")
                                 return
-                            validate_host(p.hostname, allow_hosts)
+                            p = urlsplit(req_url)
+                            validate_host(p.hostname or "", allow_hosts)
                             await route.continue_()
                         except Exception:
                             await route.abort("blockedbyclient")
-                    await page.route("**/*", guard)
+                    # Register at context scope so both the synthetic-origin page
+                    # and the separate top-level navigation page share the same
+                    # allowlist, HTTPS, redirect and public-DNS request guard.
+                    await context.route("**/*", guard)
                     await page.goto("http://research-validator.local/", wait_until="domcontentloaded")
                     fetch = await page.evaluate("""async (url) => { try { const r = await fetch(url, {mode:'cors', credentials:'omit'}); return {state:'resolved', ok:r.ok, status:r.status, type:r.type, final_url:r.url}; } catch(e) { return {state:'rejected', error:String(e)}; } }""", url)
                     result["fetch"] = fetch
