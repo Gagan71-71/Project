@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Any
 from functools import wraps
 from filelock import FileLock
+from .models import ResearchMap, ResearchNode, ResearchEdge
 
 
 def _map_locked(method):
@@ -10,12 +11,10 @@ def _map_locked(method):
         with self._lock:
             return method(self, *args, **kwargs)
     return wrapped
-from .models import ResearchMap, ResearchNode, ResearchEdge
-
 class ResearchMapService:
     def __init__(self, store):
         self.store=store
-        self._lock=FileLock(str(self.store.directory/\".research-map.lock\"), timeout=30)
+        self._lock=FileLock(str(self.store.directory/".research-map.lock"), timeout=30)
 
     @_map_locked
     def create_from_saved_paper(self, paper: dict[str,Any]) -> ResearchMap:
