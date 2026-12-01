@@ -1,5 +1,6 @@
 """Scholarly metadata providers with polite retries and a local SQLite response cache."""
 from __future__ import annotations
+from contextlib import contextmanager
 import email.utils
 import hashlib
 import json
@@ -7,6 +8,7 @@ import os
 import random
 import re
 import sqlite3
+import stat
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -79,10 +81,148 @@ def _buffer_provider_response(response, max_bytes=MAX_PROVIDER_RESPONSE_BYTES):
         response.close()
 
 
+class _CacheSecurityError(OSError):
+    """The optional provider cache is not stored in a safely owned location."""
+
+
+def _cache_absolute_path():
+    configured = Path(CACHE_PATH).expanduser()
+    return Path(os.path.abspath(str(configured)))
+
+
+def _open_cache_parent(path, create):
+    """Open every cache-parent component without following symlinks."""
+    required = ("O_NOFOLLOW", "O_DIRECTORY", "geteuid", "fchmod")
+    if os.name != "posix" or any(not hasattr(os, item) for item in required):
+        raise _CacheSecurityError("Secure provider cache requires POSIX no-follow filesystem operations.")
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(os.path.sep, flags)
+    try:
+        for component in path.parent.parts[1:]:
+            try:
+                child = os.open(component, flags, dir_fd=descriptor)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(component, mode=0o700, dir_fd=descriptor)
+                except FileExistsError:
+                    pass
+                child = os.open(component, flags, dir_fd=descriptor)
+            if not stat.S_ISDIR(os.fstat(child).st_mode):
+                os.close(child)
+                raise _CacheSecurityError("Provider cache parent contains a non-directory component.")
+            os.close(descriptor)
+            descriptor = child
+
+        opened = os.fstat(descriptor)
+        if opened.st_uid != os.geteuid():
+            raise _CacheSecurityError("Provider cache directory is not owned by the current user.")
+        if stat.S_IMODE(opened.st_mode) & 0o077:
+            raise _CacheSecurityError("Provider cache directory must not be accessible by group or other users.")
+        current = os.stat(path.parent, follow_symlinks=False)
+        if (not stat.S_ISDIR(current.st_mode) or
+                (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+            raise _CacheSecurityError("Provider cache directory changed during validation.")
+        return descriptor
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def _validate_cache_sidecars(parent_fd, filename, owner):
+    """Reject symlinked, multiply-linked or broadly accessible SQLite sidecars."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    for suffix in ("-journal", "-wal", "-shm"):
+        name = filename + suffix
+        try:
+            before = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or
+                before.st_uid != owner or stat.S_IMODE(before.st_mode) & 0o077):
+            raise _CacheSecurityError("Provider cache contains an unsafe SQLite sidecar.")
+        try:
+            descriptor = os.open(name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            continue
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                    opened.st_uid != owner or
+                    (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)):
+                raise _CacheSecurityError("Provider cache sidecar changed during validation.")
+        finally:
+            os.close(descriptor)
+
+
+@contextmanager
+def _cache_connection(*, create=False, read_only=False):
+    """Open the optional SQLite cache only through a private, no-follow path."""
+    path = _cache_absolute_path()
+    if not path.name or path.name in {".", ".."}:
+        raise _CacheSecurityError("Provider cache path must name a regular file.")
+
+    parent_fd = _open_cache_parent(path, create)
+    cache_fd = None
+    db = None
+    try:
+        flags = os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            cache_fd = os.open(path.name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            if not create:
+                raise
+            try:
+                cache_fd = os.open(
+                    path.name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent_fd
+                )
+            except FileExistsError:
+                cache_fd = os.open(path.name, flags, dir_fd=parent_fd)
+
+        opened = os.fstat(cache_fd)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                opened.st_uid != os.geteuid()):
+            raise _CacheSecurityError("Provider cache must be a current-user-owned single-link regular file.")
+        os.fchmod(cache_fd, 0o600)
+        opened = os.fstat(cache_fd)
+        current = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if (not stat.S_ISREG(current.st_mode) or
+                (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+            raise _CacheSecurityError("Provider cache file changed during validation.")
+
+        _validate_cache_sidecars(parent_fd, path.name, os.geteuid())
+        # mode=rw prevents SQLite from silently creating a replacement after a
+        # concurrent deletion. The already-open descriptor and parent remain
+        # held until SQLite has closed.
+        db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=3)
+        parent_opened = os.fstat(parent_fd)
+        parent_current = os.stat(path.parent, follow_symlinks=False)
+        cache_opened = os.fstat(cache_fd)
+        cache_current = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if ((parent_opened.st_dev, parent_opened.st_ino) !=
+                (parent_current.st_dev, parent_current.st_ino) or
+                (cache_opened.st_dev, cache_opened.st_ino) !=
+                (cache_current.st_dev, cache_current.st_ino) or
+                not stat.S_ISREG(cache_current.st_mode) or cache_current.st_nlink != 1):
+            raise _CacheSecurityError("Provider cache path changed while SQLite opened it.")
+        _validate_cache_sidecars(parent_fd, path.name, os.geteuid())
+        db.execute("PRAGMA trusted_schema=OFF")
+        if read_only:
+            db.execute("PRAGMA query_only=ON")
+        yield db
+    finally:
+        if db is not None:
+            db.close()
+        if cache_fd is not None:
+            os.close(cache_fd)
+        os.close(parent_fd)
+
+
 def _cache_get(key):
     try:
-        if not CACHE_PATH.exists(): return None
-        with sqlite3.connect(CACHE_PATH, timeout=3) as db:
+        with _cache_connection(read_only=True) as db:
             row = db.execute("SELECT created, body FROM responses WHERE cache_key=?", (key,)).fetchone()
         if row and time.time() - row[0] < CACHE_TTL:
             return json.loads(row[1])
@@ -93,8 +233,7 @@ def _cache_get(key):
 
 def _cache_put(key, payload):
     try:
-        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(CACHE_PATH, timeout=3) as db:
+        with _cache_connection(create=True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)")
             db.execute("INSERT OR REPLACE INTO responses(cache_key,created,body) VALUES(?,?,?)",
                        (key, time.time(), json.dumps(payload)))
