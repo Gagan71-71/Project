@@ -131,10 +131,20 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
 
                     page.get_by_role("button", name="New Research", exact=True).click()
-                    page.get_by_role("button", name="Paper extraction & evidence workspace", exact=True).click()
+                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=20_000)
+                    # Streamlit renders st.expander as a <details>/<summary> pair,
+                    # not an ARIA button. Target the actual summary semantics.
+                    extraction_summary = page.locator("summary").filter(
+                        has_text="Paper extraction & evidence workspace"
+                    )
+                    assert extraction_summary.count() == 1
+                    extraction_summary.click()
+                    upload_control = page.get_by_label("Upload research paper PDF", exact=True)
+                    upload_control.wait_for(state="visible", timeout=20_000)
+
                     pdf_path = tmp_path / "ci-synthetic-paper.pdf"
                     _write_synthetic_pdf(pdf_path)
-                    page.get_by_label("Upload research paper PDF", exact=True).set_input_files(str(pdf_path))
+                    upload_control.set_input_files(str(pdf_path))
                     page.get_by_role("button", name="Extract paper text", exact=True).click()
                     page.get_by_text("Extracted", exact=False).wait_for(timeout=30_000)
 
