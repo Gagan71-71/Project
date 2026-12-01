@@ -209,3 +209,18 @@ All three workflows below ran against release-candidate commit a08f5fd5c710770a9
 | Chromium + WebKit Browser E2E | 46747900942 | 26 passed on Chromium and 26 passed on WebKit |
 
 The browser suite exercises the real Streamlit app in isolated processes with deterministic synthetic PDFs and offline providers/models. It includes the required research-map backup/restore and evidence-bundle UI round trip. These results are not live scholarly-provider, model-quality, native desktop, OCR-accuracy or independent scientific-ground-truth validation.
+
+
+## Follow-on integration validation — 2026-12-01
+
+Combined head: `92b581a6e058e4854b7cff087b5ef7d49f7cfb99` on `automation/release-integration-2026-12-01`; PR #15.
+
+| Workflow | Run | Reported result | Inspectable evidence |
+|---|---:|---|---|
+| Browser E2E | 46756574094 | Failed | Both job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Research Workspace CI | 46756574101 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Browser E2E | 46756720950 | Failed | Rerun; WebKit job step list empty and log download returned BlobNotFound; Chromium retry was queued/completing when inspected |
+| Security Platform CI | 46756720953 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Research Workspace CI | 46756720965 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+
+The failed-job reruns were accepted by GitHub, but the same missing-log/empty-step condition persisted. The workflow conclusion is therefore recorded as **execution evidence unavailable**, not as a confirmed product regression. No test pass is claimed for the integration delta. The parent release-candidate runs remain separately valid evidence for commit `a08f5fd5c710770a90f4bc2b9ac401efd87aabf4` and its documentation-only follow-up.
