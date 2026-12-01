@@ -164,7 +164,7 @@ class ProviderTests(unittest.TestCase):
              patch("sycophancy_search.providers.validate_public_host") as validate:
             for url in invalid_urls:
                 with self.subTest(url=url):
-                    with self.assertRaises(RuntimeError):
+                    with self.assertRaisesRegex(ValueError, "allowlist"):
                         _request(url, cache=False)
 
             factory.assert_not_called()
