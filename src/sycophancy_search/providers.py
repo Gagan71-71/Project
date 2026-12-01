@@ -128,6 +128,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         event["attempts"] = attempt + 1
         session = requests.Session()
         session.trust_env = False
+        response = None
         try:
             response = session.get(url, params=params, headers=h, timeout=timeout,
                                    proxies={"https":proxy}, allow_redirects=False, stream=True)
@@ -175,6 +176,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
         finally:
             # Keep no open sockets after this bounded request attempt.
+            if response is not None:
+                response.close()
             session.close()
     event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
     _REQUEST_EVENTS.append(event)
