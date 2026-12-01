@@ -1,5 +1,5 @@
 import pytest
-from sycophancy_search.evidence_intelligence import EvidenceIntelligence, EvidenceItem, aggregate_relations
+from sycophancy_search.evidence_intelligence import EvidenceIntelligence, EvidenceItem, aggregate_relations, retrieve_candidates
 
 def test_no_verifier_abstains_even_with_high_lexical_overlap():
     ei=EvidenceIntelligence()
@@ -267,3 +267,68 @@ def test_unresolved_passage_in_one_paper_prevents_full_support_across_papers():
     assert out["unresolved_count"] == 1
     assert out["unresolved_passage_count"] == 1
     assert out["unresolved_evidence_ids"] == ["p1-uncertain"]
+
+class _StubRetriever:
+    def __init__(self, hits):
+        self.hits = hits
+        self.requested_top_k = None
+
+    def search(self, claim, top_k):
+        self.requested_top_k = top_k
+        return self.hits
+
+
+def test_semantic_retrieval_deduplicates_known_passages_and_caps_top_k():
+    evidence = [
+        EvidenceItem("e1", "p1", "alpha claim passage one"),
+        EvidenceItem("e2", "p2", "alpha claim passage two"),
+        EvidenceItem("e3", "p3", "alpha claim passage three"),
+    ]
+    retriever = _StubRetriever([
+        {"chunk_id": "e1", "retrieval_score": 0.73123456789, "retrieval_mode": "semantic"},
+        {"chunk_id": "e1", "retrieval_score": 0.99, "retrieval_mode": "semantic"},
+        {"chunk_id": "e2", "retrieval_score": 0.62, "retrieval_mode": "semantic"},
+        {"chunk_id": "e3", "retrieval_score": 0.51, "retrieval_mode": "semantic"},
+    ])
+
+    candidates = retrieve_candidates("alpha claim", evidence, top_k=2, retriever=retriever)
+
+    assert retriever.requested_top_k == 2
+    assert [row["evidence_id"] for row in candidates] == ["e1", "e2"]
+    assert [row["candidate_score"] for row in candidates] == [0.73123456789, 0.62]
+    assert all(row["candidate_method"] == "semantic" for row in candidates)
+
+
+def test_non_finite_boolean_and_missing_semantic_scores_use_explicit_lexical_fallback():
+    evidence = [
+        EvidenceItem("e1", "p1", "alpha claim passage one"),
+        EvidenceItem("e2", "p2", "unrelated material"),
+    ]
+    retriever = _StubRetriever([
+        {"chunk_id": "e1", "retrieval_score": float("nan")},
+        {"chunk_id": "e2", "retrieval_score": float("inf")},
+        {"chunk_id": "e1", "retrieval_score": True},
+        {"chunk_id": "e2"},
+        None,
+    ])
+
+    candidates = retrieve_candidates("alpha claim", evidence, top_k=2, retriever=retriever)
+
+    assert candidates
+    assert all(row["candidate_method"] == "lexical_fallback" for row in candidates)
+    assert all(row["candidate_score"] >= 0.0 and row["candidate_score"] <= 1.0 for row in candidates)
+
+
+def test_semantic_retrieval_ignores_unknown_ids_and_preserves_finite_scores():
+    evidence = [EvidenceItem("known", "p1", "alpha claim passage")]
+    retriever = _StubRetriever([
+        {"chunk_id": "not-in-evidence", "retrieval_score": 0.99},
+        {"evidence_id": "known", "retrieval_score": -0.125, "retrieval_mode": "cosine"},
+    ])
+
+    candidates = retrieve_candidates("alpha claim", evidence, top_k=5, retriever=retriever)
+
+    assert [row["evidence_id"] for row in candidates] == ["known"]
+    assert candidates[0]["candidate_score"] == -0.125
+    assert candidates[0]["candidate_method"] == "cosine"
+
