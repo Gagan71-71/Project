@@ -198,4 +198,5 @@ def test_pdf_extraction_rejects_invalid_cache_affecting_options(tmp_path, option
     pdf.write_bytes(b"source")
 
     with pytest.raises(ValueError):
-        extract_pdf(pdf, ocr_if_needed=False, **{k: v for k, v in options.items() if k != "ocr_if_needed"})
+        call_options = options if "ocr_if_needed" in options else {"ocr_if_needed": False, **options}
+        extract_pdf(pdf, **call_options)
