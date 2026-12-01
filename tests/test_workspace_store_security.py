@@ -88,3 +88,123 @@ def test_backup_rejects_casefold_colliding_paths(tmp_path):
 
     with pytest.raises(ValueError, match="filesystem-colliding"):
         store.create_backup()
+
+
+def _restore_archive(entries):
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, payload in entries:
+            archive.writestr(name, payload)
+    return buffer.getvalue()
+
+
+def test_restore_rejects_symlinked_parent_without_writing_outside(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("preserve", encoding="utf-8")
+    store.projects.rmdir()
+    store.projects.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="symlink|non-directory"):
+        store.restore_backup(_restore_archive([("projects/restored.json", b'{"safe":true}')]))
+
+    assert not (outside / "restored.json").exists()
+    assert sentinel.read_text(encoding="utf-8") == "preserve"
+
+
+def test_restore_rejects_symlink_swap_between_parent_stat_and_open(tmp_path, monkeypatch):
+    store = WorkspaceStore(tmp_path / "workspace")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("preserve", encoding="utf-8")
+    original_open = workspace_store.os.open
+    swapped = False
+
+    def swap_before_open(path, flags, *args, **kwargs):
+        nonlocal swapped
+        if path == "projects" and kwargs.get("dir_fd") is not None and not swapped:
+            store.projects.rename(store.root / "projects-held")
+            store.projects.symlink_to(outside, target_is_directory=True)
+            swapped = True
+        return original_open(path, flags, *args, **kwargs)
+
+    supported = set(workspace_store.os.supports_dir_fd)
+    supported.add(swap_before_open)
+    monkeypatch.setattr(workspace_store.os, "open", swap_before_open)
+    monkeypatch.setattr(workspace_store.os, "supports_dir_fd", supported)
+
+    with pytest.raises(ValueError, match="symlink|changed"):
+        store.restore_backup(_restore_archive([("projects/restored.json", b"payload")]))
+
+    assert swapped
+    assert not (outside / "restored.json").exists()
+    assert sentinel.read_text(encoding="utf-8") == "preserve"
+
+
+def test_restore_rejects_parent_replacement_after_open(tmp_path, monkeypatch):
+    store = WorkspaceStore(tmp_path / "workspace")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("preserve", encoding="utf-8")
+    original_open = workspace_store.os.open
+    swapped = False
+
+    def swap_after_open(path, flags, *args, **kwargs):
+        nonlocal swapped
+        result = original_open(path, flags, *args, **kwargs)
+        if path == "projects" and kwargs.get("dir_fd") is not None and not swapped:
+            store.projects.rename(store.root / "projects-held")
+            store.projects.symlink_to(outside, target_is_directory=True)
+            swapped = True
+        return result
+
+    supported = set(workspace_store.os.supports_dir_fd)
+    supported.add(swap_after_open)
+    monkeypatch.setattr(workspace_store.os, "open", swap_after_open)
+    monkeypatch.setattr(workspace_store.os, "supports_dir_fd", supported)
+
+    with pytest.raises(ValueError, match="changed|replaced|symlink"):
+        store.restore_backup(_restore_archive([("projects/restored.json", b"payload")]))
+
+    assert swapped
+    assert not (outside / "restored.json").exists()
+    assert sentinel.read_text(encoding="utf-8") == "preserve"
+
+
+def test_restore_rejects_existing_target_symlink_even_with_overwrite(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("preserve", encoding="utf-8")
+    target = store.projects / "target.json"
+    target.symlink_to(outside)
+
+    with pytest.raises(ValueError, match="linked|regular file"):
+        store.restore_backup(
+            _restore_archive([("projects/target.json", b"replacement")]),
+            overwrite=True,
+        )
+
+    assert outside.read_text(encoding="utf-8") == "preserve"
+
+
+def test_restore_rejects_special_files_encoded_in_archive(tmp_path):
+    import io
+    import stat
+    import zipfile
+
+    store = WorkspaceStore(tmp_path / "workspace")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        member = zipfile.ZipInfo("projects/fifo")
+        member.external_attr = (stat.S_IFIFO | 0o600) << 16
+        archive.writestr(member, b"")
+
+    with pytest.raises(ValueError, match="unsupported filesystem entry"):
+        store.restore_backup(buffer.getvalue())
