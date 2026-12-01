@@ -433,14 +433,27 @@ def test_partial_copy_cleanup_stays_anchored_when_destination_parent_path_is_rep
 def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeypatch):
     output = tmp_path / "reports"
     output.mkdir()
+    workspace = tmp_path / "workspace"
+    (workspace / ".docker").mkdir(parents=True)
+    (workspace / ".docker" / "config.json").write_text('{"credsStore":"untrusted-helper"}')
     container_id = "a" * 64
     control_file = []
     ps_calls = 0
     calls = []
 
+    def assert_host_cli_home(kwargs):
+        host_home = Path(kwargs["env"]["HOME"])
+        assert control_file and host_home == control_file[0].parent
+        assert workspace not in host_home.parents
+        assert "DOCKER_CONFIG" not in kwargs["env"]
+        assert "XDG_CONFIG_HOME" not in kwargs["env"]
+        assert "CONTAINERS_AUTH_FILE" not in kwargs["env"]
+        assert "REGISTRY_AUTH_FILE" not in kwargs["env"]
+
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         calls.append((command, kwargs))
+        assert_host_cli_home(kwargs)
         if command[1] == "run":
             cidfile = Path(command[command.index("--cidfile") + 1])
             control_file.append(cidfile)
@@ -462,8 +475,14 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
         "docker",
         output,
         timeout=5,
-        cwd=tmp_path,
-        env={"PATH": "/usr/bin"},
+        cwd=workspace,
+        env={
+            "PATH": "/usr/bin",
+            "HOME": str(workspace),
+            "DOCKER_CONFIG": str(workspace / ".docker"),
+            "XDG_CONFIG_HOME": str(workspace / ".config"),
+            "CONTAINERS_AUTH_FILE": str(workspace / "auth.json"),
+        },
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
