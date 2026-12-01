@@ -148,6 +148,26 @@ class ProviderTests(unittest.TestCase):
             proxy.assert_not_called()
             validate.assert_not_called()
 
+    def test_semantic_scholar_api_key_cannot_be_sent_to_other_provider_origins(self):
+        from sycophancy_search.providers import _request
+
+        with patch("sycophancy_search.providers._cache_get") as cache_get, \\
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \\
+             patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \\
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            with self.assertRaisesRegex(ValueError, "only be sent to its fixed provider origin"):
+                _request(
+                    "https://api.openalex.org/works",
+                    headers={"x-api-key": "semantic-scholar-secret"},
+                    cache=True,
+                )
+
+            cache_get.assert_not_called()
+            session_factory.assert_not_called()
+            proxy.assert_not_called()
+            validate.assert_not_called()
+
+
     def test_provider_request_forwards_only_valid_semantic_scholar_api_key(self):
         from sycophancy_search.providers import _request, UA
 
