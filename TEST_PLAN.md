@@ -81,3 +81,10 @@
 - In every Python 3.11/3.12/3.13 CI matrix job, compile all application/test sources, build the wheel, verify ZIP integrity, install it into an isolated target directory, import the installed package from that target, and assert both console entry points and required licensing package data are present.
 - Keep GitHub Actions permissions at `contents: read`; retain JUnit and wheel artifacts for seven days. CI pass claims require inspection of all matrix jobs and their relevant logs.
 - This browser workflow is a CI integration smoke, not the full product acceptance workflow. Upload-to-extraction, provider-backed search, full evidence review, backup recovery, WebKit, native OS launch and external services remain separate validations.
+
+
+## QA browser backup/restore acceptance (2026-12-01)
+
+- Extend the Playwright Chromium workflow after the synthetic PDF upload/extraction/save and same-workspace process restart: download a complete workspace ZIP from Settings, verify archive CRC plus project-manifest and original-PDF entries, and restore through the Settings uploader into a separate clean workspace directory.
+- After restore, reload the app, open the restored project, export its JSON, verify the source-document artifact and stored path, then compare the restored PDF bytes and SHA-256 against the original synthetic upload.
+- Keep this test offline and deterministic. It validates the Linux/Chromium application workflow only; it does not close WebKit, native macOS/Windows, live provider/model, container-runtime or expert scientific validation.
