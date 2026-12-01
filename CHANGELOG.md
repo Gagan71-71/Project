@@ -142,3 +142,13 @@
 - Added regression coverage for redacting URL user-info/query/fragment and common JSON/header/assignment credential forms before browser diagnostics are persisted.
 - Final head passed GitHub Actions run #254 on Python 3.11/3.12/3.13 with 460 tests per version, one existing PyMuPDF deprecation warning and zero skipped; browser evidence, compile, wheel, isolated install, entry points and SPDX package-data checks all passed.
 - Kept the workflow read-only (contents: read), disabled persisted checkout credentials, retained offline synthetic browser/benchmark fixtures, and did not add secrets or deployment permissions.
+
+
+## 2026-12-01 — Integrated research provenance, browser QA and workspace recovery
+
+- Integrated the security, research-intelligence and QA workstreams on the release-candidate branch, retaining the original project handoff history and read-only CI permissions.
+- Added deterministic evidence bundle export/import to the Projects UI, with canonical digest, passage hash, DOI/URL, document SHA-256, offsets and retrieval-score availability validation.
+- Moved project research maps under the workspace root, included the research_maps path in secure restore validation, removed the map-backup expected failure and added required regression coverage.
+- Enforced case-insensitive Unicode-normalized project-name uniqueness in WorkspaceStore, in addition to UI validation.
+- Added separate Chromium and WebKit browser E2E jobs; moved the full Python matrix to browser-free regression and package verification.
+- Integration CI is pending. Prior agent-specific CI results remain evidence for their respective pre-integration commits only; they are not substitutes for the release-candidate run.
