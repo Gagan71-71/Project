@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -47,6 +49,102 @@ class IndependentGoldGateTests(unittest.TestCase):
         self.assertEqual(metadata["status"], "available_manifest_checked")
         self.assertEqual(metadata["independent_annotator_count"], 2)
         self.assertIn("not authenticated", metadata["limitation"])
+
+    def test_manifest_rejects_duplicate_json_keys_and_boolean_schema_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gold, manifest_path, manifest = self._write_fixture(root)
+            raw = manifest_path.read_text(encoding="utf-8")
+            raw = raw.replace('"schema_version": 1,', '"schema_version": 1, "schema_version": 1,', 1)
+            manifest_path.write_text(raw, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                load_independent_gold(gold, manifest_path)
+
+            manifest["schema_version"] = True
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "schema_version 1"):
+                load_independent_gold(gold, manifest_path)
+
+    def test_manifest_rejects_duplicate_or_malformed_annotator_ids_and_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gold, manifest_path, manifest = self._write_fixture(root)
+            manifest["independent_annotator_ids"] = ["reviewer-a", "reviewer-a"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "two distinct"):
+                load_independent_gold(gold, manifest_path)
+
+            manifest["independent_annotator_ids"] = ["reviewer-a", "reviewer-b"]
+            manifest["dataset_sha256"] = "z" * 64
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "64 lowercase hexadecimal"):
+                load_independent_gold(gold, manifest_path)
+
+    def test_gold_rows_are_parsed_from_the_exact_checksum_verified_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            gold, manifest_path, _ = self._write_fixture(Path(directory))
+            original_read_bytes = Path.read_bytes
+            gold_reads = 0
+
+            def mutate_after_gold_read(path):
+                nonlocal gold_reads
+                payload = original_read_bytes(path)
+                if path == gold:
+                    gold_reads += 1
+                    gold.write_text(
+                        "title,doi,label\n"
+                        "Relevant paper,10.1234/relevant,0\n"
+                        "Irrelevant paper,10.1234/irrelevant,2\n",
+                        encoding="utf-8",
+                    )
+                return payload
+
+            with patch.object(Path, "read_bytes", new=mutate_after_gold_read):
+                rows, _ = load_independent_gold(gold, manifest_path)
+
+        self.assertEqual(gold_reads, 1)
+        self.assertEqual(rows[0]["label"], "2")
+
+    def test_loader_rejects_symlinked_gold_and_manifest_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gold, manifest_path, _ = self._write_fixture(root)
+            gold_link = root / "gold-link.csv"
+            manifest_link = root / "manifest-link.json"
+            try:
+                os.symlink(gold, gold_link)
+                os.symlink(manifest_path, manifest_link)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable on this platform")
+
+            with self.assertRaisesRegex(ValueError, "regular non-symlink"):
+                load_independent_gold(gold_link, manifest_path)
+            with self.assertRaisesRegex(ValueError, "regular non-symlink"):
+                load_independent_gold(gold, manifest_link)
+
+    def test_gold_csv_rejects_duplicate_headers_and_ragged_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gold, manifest_path, manifest = self._write_fixture(root)
+            gold.write_text(
+                "title,title,label\n"
+                "Relevant paper,Duplicate title,2\n",
+                encoding="utf-8",
+            )
+            manifest["dataset_sha256"] = hashlib.sha256(gold.read_bytes()).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unique, non-empty"):
+                load_independent_gold(gold, manifest_path)
+
+            gold.write_text(
+                "title,doi,label\n"
+                "Relevant paper,10.1234/relevant,2,extra\n",
+                encoding="utf-8",
+            )
+            manifest["dataset_sha256"] = hashlib.sha256(gold.read_bytes()).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "inconsistent column counts"):
+                load_independent_gold(gold, manifest_path)
 
     def test_manifest_validated_gold_is_immutable_and_raw_lists_stay_unverified(self):
         with tempfile.TemporaryDirectory() as directory:

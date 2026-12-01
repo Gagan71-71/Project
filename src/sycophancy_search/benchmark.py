@@ -1,4 +1,4 @@
-import math, re, hashlib, json
+import math, re, hashlib, json, csv, io, stat
 from collections import defaultdict
 from pathlib import Path
 from types import MappingProxyType
@@ -315,9 +315,56 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
 LABEL_SCALE = {"0": "irrelevant", "1": "adjacent", "2": "direct"}
 
 
+def _unique_gold_manifest_object(pairs):
+    result = {}
+    for key_name, value in pairs:
+        if key_name in result:
+            raise ValueError(f"Duplicate JSON key in independent gold manifest: {key_name!r}")
+        result[key_name] = value
+    return result
+
+
+def _reject_gold_json_constant(value):
+    raise ValueError(f"Non-finite JSON constant is not allowed: {value}")
+
+
+def _read_regular_gold_input(path, description):
+    try:
+        metadata = path.lstat()
+    except OSError as exc:
+        raise ValueError(f"{description} is unavailable or unreadable.") from exc
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ValueError(f"{description} must be a regular non-symlink file.")
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"{description} is unavailable or unreadable.") from exc
+
+
+def _parse_independent_gold_csv(payload):
+    try:
+        text = payload.decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+        headers = reader.fieldnames
+        if (
+            not headers
+            or any(not name or name != name.strip() for name in headers)
+            or len(set(headers)) != len(headers)
+        ):
+            raise ValueError("Independent gold CSV must have unique, non-empty, trimmed column names.")
+        rows = list(reader)
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise ValueError("Independent gold CSV is not valid UTF-8 CSV.") from exc
+
+    if any(None in row or any(value is None for value in row.values()) for row in rows):
+        raise ValueError("Independent gold CSV contains rows with inconsistent column counts.")
+    return rows
+
+
 def load_independent_gold(gold_path, manifest_path):
     """Load labels only when a checksum-bound independent-review manifest is supplied.
 
+    The exact bytes covered by dataset_sha256 are also the bytes parsed as CSV.
     Manifest validation is structural. It cannot authenticate reviewer identities
     or prove that blinding and adjudication actually occurred.
     """
@@ -331,14 +378,22 @@ def load_independent_gold(gold_path, manifest_path):
 
     gold_file = Path(gold_path)
     manifest_file = Path(manifest_path)
-    if not gold_file.is_file() or not manifest_file.is_file():
-        raise ValueError("Independent gold CSV and manifest must both exist.")
+    manifest_bytes = _read_regular_gold_input(manifest_file, "Independent gold manifest")
+    gold_bytes = _read_regular_gold_input(gold_file, "Independent gold CSV")
 
     try:
-        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError("Independent gold manifest is unreadable or invalid JSON.") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        manifest = json.loads(
+            manifest_bytes.decode("utf-8-sig"),
+            object_pairs_hook=_unique_gold_manifest_object,
+            parse_constant=_reject_gold_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("Independent gold manifest is unreadable, ambiguous or invalid JSON.") from exc
+    if (
+        not isinstance(manifest, dict)
+        or type(manifest.get("schema_version")) is not int
+        or manifest.get("schema_version") != 1
+    ):
         raise ValueError("Independent gold manifest must use schema_version 1.")
     if manifest.get("independent_blind_adjudication") is not True:
         raise ValueError("Manifest must attest independent blind adjudication.")
@@ -348,28 +403,34 @@ def load_independent_gold(gold_path, manifest_path):
         raise ValueError("Manifest must attest completed adjudication.")
 
     reviewer_values = manifest.get("independent_annotator_ids")
-    if not isinstance(reviewer_values, list):
-        raise ValueError("Manifest must list independent_annotator_ids.")
-    reviewer_ids = {
-        value.strip() for value in reviewer_values
-        if isinstance(value, str) and value.strip()
-    }
-    if len(reviewer_ids) < 2:
-        raise ValueError("At least two distinct independent annotator IDs are required.")
+    if (
+        not isinstance(reviewer_values, list)
+        or len(reviewer_values) < 2
+        or any(
+            not isinstance(value, str) or not value.strip() or value != value.strip()
+            for value in reviewer_values
+        )
+        or len(set(reviewer_values)) != len(reviewer_values)
+    ):
+        raise ValueError(
+            "At least two distinct independent annotator IDs are required; "
+            "IDs must be unique, non-empty, trimmed strings."
+        )
+    reviewer_ids = set(reviewer_values)
     for field in ("protocol_version", "adjudication_method"):
         if not isinstance(manifest.get(field), str) or not manifest[field].strip():
             raise ValueError(f"Manifest field {field} must be a non-empty string.")
     if manifest.get("label_scale") != LABEL_SCALE:
         raise ValueError("Gold labels must use the fixed 0=irrelevant, 1=adjacent, 2=direct scale.")
 
-    try:
-        dataset_digest = hashlib.sha256(gold_file.read_bytes()).hexdigest()
-    except OSError as exc:
-        raise ValueError("Independent gold CSV could not be read.") from exc
-    if manifest.get("dataset_sha256") != dataset_digest:
+    declared_digest = manifest.get("dataset_sha256")
+    if not isinstance(declared_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", declared_digest):
+        raise ValueError("Independent gold dataset_sha256 must be 64 lowercase hexadecimal characters.")
+    dataset_digest = hashlib.sha256(gold_bytes).hexdigest()
+    if declared_digest != dataset_digest:
         raise ValueError("Independent gold CSV SHA-256 does not match its manifest.")
 
-    rows = load_csv(str(gold_file))
+    rows = _parse_independent_gold_csv(gold_bytes)
     if not rows:
         raise ValueError("Independent gold CSV contains no labelled records.")
     identities = [key(row) for row in rows]
@@ -392,7 +453,6 @@ def load_independent_gold(gold_path, manifest_path):
         "validation_scope": "structural manifest and dataset-integrity checks only",
         "limitation": "The manifest is an attestation; reviewer identities and the actual blinding/adjudication process are not authenticated by this code.",
     }
-
 
 def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manifest_path=None):
     gold, metadata = load_independent_gold(gold_path, gold_manifest_path)
