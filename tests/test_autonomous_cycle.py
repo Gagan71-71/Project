@@ -200,3 +200,21 @@ def test_copy_workspace_rejects_broken_and_internal_symlinks(tmp_path):
     else:
         raise AssertionError("internal symlink was accepted")
     assert not destination.exists()
+
+def test_copy_workspace_rejects_symlinked_source_root(tmp_path):
+    source = tmp_path / "outside-workspace"
+    source.mkdir()
+    (source / "private.txt").write_text("must not be copied through a root link")
+    linked_source = tmp_path / "workspace-link"
+    linked_source.symlink_to(source, target_is_directory=True)
+    destination = tmp_path / "isolated"
+
+    try:
+        runner.copy_workspace_safely(linked_source, destination)
+    except ValueError as exc:
+        assert "source root" in str(exc)
+    else:
+        raise AssertionError("symlinked workspace root was accepted")
+
+    assert not destination.exists()
+    assert (source / "private.txt").read_text() == "must not be copied through a root link"
