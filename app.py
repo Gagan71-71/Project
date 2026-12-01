@@ -35,6 +35,10 @@ div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radi
 .small-muted{opacity:.68;font-size:.88rem}
 </style>""",unsafe_allow_html=True)
 STORE=WorkspaceStore()
+try:
+    STORE.migrate_legacy_research_maps()
+except ValueError as exc:
+    st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
 NAV=["New Research","Access & Evidence","Evidence Lab","Systematic Review","Projects","Chats","Research Map","Settings"]
 if "page" not in st.session_state: st.session_state.page="New Research"
 if "active_project" not in st.session_state: st.session_state.active_project=None
