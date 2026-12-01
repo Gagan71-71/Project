@@ -49,7 +49,7 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 
 ## QA / integration / release follow-up — 2026-12-01
 
-- The CI workflow now has a required Playwright Chromium path for a real Streamlit navigation/project-persistence/export smoke and an installed-wheel packaging check. These checks are pending the current GitHub Actions run until its matrix jobs and logs are inspected.
+- The CI workflow's Playwright Chromium Streamlit navigation/project-persistence/export smoke and installed-wheel packaging check passed in GitHub Actions run 46589602502 on 2026-12-01: Python 3.11, 3.12 and 3.13 each completed 441 tests successfully; compile, wheel build, isolated install, entry-point and package-data checks also passed.
 - G-28 remains open: the new CI smoke does not cover the full upload-to-extraction/evidence/recovery workflow, WebKit, native macOS/Windows launch, or browser behavior on user machines.
 - G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation; no live requests or credentials are used by the new benchmark/browser tests.
 - G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain open pending independent expert-labelled scientific validation.
