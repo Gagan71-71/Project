@@ -106,7 +106,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     request_url = requests.Request("GET", url, params=params).prepare().url
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     parts = urlsplit(request_url)
-    host = (parts.hostname or "").lower().rstrip(".")
+    host = (parts.hostname or "").lower()
     started = time.perf_counter()
     event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
              "attempts": 0, "elapsed_ms": 0, "error": ""}
@@ -130,7 +130,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         session.trust_env = False
         response = None
         try:
-            response = session.get(url, params=params, headers=h, timeout=timeout,
+            # Send the exact Requests-prepared URL whose hostname was checked above.
+            response = session.get(request_url, headers=h, timeout=timeout,
                                    proxies={"https":proxy}, allow_redirects=False, stream=True)
             event["http_status"] = getattr(response, "status_code", None)
             if 300 <= getattr(response, "status_code", 200) < 400:
