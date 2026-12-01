@@ -175,6 +175,29 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                         exact=True,
                     ).wait_for(timeout=20_000)
 
+                    # Download buttons trigger a Streamlit rerun. Finish all actions
+                    # on this session first, then open a fresh session to verify the
+                    # saved project/document state independently.
+                    with page.expect_download(timeout=20_000) as text_download_event:
+                        page.get_by_role("button", name="Download extracted text", exact=True).click()
+                    text_download = text_download_event.value
+                    extracted_text_path = tmp_path / "extracted-paper.txt"
+                    text_download.save_as(extracted_text_path)
+                    assert "deterministic evidence passage" in extracted_text_path.read_text(encoding="utf-8")
+
+                    page.close()
+                    page = browser.new_page()
+                    page.goto(base_url, wait_until="domcontentloaded", timeout=60_000)
+                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
+
+                    page.get_by_role("button", name="Projects", exact=True).click()
+                    page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
+                    page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
+
+                    page.get_by_role("button", name="Research Map", exact=True).click()
+                    page.get_by_role("heading", name="Research Map", exact=True).wait_for(timeout=20_000)
+                    page.get_by_text("Saved research", exact=True).wait_for(timeout=20_000)
+
                     page.get_by_role("button", name="Projects", exact=True).click()
                     page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
@@ -202,22 +225,6 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     assert document_payload["sha256"] == hashlib.sha256(pdf_path.read_bytes()).hexdigest()
                     assert document_payload["evidence_chunks"]
                     assert document_payload["evidence_chunks"][0]["page"] == 1
-
-                    page.get_by_role("button", name="Research Map", exact=True).click()
-                    page.get_by_role("heading", name="Research Map", exact=True).wait_for(timeout=20_000)
-                    page.get_by_text("Saved research", exact=True).wait_for(timeout=20_000)
-
-                    # Streamlit download_button triggers a script rerun by default.
-                    # Keep this as the final UI action so its rerun cannot detach a
-                    # subsequent locator while the save/export workflow is running.
-                    page.get_by_role("button", name="New Research", exact=True).click()
-                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=20_000)
-                    with page.expect_download(timeout=20_000) as text_download_event:
-                        page.get_by_role("button", name="Download extracted text", exact=True).click()
-                    text_download = text_download_event.value
-                    extracted_text_path = tmp_path / "extracted-paper.txt"
-                    text_download.save_as(extracted_text_path)
-                    assert "deterministic evidence passage" in extracted_text_path.read_text(encoding="utf-8")
                 finally:
                     browser.close()
         finally:
