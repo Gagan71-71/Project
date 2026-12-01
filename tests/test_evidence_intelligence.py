@@ -374,3 +374,45 @@ def test_verifier_citations_must_be_unique_exact_trimmed_strings(evidence_ids, i
             "Claim",
             [{"evidence_id": item_id, "paper_id": "p1", "text": "Claim evidence."}],
         )
+
+
+def test_lexical_fallback_ties_are_independent_of_input_order():
+    evidence = [
+        EvidenceItem("z-passage", "paper-z", "alpha beta first passage"),
+        EvidenceItem("a-passage", "paper-a", "alpha beta second passage"),
+    ]
+
+    forward = retrieve_candidates("alpha beta", evidence)
+    reverse = retrieve_candidates("alpha beta", list(reversed(evidence)))
+
+    assert [row["evidence_id"] for row in forward] == ["a-passage", "z-passage"]
+    assert [row["evidence_id"] for row in reverse] == ["a-passage", "z-passage"]
+    assert [row["candidate_score"] for row in forward] == [1.0, 1.0]
+
+
+@pytest.mark.parametrize("evidence_id", [None, 7, "", " e1", "e1 "])
+def test_retrieve_candidates_rejects_invalid_evidence_ids(evidence_id):
+    with pytest.raises(ValueError, match="non-empty trimmed"):
+        retrieve_candidates(
+            "alpha beta",
+            [EvidenceItem(evidence_id, "paper-1", "alpha beta passage")],
+        )
+
+
+def test_retrieve_candidates_rejects_duplicate_evidence_ids_before_ranking():
+    evidence = [
+        EvidenceItem("same", "paper-1", "alpha beta first passage"),
+        EvidenceItem("same", "paper-2", "alpha beta second passage"),
+    ]
+
+    with pytest.raises(ValueError, match="Evidence IDs must be unique"):
+        retrieve_candidates("alpha beta", evidence)
+
+
+def test_assess_claim_rejects_non_string_evidence_id_consistently():
+    with pytest.raises(ValueError, match="non-empty trimmed"):
+        EvidenceIntelligence().assess_claim(
+            "Claim",
+            [EvidenceItem(7, "paper-1", "claim evidence")],
+        )
+
