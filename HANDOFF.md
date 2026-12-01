@@ -86,3 +86,15 @@ Managed egress enforcement is implemented across outbound application clients an
 - Added storage-layer case-insensitive project-name uniqueness.
 - Wired evidence bundle export/import into the Projects UI and added a browser E2E round trip.
 - Final integration CI and PR review are still required. The prior Agent 3 final run passed Chromium and WebKit 24/1-xfail each; that was pre-integration evidence. Native macOS/Windows, live provider/model, OCR corpus, real egress gateway, Docker/Podman runtime and independent expert gold validation remain external.
+
+
+## Final handoff — 2026-12-01
+
+- Release candidate branch: integration/release-candidate-2026-12-01.
+- Release PR: https://github.com/Gagan71-71/Project/pull/11 (open against main).
+- Research Workspace CI: run 46747915444 — 738 passed, 27 skipped on Python 3.11/3.12/3.13.
+- Security Platform CI: run 46747915501 — 739 passed, 26 skipped on Python 3.11/3.12/3.13.
+- Browser E2E: run 46747900942 — 26 Chromium passed and 26 WebKit passed.
+- Agent PRs #6, #7, #8 and #9 were integrated. Agent PR #10 was closed as superseded after its changes were integrated manually and improved; PR #11 contains the consolidated release candidate.
+- Automated engineering work is complete for the local single-user evaluation scope. No merge to main or deployment occurred.
+- External validation still required: live providers/models via configured public egress proxy, independent expert gold labels, representative scanned-PDF/OCR corpus, native macOS/Windows, Firefox, near-200 MB uploads, concurrency, production DNS/IP pinning and Docker/Podman runtime.
