@@ -117,3 +117,38 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Executed:** focused managed-egress/provider/citation/model/access-currency set 113 passed, 2 skipped, 1 deselected; standalone controlled proxy test file 8 passed; after installing declared PyMuPDF, final full suite with loopback permission passed 425 tests with 1 skip. UI smoke rendered the local workspace and Access & Evidence resolver. Compileall and wheel build passed. See `TEST_EVIDENCE.md` for commands and warning/environment details.
 - **CI:** Phase 2 commit `bac5bb55f8c0e21668c70112bf47d4002f8872e4` passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): all tests (426 passed on Python 3.11, 3.12 and 3.13), compile/package and wheel build succeeded. The CI browser smoke ran; this local machine skips it because managed Chromium is absent. This does not complete full browser E2E or external policy/runtime/science validation.
 - **Not completed:** real scholarly API and model calls (no managed egress proxy configured; no paid calls authorized), autonomous Docker/Podman isolation (runtime absent), independent scientific metrics (no independently labelled corpus), representative lawful PDF accuracy (no corpus/Tesseract), full Chromium/WebKit workflows and Windows/macOS installer validation. These remain open; synthetic tests and local UI rendering are not real-world validation.
+
+## QA / integration / release workstream — 2026-12-01
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests passed in all three CI versions (included in 441 passing tests per version). |
+| Browser integration | Linux Chromium + WebKit workflows verified | Runs #217 and #218 passed the parameterized eight-section Streamlit workflow in both engines on Python 3.11/3.12/3.13; includes synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup/restore into a clean workspace and restored PDF SHA-256. No provider/model requests are made. |
+| Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
+| CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
+| Full product/browser acceptance | Partially verified | Linux Chromium and WebKit synthetic upload/extract/evidence/restart/backup/restore passed runs #217 and #218. Native macOS/Windows, live provider/model, representative PDF/OCR and external acceptance remain open. |
+
+
+## QA cross-engine and diagnostic follow-up — 2026-12-01
+
+- **Verified:** GitHub Actions run #208 passed 456 tests on Python 3.11, 3.12 and 3.13; the Playwright Chromium test completed the synthetic upload, extraction, evidence persistence, process restart, project export, workspace backup/restore and restored source-byte/SHA-256 checks. Compile, wheel build, isolated install, entry points and SPDX catalog validation passed.
+- **Verified:** Runs #217 and #218 passed the same deterministic full workflow in Chromium and WebKit across Python 3.11, 3.12 and 3.13. The test source persists per-engine traces and diagnostics and screenshots on failure. A follow-up CI gate now requires both JUnit browser cases and validates trace ZIP CRCs and diagnostics structure; its own run is pending.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+## QA cross-engine validation update — 2026-12-01
+
+- **Verified:** GitHub Actions runs #217 and #218 completed all six matrix jobs. Each Python 3.11/3.12/3.13 job reported 457 passed and one existing PyMuPDF deprecation warning, with no skipped tests. Browser setup logs show both Chromium and WebKit installed; the full Streamlit workflow is parameterized across both engines.
+- **Verified:** Compileall, wheel build, wheel ZIP integrity, isolated install, installed import origin, both console entry points, SPDX package-data validation (666 unique licenses), and evidence upload succeeded in all six jobs.
+- **Pending:** The latest follow-up adds a post-pytest JUnit gate requiring both browser cases, validates both Playwright trace ZIP CRCs and diagnostics JSON, and writes a per-engine diagnostic summary. Its own CI run must pass before this additional gate is accepted.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+
+## QA final CI gate and browser diagnostic redaction — 2026-12-01
+
+- **Verified:** Run [#233](https://github.com/Gagan71-71/Project/actions/runs/46709750610) passed the new JUnit/trace/diagnostics gate across Python 3.11, 3.12 and 3.13: 457 passed per version, one existing PyMuPDF deprecation warning, zero skipped. Chromium and WebKit each reported zero console errors, page errors, failed requests and HTTP errors; both trace ZIP CRCs and diagnostics JSON checks passed.
+- **Implemented and verified:** Added three deterministic tests for diagnostic redaction of URL user-info/query/fragment, JSON/header/assignment credentials and embedded URLs. The redaction changes passed [run #254](https://github.com/Gagan71-71/Project/actions/runs/46722177478): **460 passed per Python version**, one existing PyMuPDF deprecation warning, zero skipped.
+- **Verified packaging:** In all three run #254 jobs, compileall, wheel build, wheel ZIP integrity, isolated target installation, installed import origin, both console entry points and SPDX 3.25.0 package-data validation (666 unique licenses) passed. JUnit/wheel/browser evidence artifacts uploaded for each Python version.
+- **CI privilege boundary:** Workflow retains contents: read; checkout credentials are not persisted; no secrets, write permissions, paid calls, deployment or auto-merge were introduced.
+- **External validation remains open:** Native macOS/Windows, live provider/model and policy-gateway behavior, DNS-rebinding enforcement, Docker/Podman runtime isolation, representative PDF/OCR accuracy and independent expert scientific validation are not established by Linux synthetic/offline CI.

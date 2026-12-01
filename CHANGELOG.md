@@ -109,3 +109,36 @@
 - Routed model, scholarly-provider, access-resolution, publication-currency, metadata, citation-integrity, browser-audit, benchmark and autonomous metadata requests through explicit proxy-managed transports; disabled ambient proxy inheritance and automatic redirects where credentials or fixed API origins are involved; added response-size limits and sanitized provider errors.
 - Added egress configuration guidance and regression cases for no-proxy blocking, DNS resolution order, redirect behavior, response bounds, secret redaction and actual process-to-local-policy-proxy TCP routing.
 - This hardening is partial: the actual policy gateway, its DNS rebinding enforcement, real model/provider requests, container runtime, independent research evaluation, representative PDF corpus and complete browser/platform workflows were unavailable. See `TEST_EVIDENCE.md`.
+
+## 2026-12-01 — QA, browser and release evidence
+
+- Made the three-way integrity benchmark fixture-driven with configurable input/output directories and an offline default that reports `not_tested`; live registry/URL checks require an explicit `--live` option.
+- Added deterministic synthetic CSV fixture tests for Engine, Consensus and Scopus inputs, offline/no-network behavior, source immutability, live-mode dispatch and missing-input handling.
+- Added a Playwright workflow against the actual Streamlit app covering all eight navigation sections, project creation, persistence after reload, project JSON export and Research Map navigation.
+- Extended the Python 3.11/3.12/3.13 CI matrix with required browser execution and isolated wheel install/import/entry-point/package-data checks.
+- Retained read-only CI permissions and seven-day test/build artifact retention. GitHub Actions run 46589602502 passed all three Python matrix jobs (3.11/3.12/3.13), each with 441 passed tests; compileall, wheel build, isolated wheel installation, entry-point and package-data checks also passed.
+
+
+## 2026-12-01 — Cross-engine browser QA and CI hardening
+
+- Extended the real Streamlit Playwright workflow to execute separately in Chromium and WebKit, including synthetic PDF extraction, evidence persistence, process restart, workspace backup/restore and restored-file hash verification.
+- Added redacted browser diagnostics, per-engine Playwright traces and failure screenshots to the CI evidence artifact.
+- Updated checkout, Python setup and artifact upload to verified Node 24 action releases; disabled persisted checkout credentials because the CI job does not require Git authentication.
+- Preserved the workflow's `contents: read` permission boundary and offline synthetic test data. Cross-engine results remain pending the new GitHub Actions run.
+
+
+## 2026-12-01 — Browser evidence gate and CI run de-duplication
+
+- Added a post-test JUnit gate requiring successful Chromium and WebKit full-workflow cases, plus non-empty per-engine trace ZIPs and correctly identified diagnostics JSON.
+- Validate Playwright trace ZIP CRCs before evidence upload and publish per-engine console/page error, failed-request and HTTP-error counts in the Actions step summary.
+- Limited automation-branch validation to pull_request events and retained push validation for main, avoiding a duplicate three-version matrix for each PR update. Concurrency groups remain scoped by head repository and branch.
+- Kept CI permissions read-only, checkout credentials disabled, and browser tests on deterministic synthetic/offline data. Validation of this follow-up is pending its own GitHub Actions run.
+
+
+
+## 2026-12-01 — Final QA evidence gate and diagnostic redaction
+
+- Required successful Chromium and WebKit JUnit cases, validated per-engine Playwright trace ZIP CRCs and diagnostics JSON, and published per-engine browser error counts in CI.
+- Added regression coverage for redacting URL user-info/query/fragment and common JSON/header/assignment credential forms before browser diagnostics are persisted.
+- Final head passed GitHub Actions run #254 on Python 3.11/3.12/3.13 with 460 tests per version, one existing PyMuPDF deprecation warning and zero skipped; browser evidence, compile, wheel, isolated install, entry points and SPDX package-data checks all passed.
+- Kept the workflow read-only (contents: read), disabled persisted checkout credentials, retained offline synthetic browser/benchmark fixtures, and did not add secrets or deployment permissions.

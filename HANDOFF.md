@@ -66,3 +66,12 @@ Audit fixes currently on `engineering/codex-backlog-handoff`: title-only evidenc
 ## Phase 2 independent validation continuation (2026-11-30)
 
 Managed egress enforcement is implemented across outbound application clients and partially verified with controlled local proxy TCP tests. Full local suite with loopback access, after installing the declared PyMuPDF dependency: **425 passed, 1 skipped** (managed Chromium missing). Focused managed-egress/provider/citation/model/access-currency set: **113 passed, 2 skipped, 1 deselected**; `tests/test_secure_egress.py`: **8 passed** with loopback access. Local Streamlit UI smoke showed Research Workspace and Access & Evidence resolver. GitHub Actions run [46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032) passed all 426 tests on Python 3.11/3.12/3.13 and completed compile/package and wheel builds; browser runtime smoke passed in CI. See `TEST_EVIDENCE.md` for initial dependency failures and limits. Maintain draft status; do not merge/deploy.
+
+## QA / integration / release handoff — 2026-12-01
+
+- Branch: `automation/qa-release`; draft PR #8 targets `engineering/codex-backlog-handoff`.
+- The benchmark harness accepts fixture input/output directories and stays offline unless `--live` is explicitly selected. Synthetic tests verify output schema/counts and that fixture source files remain unchanged.
+- Playwright now drives the actual Streamlit app through all eight navigation sections, creates a project, verifies persistence after reload, downloads/parses its JSON export, and opens Research Map. This avoids provider/model calls.
+- CI keeps `contents: read` permissions, tests Python 3.11/3.12/3.13, uploads JUnit/wheel artifacts for seven days, and verifies the built wheel from an isolated target directory.
+- CI run 46589602502 on commit daa09a2d25da5dbccc7e05621746345da2d82a77 completed successfully. All three Python jobs passed all 441 tests; compileall, wheel build, archive validation, isolated target installation, import, both console entry points and licensing package data passed. The job logs and uploaded artifacts were inspected.
+- The bounded browser smoke does not close G-28 or establish full upload/evidence/recovery, WebKit, native macOS/Windows, live-provider/model, container-runtime or expert-science acceptance. Do not merge or deploy.
