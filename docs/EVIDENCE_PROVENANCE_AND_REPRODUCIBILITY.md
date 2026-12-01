@@ -105,3 +105,10 @@ Open Projects, select a project, then expand the evidence bundle import/export s
 - Import accepts UTF-8 JSON up to 256 MB, rejects NaN/Infinity, validates the complete bundle with import_evidence_bundle, and stores normalized records as a separate imported_evidence_bundle project artefact.
 - Re-importing the same content digest is idempotent and does not create a duplicate artefact.
 - Imported bundles retain their context, content digest, passage hashes, document identity, page/character offsets and retrieval score availability. They are not silently converted into source-document records and do not claim scientific validity.
+
+
+## Final application integration
+
+The Projects page exports saved document evidence as a versioned bundle and imports validated bundles as separate project artefacts. Evidence Lab can load a stored bundle; it reconstructs the canonical bundle and verifies the stored content digest before passing the records to claim assessment. Page character offsets from PDF extraction are mapped into the bundle location fields, not left only in opaque provenance metadata.
+
+The integrated browser suite validates this UI round trip and Evidence Lab loading. Chromium and WebKit each passed 26 scenarios in run 46747900942.
