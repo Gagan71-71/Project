@@ -130,9 +130,13 @@ def _open_cache_parent(path, create):
                 except FileExistsError:
                     pass
                 child = os.open(component, flags, dir_fd=descriptor)
-            _validate_cache_directory_component(
-                os.fstat(child), final=index == len(components) - 1
-            )
+            try:
+                _validate_cache_directory_component(
+                    os.fstat(child), final=index == len(components) - 1
+                )
+            except Exception:
+                os.close(child)
+                raise
             os.close(descriptor)
             descriptor = child
 
@@ -230,11 +234,15 @@ def _cache_connection(*, create=False, read_only=False):
             db.execute("PRAGMA query_only=ON")
         yield db
     finally:
-        if db is not None:
-            db.close()
-        if cache_fd is not None:
-            os.close(cache_fd)
-        os.close(parent_fd)
+        try:
+            if db is not None:
+                db.close()
+        finally:
+            try:
+                if cache_fd is not None:
+                    os.close(cache_fd)
+            finally:
+                os.close(parent_fd)
 
 
 def _cache_get(key):
