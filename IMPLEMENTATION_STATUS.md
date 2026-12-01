@@ -123,14 +123,22 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 | Area | Code-level status | Evidence / limitation |
 |---|---|---|
 | Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests passed in all three CI versions (included in 441 passing tests per version). |
-| Browser integration | Linux Chromium workflow verified | Run #208 passed in all three Python versions; covers eight Streamlit sections, synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup/restore into a clean workspace and restored PDF SHA-256. No provider/model requests are made. |
+| Browser integration | Linux Chromium + WebKit workflows verified | Runs #217 and #218 passed the parameterized eight-section Streamlit workflow in both engines on Python 3.11/3.12/3.13; includes synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup/restore into a clean workspace and restored PDF SHA-256. No provider/model requests are made. |
 | Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
 | CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
-| Full product/browser acceptance | Partially verified | Linux Chromium synthetic upload/extract/evidence/restart/backup/restore is verified by run #208. WebKit is being added to CI; native macOS/Windows, live provider/model, representative PDF/OCR and external acceptance remain open. |
+| Full product/browser acceptance | Partially verified | Linux Chromium and WebKit synthetic upload/extract/evidence/restart/backup/restore passed runs #217 and #218. Native macOS/Windows, live provider/model, representative PDF/OCR and external acceptance remain open. |
 
 
 ## QA cross-engine and diagnostic follow-up — 2026-12-01
 
 - **Verified:** GitHub Actions run #208 passed 456 tests on Python 3.11, 3.12 and 3.13; the Playwright Chromium test completed the synthetic upload, extraction, evidence persistence, process restart, project export, workspace backup/restore and restored source-byte/SHA-256 checks. Compile, wheel build, isolated install, entry points and SPDX catalog validation passed.
-- **In progress:** Extend the same deterministic workflow to WebKit and persist browser traces, failure screenshots, console/page errors, failed requests and HTTP error diagnostics as CI artifacts. Do not mark WebKit complete until the new matrix run is inspected.
+- **Verified:** Runs #217 and #218 passed the same deterministic full workflow in Chromium and WebKit across Python 3.11, 3.12 and 3.13. The test source persists per-engine traces and diagnostics and screenshots on failure. A follow-up CI gate now requires both JUnit browser cases and validates trace ZIP CRCs and diagnostics structure; its own run is pending.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+## QA cross-engine validation update — 2026-12-01
+
+- **Verified:** GitHub Actions runs #217 and #218 completed all six matrix jobs. Each Python 3.11/3.12/3.13 job reported 457 passed and one existing PyMuPDF deprecation warning, with no skipped tests. Browser setup logs show both Chromium and WebKit installed; the full Streamlit workflow is parameterized across both engines.
+- **Verified:** Compileall, wheel build, wheel ZIP integrity, isolated install, installed import origin, both console entry points, SPDX package-data validation (666 unique licenses), and evidence upload succeeded in all six jobs.
+- **Pending:** The latest follow-up adds a post-pytest JUnit gate requiring both browser cases, validates both Playwright trace ZIP CRCs and diagnostics JSON, and writes a per-engine diagnostic summary. Its own CI run must pass before this additional gate is accepted.
 - **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
