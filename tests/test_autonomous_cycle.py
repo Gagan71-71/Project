@@ -444,6 +444,8 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
     def assert_host_cli_home(kwargs):
         host_home = Path(kwargs["env"]["HOME"])
         assert control_file and host_home == control_file[0].parent
+        assert kwargs["cwd"] == str(control_file[0].parent)
+        assert host_home != workspace
         assert workspace not in host_home.parents
         assert "DOCKER_CONFIG" not in kwargs["env"]
         assert "XDG_CONFIG_HOME" not in kwargs["env"]
