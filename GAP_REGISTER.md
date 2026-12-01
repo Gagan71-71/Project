@@ -46,3 +46,10 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 | G-26 | Research-quality metrics lack independent labels | Scientific validity | Open / dataset-blocked | Existing 12-row labels are provisional and not independently adjudicated; no precision/recall/nDCG or agreement scores are reported. Requires qualified annotators and a versioned protocol/dataset. |
 | G-27 | Real PDF extraction accuracy lacks representative corpus and OCR runtime | Document integrity | Open / corpus-blocked | PyMuPDF is installed and synthetic fixtures pass, but no lawful representative ground-truth corpus or Tesseract runtime is present. Synthetic fixtures are not accuracy evidence. |
 | G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified | Local Streamlit workspace and Access & Evidence navigation rendered. Managed browser binaries, Chromium/WebKit workflow automation and Windows/native installer environments are unavailable. |
+
+## QA / integration / release follow-up — 2026-12-01
+
+- The CI workflow now has a required Playwright Chromium path for a real Streamlit navigation/project-persistence/export smoke and an installed-wheel packaging check. These checks are pending the current GitHub Actions run until its matrix jobs and logs are inspected.
+- G-28 remains open: the new CI smoke does not cover the full upload-to-extraction/evidence/recovery workflow, WebKit, native macOS/Windows launch, or browser behavior on user machines.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation; no live requests or credentials are used by the new benchmark/browser tests.
+- G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain open pending independent expert-labelled scientific validation.
