@@ -11,14 +11,14 @@ on:
   push:
     branches:
       - main
-      - "automation/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Coalesce push and pull_request runs for the same head branch. GitHub uses
-# refs/pull/<n>/merge for PR events, so github.ref alone starts duplicate jobs.
+# Automation branches are validated by pull_request events rather than a second
+# push-triggered matrix. This avoids duplicate three-version browser runs for each
+# PR update. Direct pushes to main remain covered by the push trigger.
 # Include the head repository to avoid collisions with same-named fork branches.
 concurrency:
   group: research-workspace-ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
