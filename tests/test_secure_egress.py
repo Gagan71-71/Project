@@ -356,3 +356,89 @@ def test_managed_get_rejects_noncanonical_hostname_before_proxy_or_dns(monkeypat
         managed_get("https://api.openalex.org../works", allowed_hosts={"api.openalex.org"})
 
     assert dns_calls == []
+
+
+
+def test_managed_get_sends_the_same_ascii_hostname_used_for_dns_validation(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    resolved = []
+    def fake_getaddrinfo(host, port, **kwargs):
+        resolved.append(host)
+        return [public]
+    monkeypatch.setattr(egress.socket, "getaddrinfo", fake_getaddrinfo)
+
+    class Response:
+        status_code = 200
+        headers = {"Content-Length": "2"}
+        def iter_content(self, size):
+            yield b"{}"
+        def close(self):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.trust_env = True
+            self.requested_url = None
+        def get(self, url, **kwargs):
+            self.requested_url = url
+            return Response()
+        def close(self):
+            pass
+
+    session = Session()
+    monkeypatch.setattr(egress.requests, "Session", lambda: session)
+    egress.managed_get(
+        "https://exämple.org/works",
+        allowed_hosts={"exämple.org"},
+        max_response_bytes=16,
+    )
+
+    assert resolved == ["xn--exmple-cua.org"]
+    assert session.requested_url == "https://xn--exmple-cua.org/works"
+    assert session.trust_env is False
+
+
+def test_model_post_uses_canonical_ascii_hostname_after_dns_validation(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    resolved = []
+    def fake_getaddrinfo(host, port, **kwargs):
+        resolved.append(host)
+        return [public]
+    monkeypatch.setattr(egress.socket, "getaddrinfo", fake_getaddrinfo)
+
+    class Response:
+        status_code = 200
+        headers = {"Content-Length": "2"}
+        def iter_content(self, size):
+            yield b"{}"
+        def close(self):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.trust_env = True
+            self.requested_url = None
+        def post(self, url, **kwargs):
+            self.requested_url = url
+            return Response()
+        def close(self):
+            pass
+
+    session = Session()
+    monkeypatch.setattr(egress.requests, "Session", lambda: session)
+    egress.model_post(
+        "https://exämple.org/v1/chat/completions",
+        headers={},
+        json={},
+        timeout=1,
+    )
+
+    assert resolved == ["xn--exmple-cua.org"]
+    assert session.requested_url == "https://xn--exmple-cua.org/v1/chat/completions"
+    assert session.trust_env is False
