@@ -171,5 +171,48 @@ class ProviderTests(unittest.TestCase):
             validate.assert_not_called()
 
 
+
+    def test_provider_cache_hit_cannot_bypass_fixed_origin_allowlist(self):
+        from sycophancy_search.providers import _request
+
+        disallowed_urls = (
+            "https://attacker.example.org/works",
+            "https://api.openalex.org.attacker.example.org/works",
+            "https://api.openalex.org.evil/works",
+        )
+        with patch("sycophancy_search.providers._cache_get", return_value={"poisoned": True}) as cache_get, \\
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \\
+             patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \\
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for url in disallowed_urls:
+                with self.subTest(url=url):
+                    with self.assertRaisesRegex(ValueError, "allowlist"):
+                        _request(url, cache=True)
+
+            cache_get.assert_not_called()
+            session_factory.assert_not_called()
+            proxy.assert_not_called()
+            validate.assert_not_called()
+
+    def test_allowlisted_provider_cache_hit_returns_without_network_setup(self):
+        from sycophancy_search.providers import _request
+
+        cached = {"results": [{"id": "cached-provider-record"}]}
+        with patch("sycophancy_search.providers._cache_get", return_value=cached) as cache_get, \\
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \\
+             patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \\
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            result = _request(
+                "https://API.OPENALEX.ORG/works",
+                params={"rows": 1},
+                cache=True,
+            )
+
+        self.assertEqual(result, cached)
+        cache_get.assert_called_once()
+        session_factory.assert_not_called()
+        proxy.assert_not_called()
+        validate.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
