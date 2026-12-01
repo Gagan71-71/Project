@@ -122,3 +122,10 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - **Platform boundary:** the secure copier intentionally refuses platforms without POSIX dir_fd and O_NOFOLLOW support. Native Windows execution therefore remains blocked until an equivalent handle-based implementation is provided and tested.
 - **Residual runtime boundary:** Docker/Podman resolves the bind-mount source after command construction. This code validates the path without following links, but does not prove that a hostile concurrent host process cannot replace a parent between validation and runtime mount. Container runtime/image isolation and native macOS/Windows behavior remain unverified.
 - CI validation for this commit is pending; no test pass is claimed for this change.
+
+
+## 2026-12-01 — Symlink-swap regression harness correction
+
+- The first CI execution of descriptor-anchored workspace copying exposed one test-fixture failure on Python 3.11, 3.12 and 3.13 (457 passed, 1 failed in each matrix job). The symlink-swap test replaced `os.open` with a delegating wrapper but did not register that wrapper in `os.supports_dir_fd`; the production capability guard therefore correctly failed closed before the race scenario ran.
+- The test fixture now marks the delegating wrapper as dir-fd-capable while retaining the original operating-system `os.open` for the actual open. The production filesystem capability guard and security behavior are unchanged; the adversarial swap assertion is still required.
+- Follow-up Security Platform CI and Research Workspace CI results must be inspected before the corrected test is marked passed. No new security coverage is claimed as validated until those runs complete.
