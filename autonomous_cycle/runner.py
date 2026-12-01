@@ -284,12 +284,32 @@ def copy_workspace_safely(source, destination):
             os.close(destination_fd)
     except Exception:
         if destination_created:
-            shutil.rmtree(destination_absolute, ignore_errors=True)
+            try:
+                _remove_partial_workspace_at(destination_parent_fd, destination_name)
+            except Exception as cleanup_error:
+                raise RuntimeError(
+                    "Workspace copy failed and descriptor-relative cleanup failed closed; "
+                    "inspect the partial destination before retrying."
+                ) from cleanup_error
         raise
     finally:
         if destination_parent_fd is not None:
             os.close(destination_parent_fd)
         os.close(source_fd)
+
+
+def _remove_partial_workspace_at(parent_fd, name):
+    """Remove a partial copy relative to its already-open parent, never by re-resolving a path."""
+    if name in {"", ".", ".."} or os.path.basename(name) != name:
+        raise ValueError("Partial workspace cleanup requires a single directory name.")
+    if not getattr(shutil.rmtree, "avoids_symlink_attacks", False):
+        raise RuntimeError(
+            "Symlink-resistant descriptor-relative cleanup is unavailable; refusing a path-based fallback."
+        )
+    try:
+        shutil.rmtree(name, dir_fd=parent_fd)
+    except FileNotFoundError:
+        return
 
 def safe_subprocess_env(workspace, source_env=None):
     """Build a minimal child environment without inherited credentials."""
