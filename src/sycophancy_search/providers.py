@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import email.utils
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -245,23 +246,90 @@ def _cache_connection(*, create=False, read_only=False):
                 os.close(parent_fd)
 
 
-def _cache_get(key):
+def _reject_cache_json_constant(value):
+    raise ValueError("Non-finite JSON values are not valid provider cache records.")
+
+
+def _unique_cache_object(pairs):
+    """Reject duplicate JSON object keys instead of accepting parser-dependent values."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Provider cache JSON contains a duplicate object key.")
+        result[key] = value
+    return result
+
+
+def _cache_get(key, *, expect="json"):
+    """Return only a bounded, fresh cache record with the expected provider payload type."""
+    if expect not in {"json", "text"}:
+        return None
     try:
         with _cache_connection(read_only=True) as db:
-            row = db.execute("SELECT created, body FROM responses WHERE cache_key=?", (key,)).fetchone()
-        if row and time.time() - row[0] < CACHE_TTL:
-            return json.loads(row[1])
+            row = db.execute(
+                "SELECT created, "
+                "CASE WHEN typeof(body)='text' "
+                "AND length(CAST(body AS BLOB)) <= ? THEN body END, "
+                "typeof(body), length(CAST(body AS BLOB)) "
+                "FROM responses WHERE cache_key=?",
+                (MAX_PROVIDER_RESPONSE_BYTES, key),
+            ).fetchone()
+        if row is None:
+            return None
+        created, body, body_type, body_size = row
+        now = time.time()
+        if (
+            type(created) not in (int, float)
+            or not math.isfinite(created)
+            or created < 0
+            or created > now + 60
+            or now - created >= CACHE_TTL
+        ):
+            return None
+        if (
+            body_type != "text"
+            or type(body_size) is not int
+            or body_size < 0
+            or body_size > MAX_PROVIDER_RESPONSE_BYTES
+            or not isinstance(body, str)
+        ):
+            return None
+        payload = json.loads(
+            body,
+            parse_constant=_reject_cache_json_constant,
+            object_pairs_hook=_unique_cache_object,
+        )
+        if expect == "json" and not isinstance(payload, dict):
+            return None
+        if expect == "text" and not isinstance(payload, str):
+            return None
+        return payload
     except Exception:
+        # A corrupt, stale, oversized or otherwise invalid cache entry is a miss.
         return None
-    return None
 
 
-def _cache_put(key, payload):
+def _cache_put(key, payload, *, expect="json"):
+    """Store only bounded provider payloads matching the expected response type."""
     try:
+        if expect == "json" and not isinstance(payload, dict):
+            return
+        if expect == "text" and not isinstance(payload, str):
+            return
+        if expect not in {"json", "text"}:
+            return
+        body = json.dumps(
+            payload,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+        if len(body.encode("utf-8")) > MAX_PROVIDER_RESPONSE_BYTES:
+            return
         with _cache_connection(create=True) as db:
             db.execute("CREATE TABLE IF NOT EXISTS responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)")
             db.execute("INSERT OR REPLACE INTO responses(cache_key,created,body) VALUES(?,?,?)",
-                       (key, time.time(), json.dumps(payload)))
+                       (key, time.time(), body))
             db.commit()
     except Exception:
         pass
@@ -314,7 +382,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
 
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
-        hit = _cache_get(key)
+        hit = _cache_get(key, expect=expect)
         if hit is not None:
             event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
             _REQUEST_EVENTS.append(event)
@@ -351,7 +419,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             response.raise_for_status()
             _buffer_provider_response(response)
             payload = response.json() if expect == "json" else response.text
-            if cache: _cache_put(key, payload)
+            if cache: _cache_put(key, payload, expect=expect)
             event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
             _REQUEST_EVENTS.append(event)
             return payload
