@@ -196,3 +196,16 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Agent 3 final pre-integration run [46717698411](https://github.com/Gagan71-71/Project/actions/runs/46717698411): Chromium 24 passed, 1 xfailed; WebKit 24 passed, 1 xfailed. The expected failure was research-map backup coverage.
 - Integration changes move research-map storage under `data/workspace/research_maps/<project-id>`, allow that root in the descriptor-relative restore validator, and remove the strict xfail so map backup is now required in both browser jobs.
 - Added store-level case-insensitive project-name uniqueness. New CI on the integration branch must pass before these changes are accepted.
+
+
+## Final release-candidate CI evidence — 2026-12-01
+
+All three workflows below ran against release-candidate commit a08f5fd5c710770a90f4bc2b9ac401efd87aabf4.
+
+| Workflow | Run | Result |
+|---|---|---|
+| Research Workspace CI | 46747915444 | 738 passed, 27 skipped on Python 3.11/3.12/3.13; one warning and 28 subtests |
+| Security Platform CI | 46747915501 | 739 passed, 26 skipped on Python 3.11/3.12/3.13; one warning and 28 subtests |
+| Chromium + WebKit Browser E2E | 46747900942 | 26 passed on Chromium and 26 passed on WebKit |
+
+The browser suite exercises the real Streamlit app in isolated processes with deterministic synthetic PDFs and offline providers/models. It includes the required research-map backup/restore and evidence-bundle UI round trip. These results are not live scholarly-provider, model-quality, native desktop, OCR-accuracy or independent scientific-ground-truth validation.
