@@ -69,3 +69,12 @@ A feature is implemented only when connected to the application or documented in
 - Scientific-quality acceptance requires independently adjudicated relevance/evidence labels and reported Precision@5/10, Recall@10, nDCG@10, evidence-support precision, unsupported-claim rate, duplicate precision/recall and inter-annotator agreement. Status: no qualified evaluation dataset or independent annotators are available; no metric claim is made.
 - Document-processing acceptance requires manually checked lawful PDFs for text, scanned, multi-column, table, figure/caption, reference/supplementary and poor-scan strata, with extraction/OCR/provenance accuracy. Status: PyMuPDF was installed and synthetic fixture tests passed, but no representative corpus or Tesseract OCR runtime is available; no accuracy result is established.
 - Browser/platform acceptance requires completed upload-to-export/persistence/recovery workflows in Chromium and WebKit, and native macOS/Windows launch validation. Status: local Streamlit screen and Access & Evidence navigation rendered; full browser engines and platform installation workflows remain unverified.
+
+
+## Evidence provenance and workspace recovery requirements — 2026-12-01
+
+- Evidence bundles must preserve stable evidence IDs, document SHA-256, DOI/URL identity, page and character offsets, exact passage hashes, extraction provenance, retrieval method/rank and whether a score was actually reported. Missing scores must never be converted to numeric zero.
+- Bundle import must validate schema, canonical ordering, duplicate IDs, passage hashes, DOI/URL canonical forms, offsets, score consistency and the canonical content digest before persistence. Imported bundles remain separate project artefacts and must not be represented as source PDFs or scientific conclusions.
+- Workspace backup and restore must include project-scoped research maps while retaining descriptor-relative no-follow traversal, path allowlisting, CRC/size preflight, destination conflict checks, rollback and no-partial-write behavior.
+- Project names must be unique after Unicode NFC normalization and case folding at the storage boundary, not only in the Streamlit UI.
+- Status: implementation and regression coverage added on the integration branch; full integration CI is the acceptance gate. Cryptographic bundle signing, native macOS/Windows and external scientific validation remain open.
