@@ -8,6 +8,7 @@ on:
       - engineering/symlink-copy-hardening
       - engineering/cloud-autonomous-build-runner
       - engineering/codex-backlog-handoff
+      - "automation/**"
   push:
     branches:
       - main
@@ -45,10 +46,11 @@ jobs:
           python -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr
-      - name: Run full regression and browser workflow suite
+      - name: Run full regression suite
+        # Real-browser E2E runs in the separate Browser E2E workflow (Chromium and
+        # WebKit jobs); here those tests are collected and skipped.
         env:
           DISABLE_EMBEDDINGS: "1"
-          SYCO_BROWSER_E2E: "1"
         run: |
           mkdir -p test-results
           python -m pytest -q --junitxml=test-results/junit.xml

@@ -1,0 +1,101 @@
+name: Browser E2E
+
+# Real-browser end-to-end tests of the Streamlit Research Workspace.
+# Chromium and WebKit run as separate jobs with separate status checks:
+# a Chromium pass is never evidence of WebKit compatibility, and neither
+# establishes native macOS or Windows behaviour (these jobs run on Ubuntu).
+# The suite is offline: no scholarly provider, model endpoint or paid API is called.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "automation/**"
+      - "engineering/**"
+  push:
+    branches:
+      - main
+      - "automation/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-e2e:
+    name: Browser E2E (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      SYCO_BROWSER_E2E: "1"
+      SYCO_E2E_BROWSERS: ${{ matrix.browser }}
+      SYCO_E2E_TRACE: always
+      SYCO_E2E_SCREENSHOTS: always
+      SYCO_E2E_TIMEOUT_MS: "45000"
+      DISABLE_EMBEDDINGS: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+
+      - name: Install Playwright ${{ matrix.browser }} and system dependencies
+        run: |
+          mkdir -p test-results/e2e/${{ matrix.browser }}
+          set -o pipefail
+          python -m playwright --version | tee test-results/e2e/${{ matrix.browser }}/playwright-version.txt
+          python -m playwright install --with-deps ${{ matrix.browser }} 2>&1 | tee test-results/e2e/${{ matrix.browser }}/browser-install.log
+
+      - name: Run end-to-end suite on ${{ matrix.browser }}
+        run: |
+          python -m pytest tests/e2e -rA -p no:cacheprovider \
+            --e2e-browser ${{ matrix.browser }} \
+            --junitxml=test-results/e2e/${{ matrix.browser }}/junit.xml
+
+      - name: Summarize browser environment and results
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          base = Path("test-results/e2e") / os.environ["SYCO_E2E_BROWSERS"]
+          print(f"## Browser E2E — {base.name}\n")
+          env = base / "environment.json"
+          if env.exists():
+              print("```json\n" + env.read_text() + "\n```")
+          else:
+              print("_No environment.json: the browser did not launch._")
+          junit = base / "junit.xml"
+          if junit.exists():
+              suite = ET.parse(junit).getroot()
+              suite = suite if suite.tag == "testsuite" else suite[0]
+              print(f"\n**tests** {suite.get('tests')} · **failures** {suite.get('failures')} · "
+                    f"**errors** {suite.get('errors')} · **skipped/xfail** {suite.get('skipped')} · "
+                    f"**time** {suite.get('time')}s")
+          PY
+
+      - name: Upload screenshots, traces, diagnostics and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-e2e-${{ matrix.browser }}
+          path: test-results/e2e/${{ matrix.browser }}/
+          if-no-files-found: warn
+          retention-days: 14

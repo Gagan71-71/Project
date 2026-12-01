@@ -198,8 +198,15 @@ if page=="New Research":
                     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
                         tmp.write(uploaded_pdf.getvalue())
                         temp_path = tmp.name
-                    extracted = extract_pdf(temp_path, ocr_if_needed=True,
-                                            cache_dir=Path(__file__).parent/"data"/"extraction_cache")
+                    try:
+                        extracted = extract_pdf(temp_path, ocr_if_needed=True,
+                                                cache_dir=STORE.root.parent/"extraction_cache")
+                    finally:
+                        # Do not leave a copy of the user's PDF in the system temp directory.
+                        Path(temp_path).unlink(missing_ok=True)
+                    if not extracted.get("page_count"):
+                        # A damaged file can "extract" as zero pages; never present that as success.
+                        raise ValueError("The file contains no readable PDF pages.")
                     st.session_state["paper_extraction"] = extracted
                     st.session_state["paper_evidence_chunks"] = to_evidence_chunks(extracted)
                     st.success(f"Extracted {extracted['characters_extracted']:,} characters from {extracted['page_count']} pages in {extracted['elapsed_seconds']:.2f}s.")
@@ -229,11 +236,21 @@ if page=="New Research":
                     document_pid = project_picker("Save source document to project")
                     if st.button("Save PDF, extracted text and evidence chunks", key="persist_source_document", disabled=not document_pid):
                         try:
-                            doc_artifact = STORE.save_document(document_pid, uploaded_pdf.name, uploaded_pdf.getvalue(),
-                                extracted, st.session_state.get("paper_evidence_chunks", []))
-                            st.session_state["saved_document_artifact_id"] = doc_artifact["id"]
-                            st.session_state["saved_document_project_id"] = document_pid
-                            st.success("PDF, page-level extraction and evidence chunks saved with a content hash.")
+                            content_digest = __import__("hashlib").sha256(uploaded_pdf.getvalue()).hexdigest()
+                            existing_doc = next((a for a in STORE.get_project(document_pid).get("artifacts", [])
+                                if a.get("type") == "source_document" and (a.get("payload") or {}).get("sha256") == content_digest), None)
+                            if existing_doc:
+                                # A repeated click (or re-save of identical bytes) must not
+                                # create a second source-document record for the project.
+                                st.session_state["saved_document_artifact_id"] = existing_doc["id"]
+                                st.session_state["saved_document_project_id"] = document_pid
+                                st.info("This PDF is already saved to the selected project. No duplicate record was created.")
+                            else:
+                                doc_artifact = STORE.save_document(document_pid, uploaded_pdf.name, uploaded_pdf.getvalue(),
+                                    extracted, st.session_state.get("paper_evidence_chunks", []))
+                                st.session_state["saved_document_artifact_id"] = doc_artifact["id"]
+                                st.session_state["saved_document_project_id"] = document_pid
+                                st.success("PDF, page-level extraction and evidence chunks saved with a content hash.")
                         except Exception as exc:
                             st.error(f"Could not save source document: {type(exc).__name__}: {exc}")
                 figure_pages_input = st.text_input("Figure analysis page numbers (comma separated; blank = all)", key="figure_pages")
@@ -418,7 +435,10 @@ elif page=="Evidence Lab":
             for uploaded in (file_a,file_b):
                 with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as tmp:
                     tmp.write(uploaded.getvalue()); path=tmp.name
-                data=extract_pdf(path,ocr_if_needed=True,cache_dir=Path(__file__).parent/"data"/"extraction_cache")
+                try:
+                    data=extract_pdf(path,ocr_if_needed=True,cache_dir=STORE.root.parent/"extraction_cache")
+                finally:
+                    Path(path).unlink(missing_ok=True)
                 chunks=to_evidence_chunks(data)
                 extracted.append({"file":data,"chunks":chunks})
             client=OpenAICompatibleClient()
@@ -466,8 +486,13 @@ elif page=="Evidence Lab":
         try:
             rows=json.loads(evidence_json)
             if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
-            verifier=OpenAICompatibleVerifier()
-            result=EvidenceIntelligence(verifier=verifier).assess_claim(claim,rows,top_k=min(8,len(rows)))
+            try:
+                verifier=OpenAICompatibleVerifier()
+            except ValueError:
+                # FR-07: without a configured verifier, abstain with candidate
+                # retrieval only rather than failing the assessment outright.
+                verifier=None
+            result=EvidenceIntelligence(verifier=verifier).assess_claim(claim,rows,top_k=max(1,min(8,len(rows))))
             st.session_state["claim_assessment"]=result
         except Exception as exc: st.error(f"Claim assessment failed: {type(exc).__name__}: {exc}")
     assessment=st.session_state.get("claim_assessment")
@@ -580,6 +605,8 @@ elif page=="Projects":
         create=st.form_submit_button("Create project",type="primary")
     if create:
         try:
+            if name.strip() and any(x["name"].casefold()==name.strip().casefold() for x in STORE.list_projects()):
+                raise ValueError("A project with this name already exists. Choose a different name.")
             p=STORE.create_project(name,desc); st.session_state.active_project=p["id"]; st.success("Project created."); st.rerun()
         except ValueError as e: st.error(str(e))
     st.divider()
@@ -758,7 +785,7 @@ elif page=="Research Map":
         with tabs[2]:
             st.subheader("Research graph")
             st.caption("Build a persistent, editable map from a saved paper. Add PRI directions, nested questions and supporting papers; every change is saved locally with an event history.")
-            map_store = ResearchMapStore(Path(__file__).parent/"data"/"research_maps"/pid)
+            map_store = ResearchMapStore(STORE.root.parent/"research_maps"/pid)
             map_service = ResearchMapService(map_store)
             saved_papers = p.get("saved_items", [])
             if saved_papers:
