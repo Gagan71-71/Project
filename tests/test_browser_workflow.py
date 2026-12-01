@@ -170,6 +170,9 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     )
                     save_document_button.wait_for(state="visible", timeout=20_000)
                     save_document_button.click()
+                    # Streamlit reruns after the save action and resets the expander's
+                    # open state. Re-open it before waiting for the nested success message.
+                    save_document_summary.click()
                     page.get_by_text(
                         "PDF, page-level extraction and evidence chunks saved with a content hash.",
                         exact=True,
