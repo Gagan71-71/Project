@@ -131,5 +131,5 @@
 
 - Added a post-test JUnit gate requiring successful Chromium and WebKit full-workflow cases, plus non-empty per-engine trace ZIPs and correctly identified diagnostics JSON.
 - Validate Playwright trace ZIP CRCs before evidence upload and publish per-engine console/page error, failed-request and HTTP-error counts in the Actions step summary.
-- Changed workflow concurrency identity to the PR head repository and branch, allowing push and pull-request events for the same branch to coalesce while keeping fork branches distinct.
+- Limited automation-branch validation to pull_request events and retained push validation for main, avoiding a duplicate three-version matrix for each PR update. Concurrency groups remain scoped by head repository and branch.
 - Kept CI permissions read-only, checkout credentials disabled, and browser tests on deterministic synthetic/offline data. Validation of this follow-up is pending its own GitHub Actions run.
