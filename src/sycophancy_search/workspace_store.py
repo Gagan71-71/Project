@@ -43,7 +43,7 @@ def _backup_stat_signature(info):
 def _require_descriptor_backup_support():
     """Require the POSIX primitives needed for race-resistant workspace traversal."""
     dir_fd_functions = (
-        os.open, os.stat, os.mkdir, os.replace, os.unlink,
+        os.open, os.stat, os.mkdir, os.rename, os.unlink,
     )
     if (
         os.name != "posix"
@@ -55,7 +55,7 @@ def _require_descriptor_backup_support():
     ):
         raise RuntimeError(
             "Race-resistant workspace backup/restore requires POSIX dir_fd, O_NOFOLLOW, "
-            "O_DIRECTORY, descriptor-based listdir, and descriptor-relative replace/unlink support"
+            "O_DIRECTORY, descriptor-based listdir, and descriptor-relative rename/unlink support"
         )
 
 
@@ -434,6 +434,13 @@ class WorkspaceStore:
                     if "\\\\" in member.filename:
                         raise ValueError("Backup paths must use portable forward slashes")
                     name = PurePosixPath(member.filename)
+                    expected_name = (
+                        member.filename[:-1]
+                        if member.is_dir() and member.filename.endswith("/")
+                        else member.filename
+                    )
+                    if name.as_posix() != expected_name:
+                        raise ValueError("Backup contains a non-canonical path")
                     if (
                         name.is_absolute()
                         or ".." in name.parts
@@ -596,7 +603,7 @@ class WorkspaceStore:
                         _assert_restore_directory_attached(
                             self.root, root_fd, parent_components, parent_fd, root_device
                         )
-                        os.replace(
+                        os.rename(
                             temporary_name,
                             target_name,
                             src_dir_fd=parent_fd,
