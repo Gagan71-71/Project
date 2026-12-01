@@ -59,3 +59,8 @@ id_ed25519*
 # Existing application output directory is a local artifact area.
 outputs/*
 !outputs/.gitkeep
+
+# Browser E2E artefacts and workspace-adjacent generated state.
+test-results/
+data/research_maps/
+data/pdf_cache/
