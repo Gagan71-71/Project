@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Auditable research -> validate -> build -> test -> benchmark -> local publish cycle."""
 from __future__ import annotations
-import argparse, csv, datetime as dt, errno, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, time, urllib.parse, uuid
+import argparse, csv, datetime as dt, errno, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, time, urllib.parse, uuid, zipfile
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
@@ -11,9 +11,149 @@ from sycophancy_search.secure_egress import managed_get
 CFG=json.loads((HERE/"config.json").read_text())
 UA="IndependentResearchWorkspace/AutonomousCycle (+mailto:research-qa@example.org)"
 _ACTIVE_RUN_OUTPUT=None
+_ACTIVE_RUN_OUTPUT_FD=None
 
 def stamp(): return dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-def write_json(p,obj): p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps(obj,indent=2,ensure_ascii=False))
+
+def _safe_output_name(name):
+    value = os.fspath(name)
+    if (
+        not value
+        or value in {".", ".."}
+        or os.path.basename(value) != value
+        or "/" in value
+        or "\\" in value
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value)
+    ):
+        raise ValueError("Run output must be a single safe filename.")
+    return value
+
+
+def _create_run_output(run_id, base_dir=None):
+    """Create reports/run_id without following a pre-existing path component."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}", str(run_id)):
+        raise ValueError("Autonomous run ID is not a safe directory name.")
+    base_fd, base_absolute = _open_directory_nofollow(base_dir or HERE, "report root")
+    reports_fd = None
+    run_created = False
+    try:
+        try:
+            os.mkdir("reports", 0o700, dir_fd=base_fd)
+        except FileExistsError:
+            pass
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            reports_fd = os.open("reports", flags, dir_fd=base_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise ValueError("Autonomous reports path must be a real directory, not a symlink.") from None
+            raise
+        reports_info = os.fstat(reports_fd)
+        expected_uid = getattr(os, "geteuid", lambda: reports_info.st_uid)()
+        if (
+            not stat.S_ISDIR(reports_info.st_mode)
+            or reports_info.st_uid != expected_uid
+            or stat.S_IMODE(reports_info.st_mode) & 0o022
+        ):
+            raise ValueError("Autonomous reports directory has unsafe ownership or write permissions.")
+        try:
+            os.mkdir(str(run_id), 0o700, dir_fd=reports_fd)
+            run_created = True
+        except FileExistsError:
+            raise ValueError("Autonomous run output already exists; refusing to reuse it.") from None
+        try:
+            run_fd = os.open(str(run_id), flags, dir_fd=reports_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise ValueError("Autonomous run output must be a real directory.") from None
+            raise
+        run_info = os.fstat(run_fd)
+        if (
+            not stat.S_ISDIR(run_info.st_mode)
+            or run_info.st_uid != expected_uid
+            or stat.S_IMODE(run_info.st_mode) & 0o077
+        ):
+            os.close(run_fd)
+            raise ValueError("Autonomous run output directory has unsafe ownership or permissions.")
+        return Path(base_absolute) / "reports" / str(run_id), run_fd
+    except Exception:
+        if run_created and reports_fd is not None:
+            try:
+                os.rmdir(str(run_id), dir_fd=reports_fd)
+            except OSError:
+                pass
+        raise
+    finally:
+        if reports_fd is not None:
+            os.close(reports_fd)
+        os.close(base_fd)
+
+
+def _write_run_output_bytes(name, payload):
+    """Atomically write one run artifact relative to the held output directory FD."""
+    if _ACTIVE_RUN_OUTPUT_FD is None:
+        raise RuntimeError("No descriptor-anchored autonomous run output is active.")
+    name = _safe_output_name(name)
+    if not isinstance(payload, bytes):
+        raise TypeError("Run output payload must be bytes.")
+    try:
+        existing = os.stat(name, dir_fd=_ACTIVE_RUN_OUTPUT_FD, follow_symlinks=False)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None:
+        if stat.S_ISLNK(existing.st_mode) or not stat.S_ISREG(existing.st_mode) or existing.st_nlink != 1:
+            raise ValueError("Existing run artifact is linked or is not a regular file.")
+    temporary = ".artifact-" + uuid.uuid4().hex + ".tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(temporary, flags, 0o600, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+    try:
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError("Short write while recording autonomous run artifact.")
+            view = view[written:]
+        os.fsync(fd)
+    except Exception:
+        os.close(fd)
+        try:
+            os.unlink(temporary, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+        except OSError:
+            pass
+        raise
+    else:
+        os.close(fd)
+    try:
+        os.replace(
+            temporary,
+            name,
+            src_dir_fd=_ACTIVE_RUN_OUTPUT_FD,
+            dst_dir_fd=_ACTIVE_RUN_OUTPUT_FD,
+        )
+    finally:
+        try:
+            os.unlink(temporary, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+        except FileNotFoundError:
+            pass
+
+
+def _write_run_output_text(name, value):
+    _write_run_output_bytes(name, str(value).encode("utf-8"))
+
+
+def write_json(p,obj):
+    path = Path(p)
+    payload = json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
+    if (
+        _ACTIVE_RUN_OUTPUT_FD is not None
+        and _ACTIVE_RUN_OUTPUT is not None
+        and os.path.abspath(os.fspath(path.parent)) == os.path.abspath(os.fspath(_ACTIVE_RUN_OUTPUT))
+    ):
+        _write_run_output_bytes(path.name, payload)
+        return
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes(payload)
+
 def sha(p):
     h=hashlib.sha256()
     with p.open("rb") as f:
@@ -311,6 +451,110 @@ def _remove_partial_workspace_at(parent_fd, name):
     except FileNotFoundError:
         return
 
+
+def _archive_workspace_directory(directory_fd, archive, prefix, manifest):
+    """Stream regular files into a ZIP without following workspace links."""
+    before_directory = os.fstat(directory_fd)
+    for name in sorted(os.listdir(directory_fd)):
+        if (
+            not name
+            or name in {".", ".."}
+            or "/" in name
+            or "\\" in name
+            or any(ord(character) < 32 for character in name)
+        ):
+            raise ValueError("Release workspace contains a non-portable path component.")
+        relative = f"{prefix}/{name}" if prefix else name
+        if relative == "autonomous_cycle/reports" or relative.startswith("autonomous_cycle/reports/"):
+            continue
+        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"Release workspace symlink is not allowed: {relative}")
+        if stat.S_ISDIR(info.st_mode):
+            child_fd = _open_child_directory_nofollow(directory_fd, name, info)
+            try:
+                _archive_workspace_directory(child_fd, archive, relative, manifest)
+            finally:
+                os.close(child_fd)
+        elif stat.S_ISREG(info.st_mode):
+            file_fd = _open_regular_file_nofollow(directory_fd, name, info)
+            try:
+                before_file = os.fstat(file_fd)
+                digest = hashlib.sha256()
+                byte_count = 0
+                zip_info = zipfile.ZipInfo(relative)
+                zip_info.compress_type = zipfile.ZIP_DEFLATED
+                file_mode = 0o755 if before_file.st_mode & 0o111 else 0o644
+                zip_info.external_attr = (stat.S_IFREG | file_mode) << 16
+                with archive.open(zip_info, "w") as zipped:
+                    while True:
+                        chunk = os.read(file_fd, 1024 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                        byte_count += len(chunk)
+                        zipped.write(chunk)
+                after_file = os.fstat(file_fd)
+                if _file_signature(before_file) != _file_signature(after_file):
+                    raise ValueError(f"Release workspace file changed while archiving: {relative}")
+                manifest.append({
+                    "path": relative,
+                    "sha256": digest.hexdigest(),
+                    "bytes": byte_count,
+                })
+            finally:
+                os.close(file_fd)
+        else:
+            raise ValueError(f"Release workspace contains a special filesystem entry: {relative}")
+    after_directory = os.fstat(directory_fd)
+    if _directory_signature(before_directory) != _directory_signature(after_directory):
+        raise ValueError(f"Release workspace directory changed while archiving: {prefix or '.'}")
+
+
+def _create_release_artifacts(workspace):
+    """Build a manifest and ZIP from descriptor-opened, non-linked workspace entries."""
+    if _ACTIVE_RUN_OUTPUT_FD is None:
+        raise RuntimeError("No descriptor-anchored autonomous run output is active.")
+    workspace_fd, _ = _open_directory_nofollow(workspace, "release workspace")
+    temporary = ".release-candidate-" + uuid.uuid4().hex + ".tmp"
+    archive_fd = None
+    try:
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        archive_fd = os.open(temporary, flags, 0o600, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+        manifest = []
+        with os.fdopen(archive_fd, "w+b") as archive_file:
+            archive_fd = None
+            with zipfile.ZipFile(
+                archive_file, mode="w", compression=zipfile.ZIP_DEFLATED, allowZip64=True
+            ) as archive:
+                _archive_workspace_directory(workspace_fd, archive, "", manifest)
+            archive_file.flush()
+            os.fsync(archive_file.fileno())
+        _write_run_output_bytes(
+            "release_manifest.json",
+            json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8"),
+        )
+        os.link(
+            temporary,
+            "release_candidate.zip",
+            src_dir_fd=_ACTIVE_RUN_OUTPUT_FD,
+            dst_dir_fd=_ACTIVE_RUN_OUTPUT_FD,
+            follow_symlinks=False,
+        )
+        os.unlink(temporary, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+        return manifest
+    except Exception:
+        if archive_fd is not None:
+            os.close(archive_fd)
+        try:
+            os.unlink(temporary, dir_fd=_ACTIVE_RUN_OUTPUT_FD)
+        except OSError:
+            pass
+        raise
+    finally:
+        os.close(workspace_fd)
+
+
 def safe_subprocess_env(workspace, source_env=None):
     """Build a minimal child environment without inherited credentials."""
     source = os.environ if source_env is None else source_env
@@ -562,7 +806,7 @@ def run_tests(workspace, out, runtime, image):
     cmd=container_agent_command(runtime,image,["python","-m","pytest","-q","tests"],workspace)
     if not (workspace/"tests").exists(): return {"status":"not_run","reason":"No tests directory in isolated workspace"}
     p=run_container_process(cmd,runtime,out,timeout=7200,cwd=workspace,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-    (out/"test.log").write_text(p.stdout)
+    _write_run_output_text("test.log", p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"test.log","command":"pytest -q tests"}
 def benchmark(workspace,out,runtime,image):
     # Execute existing benchmark tests; do not invent quality scores from absent gold labels.
@@ -570,7 +814,7 @@ def benchmark(workspace,out,runtime,image):
     existing=[str(p.relative_to(workspace)) for p in candidates if p.exists()]
     if not existing: return {"status":"not_run","reason":"No benchmark test modules found"}
     p=run_container_process(container_agent_command(runtime,image,["python","-m","pytest","-q",*existing],workspace),runtime,out,timeout=7200,cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-    (out/"benchmark.log").write_text(p.stdout)
+    _write_run_output_text("benchmark.log", p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"modules":existing,"log":"benchmark.log",
             "quality_note":"Passing benchmark code tests is not a retrieval-quality score. Gold-labelled topic runs are reported separately."}
 def main():
@@ -580,9 +824,11 @@ def main():
     args=ap.parse_args()
     prompt=args.prompt if args.prompt is not None else Path(args.prompt_file).read_text()
     if not prompt.strip(): raise SystemExit("Research prompt is empty.")
-    runid=stamp()+"_"+safe_slug(prompt[:70]); out=HERE/"reports"/runid; out.mkdir(parents=True)
-    global _ACTIVE_RUN_OUTPUT
+    runid=stamp()+"_"+safe_slug(prompt[:70])
+    out, output_fd = _create_run_output(runid)
+    global _ACTIVE_RUN_OUTPUT, _ACTIVE_RUN_OUTPUT_FD
     _ACTIVE_RUN_OUTPUT=out
+    _ACTIVE_RUN_OUTPUT_FD=output_fd
     stages=[]
     def stage(name,status,detail): stages.append({"stage":name,"status":status,"detail":detail})
     # 1. Research
@@ -639,12 +885,12 @@ def main():
             build={"status":"blocked_container_unavailable","reason":"Host execution is disabled. Configure Docker/Podman and a prebuilt RESEARCH_AGENT_CONTAINER_IMAGE; no credentials or host filesystem are passed to agents."}
         else:
             report_dir=work/".codex-research"; report_dir.mkdir()
-            shutil.copy2(out/"research_and_gap_report.json",report_dir/"gap_report.json")
+            write_json(report_dir/"gap_report.json", report)
             task=("Implement only in /workspace. Read .codex-research/gap_report.json. Preserve APIs; add tests. "
                   "Do not access external network, credentials, host files, or deploy. Prompt:\n"+prompt)
             container_cmd=container_agent_command(runtime,image,agent_argv,work)
             p=run_container_process(container_cmd,runtime,out,timeout=7200,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-            (out/"build_agent.log").write_text(p.stdout)
+            _write_run_output_text("build_agent.log", p.stdout)
             build={"status":"completed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"build_agent.log",
                    "isolation":{"runtime":Path(runtime).name,"network":"disabled","root_filesystem":"read_only","writable_mount":"isolated_workspace_only","credentials":"not_inherited"}}
     write_json(out/"build_result.json",build); stage("implementation",build["status"],build)
@@ -666,12 +912,7 @@ def main():
     release={"status":"local_release_candidate" if passed else "blocked","publish_target":"local_artifact_only",
       "public_deployment":False,"reason":"All build/test/benchmark gates passed" if passed else "Build, tests or benchmark gates incomplete/failed"}
     if passed:
-        manifest=[]
-        for p in work.rglob("*"):
-            if p.is_file() and "autonomous_cycle/reports" not in str(p):
-                manifest.append({"path":str(p.relative_to(work)),"sha256":sha(p),"bytes":p.stat().st_size})
-        write_json(out/"release_manifest.json",manifest)
-        shutil.make_archive(str(out/"release_candidate"),"zip",work)
+        manifest = _create_release_artifacts(work)
     write_json(out/"release_gate.json",release); stage("local_publication",release["status"],release)
     final={"run_id":runid,"status":"passed" if passed else "incomplete_or_blocked","stages":stages,
            "artifacts":["literature_evidence.json","research_and_gap_report.json","build_result.json","test.log","benchmark.log","release_gate.json"],
@@ -679,5 +920,11 @@ def main():
            "prompt":prompt}
     write_json(out/"cycle_summary.json",final)
     print(json.dumps(final,indent=2))
-    return 0 if passed else 2
+    result = 0 if passed else 2
+    active_fd = _ACTIVE_RUN_OUTPUT_FD
+    _ACTIVE_RUN_OUTPUT_FD = None
+    _ACTIVE_RUN_OUTPUT = None
+    if active_fd is not None:
+        os.close(active_fd)
+    return result
 if __name__=="__main__": raise SystemExit(main())
