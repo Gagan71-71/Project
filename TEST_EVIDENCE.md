@@ -189,3 +189,10 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Run #254's browser-evidence gate again required both Chromium and WebKit full-workflow cases, verified both trace ZIP CRCs and diagnostics JSON, and reported **0 console errors, 0 page errors, 0 failed requests and 0 HTTP errors** for each engine. Compileall, wheel build, wheel ZIP integrity, isolated target installation, installed import-origin verification, both console entry points, and SPDX 3.25.0 validation (666 unique licenses) passed in all three jobs.
 - Per-version evidence artifacts were uploaded for seven days: research-workspace-python-3.11-evidence (SHA-256 577d3306041a7aefc5e8698c1c8c0754392d10b5f6b4bd8777a046379794ce14), research-workspace-python-3.12-evidence (SHA-256 95bd09003fa8798767c079b45251099b22f027c8d03a77d004fca798e523b949), and research-workspace-python-3.13-evidence (SHA-256 ca5cbdb20eabde3bd73f38b331d2feff065a535a2feb293cb109ae2fd9d1c41c).
 - The workflow retains contents: read, checkout credentials are not persisted, browser data is synthetic/offline, and no secrets or deployment permissions are added. This remains Linux CI evidence only: native macOS/Windows, live scholarly provider/model behavior, production egress gateway/DNS-rebinding enforcement, Docker/Podman runtime isolation, representative PDF/OCR accuracy and independent expert scientific validation remain open.
+
+
+## 2026-12-01 — Cross-engine E2E integration
+
+- Agent 3 final pre-integration run [46717698411](https://github.com/Gagan71-71/Project/actions/runs/46717698411): Chromium 24 passed, 1 xfailed; WebKit 24 passed, 1 xfailed. The expected failure was research-map backup coverage.
+- Integration changes move research-map storage under `data/workspace/research_maps/<project-id>`, allow that root in the descriptor-relative restore validator, and remove the strict xfail so map backup is now required in both browser jobs.
+- Added store-level case-insensitive project-name uniqueness. New CI on the integration branch must pass before these changes are accepted.
