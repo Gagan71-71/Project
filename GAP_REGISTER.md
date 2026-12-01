@@ -15,7 +15,7 @@ This register distinguishes implemented local features from optional capability 
 | G-09 | Publisher-specific correction/retraction coverage | External data coverage | Open | Integrate permitted publisher/registry feeds and measure coverage; current Crossref/OpenAlex/PubMed signals are not exhaustive |
 | G-10 | Hosted multi-tenant service | Separate product architecture | Not implemented | Identity provider, tenant-scoped authorization, transactional database, migrations, secrets management, deployment controls, load/security tests |
 | G-11 | Live scholarly provider reliability | External validation | Open | Network-enabled provider contract and rate-limit tests |
-| G-12 | Interactive UI/browser workflows | External validation | Open | Playwright-managed Chromium is now detected by the smoke test; browser binary is absent here. Install supported browser and execute app workflows on supported engines |
+| G-12 | Interactive UI/browser workflows | External validation | Partially verified — Linux Chromium and WebKit CI | Both engines now execute the same synthetic Streamlit workflow in Ubuntu CI; native macOS/Windows browser and filesystem behavior plus user-machine acceptance remain open |
 | G-13 | Native macOS/Windows execution | External validation | Open | Execute launch/install/backup/restore on native OS environments |
 | G-14 | PRI/IASR/retrieval scientific quality | Scientific validation | Open | Blind multi-domain expert labels, adjudication and retrieval/interpretation metrics |
 | G-15 | Live model prompt-injection and output quality | External/security validation | Open | Test configured model endpoints with adversarial documents and human scoring |
@@ -45,7 +45,7 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 | G-25 | Autonomous container security properties lack runtime evidence | Execution security | Open / environment-blocked | Docker and Podman are absent; image digest, network isolation, read-only root, capabilities, no-new-privileges, resource and mount constraints need runtime verification. |
 | G-26 | Research-quality metrics lack independent labels | Scientific validity | Open / dataset-blocked | Existing 12-row labels are provisional and not independently adjudicated; no precision/recall/nDCG or agreement scores are reported. Requires qualified annotators and a versioned protocol/dataset. |
 | G-27 | Real PDF extraction accuracy lacks representative corpus and OCR runtime | Document integrity | Open / corpus-blocked | PyMuPDF is installed and synthetic fixtures pass, but no lawful representative ground-truth corpus or Tesseract runtime is present. Synthetic fixtures are not accuracy evidence. |
-| G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified — Linux Chromium CI | GitHub Actions run #208 verified the synthetic Chromium workflow end to end: all eight sections, PDF upload/extraction/evidence save, process restart, project export, workspace backup/restore into a clean workspace and restored PDF SHA-256. WebKit CI coverage is being added; native macOS/Windows launch and filesystem behavior remain unverified. |
+| G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified — Linux Chromium + WebKit CI | GitHub Actions runs #217 and #218 passed the parameterized synthetic Streamlit workflow in Chromium and WebKit across Python 3.11/3.12/3.13. Native macOS/Windows launch, browser and filesystem behavior remain unverified. |
 
 ## QA / integration / release follow-up — 2026-12-01
 
@@ -61,3 +61,10 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 - WebKit execution and browser diagnostics are being added to the same least-privilege CI job. They remain unverified until a completed GitHub Actions run has all three Python matrix jobs green.
 - G-28 remains open for native macOS/Windows launch and filesystem semantics; Linux Chromium or WebKit does not establish native platform compatibility.
 - G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains runtime-blocked. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation.
+
+
+## QA cross-engine CI evidence — 2026-12-01
+
+- Runs [#217](https://github.com/Gagan71-71/Project/actions/runs/46699498265) and [#218](https://github.com/Gagan71-71/Project/actions/runs/46699514268) passed all six Python 3.11/3.12/3.13 jobs for commit `67d5a39`; each job reported 457 passed and one existing PyMuPDF deprecation warning. The test parameterization and CI browser installation cover Chromium and WebKit on Ubuntu.
+- G-12 and G-28 are partially verified for the deterministic Linux browser workflow only. Do not infer native macOS/Windows compatibility from these runs.
+- The follow-up CI gate that requires both JUnit browser cases and validates per-engine trace ZIP/diagnostics artifacts is pending its own run. Native platforms, live providers/models, external egress policy, container runtime and expert scientific validation remain open.
