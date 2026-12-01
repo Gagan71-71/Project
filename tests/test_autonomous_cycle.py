@@ -218,3 +218,29 @@ def test_copy_workspace_rejects_symlinked_source_root(tmp_path):
 
     assert not destination.exists()
     assert (source / "private.txt").read_text() == "must not be copied through a root link"
+
+def test_autonomous_cycle_main_rejects_symlinked_workspace_root(tmp_path, monkeypatch):
+    source = tmp_path / "outside-workspace"
+    source.mkdir()
+    linked_source = tmp_path / "workspace-link"
+    linked_source.symlink_to(source, target_is_directory=True)
+    runner_home = tmp_path / "runner-home"
+    runner_home.mkdir()
+
+    monkeypatch.setattr(runner, "HERE", runner_home)
+    monkeypatch.setattr(runner, "search_openalex", lambda *args: [])
+    monkeypatch.setattr(runner, "search_crossref", lambda *args: [])
+    monkeypatch.setattr(sys, "argv", [
+        "runner.py", "--prompt", "symlink root regression", "--workspace", str(linked_source)
+    ])
+
+    try:
+        runner.main()
+    except ValueError as exc:
+        assert "source root" in str(exc)
+    else:
+        raise AssertionError("CLI accepted a symlinked workspace root")
+    finally:
+        runner._ACTIVE_RUN_OUTPUT = None
+
+    assert not list((runner_home / "reports").glob("*/isolated_workspace"))
