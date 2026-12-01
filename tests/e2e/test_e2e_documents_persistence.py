@@ -295,3 +295,13 @@ def test_evidence_bundle_ui_exports_validates_and_persists_imported_provenance(p
     assert payload["content_sha256"] == bundle["content_sha256"]
     assert payload["record_count"] == 2
     assert len(payload["records"]) == 2
+
+    go(page, "Evidence Lab")
+    expand(page, "Use an imported evidence bundle")
+    click(page, "Load selected bundle passages")
+    evidence_input = page.get_by_label("Evidence passages as JSON")
+    assert '"evidence_id"' in evidence_input.input_value()
+    enter_text(page, "Research claim", "The uploaded study reports a measurable research finding")
+    click(page, "Assess claim")
+    page.get_by_text("insufficient_evidence").first.wait_for()
+    assert_no_app_exception(page)
