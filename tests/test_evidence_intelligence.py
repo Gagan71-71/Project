@@ -332,3 +332,45 @@ def test_semantic_retrieval_ignores_unknown_ids_and_preserves_finite_scores():
     assert candidates[0]["candidate_score"] == -0.125
     assert candidates[0]["candidate_method"] == "cosine"
 
+@pytest.mark.parametrize(
+    "confidence",
+    [True, False, "0.9", float("nan"), float("inf"), float("-inf"), -0.01, 1.01],
+)
+def test_verifier_confidence_must_be_finite_numeric_non_boolean(confidence):
+    def verifier(claim, item):
+        return {
+            "relation": "supports",
+            "evidence_ids": [item.evidence_id],
+            "confidence": confidence,
+            "rationale": "Deterministic malformed-confidence fixture.",
+        }
+
+    with pytest.raises(ValueError, match="confidence"):
+        EvidenceIntelligence(verifier).assess_claim(
+            "Claim",
+            [{"evidence_id": "e1", "paper_id": "p1", "text": "Claim evidence."}],
+        )
+
+
+@pytest.mark.parametrize(
+    ("evidence_ids", "item_id"),
+    [
+        (["e1", "e1"], "e1"),
+        ([" e1"], "e1"),
+        ([1], "1"),
+    ],
+)
+def test_verifier_citations_must_be_unique_exact_trimmed_strings(evidence_ids, item_id):
+    def verifier(claim, item):
+        return {
+            "relation": "supports",
+            "evidence_ids": evidence_ids,
+            "confidence": 0.9,
+            "rationale": "Deterministic malformed-citation fixture.",
+        }
+
+    with pytest.raises(ValueError, match="evidence"):
+        EvidenceIntelligence(verifier).assess_claim(
+            "Claim",
+            [{"evidence_id": item_id, "paper_id": "p1", "text": "Claim evidence."}],
+        )
