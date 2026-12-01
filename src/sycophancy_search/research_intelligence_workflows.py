@@ -10,7 +10,9 @@ from hashlib import sha256
 from typing import Any, Callable
 import json
 
-from .evidence_intelligence import EvidenceItem, retrieve_candidates, EvidenceIntelligence
+from .evidence_intelligence import (EvidenceItem, retrieve_candidates, EvidenceIntelligence,
+                                    partition_passage_evidence, _validate_evidence_items)
+from .benchmark import key as record_identity
 from .disagreement_engine import StudyFinding, compare_findings, compare_independent_effects
 from .recommendations import generate_recommendations
 from .systematic_review import validate_protocol, adjudicate_screening, prisma_flow
@@ -21,9 +23,14 @@ def verify_claim_against_corpus(claim: str, evidence_rows: list[dict[str, Any]],
                                 verifier: Callable | None = None, top_k: int = 8) -> dict[str, Any]:
     """Retrieve candidate passages, then require a verifier for a factual verdict."""
     items = [EvidenceItem.from_dict(x) for x in evidence_rows]
-    candidates = retrieve_candidates(claim, items, top_k=top_k)
     if verifier is None:
-        return {"claim": claim, "verdict": "insufficient_evidence",
+        _validate_evidence_items(items)
+        usable, excluded = partition_passage_evidence(items)
+        candidates = retrieve_candidates(claim, usable, top_k=top_k)
+        return {"claim": claim, "verdict": "insufficient_evidence", "abstained": True,
+                "conclusion_withheld": True, "directional_conclusion": None,
+                "abstention_reasons": ["no_verifier_configured"] + ([] if candidates else ["no_passage_evidence"]),
+                "excluded_evidence": excluded,
                 "status": "candidate_retrieval_only", "candidates": candidates,
                 "warning": "No claim verifier configured; lexical similarity is not evidence verification."}
     result = EvidenceIntelligence(verifier=verifier).assess_claim(claim, items, top_k=top_k)
@@ -67,12 +74,15 @@ def build_research_intelligence_report(query: str, papers: list[dict[str, Any]],
     study_pairs = study_pairs or []
     recommendations = generate_recommendations(query, papers)
     investigations = [investigate_study_pair(a, b) for a, b in study_pairs]
+    fingerprint = corpus_fingerprint(query, papers, evidence_rows)
     return {
-        "report_id": sha256((query + "|" + str(len(papers))).encode()).hexdigest()[:16],
+        "report_id": fingerprint["fingerprint_sha256"][:16],
+        "corpus_fingerprint": fingerprint,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "research_question": query,
         "corpus": {"records_received": len(papers),
-                   "unique_records": len({str(p.get('doi') or p.get('title')) for p in papers})},
+                   "unique_records": len(set(fingerprint["record_identities"]) - {""}),
+                   "unidentifiable_records": fingerprint["record_identities"].count("")},
         "proactive_research_intelligence": recommendations,
         "cross_study_investigations": investigations,
         "evidence_inventory": {"passages_supplied": len(evidence_rows),
@@ -86,6 +96,26 @@ def build_research_intelligence_report(query: str, papers: list[dict[str, Any]],
             "Contradiction candidates require full-text and methodological adjudication."
         ]
     }
+
+
+def corpus_fingerprint(query: str, papers: list[dict[str, Any]],
+                       evidence_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Order-independent, content-addressed identity for a report's inputs.
+
+    The report ID previously hashed only the query and the number of papers, so
+    two different corpora of equal size collided. Record identities use the
+    benchmark DOI/URL/title identity; evidence uses passage hashes.
+    """
+    identities = [record_identity(p) if isinstance(p, dict) else "" for p in papers]
+    passages = sorted(
+        f"{item.evidence_id}:{item.passage_sha256}"
+        for item in (EvidenceItem.from_dict(r) for r in (evidence_rows or []))
+    )
+    canonical = json.dumps({"query": query, "records": sorted(identities), "passages": passages},
+                           ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"fingerprint_sha256": sha256(canonical.encode("utf-8")).hexdigest(),
+            "record_identities": identities, "passage_count": len(passages),
+            "scope": "query, record identities and passage hashes; order-independent"}
 
 
 def create_review_audit(protocol: dict[str, Any], screening_rows: list[dict[str, Any]],

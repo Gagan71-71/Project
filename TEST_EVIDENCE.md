@@ -133,3 +133,36 @@ Synthetic and directional benchmark results inherited from the release report ar
 **Real external validation:** live unauthenticated OpenAlex and Crossref connection attempts failed before HTTP because this environment could not resolve external DNS (`NameResolutionError`). No credentials, paid APIs or model calls were used. Docker and Podman were not installed, so container flags, image digest and host-boundary attacks were not run. No independent annotators/corpus were available; P@5/P@10, Recall@10, nDCG@10, support precision, unsupported-claim rate, duplicate precision/recall and inter-annotator agreement are **not measured**. Document accuracy is **not measured**; synthetic generated PDFs exercise code paths only. Full Chromium/WebKit, upload-to-export/persistence/recovery, Windows installer and native macOS installation tests are **not run**.
 
 **CI for Phase 2 commit:** [run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032) completed successfully on Python 3.11 (**426 passed**, 22.35s), 3.12 (**426 passed**, 23.82s) and 3.13 (**426 passed**, 26.70s). All three jobs passed the full test step, compile/package step, wheel build and evidence upload. The job logs show one PyMuPDF `fitz` deprecation warning per matrix job. CI ran the browser runtime smoke test successfully; local execution skips that single test because Playwright-managed Chromium is not installed. CI passing still does not satisfy real gateway enforcement, container runtime, independent science or representative PDF corpus criteria above.
+
+### Research Intelligence provenance and reproducibility — 2026-12-01
+
+**Scope:** evidence identity and provenance, export/import round trip, deterministic ranking, abstention traceability and benchmark input integrity on `automation/research-intelligence` (base `de95b276dbae990e51dc351209e0c7640daabc21`). See `docs/EVIDENCE_PROVENANCE_AND_REPRODUCIBILITY.md`.
+
+**Environment:** Linux x86_64 sandbox (not GitHub Actions); Python 3.11.18, 3.12.3 and 3.13.18; pytest 9.2.0; scikit-learn 1.9.1. `sentence-transformers`/FAISS were not installed, so the semantic retriever branch was not executed. Playwright Chromium could not be downloaded, so `tests/test_browser_runtime_smoke.py` skips locally (it runs in CI). Tests ran as a non-root user, matching GitHub-hosted runners.
+
+**Commands (each Python version):**
+
+```bash
+python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+DISABLE_EMBEDDINGS=1 python -m pytest -q --junitxml=junit.xml
+python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+python -m pip wheel --no-deps --wheel-dir dist .
+python scripts/verify_benchmark_fixtures.py
+git diff --check
+```
+
+**Results:**
+
+| Run | Python 3.11.18 | Python 3.12.3 | Python 3.13.18 |
+|---|---|---|---|
+| Baseline `de95b27`, full suite | 488 passed, 1 skipped, 22 subtests | 488 passed, 1 skipped, 22 subtests | 488 passed, 1 skipped, 22 subtests |
+| This change, full suite | **587 passed, 1 skipped, 22 subtests** | **587 passed, 1 skipped, 22 subtests** | **587 passed, 1 skipped, 22 subtests** |
+| `compileall` / wheel build | passed / passed | passed / passed | passed / passed |
+
+- One warning per run: the existing PyMuPDF `fitz` deprecation warning.
+- 99 new tests in three files: `tests/test_research_intelligence_regressions.py` (17), `tests/test_evidence_bundle.py` (40) and `tests/test_research_ranking_abstention_benchmark.py` (42).
+- **Regression proof:** with the five modified source modules reverted to `de95b27` and the new regression file kept, `pytest tests/test_research_intelligence_regressions.py` gave **16 failed, 1 passed**. The passing test guards order-independence, which the old count-based `report_id` satisfied trivially. Failures covered: lost DOI/URL/document hash/offsets/passage hash in candidates; a supplied ID `0` replaced by an invented hash; page `"3"` left as a string; TF-IDF tie order depending on input order; duplicate chunks returned twice; semantic ties left in retriever order; title-only metadata reaching the verifier and yielding `supported`; contradictory evidence without an explicit withheld conclusion; `AttributeError` on malformed system rows (4 cases) and malformed gold rows; duplicates not reported; colliding `report_id` for different equal-size corpora; `sycophancy-search compare` unusable without a gold manifest option.
+- `scripts/verify_benchmark_fixtures.py` reported `valid: true` for all 52 fixtures before the suite, and again in each post-run working copy, so the suite does not modify benchmark or label fixtures.
+- The installed `sycophancy-search verify-evidence-bundle` entry point returned exit code 1 for a missing file.
+
+**Not established by these results:** retrieval relevance or ranking quality; P@10, Recall@10 or nDCG@10; verifier accuracy or calibrated confidence; semantic-model ranking behaviour at runtime; bundle authenticity (the content digest is not a signature). `data/gold_labels.csv` remains 12 provisional title-level labels and is not independent gold. GitHub Actions validation for this change is pending.

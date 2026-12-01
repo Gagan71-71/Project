@@ -117,3 +117,18 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Executed:** focused managed-egress/provider/citation/model/access-currency set 113 passed, 2 skipped, 1 deselected; standalone controlled proxy test file 8 passed; after installing declared PyMuPDF, final full suite with loopback permission passed 425 tests with 1 skip. UI smoke rendered the local workspace and Access & Evidence resolver. Compileall and wheel build passed. See `TEST_EVIDENCE.md` for commands and warning/environment details.
 - **CI:** Phase 2 commit `bac5bb55f8c0e21668c70112bf47d4002f8872e4` passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): all tests (426 passed on Python 3.11, 3.12 and 3.13), compile/package and wheel build succeeded. The CI browser smoke ran; this local machine skips it because managed Chromium is absent. This does not complete full browser E2E or external policy/runtime/science validation.
 - **Not completed:** real scholarly API and model calls (no managed egress proxy configured; no paid calls authorized), autonomous Docker/Podman isolation (runtime absent), independent scientific metrics (no independently labelled corpus), representative lawful PDF accuracy (no corpus/Tesseract), full Chromium/WebKit workflows and Windows/macOS installer validation. These remain open; synthetic tests and local UI rendering are not real-world validation.
+
+## Research Intelligence provenance and reproducibility (2026-12-01)
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Evidence export/import | Implemented | `evidence_bundle.py`: versioned bundle with stable IDs, DOI/URL (supplied and canonical), document SHA-256, pages and offsets, passage SHA-256, retrieval method/score/rank and verbatim provenance. Fail-closed import; round trip reproduces `content_sha256`. Integrity, not authenticity (unsigned) |
+| Project evidence export | Implemented (library + CLI) | `export-evidence` / `verify-evidence-bundle`; stored document digest attached; Streamlit buttons not yet wired |
+| Evidence identity | Implemented | Supplied IDs never replaced; derived IDs labelled `derived_content_hash`; page/offset/hash validation |
+| Deterministic ranking | Implemented | `(-rounded score, evidence_id)` across lexical, semantic-hit and `EvidenceRetriever` paths (including FAISS full-index scoring); explicit ranks; lexical fallback preserved. Semantic branch not executed here (models absent) |
+| Duplicate evidence | Implemented | Assessment rejects duplicate IDs (unchanged); retriever and bundle collapse identical duplicates and reject conflicting ones |
+| Abstention traceability | Implemented (additive) | `directional_conclusion`, `conclusion_withheld`, `abstention_reasons`, per-side evidence IDs, `excluded_evidence`; title-only metadata never reaches the verifier |
+| Benchmark input integrity | Implemented | Malformed/duplicate row counts, input SHA-256 digests in `compare()`, CLI `--gold-manifest`; 52-file fixture manifest with verification script and test |
+| Report identity | Implemented | Order-independent content fingerprint replaces the count-based `report_id` |
+
+Executed results: 587 passed, 1 skipped on Python 3.11, 3.12 and 3.13 (see `TEST_EVIDENCE.md`). No scientific-accuracy or retrieval-quality claim follows from these tests.

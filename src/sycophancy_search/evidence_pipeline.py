@@ -7,6 +7,7 @@ model output is treated as verified evidence unless it cites supplied evidence I
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import re
 from dataclasses import dataclass, asdict
@@ -129,7 +130,23 @@ class EvidenceRetriever:
         self._tfidf = None
 
     def fit(self, chunks: list[EvidenceChunk], prefer_semantic: bool = True) -> "EvidenceRetriever":
-        self.chunks = list(chunks)
+        # Identical duplicates (e.g. the same document ingested twice) collapse to
+        # one passage; reusing an ID for different content is an identity conflict.
+        unique: dict[str, EvidenceChunk] = {}
+        self.duplicate_chunks_collapsed = 0
+        for chunk in chunks:
+            if not isinstance(chunk, EvidenceChunk):
+                raise TypeError("EvidenceRetriever.fit requires EvidenceChunk instances")
+            if not isinstance(chunk.chunk_id, str) or not chunk.chunk_id or chunk.chunk_id != chunk.chunk_id.strip():
+                raise ValueError("Chunk IDs must be non-empty trimmed strings")
+            existing = unique.get(chunk.chunk_id)
+            if existing is None:
+                unique[chunk.chunk_id] = chunk
+            elif existing == chunk:
+                self.duplicate_chunks_collapsed += 1
+            else:
+                raise ValueError(f"Conflicting evidence chunks share chunk_id {chunk.chunk_id!r}")
+        self.chunks = list(unique.values())
         if not self.chunks:
             self._vectors = None
             self._vector_mode = "empty"
@@ -160,25 +177,30 @@ class EvidenceRetriever:
         return self
 
     def search(self, query: str, top_k: int = 10) -> list[dict[str, Any]]:
-        if top_k < 1:
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
             raise ValueError("top_k must be >= 1")
         if not self.chunks or self._vectors is None:
             return []
         if self._vector_mode.startswith("sentence_transformers"):
             qv = self._model.encode([query], normalize_embeddings=True, show_progress_bar=False).astype("float32")
             if getattr(self, "_faiss", None) is not None:
-                scores, ids = self._faiss.search(qv, min(top_k, len(self.chunks)))
+                # Score the whole (exact, flat) index so tie-breaking below, not
+                # FAISS's internal order, decides which tied passages enter top-k.
+                scores, ids = self._faiss.search(qv, len(self.chunks))
                 pairs = zip(ids[0].tolist(), scores[0].tolist())
             else:
-                sims = (self._vectors @ qv[0]).tolist()
-                pairs = sorted(enumerate(sims), key=lambda x: x[1], reverse=True)[:top_k]
+                pairs = enumerate((self._vectors @ qv[0]).tolist())
         else:
-            from sklearn.preprocessing import normalize
             qv = self._tfidf.transform([query])
-            sims = (self._vectors @ qv.T).toarray().ravel().tolist()
-            pairs = sorted(enumerate(sims), key=lambda x: x[1], reverse=True)[:top_k]
-        return [{**self.chunks[int(i)].to_dict(), "retrieval_score": round(float(score), 6),
-                 "retrieval_mode": self._vector_mode} for i, score in pairs if int(i) >= 0]
+            pairs = enumerate((self._vectors @ qv.T).toarray().ravel().tolist())
+        # Deterministic ranking: rounded score descending, then chunk_id. Rounding
+        # first makes floating-point noise below the reported precision a tie.
+        # Non-finite scores are excluded rather than ranked.
+        scored = [(round(float(score), 6), int(i)) for i, score in pairs
+                  if int(i) >= 0 and math.isfinite(float(score))]
+        scored.sort(key=lambda x: (-x[0], self.chunks[x[1]].chunk_id))
+        return [{**self.chunks[i].to_dict(), "retrieval_score": score,
+                 "retrieval_mode": self._vector_mode} for score, i in scored[:top_k]]
 
 
 PAPER_ANALYSIS_SCHEMA = {
