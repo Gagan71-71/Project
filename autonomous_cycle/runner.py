@@ -35,7 +35,7 @@ def workspace_copy_ignore(directory, names):
     ignored=set(shutil.ignore_patterns(
         ".git", ".venv", "venv", "env", "__pycache__", "*.py[cod]", "build", "dist", "*.egg-info",
         ".pytest_cache", ".mypy_cache", ".ruff_cache", ".coverage", "htmlcov", "*.log",
-        ".env", ".env.*", ".aws", ".ssh", ".azure", ".kube", ".config", ".netrc", ".npmrc", ".pypirc",
+        ".env", ".env.*", ".aws", ".ssh", ".azure", ".kube", ".config", ".docker", ".netrc", ".npmrc", ".pypirc",
         ".git-credentials", "secrets", "secrets.*", "*_secrets.*", "credentials*", "*credential*",
         "*.pem", "*.key", "*.p12", "*.pfx", "*.asc", "*.secret", "*.secrets", "*.tfstate*",
         "kubeconfig", "id_rsa*", "id_ed25519*",
@@ -346,7 +346,9 @@ def container_agent_command(runtime, image, command, workspace):
         if uid == 0:
             raise ValueError("Agent container must run under a non-root host identity.")
         user_args = ["--user", f"{uid}:{gid}"]
-    return [runtime,"run","--rm","-i",*user_args,"--network=none","--read-only","--cap-drop=ALL",
+    # The container network flag does not constrain daemon-side image pulls.
+    # Require the digest-pinned image to be preloaded; never pull it at agent launch.
+    return [runtime,"run","--rm","-i",*user_args,"--pull=never","--network=none","--read-only","--cap-drop=ALL",
             "--security-opt=no-new-privileges","--pids-limit=256","--memory=4g","--cpus=2",
             "--tmpfs","/tmp:rw,nosuid,nodev,size=1g","--mount",f"type=bind,src={workspace},dst=/workspace,rw",
             "--workdir","/workspace",image,*command]

@@ -121,11 +121,18 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - The Docker/Podman command builder now validates the workspace path through the same no-follow directory traversal instead of calling Path.resolve() and silently accepting a symlink target.
 - **Platform boundary:** the secure copier intentionally refuses platforms without POSIX dir_fd and O_NOFOLLOW support. Native Windows execution therefore remains blocked until an equivalent handle-based implementation is provided and tested.
 - **Residual runtime boundary:** Docker/Podman resolves the bind-mount source after command construction. This code validates the path without following links, but does not prove that a hostile concurrent host process cannot replace a parent between validation and runtime mount. Container runtime/image isolation and native macOS/Windows behavior remain unverified.
-- CI validation for this commit is pending; no test pass is claimed for this change.
+- The descriptor-copy changes were subsequently validated by Security Platform CI #39 and Research Workspace CI #139, with 458 tests passing in each Python version and compile/package/wheel checks succeeding.
 
 
 ## 2026-12-01 — Symlink-swap regression harness correction
 
 - The first CI execution of descriptor-anchored workspace copying exposed one test-fixture failure on Python 3.11, 3.12 and 3.13 (457 passed, 1 failed in each matrix job). The symlink-swap test replaced `os.open` with a delegating wrapper but did not register that wrapper in `os.supports_dir_fd`; the production capability guard therefore correctly failed closed before the race scenario ran.
 - The test fixture now marks the delegating wrapper as dir-fd-capable while retaining the original operating-system `os.open` for the actual open. The production filesystem capability guard and security behavior are unchanged; the adversarial swap assertion is still required.
-- Follow-up Security Platform CI and Research Workspace CI results must be inspected before the corrected test is marked passed. No new security coverage is claimed as validated until those runs complete.
+- Follow-up Security Platform CI [#39](https://github.com/Gagan71-71/Project/actions/runs/46613079021) and Research Workspace CI [#139](https://github.com/Gagan71-71/Project/actions/runs/46613079089) completed successfully: all six Python matrix jobs reported 458 passed and one existing fitz deprecation warning; compile/package, wheel build and evidence upload succeeded.
+
+
+## 2026-12-01 — Docker credential and daemon-pull isolation
+
+- The isolated workspace is also used as `HOME` for the host Docker/Podman CLI. The workspace-copy denylist did not exclude repository-provided `.docker` configuration; a copied `.docker/config.json` could select a host `credsStore` or `credHelpers` executable during image startup. The copy policy now excludes `.docker` recursively, with a regression test proving that the config is omitted while ordinary project files are retained.
+- `--network=none` constrains the container network namespace but does not stop the host container daemon from pulling a missing image before container start. The Docker/Podman command now includes `--pull=never`. The digest-pinned image must be preloaded by a trusted operator; a missing image fails rather than causing autonomous registry access or credential-helper use.
+- These changes strengthen the host credential and daemon-network boundary. GitHub CI validates command construction and workspace-copy behavior only; actual Docker/Podman daemon behavior, image provenance and runtime isolation remain external validation items. No registry credentials or live runtime were used.

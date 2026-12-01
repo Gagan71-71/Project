@@ -24,17 +24,31 @@ def test_cycle_has_explicit_human_approval_boundary():
     assert "isolated workspace" in doc
 
 def test_isolated_copy_excludes_secrets_credentials_and_generated_builds():
-    names={".env", ".env.local", ".env.example", ".aws", ".ssh", ".azure", ".kube", ".config",
+    names={".env", ".env.local", ".env.example", ".aws", ".ssh", ".azure", ".kube", ".config", ".docker",
            ".netrc", ".npmrc", ".pypirc", ".git-credentials", "secrets.toml", "credentials.json",
            "service.pem", "private.key", "state.tfstate", "build", "dist", "package.egg-info",
            "run.log", "__pycache__", "data", "benchmark", "tests"}
     ignored=runner.workspace_copy_ignore("/workspace",names)
-    assert {".env", ".env.local", ".aws", ".ssh", ".azure", ".kube", ".config",
+    assert {".env", ".env.local", ".aws", ".ssh", ".azure", ".kube", ".config", ".docker",
             ".netrc", ".npmrc", ".pypirc", ".git-credentials", "secrets.toml", "credentials.json",
             "service.pem", "private.key", "state.tfstate", "build", "dist",
             "package.egg-info", "run.log", "__pycache__"} <= ignored
     assert ".env.example" not in ignored
     assert not ({"data", "benchmark", "tests"} & ignored)
+
+def test_isolated_copy_excludes_docker_cli_credential_helpers(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    docker_config = source / ".docker"
+    docker_config.mkdir()
+    (docker_config / "config.json").write_text(json.dumps({"credsStore": "untrusted-helper"}))
+    (source / "app.py").write_text("print(1)\\n")
+    destination = tmp_path / "isolated"
+
+    runner.copy_workspace_safely(source, destination)
+
+    assert not (destination / ".docker").exists()
+    assert (destination / "app.py").read_text() == "print(1)\\n"
 
 def test_child_environment_does_not_inherit_credentials_or_host_home():
     env=runner.safe_subprocess_env(Path("/isolated/workspace"),{
@@ -67,6 +81,13 @@ def test_agent_command_requires_no_network_container_and_only_workspace_mount(tm
     assert any(str(tmp_path.resolve()) in part and "dst=/workspace,rw" in part for part in command)
     assert command[-2:]==["agent","--safe"]
 
+
+def test_agent_container_never_pulls_image_during_agent_execution(tmp_path):
+    image = "research-agent@sha256:" + "e" * 64
+    command = runner.container_agent_command("docker", image, ["agent"], tmp_path)
+
+    assert "--pull=never" in command
+    assert command.index("--pull=never") < command.index(image)
 
 def test_agent_container_runs_as_unprivileged_host_identity(tmp_path, monkeypatch):
     monkeypatch.setattr(runner.os, "getuid", lambda: 1001, raising=False)
