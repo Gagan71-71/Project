@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from e2e_support import (
-    REPO_ROOT, alert, assert_no_app_exception, click, create_project, download, expand, go, load_projects,
+    REPO_ROOT, alert, assert_no_app_exception, click, create_project, download, enter_text, expand, go, load_projects,
     open_app, open_project_and_export, sha256_file, timed, upload, wait_idle, workspace_files,
     write_large_pdf, write_pdf,
 )
