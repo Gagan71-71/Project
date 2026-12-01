@@ -202,3 +202,70 @@ def test_pdf_extraction_rejects_invalid_cache_affecting_options(tmp_path, option
             extract_pdf(pdf, **options)
         else:
             extract_pdf(pdf, ocr_if_needed=False, **options)
+
+
+@pytest.mark.parametrize("options", [
+    {"chunk_chars": 0},
+    {"chunk_chars": -1},
+    {"chunk_chars": True},
+    {"chunk_chars": 200.5},
+    {"chunk_chars": "400"},
+    {"overlap": -1},
+    {"overlap": True},
+    {"overlap": 1400},
+])
+def test_evidence_chunking_rejects_invalid_chunk_and_overlap_options(options):
+    extraction = {
+        "file_sha256": "f" * 64,
+        "pages": [{"page": 1, "text": "x" * 500, "method": "pymupdf"}],
+    }
+    with pytest.raises(ValueError):
+        to_evidence_chunks(extraction, **options)
+
+
+def test_evidence_chunking_rejects_mismatched_supplied_page_hash_and_lengths():
+    page_text = "A Unicode 🙂 passage with exact source text and offsets."
+    base_page = {
+        "page": 1,
+        "text": page_text,
+        "method": "pymupdf",
+        "page_text_sha256": sha256(page_text.encode("utf-8")).hexdigest(),
+        "characters": len(page_text),
+        "page_text_length": len(page_text),
+    }
+    valid = to_evidence_chunks({"file_sha256": "f" * 64, "pages": [base_page]})
+    assert valid[0]["page_text_sha256"] == base_page["page_text_sha256"]
+
+    for changed in (
+        {**base_page, "page_text_sha256": "0" * 64},
+        {**base_page, "characters": len(page_text) + 1},
+        {**base_page, "page_text_length": len(page_text) + 1},
+        {**base_page, "characters": True},
+    ):
+        with pytest.raises(ValueError, match="Page 1"):
+            to_evidence_chunks({"file_sha256": "f" * 64, "pages": [changed]})
+
+
+@pytest.mark.parametrize("page_numbers", [
+    [0],
+    [True],
+    ["1"],
+    [1, 1],
+    [2, 1],
+])
+def test_evidence_chunking_rejects_invalid_or_ambiguous_page_numbers(page_numbers):
+    pages = [
+        {"page": number, "text": f"Source passage for page {index}." * 12, "method": "pymupdf"}
+        for index, number in enumerate(page_numbers)
+    ]
+    with pytest.raises(ValueError, match="page numbers"):
+        to_evidence_chunks({"file_sha256": "f" * 64, "pages": pages})
+
+
+def test_evidence_chunking_rejects_malformed_page_records_and_methods():
+    with pytest.raises(ValueError, match="mapping"):
+        to_evidence_chunks({"pages": ["not-a-page"]})
+    with pytest.raises(ValueError, match="extraction method"):
+        to_evidence_chunks({
+            "pages": [{"page": 1, "text": "A source passage.", "method": " pymupdf"}],
+        })
