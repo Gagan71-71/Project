@@ -1,6 +1,7 @@
 """Scholarly metadata providers with polite retries and a local SQLite response cache."""
 from __future__ import annotations
 from contextlib import contextmanager
+from collections.abc import Mapping
 import email.utils
 import hashlib
 import json
@@ -335,9 +336,35 @@ def _cache_put(key, payload, *, expect="json"):
         pass
 
 
+def _validated_provider_headers(headers):
+    """Allow only the one provider-specific credential header; reject routing or ambient credentials."""
+    if headers is None:
+        headers = {}
+    if not isinstance(headers, Mapping):
+        raise ValueError("Provider request contains an unsupported or unsafe header.")
+
+    result = {"User-Agent": UA}
+    seen = set()
+    for name, value in headers.items():
+        if not isinstance(name, str) or name != name.strip():
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        normalized = name.casefold()
+        if normalized != "x-api-key" or normalized in seen:
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 4096
+            or any(ord(char) < 33 or ord(char) > 126 for char in value)
+        ):
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        seen.add(normalized)
+        result["x-api-key"] = value
+    return result
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
-    h = {"User-Agent": UA}
-    if headers: h.update(headers)
+    h = _validated_provider_headers(headers)
     # Reject ambiguous raw authorities before Requests can normalize them.
     raw_parts = _strict_urlsplit(str(url))
     if (
