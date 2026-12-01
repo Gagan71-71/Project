@@ -133,3 +133,12 @@
 - Validate Playwright trace ZIP CRCs before evidence upload and publish per-engine console/page error, failed-request and HTTP-error counts in the Actions step summary.
 - Limited automation-branch validation to pull_request events and retained push validation for main, avoiding a duplicate three-version matrix for each PR update. Concurrency groups remain scoped by head repository and branch.
 - Kept CI permissions read-only, checkout credentials disabled, and browser tests on deterministic synthetic/offline data. Validation of this follow-up is pending its own GitHub Actions run.
+
+
+
+## 2026-12-01 — Final QA evidence gate and diagnostic redaction
+
+- Required successful Chromium and WebKit JUnit cases, validated per-engine Playwright trace ZIP CRCs and diagnostics JSON, and published per-engine browser error counts in CI.
+- Added regression coverage for redacting URL user-info/query/fragment and common JSON/header/assignment credential forms before browser diagnostics are persisted.
+- Final head passed GitHub Actions run #254 on Python 3.11/3.12/3.13 with 460 tests per version, one existing PyMuPDF deprecation warning and zero skipped; browser evidence, compile, wheel, isolated install, entry points and SPDX package-data checks all passed.
+- Kept the workflow read-only (contents: read), disabled persisted checkout credentials, retained offline synthetic browser/benchmark fixtures, and did not add secrets or deployment permissions.

@@ -68,3 +68,12 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 - Runs [#217](https://github.com/Gagan71-71/Project/actions/runs/46699498265) and [#218](https://github.com/Gagan71-71/Project/actions/runs/46699514268) passed all six Python 3.11/3.12/3.13 jobs for commit `67d5a39`; each job reported 457 passed and one existing PyMuPDF deprecation warning. The test parameterization and CI browser installation cover Chromium and WebKit on Ubuntu.
 - G-12 and G-28 are partially verified for the deterministic Linux browser workflow only. Do not infer native macOS/Windows compatibility from these runs.
 - The follow-up CI gate that requires both JUnit browser cases and validates per-engine trace ZIP/diagnostics artifacts is pending its own run. Native platforms, live providers/models, external egress policy, container runtime and expert scientific validation remain open.
+
+
+
+## QA final CI evidence gate — 2026-12-01
+
+- Run [#233](https://github.com/Gagan71-71/Project/actions/runs/46709750610) passed the JUnit/trace/diagnostics gate on Python 3.11/3.12/3.13 (457 passed each, one existing PyMuPDF deprecation warning, zero skipped). Both Chromium and WebKit traces passed CRC validation; both diagnostics files passed structure checks and reported zero console errors, page errors, failed requests and HTTP errors.
+- Run [#254](https://github.com/Gagan71-71/Project/actions/runs/46722177478) passed after the additional diagnostic-redaction regressions (460 passed per Python version, one existing PyMuPDF deprecation warning, zero skipped). Both browser gates and packaging checks passed on all three Python versions.
+- G-12/G-28 remain only partially verified for Linux synthetic/offline Chromium and WebKit workflows. Native macOS/Windows launch, browser and filesystem semantics remain external validation.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation. G-27 remains dependent on a representative lawful PDF/OCR ground-truth corpus.

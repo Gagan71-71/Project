@@ -142,3 +142,13 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Verified:** Compileall, wheel build, wheel ZIP integrity, isolated install, installed import origin, both console entry points, SPDX package-data validation (666 unique licenses), and evidence upload succeeded in all six jobs.
 - **Pending:** The latest follow-up adds a post-pytest JUnit gate requiring both browser cases, validates both Playwright trace ZIP CRCs and diagnostics JSON, and writes a per-engine diagnostic summary. Its own CI run must pass before this additional gate is accepted.
 - **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+
+## QA final CI gate and browser diagnostic redaction — 2026-12-01
+
+- **Verified:** Run [#233](https://github.com/Gagan71-71/Project/actions/runs/46709750610) passed the new JUnit/trace/diagnostics gate across Python 3.11, 3.12 and 3.13: 457 passed per version, one existing PyMuPDF deprecation warning, zero skipped. Chromium and WebKit each reported zero console errors, page errors, failed requests and HTTP errors; both trace ZIP CRCs and diagnostics JSON checks passed.
+- **Implemented and verified:** Added three deterministic tests for diagnostic redaction of URL user-info/query/fragment, JSON/header/assignment credentials and embedded URLs. The redaction changes passed [run #254](https://github.com/Gagan71-71/Project/actions/runs/46722177478): **460 passed per Python version**, one existing PyMuPDF deprecation warning, zero skipped.
+- **Verified packaging:** In all three run #254 jobs, compileall, wheel build, wheel ZIP integrity, isolated target installation, installed import origin, both console entry points and SPDX 3.25.0 package-data validation (666 unique licenses) passed. JUnit/wheel/browser evidence artifacts uploaded for each Python version.
+- **CI privilege boundary:** Workflow retains contents: read; checkout credentials are not persisted; no secrets, write permissions, paid calls, deployment or auto-merge were introduced.
+- **External validation remains open:** Native macOS/Windows, live provider/model and policy-gateway behavior, DNS-rebinding enforcement, Docker/Podman runtime isolation, representative PDF/OCR accuracy and independent expert scientific validation are not established by Linux synthetic/offline CI.

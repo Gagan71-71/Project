@@ -107,3 +107,13 @@
 - Publish per-engine console-error, page-error, failed-request and HTTP-error counts in the GitHub Actions step summary. Diagnostics are evidence for review, not an automatic assertion that every browser/network warning is a product defect.
 - Validate automation branches on pull_request events only; reserve push-triggered CI for main. This avoids duplicate three-version browser matrices when a PR branch receives a push. Keep concurrency groups scoped to head repository and branch so unrelated branches do not cancel each other.
 - Keep the three-version matrix, `contents: read`, non-persisted checkout credentials, deterministic offline fixtures, and no secret or deployment permissions.
+
+
+
+## QA diagnostic redaction regression cases — 2026-12-01
+
+- Verify browser diagnostic URL normalization removes URL user-info, query parameters and fragments while preserving the safe scheme/host/path.
+- Verify diagnostic text redacts JSON-style and header/assignment forms for API keys, access/refresh tokens, client secrets, authorization bearer/basic values, passwords and generic tokens.
+- Verify URLs embedded in console/page/request error text are normalized before diagnostic JSON is written.
+- Keep the existing 2,000-character diagnostic bound. These tests validate common credential patterns; they are not a proof that every arbitrary secret format can be identified.
+- Validate the tests in the full Python 3.11/3.12/3.13 browser CI matrix and require the Chromium/WebKit JUnit, trace CRC and diagnostics-structure gate to pass.
