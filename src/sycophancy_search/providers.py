@@ -90,6 +90,24 @@ def _cache_absolute_path():
     return Path(os.path.abspath(str(configured)))
 
 
+def _validate_cache_directory_component(opened, *, final):
+    if not stat.S_ISDIR(opened.st_mode):
+        raise _CacheSecurityError("Provider cache parent contains a non-directory component.")
+    owner = os.geteuid()
+    mode = stat.S_IMODE(opened.st_mode)
+    if final:
+        if opened.st_uid != owner or mode & 0o077:
+            raise _CacheSecurityError("Provider cache directory must be user-owned and private.")
+        return
+    if opened.st_uid not in (0, owner):
+        raise _CacheSecurityError("Provider cache path crosses a directory owned by another user.")
+    # A sticky, world-writable temporary directory (for example /tmp) is safe
+    # as an ancestor of a private child. Other group/world-writable ancestors
+    # could let another user rename the private cache directory after open.
+    if mode & 0o022 and not (mode & stat.S_ISVTX and mode & 0o002):
+        raise _CacheSecurityError("Provider cache path crosses a writable shared directory.")
+
+
 def _open_cache_parent(path, create):
     """Open every cache-parent component without following symlinks."""
     required = ("O_NOFOLLOW", "O_DIRECTORY", "geteuid", "fchmod")
@@ -99,7 +117,9 @@ def _open_cache_parent(path, create):
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
     descriptor = os.open(os.path.sep, flags)
     try:
-        for component in path.parent.parts[1:]:
+        components = path.parent.parts[1:]
+        for index, component in enumerate(components):
+            _validate_cache_directory_component(os.fstat(descriptor), final=False)
             try:
                 child = os.open(component, flags, dir_fd=descriptor)
             except FileNotFoundError:
@@ -110,17 +130,14 @@ def _open_cache_parent(path, create):
                 except FileExistsError:
                     pass
                 child = os.open(component, flags, dir_fd=descriptor)
-            if not stat.S_ISDIR(os.fstat(child).st_mode):
-                os.close(child)
-                raise _CacheSecurityError("Provider cache parent contains a non-directory component.")
+            _validate_cache_directory_component(
+                os.fstat(child), final=index == len(components) - 1
+            )
             os.close(descriptor)
             descriptor = child
 
         opened = os.fstat(descriptor)
-        if opened.st_uid != os.geteuid():
-            raise _CacheSecurityError("Provider cache directory is not owned by the current user.")
-        if stat.S_IMODE(opened.st_mode) & 0o077:
-            raise _CacheSecurityError("Provider cache directory must not be accessible by group or other users.")
+        _validate_cache_directory_component(opened, final=True)
         current = os.stat(path.parent, follow_symlinks=False)
         if (not stat.S_ISDIR(current.st_mode) or
                 (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
