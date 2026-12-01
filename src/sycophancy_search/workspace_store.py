@@ -861,16 +861,33 @@ class WorkspaceStore:
                                         raise RuntimeError(
                                             f"Rollback cannot restore over an unexpected destination: {target_name}"
                                         )
-                                    os.rename(
+                                    # Restore with no-clobber link placement so a
+                                    # concurrent destination cannot be overwritten.
+                                    os.link(
                                         backup_name, target_name,
                                         src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                                        follow_symlinks=False,
                                     )
                                     restored_info = os.stat(
                                         target_name, dir_fd=parent_fd, follow_symlinks=False
                                     )
-                                    if _restore_identity(restored_info) != backup_identity:
+                                    if (
+                                        _restore_identity(restored_info) != backup_identity
+                                        or restored_info.st_nlink != 2
+                                    ):
                                         raise RuntimeError(
                                             f"Rollback did not restore the original destination: {target_name}"
+                                        )
+                                    os.unlink(backup_name, dir_fd=parent_fd)
+                                    restored_info = os.stat(
+                                        target_name, dir_fd=parent_fd, follow_symlinks=False
+                                    )
+                                    if (
+                                        _restore_identity(restored_info) != backup_identity
+                                        or restored_info.st_nlink != 1
+                                    ):
+                                        raise RuntimeError(
+                                            f"Rollback did not finalize the original destination: {target_name}"
                                         )
                                 elif target_info is None or _restore_identity(target_info) != backup_identity:
                                     raise RuntimeError(
