@@ -431,7 +431,7 @@ class WorkspaceStore:
                 declared_total = 0
 
                 for member in members:
-                    if "\\\\" in member.filename:
+                    if chr(92) in member.filename:
                         raise ValueError("Backup paths must use portable forward slashes")
                     name = PurePosixPath(member.filename)
                     expected_name = (
@@ -499,8 +499,12 @@ class WorkspaceStore:
                             if not stat.S_ISDIR(existing.st_mode):
                                 raise ValueError("Backup directory conflicts with an existing non-directory")
                         else:
-                            if not stat.S_ISREG(existing.st_mode) or existing.st_nlink != 1:
-                                raise ValueError("Backup destination is linked or is not a regular file")
+                            if (
+                                not stat.S_ISREG(existing.st_mode)
+                                or existing.st_nlink != 1
+                                or existing.st_dev != root_device
+                            ):
+                                raise ValueError("Backup destination is linked, outside the workspace device, or not a regular file")
                     finally:
                         os.close(parent_fd)
 
@@ -560,8 +564,12 @@ class WorkspaceStore:
                             existing = None
 
                         if existing is not None:
-                            if not stat.S_ISREG(existing.st_mode) or existing.st_nlink != 1:
-                                raise ValueError("Backup destination is linked or is not a regular file")
+                            if (
+                                not stat.S_ISREG(existing.st_mode)
+                                or existing.st_nlink != 1
+                                or existing.st_dev != root_device
+                            ):
+                                raise ValueError("Backup destination is linked, outside the workspace device, or not a regular file")
                             if not overwrite:
                                 skipped_existing += 1
                                 continue
@@ -614,6 +622,7 @@ class WorkspaceStore:
                         )
                         if (
                             not stat.S_ISREG(final_info.st_mode)
+                            or final_info.st_dev != root_device
                             or (final_info.st_dev, final_info.st_ino)
                             != (temporary_info.st_dev, temporary_info.st_ino)
                         ):
