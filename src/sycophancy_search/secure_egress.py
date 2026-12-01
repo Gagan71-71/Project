@@ -12,7 +12,7 @@ import ipaddress
 import os
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -76,6 +76,24 @@ def _reject_ipv4_mapped_ipv6(address) -> None:
         raise SecureEgressError("IPv4-mapped IPv6 destinations are not permitted for outbound requests.")
 
 
+def _normalize_host_or_ip(hostname: str) -> str:
+    """Normalize one host token identically before DNS validation and HTTP use."""
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return _normalize_dns_hostname(hostname)
+    _reject_ipv4_mapped_ipv6(address)
+    return str(address)
+
+
+def _canonical_https_url(parts, host: str) -> str:
+    """Rebuild a validated HTTPS URL with the exact ASCII host that was checked."""
+    authority = f"[{host}]" if ":" in host else host
+    if parts.port is not None:
+        authority += f":{parts.port}"
+    return urlunsplit(("https", authority, parts.path, parts.query, parts.fragment))
+
+
 def _strict_urlsplit(value: str):
     """Parse an absolute URL without parser-ambiguous whitespace or authority syntax.
 
@@ -101,14 +119,13 @@ def _strict_urlsplit(value: str):
 def validate_public_host(hostname: str, port: int = 443) -> None:
     """Require every current DNS answer to be globally routable (not pinning)."""
     try:
+        host = _normalize_host_or_ip(hostname)
         try:
-            address = ipaddress.ip_address(hostname)
+            address = ipaddress.ip_address(host)
         except ValueError:
-            host = _normalize_dns_hostname(hostname)
             answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             addresses = {ipaddress.ip_address(answer[4][0]) for answer in answers}
         else:
-            _reject_ipv4_mapped_ipv6(address)
             addresses = {address}
 
         if not addresses:
@@ -123,6 +140,23 @@ def validate_public_host(hostname: str, port: int = 443) -> None:
         raise SecureEgressError("Outbound destination failed public DNS validation.") from None
 
 
+
+
+
+def canonicalize_public_https_url(url: str) -> str:
+    """Validate and return the exact canonical HTTPS URL used for DNS/request routing."""
+    parts = _strict_urlsplit(str(url))
+    if (
+        parts.scheme.lower() != "https"
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.port not in (None, 443)
+    ):
+        raise SecureEgressError("Outbound URL must be credential-free HTTPS on port 443.")
+    host = _normalize_host_or_ip(parts.hostname)
+    validate_public_host(host, 443)
+    return _canonical_https_url(parts, host)
 def configured_public_egress_proxy() -> str:
     """Return a syntactically safe operator-configured proxy or fail closed."""
     raw_proxy = os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "")
@@ -148,22 +182,22 @@ def validate_model_endpoint(endpoint: str, *, resolve_public_dns: bool = True) -
         if (parts.scheme.lower() != "https" or not parts.hostname or parts.username or
                 parts.password or parts.port not in (None, 443) or parts.query or parts.fragment):
             raise SecureEgressError("Model endpoint must be a credential-free HTTPS URL on port 443 without query or fragment.")
-        host = parts.hostname
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            host = _normalize_dns_hostname(host)
-            if resolve_public_dns:
-                validate_public_host(host, 443)
+        host = _normalize_host_or_ip(parts.hostname)
+        if resolve_public_dns:
+            validate_public_host(host, 443)
         else:
-            _reject_ipv4_mapped_ipv6(address)
-            if not address.is_global:
-                raise SecureEgressError("Model endpoint must resolve only to public IP addresses.")
+            try:
+                address = ipaddress.ip_address(host)
+            except ValueError:
+                pass
+            else:
+                if not address.is_global:
+                    raise SecureEgressError("Model endpoint must resolve only to public IP addresses.")
     except SecureEgressError:
         raise
     except (ValueError, OSError, UnicodeError):
         raise SecureEgressError("Model endpoint failed public HTTPS destination validation.") from None
-    return endpoint.strip().rstrip("/")
+    return _canonical_https_url(parts, host).rstrip("/")
 
 
 
@@ -198,7 +232,7 @@ def _read_bounded_response(response, max_response_bytes: int, size_error: str):
 def model_post(url: str, *, headers: dict, json: dict, timeout: int):
     """POST through the managed proxy, with ambient proxies and redirects disabled."""
     proxy = configured_public_egress_proxy()
-    validate_model_endpoint(url)
+    url = validate_model_endpoint(url)
     session = requests.Session()
     session.trust_env = False
     try:
@@ -221,25 +255,8 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
         if (parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password or
                 parts.port not in (None,443)):
             raise SecureEgressError("Outbound URL must be credential-free HTTPS on port 443.")
-        raw_host = parts.hostname
-        try:
-            host_address = ipaddress.ip_address(raw_host)
-        except ValueError:
-            host = _normalize_dns_hostname(raw_host)
-        else:
-            _reject_ipv4_mapped_ipv6(host_address)
-            host = str(host_address)
-
-        normalized_allowed = set()
-        for item in allowed_hosts:
-            allowed_host = str(item)
-            try:
-                allowed_address = ipaddress.ip_address(allowed_host)
-            except ValueError:
-                normalized_allowed.add(_normalize_dns_hostname(allowed_host))
-            else:
-                _reject_ipv4_mapped_ipv6(allowed_address)
-                normalized_allowed.add(str(allowed_address))
+        host = _normalize_host_or_ip(parts.hostname)
+        normalized_allowed = {_normalize_host_or_ip(str(item)) for item in allowed_hosts}
         if host not in normalized_allowed:
             raise SecureEgressError("Outbound URL is outside its fixed host allowlist.")
     except SecureEgressError:
@@ -248,9 +265,10 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
         raise SecureEgressError("Outbound URL failed validation.") from None
     proxy=configured_public_egress_proxy()
     validate_public_host(host,443)
+    request_url = _canonical_https_url(parts, host)
     session=requests.Session(); session.trust_env=False
     try:
-        response=session.get(url,headers=headers,params=params,timeout=timeout,stream=True,
+        response=session.get(request_url,headers=headers,params=params,timeout=timeout,stream=True,
                              allow_redirects=False,proxies={"https":proxy})
         if 300<=response.status_code<400 and not allow_redirect_response:
             response.close()
