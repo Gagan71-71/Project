@@ -391,7 +391,12 @@ def test_autonomous_cycle_main_rejects_symlinked_workspace_root(tmp_path, monkey
     else:
         raise AssertionError("CLI accepted a symlinked workspace root")
     finally:
+        active_fd = getattr(runner, "_ACTIVE_RUN_OUTPUT_FD", None)
+        runner._ACTIVE_RUN_OUTPUT_FD = None
         runner._ACTIVE_RUN_OUTPUT = None
+        if active_fd is not None:
+            import os
+            os.close(active_fd)
 
     assert not list((runner_home / "reports").glob("*/isolated_workspace"))
 
@@ -657,3 +662,144 @@ def test_timeout_does_not_kill_unlabelled_id_from_mutable_cidfile(tmp_path, monk
     assert ps_calls == 2
     assert killed == []
     assert list(output.glob(".container-control-*")) == []
+
+
+def _activate_test_run_output(output_path, output_fd):
+    runner._ACTIVE_RUN_OUTPUT = output_path
+    runner._ACTIVE_RUN_OUTPUT_FD = output_fd
+
+
+def _close_test_run_output(output_fd):
+    runner._ACTIVE_RUN_OUTPUT_FD = None
+    runner._ACTIVE_RUN_OUTPUT = None
+    import os
+    os.close(output_fd)
+
+
+def test_run_output_rejects_symlinked_reports_directory(tmp_path):
+    base = tmp_path / "runner"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("outside data")
+    (base / "reports").symlink_to(outside, target_is_directory=True)
+
+    try:
+        runner._create_run_output("run-1", base)
+    except ValueError as exc:
+        assert "reports path" in str(exc)
+    else:
+        raise AssertionError("symlinked reports directory was accepted")
+
+    assert sentinel.read_text() == "outside data"
+    assert not (outside / "run-1").exists()
+
+
+def test_run_output_rejects_preexisting_symlinked_run_directory(tmp_path):
+    base = tmp_path / "runner"
+    reports = base / "reports"
+    reports.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("outside data")
+    (reports / "run-1").symlink_to(outside, target_is_directory=True)
+
+    try:
+        runner._create_run_output("run-1", base)
+    except ValueError as exc:
+        assert "already exists" in str(exc)
+    else:
+        raise AssertionError("pre-existing run-output symlink was reused")
+
+    assert sentinel.read_text() == "outside data"
+
+
+def test_run_artifact_write_remains_anchored_after_reports_path_replacement(tmp_path):
+    base = tmp_path / "runner"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("outside data")
+    output, output_fd = runner._create_run_output("run-1", base)
+    moved_reports = base / "reports-original"
+    try:
+        (base / "reports").rename(moved_reports)
+        (base / "reports").symlink_to(outside, target_is_directory=True)
+        _activate_test_run_output(output, output_fd)
+        runner.write_json(output / "summary.json", {"status": "safe"})
+        assert json.loads((moved_reports / "run-1" / "summary.json").read_text()) == {"status": "safe"}
+        assert not (outside / "summary.json").exists()
+        assert sentinel.read_text() == "outside data"
+    finally:
+        _close_test_run_output(output_fd)
+
+
+def test_run_artifact_writer_rejects_path_traversal(tmp_path):
+    base = tmp_path / "runner"
+    base.mkdir()
+    output, output_fd = runner._create_run_output("run-1", base)
+    try:
+        _activate_test_run_output(output, output_fd)
+        try:
+            runner._write_run_output_text("../outside.txt", "unsafe")
+        except ValueError as exc:
+            assert "single safe filename" in str(exc)
+        else:
+            raise AssertionError("run artifact path traversal was accepted")
+        assert not (base / "outside.txt").exists()
+    finally:
+        _close_test_run_output(output_fd)
+
+
+def test_release_archive_rejects_agent_created_symlink_without_reading_target(tmp_path):
+    base = tmp_path / "runner"
+    base.mkdir()
+    output, output_fd = runner._create_run_output("run-1", base)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "ordinary.txt").write_text("safe")
+    outside = tmp_path / "host-secret.txt"
+    outside.write_text("must not be read by release packaging")
+    (workspace / "leak.txt").symlink_to(outside)
+    try:
+        _activate_test_run_output(output, output_fd)
+        try:
+            runner._create_release_artifacts(workspace)
+        except ValueError as exc:
+            assert "symlink is not allowed" in str(exc)
+        else:
+            raise AssertionError("release packaging followed an agent-created symlink")
+        assert outside.read_text() == "must not be read by release packaging"
+        assert not (output / "release_candidate.zip").exists()
+        assert not (output / "release_manifest.json").exists()
+    finally:
+        _close_test_run_output(output_fd)
+
+
+def test_release_archive_manifest_hashes_match_descriptor_read_contents(tmp_path):
+    import hashlib
+    import zipfile
+
+    base = tmp_path / "runner"
+    base.mkdir()
+    output, output_fd = runner._create_run_output("run-1", base)
+    workspace = tmp_path / "workspace"
+    nested = workspace / "nested"
+    nested.mkdir(parents=True)
+    (workspace / "alpha.txt").write_text("alpha evidence")
+    (nested / "beta.txt").write_text("beta evidence")
+    try:
+        _activate_test_run_output(output, output_fd)
+        manifest = runner._create_release_artifacts(workspace)
+        by_path = {entry["path"]: entry for entry in manifest}
+        assert set(by_path) == {"alpha.txt", "nested/beta.txt"}
+        assert by_path["alpha.txt"]["sha256"] == hashlib.sha256(b"alpha evidence").hexdigest()
+        assert by_path["nested/beta.txt"]["bytes"] == len(b"beta evidence")
+        with zipfile.ZipFile(output / "release_candidate.zip") as archive:
+            assert archive.read("alpha.txt") == b"alpha evidence"
+            assert archive.read("nested/beta.txt") == b"beta evidence"
+    finally:
+        _close_test_run_output(output_fd)
