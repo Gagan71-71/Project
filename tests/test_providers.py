@@ -114,4 +114,106 @@ class ProviderTests(unittest.TestCase):
         _request("https://api.openalex.org/works", cache=False)
         self.assertTrue(session.get.call_args.kwargs["stream"])
 
-if __name__ == "__main__": unittest.main()
+
+
+    def test_provider_request_sends_the_exact_prepared_url_that_was_validated(self):
+        from sycophancy_search.providers import _request
+
+        response = FakeResponse({"results": []})
+        with patch("sycophancy_search.providers.requests.Session") as factory, \
+             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch("sycophancy_search.providers.validate_public_host") as validate, \
+             patch("sycophancy_search.providers._cache_get", return_value=None), \
+             patch("sycophancy_search.providers._cache_put"):
+            session = factory.return_value
+            session.get.return_value = response
+
+            _request("https://api.openalex.org/works", params={"rows": 3}, cache=False)
+
+            validate.assert_called_once_with("api.openalex.org", 443)
+            args, kwargs = session.get.call_args
+            self.assertEqual(args[0], "https://api.openalex.org/works?rows=3")
+            self.assertNotIn("params", kwargs)
+            self.assertFalse(session.trust_env)
+
+
+    def test_provider_request_rejects_root_dot_alias_before_dns_or_session(self):
+        from sycophancy_search.providers import _request
+
+        with patch("sycophancy_search.providers.requests.Session") as factory, \
+             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            with self.assertRaisesRegex(ValueError, "allowlist"):
+                _request("https://api.openalex.org./works", cache=False)
+
+            factory.assert_not_called()
+            validate.assert_not_called()
+
+
+
+    def test_provider_request_rejects_ambiguous_raw_authorities_before_dns_or_session(self):
+        from sycophancy_search.providers import _request
+
+        invalid_urls = (
+            "https://@api.openalex.org/works",
+            "https://api.openalex.org%2e.attacker.org/works",
+            "https://api.openalex.org\\attacker.org/works",
+        )
+        with patch("sycophancy_search.providers.requests.Session") as factory, \
+             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for url in invalid_urls:
+                with self.subTest(url=url):
+                    with self.assertRaises(RuntimeError):
+                        _request(url, cache=False)
+
+            factory.assert_not_called()
+            validate.assert_not_called()
+
+
+
+    def test_provider_cache_hit_cannot_bypass_fixed_origin_allowlist(self):
+        from sycophancy_search.providers import _request
+
+        disallowed_urls = (
+            "https://attacker.example.org/works",
+            "https://api.openalex.org.attacker.example.org/works",
+            "https://api.openalex.org.evil/works",
+        )
+        with patch("sycophancy_search.providers._cache_get", return_value={"poisoned": True}) as cache_get:
+            with patch("sycophancy_search.providers.requests.Session") as session_factory:
+                with patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy:
+                    with patch("sycophancy_search.providers.validate_public_host") as validate:
+                        for url in disallowed_urls:
+                            with self.subTest(url=url):
+                                with self.assertRaisesRegex(ValueError, "allowlist"):
+                                    _request(url, cache=True)
+
+                        cache_get.assert_not_called()
+                        session_factory.assert_not_called()
+                        proxy.assert_not_called()
+                        validate.assert_not_called()
+
+    def test_allowlisted_provider_cache_hit_returns_without_network_setup(self):
+        from sycophancy_search.providers import _request
+
+        cached = {"results": [{"id": "cached-provider-record"}]}
+        with patch("sycophancy_search.providers._cache_get", return_value=cached) as cache_get:
+            with patch("sycophancy_search.providers.requests.Session") as session_factory:
+                with patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy:
+                    with patch("sycophancy_search.providers.validate_public_host") as validate:
+                        result = _request(
+                            "https://API.OPENALEX.ORG/works",
+                            params={"rows": 1},
+                            cache=True,
+                        )
+
+        self.assertEqual(result, cached)
+        cache_get.assert_called_once()
+        session_factory.assert_not_called()
+        proxy.assert_not_called()
+        validate.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
