@@ -594,3 +594,43 @@ def test_timed_out_container_never_follows_replaced_cidfile_symlink(tmp_path, mo
     assert result.returncode == 124
     assert outside.read_text() == "outside sentinel"
     assert list(output.glob(".container-control-*")) == []
+
+
+def test_timeout_does_not_kill_unlabelled_id_from_mutable_cidfile(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    unrelated_id = "e" * 64
+    ps_calls = 0
+    killed = []
+
+    def fake_run(command, **kwargs):
+        nonlocal ps_calls
+        if command[1] == "run":
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            cidfile.write_text(unrelated_id)
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if command[1] == "ps":
+            ps_calls += 1
+            return subprocess.CompletedProcess(command, 0, stdout="")
+        if command[1] == "kill":
+            killed.append(command[-1])
+            return subprocess.CompletedProcess(command, 0, stdout=command[-1])
+        raise AssertionError(f"Unexpected runtime command: {command}")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_container_process(
+        ["docker", "run", "--rm", "agent@sha256:" + "e" * 64],
+        "docker",
+        output,
+        timeout=1,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin"},
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    assert result.returncode == 124
+    assert ps_calls == 2
+    assert killed == []
+    assert list(output.glob(".container-control-*")) == []
