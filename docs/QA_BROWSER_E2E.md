@@ -102,3 +102,9 @@ Without `SYCO_BROWSER_E2E=1` the suite is collected and skipped, so `python -m p
 | OCR of scanned pages | Tesseract is not installed in the E2E jobs; OCR paths are not exercised |
 | Uploads near the 200 MB default limit | The configured-limit behaviour is tested with a 1 MB limit; files approaching 200 MB were not generated |
 | Concurrent multi-user sessions | Not covered; each test drives one browser context |
+
+
+## Additional provenance bundle UI coverage
+
+- The E2E suite exports a bundle from a real saved PDF through the Projects UI, validates the downloaded bundle digest and document SHA-256 values, imports it through the UI, and checks the persisted project artefact.
+- Bundle round-trip coverage complements the unit-level tamper, schema, duplicate-ID, score-status and provenance checks.
