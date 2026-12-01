@@ -95,3 +95,13 @@ sycophancy-search verify-evidence-bundle evidence.json   # exit 1 when invalid
 * Title-only detection relies on `source` labels and exact title/text equality; near-duplicate titles in a text field are not detected.
 * The Streamlit UI does not yet expose bundle export/import buttons; the library and CLI provide it. UI wiring was left for integration to avoid conflicts with the QA workstream's `app.py` work.
 * Scientific validation (independent gold labels, expert assessment of support/contradiction) remains open under G-26.
+
+
+## 8. Streamlit project workflow
+
+Open Projects, select a project, then expand the evidence bundle import/export section.
+
+- Export creates a deterministic JSON bundle from the project's saved source-document evidence chunks. The UI displays the number of exportable passages and does not offer an empty export.
+- Import accepts UTF-8 JSON up to 256 MB, rejects NaN/Infinity, validates the complete bundle with import_evidence_bundle, and stores normalized records as a separate imported_evidence_bundle project artefact.
+- Re-importing the same content digest is idempotent and does not create a duplicate artefact.
+- Imported bundles retain their context, content digest, passage hashes, document identity, page/character offsets and retrieval score availability. They are not silently converted into source-document records and do not claim scientific validity.
