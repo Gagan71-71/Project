@@ -84,3 +84,53 @@ def test_request_status_stops_before_requesting_ambiguous_redirect(monkeypatch):
 
     assert result["status"] == "blocked_unsafe_redirect"
     assert session.requested == ["https://publisher.example/paper"]
+
+
+
+def test_public_link_parser_returns_the_exact_ascii_host_used_for_dns(monkeypatch):
+    resolved = []
+    def fake_getaddrinfo(host, port, **kwargs):
+        resolved.append((host, port))
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
+        ]
+    monkeypatch.setattr(secure_egress.socket, "getaddrinfo", fake_getaddrinfo)
+
+    canonical = link_validation._public_https_url("https://exämple.org/paper")
+
+    assert canonical == "https://xn--exmple-cua.org/paper"
+    assert resolved == [("xn--exmple-cua.org", 443)]
+
+
+def test_request_status_sends_the_canonical_ascii_hostname_that_was_validated(monkeypatch):
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    resolved = []
+    def fake_getaddrinfo(host, port, **kwargs):
+        resolved.append((host, port))
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
+        ]
+    monkeypatch.setattr(secure_egress.socket, "getaddrinfo", fake_getaddrinfo)
+
+    class Response:
+        status_code = 200
+        is_redirect = False
+        def close(self):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.requested = []
+        def head(self, url, **kwargs):
+            self.requested.append(url)
+            return Response()
+
+    session = Session()
+    monkeypatch.setattr(link_validation, "EGRESS_SESSION", session)
+    result = link_validation.request_status(
+        "https://exämple.org/paper", timeout=1, retries=0
+    )
+
+    assert result["status"] == "reachable"
+    assert session.requested == ["https://xn--exmple-cua.org/paper"]
+    assert resolved and all(host == "xn--exmple-cua.org" for host, _ in resolved)
