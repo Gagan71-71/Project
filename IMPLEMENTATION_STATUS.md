@@ -122,8 +122,8 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 
 | Area | Code-level status | Evidence / limitation |
 |---|---|---|
-| Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests added; CI execution pending. |
-| Browser integration | Added | Playwright-managed Chromium workflow covers eight Streamlit sections, project creation, reload persistence, JSON export and Research Map navigation. No provider/model requests are part of the test. CI execution pending. |
-| Wheel packaging | Strengthened | CI now checks wheel ZIP integrity, installs into an isolated target, verifies import origin, console entry points and licensing package data. CI execution pending. |
+| Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests passed in all three CI versions (included in 441 passing tests per version). |
+| Browser integration | Added | Playwright-managed Chromium workflow passed in all three CI versions: eight Streamlit sections, project creation, persistence after reload, JSON export and Research Map navigation. No provider/model requests are part of the test. |
+| Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
 | CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
 | Full product/browser acceptance | Open | Upload/extract/evidence/recovery flow, WebKit, native macOS/Windows and external-provider/model behavior are not covered by this bounded CI smoke. |
