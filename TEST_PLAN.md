@@ -117,3 +117,11 @@
 - Verify URLs embedded in console/page/request error text are normalized before diagnostic JSON is written.
 - Keep the existing 2,000-character diagnostic bound. These tests validate common credential patterns; they are not a proof that every arbitrary secret format can be identified.
 - Validate the tests in the full Python 3.11/3.12/3.13 browser CI matrix and require the Chromium/WebKit JUnit, trace CRC and diagnostics-structure gate to pass.
+
+
+## Cross-browser integration criteria
+
+- The full Python regression matrix runs without downloading browsers; the dedicated browser workflow runs the real E2E suite separately on Chromium and WebKit.
+- Both browser jobs must pass all scenarios, including research-map backup/restore, and retain valid Playwright traces, screenshots and diagnostics.
+- Workspace backup must include research maps under the workspace root; restore must preserve descriptor-relative no-follow, path allowlist, CRC preflight, size limits, rollback and no-partial-write guarantees.
+- Project-name uniqueness is enforced by both the Streamlit UI and the storage layer.
