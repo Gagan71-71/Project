@@ -101,3 +101,46 @@ def test_blank_passages_are_not_sent_to_verifier():
 def test_counterclaim_diagnostic_does_not_claim_truth():
     out=EvidenceIntelligence().compare_claim_pair("A","not A",[])
     assert out["counterclaim_consistency"]=="not_evaluated_without_verifier"
+
+
+def test_multiple_passages_from_one_paper_count_as_one_independent_study():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"direct passage support"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"p1-a","paper_id":"paper-1","text":"Treatment X improves outcome in cohort A."},
+        {"evidence_id":"p1-b","paper_id":"paper-1","text":"Treatment X improves outcome in cohort B."},
+    ])
+    assert out["verdict"]=="supported"
+    assert out["support_count"]==1
+    assert out["paper_count"]==1
+    assert out["passage_support_count"]==2
+
+
+def test_conflicting_passages_within_one_paper_do_not_create_false_mixed_studies():
+    def verifier(claim,item):
+        relation="supports" if item.evidence_id.endswith("support") else "contradicts"
+        return {"relation":relation,"evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"passage-level judgment"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"paper-support","paper_id":"paper-1","text":"Treatment X improves outcome."},
+        {"evidence_id":"paper-contradict","paper_id":"paper-1","text":"Treatment X does not improve outcome."},
+    ])
+    assert out["verdict"]=="insufficient_evidence"
+    assert out["abstained"] is True
+    assert out["support_count"]==0
+    assert out["contradiction_count"]==0
+    assert out["unresolved_count"]==1
+    assert out["paper_count"]==1
+
+
+def test_conflicting_independent_papers_produce_mixed_verdict():
+    def verifier(claim,item):
+        relation="supports" if item.paper_id=="paper-1" else "contradicts"
+        return {"relation":relation,"evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"passage-level judgment"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"e1","paper_id":"paper-1","text":"Treatment X improves outcome."},
+        {"evidence_id":"e2","paper_id":"paper-2","text":"Treatment X does not improve outcome."},
+    ])
+    assert out["verdict"]=="mixed"
+    assert out["support_count"]==1
+    assert out["contradiction_count"]==1
+    assert out["paper_count"]==2
