@@ -208,3 +208,27 @@ def test_restore_rejects_special_files_encoded_in_archive(tmp_path):
 
     with pytest.raises(ValueError, match="unsupported filesystem entry"):
         store.restore_backup(buffer.getvalue())
+
+
+def test_restore_streams_nested_files_and_preserves_overwrite_policy(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    existing = store.projects / "existing.json"
+    existing.write_bytes(b"keep")
+    backup = _restore_archive([
+        ("projects/nested/new.json", b"new-record"),
+        ("projects/existing.json", b"replacement"),
+        ("documents/source.bin", b"source-bytes"),
+    ])
+
+    first = store.restore_backup(backup)
+    assert first["restored_files"] == 2
+    assert first["skipped_existing"] == 1
+    assert (store.projects / "nested" / "new.json").read_bytes() == b"new-record"
+    assert existing.read_bytes() == b"keep"
+    assert (store.documents / "source.bin").read_bytes() == b"source-bytes"
+
+    second = store.restore_backup(backup, overwrite=True)
+    assert second["restored_files"] == 3
+    assert second["skipped_existing"] == 0
+    assert existing.read_bytes() == b"replacement"
+    assert not list(store.root.rglob(".restore-*.tmp"))
