@@ -172,3 +172,35 @@ def test_benchmark_cli_reports_schema_drift_without_writing_outputs(tmp_path, ca
     assert error.value.code == 2
     assert "Engine export engine_results_57.csv" in capsys.readouterr().err
     assert not output_dir.exists()
+
+def test_benchmark_csv_exports_are_byte_reproducible_across_runs(tmp_path, monkeypatch):
+    input_dir = tmp_path / "fixtures"
+    first_output = tmp_path / "first-output"
+    second_output = tmp_path / "second-output"
+    _fixture_exports(input_dir)
+    original_inputs = {path.name: path.read_bytes() for path in input_dir.iterdir()}
+
+    def reject_live_call(*args, **kwargs):
+        pytest.fail("Reproducible offline exports must never call audit_record")
+
+    monkeypatch.setattr(BENCHMARK, "audit_record", reject_live_call)
+
+    for output_dir in (first_output, second_output):
+        assert BENCHMARK.main([
+            "--input-dir", str(input_dir),
+            "--output-dir", str(output_dir),
+        ]) == 0
+
+    artifact_names = (
+        "three_way_integrity_audit.csv",
+        "three_way_integrity_summary.csv",
+    )
+    for name in artifact_names:
+        first_bytes = (first_output / name).read_bytes()
+        second_bytes = (second_output / name).read_bytes()
+        assert first_bytes == second_bytes
+        assert first_bytes.endswith(b"\\n")
+        assert b"\\r" not in first_bytes
+
+    assert {path.name: path.read_bytes() for path in input_dir.iterdir()} == original_inputs
+\n
