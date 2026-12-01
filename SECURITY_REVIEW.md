@@ -107,7 +107,7 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 ## 2026-12-01 — Autonomous workspace source-root symlink rejection
 
 - The autonomous workspace copier previously resolved the caller-supplied source path before checking for symlinks. A symlink supplied as the workspace root was therefore followed and its target directory could be copied, despite the existing rejection of symlinks found inside a workspace.
-- The source-root check now runs on the original path before canonicalization, rejects a symlinked root, and requires the resolved source to be an existing directory.
+- The source-root check now runs on the original path before canonicalization, rejects a symlinked root, and requires the resolved source to be an existing directory. The CLI no longer resolves `--workspace` before calling that guard.
 - Added a deterministic regression test using a workspace-root symlink to an external directory. The test requires rejection before destination creation and verifies the external file remains untouched.
 - **Scope limitation:** this closes a symlink at the final source-path component. It does not establish safety against symlinked ancestor components, concurrent source-tree mutation between inspection and copy, or filesystem races. The source tree must remain quiescent; native macOS/Windows and container-runtime behavior remain unverified.
 - GitHub Actions validation is pending for the new commit; no test pass is claimed for this change.
