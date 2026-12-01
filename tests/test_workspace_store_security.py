@@ -324,3 +324,33 @@ def test_backup_and_restore_fail_closed_when_interrupted_restore_marker_exists(t
 
     assert marker.read_text(encoding="utf-8") == '{"state":"in_progress"}'
     assert not (store.projects / "new.json").exists()
+
+
+def test_store_rejects_case_insensitive_duplicate_project_names(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    store.create_project("Research Plan")
+    with pytest.raises(ValueError, match="already exists"):
+        store.create_project(" research plan ")
+    assert [project["name"] for project in store.list_projects()] == ["Research Plan"]
+
+
+def test_research_maps_are_backed_up_and_restored_inside_workspace(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    project = store.create_project("Map Project")
+    map_directory = store.root / "research_maps" / project["id"]
+    map_directory.mkdir(parents=True)
+    map_file = map_directory / "map_0123456789ab.json"
+    map_payload = b'{"id":"map_0123456789ab","title":"Research Map","nodes":{},"edges":[]}'
+    map_file.write_bytes(map_payload)
+
+    backup = store.create_backup()
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(backup)) as archive:
+        assert "research_maps/" + project["id"] + "/" + map_file.name in archive.namelist()
+
+    restored = WorkspaceStore(tmp_path / "restored")
+    result = restored.restore_backup(backup)
+    assert result["restored_files"] >= 2
+    restored_map = restored.root / "research_maps" / project["id"] / map_file.name
+    assert restored_map.read_bytes() == map_payload
