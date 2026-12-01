@@ -7,7 +7,8 @@ is explicitly diagnostic and never emits SUPPORT/CONTRADICT as a factual verdict
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any, Callable, Iterable
-import hashlib, re
+import hashlib, math, re
+from numbers import Real
 
 RELATIONS = {"supports", "contradicts", "neutral", "insufficient"}
 FINAL_VERDICTS = {"supported", "partially_supported", "contradicted", "mixed", "insufficient_evidence"}
@@ -49,15 +50,44 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
         return []
     items=list(evidence)
     if retriever is not None:
-        # Caller may provide a fitted EvidenceRetriever; only matching evidence IDs survive.
+        # A retriever is a candidate selector, not an authority on evidence identity.
+        # Accept only known, unique passages with an actual finite numeric score.
+        # Invalid hits are ignored; if none survive, the transparent lexical fallback
+        # below is used rather than manufacturing a semantic score of zero.
         hits=retriever.search(claim, top_k=top_k)
         by_id={x.evidence_id:x for x in items}
         out=[]
-        for h in hits:
-            eid=str(h.get("chunk_id") or h.get("evidence_id") or "")
-            if eid in by_id:
-                out.append({**asdict(by_id[eid]),"candidate_score":float(h.get("retrieval_score",0)),
-                            "candidate_method":h.get("retrieval_mode","semantic")})
+        seen=set()
+        try:
+            hit_iter=iter(hits) if hits is not None else iter(())
+        except TypeError:
+            hit_iter=iter(())
+        for h in hit_iter:
+            if not isinstance(h,dict):
+                continue
+            raw_id=h.get("chunk_id") or h.get("evidence_id")
+            if not isinstance(raw_id,str) or not raw_id or raw_id != raw_id.strip():
+                continue
+            eid=raw_id
+            if eid not in by_id or eid in seen:
+                continue
+            raw_score=h.get("retrieval_score")
+            if isinstance(raw_score,bool) or not isinstance(raw_score,Real):
+                continue
+            try:
+                score=float(raw_score)
+            except (TypeError,ValueError,OverflowError):
+                continue
+            if not math.isfinite(score):
+                continue
+            method=h.get("retrieval_mode")
+            if not isinstance(method,str) or not method.strip():
+                method="semantic"
+            out.append({**asdict(by_id[eid]),"candidate_score":score,
+                        "candidate_method":method})
+            seen.add(eid)
+            if len(out)>=top_k:
+                break
         if out: return out
     scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
     scored.sort(key=lambda z:z[0],reverse=True)
