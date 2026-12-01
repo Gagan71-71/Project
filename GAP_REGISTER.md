@@ -83,11 +83,16 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 
 | ID | Gap | Area | Status | Evidence / remaining boundary |
 |---|---|---|---|---|
-| G-29 | Evidence export/import discarded source identity and passage provenance | Research reproducibility | Implemented; integration CI pending | Versioned SHA-256-bound evidence bundle preserves DOI/URL, document digest, page/character offsets, passage hash, evidence IDs, retrieval method/rank and score availability. |
-| G-30 | Ranking ties and duplicate evidence could depend on retriever/input order | Research reproducibility | Implemented; integration CI pending | Stable evidence-ID tie-breaks, duplicate collapse/rejection, finite score checks and explicit lexical fallback have regression coverage. |
+| G-29 | Evidence export/import discarded source identity and passage provenance | Research reproducibility | Implemented and CI verified | Versioned SHA-256-bound evidence bundle preserves DOI/URL, document digest, page/character offsets, passage hash, evidence IDs, retrieval method/rank and score availability. |
+| G-30 | Ranking ties and duplicate evidence could depend on retriever/input order | Research reproducibility | Implemented and CI verified | Stable evidence-ID tie-breaks, duplicate collapse/rejection, finite score checks and explicit lexical fallback have regression coverage. |
 | G-31 | Evidence bundles are not cryptographically authenticated | Research provenance | Open | content_sha256 detects content changes only when the expected digest is trusted; signing and key management remain unimplemented. |
-| G-32 | Evidence bundle export/import was not exposed in the application | Product integration | Implemented; integration CI pending | Projects UI now exports saved document evidence and validates/imports bundles as separate project artefacts; E2E coverage added. |
-| G-33 | Research maps were omitted from workspace backup/restore | Local data recovery | Implemented; integration CI pending | Maps now live under data/workspace/research_maps and are included in the descriptor-relative backup/restore allowlist; strict-xfail removed and required E2E test added. |
-| G-34 | Duplicate project names could be created through non-UI callers | Data integrity | Implemented; integration CI pending | WorkspaceStore now enforces NFC-normalized, case-insensitive uniqueness under its workspace lock; regression test added. |
+| G-32 | Evidence bundle export/import was not exposed in the application | Product integration | Implemented and CI verified | Projects UI now exports saved document evidence and validates/imports bundles as separate project artefacts; E2E coverage added. |
+| G-33 | Research maps were omitted from workspace backup/restore | Local data recovery | Implemented and CI verified | Maps now live under data/workspace/research_maps and are included in the descriptor-relative backup/restore allowlist; strict-xfail removed and required E2E test added. |
+| G-34 | Duplicate project names could be created through non-UI callers | Data integrity | Implemented and CI verified | WorkspaceStore now enforces NFC-normalized, case-insensitive uniqueness under its workspace lock; regression test added. |
 
 The independent-gold and external-validation gaps remain open. The 12-row title-level fixture is not independent gold; no P@10, Recall@10, nDCG, scientific-accuracy or expert-agreement claim is made.
+
+
+## Release-candidate verification — 2026-12-01
+
+G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final research/security regression matrix and cross-browser E2E run on commit a08f5fd5c710770a90f4bc2b9ac401efd87aabf4. G-31 remains open: evidence bundles have content integrity digests but no cryptographic publisher signature or trust/key management.
