@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import socket
 from urllib.parse import urlsplit
 
@@ -18,6 +19,61 @@ import requests
 
 class SecureEgressError(RuntimeError):
     """A model request was blocked before credentials could be sent."""
+
+
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\Z")
+_SPECIAL_USE_DNS_SUFFIXES = frozenset({
+    "localhost", "local", "internal", "test", "example", "invalid", "onion", "home.arpa",
+})
+
+
+def _normalize_dns_hostname(hostname: str) -> str:
+    """Return one unambiguous ASCII DNS name, rejecting parser-special host forms.
+
+    This deliberately accepts only multi-label public DNS names. It rejects
+    empty/oversized labels, underscores, leading/trailing hyphens, root-dot
+    aliases, special-use suffixes and numeric final labels that URL parsers may
+    reinterpret as legacy IPv4 notation.
+    """
+    if not isinstance(hostname, str) or not hostname:
+        raise SecureEgressError("Outbound DNS hostname must be a non-empty DNS name.")
+    if hostname != hostname.strip() or any(
+        ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7f for ch in hostname
+    ):
+        raise SecureEgressError("Outbound DNS hostname contains whitespace or control characters.")
+    try:
+        ascii_host = hostname.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise SecureEgressError("Outbound DNS hostname is not valid IDNA.") from None
+
+    if (
+        not ascii_host
+        or len(ascii_host) > 253
+        or ascii_host.startswith(".")
+        or ascii_host.endswith(".")
+    ):
+        raise SecureEgressError("Outbound DNS hostname has a non-canonical length or root-dot form.")
+
+    labels = ascii_host.split(".")
+    if len(labels) < 2 or any(
+        len(label) > 63 or not _DNS_LABEL.fullmatch(label) for label in labels
+    ):
+        raise SecureEgressError("Outbound DNS hostname contains an invalid DNS label.")
+
+    final_label = labels[-1]
+    if final_label.isdecimal() or final_label.startswith("0x"):
+        raise SecureEgressError("Outbound DNS hostname uses an ambiguous numeric address form.")
+    if any(
+        ascii_host == suffix or ascii_host.endswith("." + suffix)
+        for suffix in _SPECIAL_USE_DNS_SUFFIXES
+    ):
+        raise SecureEgressError("Outbound DNS hostname uses a special-purpose namespace.")
+    return ascii_host
+
+
+def _reject_ipv4_mapped_ipv6(address) -> None:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        raise SecureEgressError("IPv4-mapped IPv6 destinations are not permitted for outbound requests.")
 
 
 def _strict_urlsplit(value: str):
@@ -45,18 +101,25 @@ def _strict_urlsplit(value: str):
 def validate_public_host(hostname: str, port: int = 443) -> None:
     """Require every current DNS answer to be globally routable (not pinning)."""
     try:
-        host = hostname.rstrip(".").lower()
         try:
-            addresses = {ipaddress.ip_address(host)}
+            address = ipaddress.ip_address(hostname)
         except ValueError:
-            host = host.encode("idna").decode("ascii")
+            host = _normalize_dns_hostname(hostname)
             answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             addresses = {ipaddress.ip_address(answer[4][0]) for answer in answers}
-        if not addresses or any(not address.is_global for address in addresses):
-            raise SecureEgressError("Outbound destination must resolve only to public IP addresses.")
+        else:
+            _reject_ipv4_mapped_ipv6(address)
+            addresses = {address}
+
+        if not addresses:
+            raise SecureEgressError("Outbound destination returned no DNS addresses.")
+        for address in addresses:
+            _reject_ipv4_mapped_ipv6(address)
+            if not address.is_global:
+                raise SecureEgressError("Outbound destination must resolve only to public IP addresses.")
     except SecureEgressError:
         raise
-    except (ValueError, OSError, UnicodeError):
+    except (ValueError, OSError, UnicodeError, TypeError, IndexError):
         raise SecureEgressError("Outbound destination failed public DNS validation.") from None
 
 
@@ -85,14 +148,15 @@ def validate_model_endpoint(endpoint: str, *, resolve_public_dns: bool = True) -
         if (parts.scheme.lower() != "https" or not parts.hostname or parts.username or
                 parts.password or parts.port not in (None, 443) or parts.query or parts.fragment):
             raise SecureEgressError("Model endpoint must be a credential-free HTTPS URL on port 443 without query or fragment.")
-        host = parts.hostname.rstrip(".").lower()
+        host = parts.hostname
         try:
             address = ipaddress.ip_address(host)
         except ValueError:
-            host = host.encode("idna").decode("ascii")
+            host = _normalize_dns_hostname(host)
             if resolve_public_dns:
                 validate_public_host(host, 443)
         else:
+            _reject_ipv4_mapped_ipv6(address)
             if not address.is_global:
                 raise SecureEgressError("Model endpoint must resolve only to public IP addresses.")
     except SecureEgressError:
@@ -157,8 +221,25 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
         if (parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password or
                 parts.port not in (None,443)):
             raise SecureEgressError("Outbound URL must be credential-free HTTPS on port 443.")
-        host=parts.hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        normalized_allowed={str(item).encode("idna").decode("ascii").lower().rstrip(".") for item in allowed_hosts}
+        raw_host = parts.hostname
+        try:
+            host_address = ipaddress.ip_address(raw_host)
+        except ValueError:
+            host = _normalize_dns_hostname(raw_host)
+        else:
+            _reject_ipv4_mapped_ipv6(host_address)
+            host = str(host_address)
+
+        normalized_allowed = set()
+        for item in allowed_hosts:
+            allowed_host = str(item)
+            try:
+                allowed_address = ipaddress.ip_address(allowed_host)
+            except ValueError:
+                normalized_allowed.add(_normalize_dns_hostname(allowed_host))
+            else:
+                _reject_ipv4_mapped_ipv6(allowed_address)
+                normalized_allowed.add(str(allowed_address))
         if host not in normalized_allowed:
             raise SecureEgressError("Outbound URL is outside its fixed host allowlist.")
     except SecureEgressError:
