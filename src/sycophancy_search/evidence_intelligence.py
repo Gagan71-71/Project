@@ -79,22 +79,51 @@ def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str,
     if not rationale: raise ValueError("Verifier rationale is required")
     return {"relation":relation,"evidence_ids":ids,"confidence":confidence,"rationale":rationale[:1000]}
 
-def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.65) -> dict[str,Any]:
-    usable=[r for r in relations if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
+def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.65,
+                        paper_by_evidence_id: dict[str,str] | None = None) -> dict[str,Any]:
+    """Aggregate passage judgments without treating passages from one paper as independent studies."""
+    evaluated = relations
+    if paper_by_evidence_id is not None:
+        by_paper: dict[str, list[dict[str,Any]]] = {}
+        for relation in relations:
+            ids = relation.get("evidence_ids", [])
+            paper_ids = {paper_by_evidence_id.get(eid) or f"evidence:{eid}" for eid in ids}
+            paper_id = next(iter(paper_ids)) if len(paper_ids) == 1 else "mixed_identity"
+            by_paper.setdefault(paper_id, []).append(relation)
+        evaluated = []
+        for paper_id, rows in by_paper.items():
+            confident = [r for r in rows if r["confidence"] >= min_confidence]
+            supports_here = [r for r in confident if r["relation"] == "supports"]
+            contradicts_here = [r for r in confident if r["relation"] == "contradicts"]
+            if supports_here and contradicts_here:
+                relation = "neutral"
+                confidence = min(max(r["confidence"] for r in supports_here), max(r["confidence"] for r in contradicts_here))
+            elif supports_here:
+                relation, confidence = "supports", max(r["confidence"] for r in supports_here)
+            elif contradicts_here:
+                relation, confidence = "contradicts", max(r["confidence"] for r in contradicts_here)
+            else:
+                relation = "neutral" if any(r["relation"] == "neutral" for r in rows) else "insufficient"
+                confidence = max((r["confidence"] for r in rows), default=0.0)
+            evaluated.append({"relation": relation, "confidence": confidence,
+                              "evidence_ids": list(dict.fromkeys(eid for r in rows for eid in r.get("evidence_ids", [])))})
+    usable=[r for r in evaluated if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
     supports=[r for r in usable if r["relation"]=="supports"]
     contradicts=[r for r in usable if r["relation"]=="contradicts"]
     all_ids=list(dict.fromkeys(e for r in relations for e in r.get("evidence_ids",[])))
     if supports and contradicts: verdict="mixed"
     elif contradicts: verdict="contradicted"
     elif supports:
-        # Distinguish partial support when some evaluated passages are neutral/insufficient.
-        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in relations)
+        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in evaluated)
         verdict="partially_supported" if unresolved else "supported"
     else: verdict="insufficient_evidence"
     confidence=(sum(r["confidence"] for r in usable)/len(usable)) if usable else 0.0
     return {"verdict":verdict,"confidence":round(confidence,4),"evidence_ids":all_ids,
             "support_count":len(supports),"contradiction_count":len(contradicts),
-            "unresolved_count":len(relations)-len(usable),
+            "unresolved_count":len(evaluated)-len(usable),
+            "passage_support_count":sum(r["relation"]=="supports" and r["confidence"]>=min_confidence for r in relations),
+            "passage_contradiction_count":sum(r["relation"]=="contradicts" and r["confidence"]>=min_confidence for r in relations),
+            "paper_count":len(evaluated) if paper_by_evidence_id is not None else None,
             "abstained":verdict=="insufficient_evidence"}
 
 class EvidenceIntelligence:
@@ -130,7 +159,8 @@ class EvidenceIntelligence:
             if any(eid!=item.evidence_id for eid in relation["evidence_ids"]):
                 raise ValueError("Verifier may cite only the supplied passage for a passage-level decision")
             relations.append(relation)
-        aggregate=aggregate_relations(relations,self.min_confidence)
+        paper_by_evidence_id = {item.evidence_id: (item.paper_id if item.paper_id and item.paper_id != "unknown" else f"evidence:{item.evidence_id}") for item in items}
+        aggregate=aggregate_relations(relations,self.min_confidence,paper_by_evidence_id)
         return {"claim":claim,**aggregate,"relations":relations,"candidates":candidates,
                 "mode":"verifier_adapter","warning":"Automated verdict; calibrated human validation is required for research-grade claims."}
 
