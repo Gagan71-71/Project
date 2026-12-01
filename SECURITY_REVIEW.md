@@ -332,3 +332,12 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - A follow-up review fixed descriptor cleanup: rejected child directory descriptors are closed, and the SQLite connection plus held file/directory descriptors are released even if connection close raises.
 - Current implementation head `607c617f5361c26c9dedce8c3cac564072f5869c` contains the cache hardening, nine adversarial tests and cleanup refinement. Its Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this head until all jobs complete and are inspected.
 - The cache guard requires POSIX `O_NOFOLLOW`, `O_DIRECTORY`, descriptor-relative filesystem operations and effective-user ownership checks. On platforms without those primitives (notably native Windows), the optional cache fails closed while provider requests continue through the managed outbound policy. Native macOS/Windows behavior and same-UID concurrent tampering remain unverified.
+
+
+## 2026-12-01 — Provider cache payload integrity and bounded reads
+
+- Cache reads now enforce the same 8 MB serialized-body ceiling as live provider responses before returning the body to Python for JSON decoding. Oversized or non-text SQLite values are treated as cache misses.
+- Cache timestamps must be finite, non-negative and no more than 60 seconds in the future; stale or malformed rows are ignored.
+- JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
+- Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
+- These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
