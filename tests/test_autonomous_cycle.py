@@ -343,6 +343,130 @@ def test_container_agent_rejects_symlinked_workspace_path(tmp_path):
     else:
         raise AssertionError("container mount accepted a symlinked workspace path")
 
+
+def test_copy_workspace_rejects_symlinked_ancestor_component(tmp_path):
+    real_parent = tmp_path / "real-parent"
+    real_parent.mkdir()
+    source = real_parent / "workspace"
+    source.mkdir()
+    (source / "private.txt").write_text("must not be copied through an ancestor link")
+    linked_parent = tmp_path / "parent-link"
+    linked_parent.symlink_to(real_parent, target_is_directory=True)
+    destination = tmp_path / "isolated"
+
+    try:
+        runner.copy_workspace_safely(linked_parent / "workspace", destination)
+    except ValueError as exc:
+        assert "Symlinked" in str(exc)
+    else:
+        raise AssertionError("symlinked ancestor component was accepted")
+
+    assert not destination.exists()
+    assert (source / "private.txt").read_text() == "must not be copied through an ancestor link"
+
+
+def test_copy_workspace_rejects_hardlinked_external_file(tmp_path):
+    import os
+
+    source = tmp_path / "source"
+    source.mkdir()
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("external secret")
+    os.link(outside, source / "linked-secret.txt")
+    destination = tmp_path / "isolated"
+
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError as exc:
+        assert "Hard-linked workspace file" in str(exc)
+    else:
+        raise AssertionError("hard-linked external file was copied")
+
+    assert not destination.exists()
+    assert outside.read_text() == "external secret"
+
+
+def test_copy_workspace_rejects_symlink_swapped_after_lstat(tmp_path, monkeypatch):
+    import os
+
+    source = tmp_path / "source"
+    source.mkdir()
+    victim = source / "victim.txt"
+    victim.write_text("ordinary source content")
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("external secret")
+    destination = tmp_path / "isolated"
+    original_open = os.open
+    swapped = False
+
+    def swap_before_open(path, flags, mode=0o777, *, dir_fd=None):
+        nonlocal swapped
+        if path == "victim.txt" and dir_fd is not None and not swapped:
+            victim.unlink()
+            victim.symlink_to(outside)
+            swapped = True
+        return original_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(runner.os, "open", swap_before_open)
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError as exc:
+        assert "symlink appeared" in str(exc)
+    else:
+        raise AssertionError("symlink introduced between stat and open was followed")
+
+    assert swapped
+    assert not destination.exists()
+    assert outside.read_text() == "external secret"
+
+
+def test_copy_workspace_rejects_source_file_mutation_during_copy(tmp_path, monkeypatch):
+    import os
+
+    source = tmp_path / "source"
+    source.mkdir()
+    victim = source / "changing.txt"
+    victim.write_text("stable before copy")
+    destination = tmp_path / "isolated"
+    original_read = os.read
+    mutated = False
+
+    def mutate_after_read(fd, size):
+        nonlocal mutated
+        chunk = original_read(fd, size)
+        if not mutated:
+            with victim.open("ab") as handle:
+                handle.write(b"concurrent-change")
+            mutated = True
+        return chunk
+
+    monkeypatch.setattr(runner.os, "read", mutate_after_read)
+    try:
+        runner.copy_workspace_safely(source, destination)
+    except ValueError as exc:
+        assert "changed during secure copy" in str(exc)
+    else:
+        raise AssertionError("concurrently modified source file was accepted")
+
+    assert mutated
+    assert not destination.exists()
+
+
+def test_container_agent_rejects_symlinked_workspace_path(tmp_path):
+    actual = tmp_path / "actual-workspace"
+    actual.mkdir()
+    linked = tmp_path / "workspace-link"
+    linked.symlink_to(actual, target_is_directory=True)
+
+    try:
+        runner.container_agent_command(
+            "docker", "research-agent@sha256:" + "e" * 64, ["agent"], linked
+        )
+    except ValueError as exc:
+        assert "Symlinked" in str(exc)
+    else:
+        raise AssertionError("container mount accepted a symlinked workspace path")
+
 def test_autonomous_cycle_main_rejects_symlinked_workspace_root(tmp_path, monkeypatch):
     source = tmp_path / "outside-workspace"
     source.mkdir()
