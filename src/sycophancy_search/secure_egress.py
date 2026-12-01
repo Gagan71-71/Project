@@ -21,7 +21,7 @@ class SecureEgressError(RuntimeError):
     """A model request was blocked before credentials could be sent."""
 
 
-_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\Z")
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _SPECIAL_USE_DNS_SUFFIXES = frozenset({
     "localhost", "local", "internal", "test", "example", "invalid", "onion", "home.arpa",
 })
