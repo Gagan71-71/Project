@@ -300,3 +300,12 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Updated the model-orchestration fixtures to `provider.example.org` and the mixed-DNS fixture to `model.example.org`. The special-use `.example` namespace remains blocked; no security control was relaxed.
 - The provider request URL parity fix is also included: the Requests-prepared URL used for allowlist/DNS validation is now the exact URL passed to the HTTP session, and trailing root dots are no longer stripped before allowlist comparison.
 - Corrected fixture/provider changes are committed on `automation/security-platform`. New-head GitHub Actions validation is pending; no pass is claimed until all Python matrix jobs finish.
+
+
+
+## 2026-12-01 — Provider raw-authority rejection
+
+- The provider path now runs the shared strict URL parser against the caller-supplied URL before Requests preparation. Empty user-info, encoded authority delimiters, backslashes, non-HTTPS schemes and non-standard ports fail before DNS lookup or session creation.
+- The prepared URL is then checked against the fixed provider allowlist, its exact hostname is validated, and that same prepared URL is sent to the session. Empty user-info is also rejected after preparation if it remains present.
+- Added adversarial provider tests for empty user-info, percent-encoded authority delimiters and backslash authority confusion. These complement the root-dot alias and exact-prepared-URL tests.
+- No redirect following, credential forwarding, proxy bypass or relaxed allowlist was introduced. Current-head CI validation is pending.
