@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from reportlab.pdfgen import canvas
 from sycophancy_search.fast_pdf_extraction import extract_pdf, to_evidence_chunks
@@ -51,3 +52,25 @@ def test_pymupdf_extracts_table_cells_when_layout_is_detectable(tmp_path):
     result = extract_pdf(pdf, ocr_if_needed=False)
     assert result["pages"][0]["tables"]
     assert result["pages"][0]["tables"][0]["rows"][1] == ["Mean", "12", "18"]
+
+
+def test_evidence_chunks_bind_exact_page_text_hash_and_offsets():
+    page_text = (
+        "  Unicode 🙂 passage provenance keeps exact page offsets stable across "
+        "extraction and later research workflows.  "
+    )
+    extraction = {
+        "file_sha256": "f" * 64,
+        "file_name": "source.pdf",
+        "pages": [{"page": 3, "text": page_text, "method": "pymupdf"}],
+    }
+
+    chunks = to_evidence_chunks(extraction, chunk_chars=200, overlap=0)
+
+    assert len(chunks) == 1
+    chunk = chunks[0]
+    assert chunk["page_text_sha256"] == sha256(page_text.encode("utf-8")).hexdigest()
+    assert chunk["chunk_text_sha256"] == sha256(chunk["text"].encode("utf-8")).hexdigest()
+    assert page_text[chunk["page_char_start"]:chunk["page_char_end"]] == chunk["text"]
+    assert chunk["page_text_length"] == len(page_text)
+    assert chunk["quote_offset_unit"] == "unicode_code_points"

@@ -162,14 +162,25 @@ def extract_pdf(path: str | Path, *, ocr_if_needed: bool = True, ocr_lang: str =
 
 def to_evidence_chunks(extraction: dict[str, Any], *, chunk_chars: int = 1400,
                        overlap: int = 180) -> list[dict[str, Any]]:
-    """Convert extracted pages into bounded evidence chunks with page provenance."""
+    """Convert extracted pages into bounded chunks with hash-bound page offsets.
+
+    Offsets use Python Unicode code points and index the exact page text returned
+    by extraction. Chunk text is an exact trimmed slice of that page text.
+    """
     chunks: list[dict[str, Any]] = []
     for page in extraction.get("pages", []):
         text = page.get("text", "")
+        if not isinstance(text, str):
+            raise ValueError("Extracted page text must be a string before evidence chunking.")
+        page_digest = sha256(text.encode("utf-8")).hexdigest()
         start = 0
         while start < len(text):
             end = min(len(text), start + max(200, chunk_chars))
-            body = text[start:end].strip()
+            window = text[start:end]
+            leading = len(window) - len(window.lstrip())
+            body_start = start + leading
+            body_end = start + len(window.rstrip())
+            body = text[body_start:body_end]
             if body:
                 ident = sha256(
                     f"{extraction.get('file_sha256')}|{page.get('page')}|{start}|{body}".encode()
@@ -181,6 +192,12 @@ def to_evidence_chunks(extraction: dict[str, Any], *, chunk_chars: int = 1400,
                     "source": extraction.get("file_name", ""),
                     "page": page.get("page"),
                     "text": body,
+                    "chunk_text_sha256": sha256(body.encode("utf-8")).hexdigest(),
+                    "page_text_sha256": page_digest,
+                    "page_text_length": len(text),
+                    "page_char_start": body_start,
+                    "page_char_end": body_end,
+                    "quote_offset_unit": "unicode_code_points",
                     "extraction_method": page.get("method", "unknown"),
                 })
             if end >= len(text):
