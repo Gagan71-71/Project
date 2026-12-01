@@ -303,7 +303,7 @@ def test_restore_rolls_back_new_and_overwritten_files_after_mid_commit_io_failur
     with pytest.raises(OSError, match="simulated filesystem full"):
         store.restore_backup(backup, overwrite=True)
 
-    assert link_calls == 2
+    assert link_calls == 3  # second placement fails; rollback restores the original via a third no-clobber link
     assert existing.read_bytes() == b"original-value"
     assert not (store.projects / "newdir" / "new.json").exists()
     assert not (store.projects / "newdir").exists()
