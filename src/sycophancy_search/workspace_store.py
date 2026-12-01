@@ -56,7 +56,7 @@ def _require_descriptor_backup_support():
     ):
         raise RuntimeError(
             "Race-resistant workspace backup/restore requires POSIX dir_fd, O_NOFOLLOW, "
-            "O_DIRECTORY, descriptor-based listdir, and descriptor-relative rename/unlink support"
+            "O_DIRECTORY, descriptor-based listdir, and descriptor-relative rename/unlink/link support"
         )
 
 
@@ -502,7 +502,7 @@ class WorkspaceStore:
         marker_name = None
         rollback_entries = []
         created_directories = []
-        marker_active = False
+        temporary_cleanup_errors = []
 
         try:
             _reject_incomplete_restore_transaction(root_fd)
@@ -654,13 +654,12 @@ class WorkspaceStore:
                         view = view[count:]
                     os.fsync(marker_fd)
                     os.fsync(root_fd)
-                    marker_active = True
                 except Exception:
                     try:
                         os.unlink(marker_name, dir_fd=root_fd)
                         os.fsync(root_fd)
                     except OSError:
-                        marker_active = True
+                        pass
                     raise
                 finally:
                     os.close(marker_fd)
@@ -808,11 +807,16 @@ class WorkspaceStore:
                                 os.unlink(temporary_name, dir_fd=parent_fd)
                             except FileNotFoundError:
                                 pass
+                            except OSError as cleanup_error:
+                                temporary_cleanup_errors.append(
+                                    "Could not remove staged restore file "
+                                    + temporary_name + ": " + str(cleanup_error)
+                                )
                             os.close(parent_fd)
 
                     os.fsync(root_fd)
                 except Exception as original_error:
-                    rollback_errors = []
+                    rollback_errors = list(temporary_cleanup_errors)
 
                     # Remove only targets whose inode is the one staged by this restore.
                     for entry in reversed(rollback_entries):
@@ -926,7 +930,6 @@ class WorkspaceStore:
                     try:
                         os.unlink(marker_name, dir_fd=root_fd)
                         os.fsync(root_fd)
-                        marker_active = False
                     except OSError as marker_error:
                         raise RuntimeError(
                             "Workspace restore was rolled back, but its recovery marker could not be removed: "
@@ -966,7 +969,6 @@ class WorkspaceStore:
                     try:
                         os.unlink(marker_name, dir_fd=root_fd)
                         os.fsync(root_fd)
-                        marker_active = False
                     except OSError:
                         cleanup_pending.append(marker_name)
 
