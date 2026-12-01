@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Auditable research -> validate -> build -> test -> benchmark -> local publish cycle."""
 from __future__ import annotations
-import argparse, csv, datetime as dt, hashlib, json, os, re, shlex, shutil, subprocess, sys, time, urllib.parse
+import argparse, csv, datetime as dt, errno, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, time, urllib.parse
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
@@ -42,47 +42,254 @@ def workspace_copy_ignore(directory, names):
     )(directory, names))
     # Keep the checked-in, credential-free template for fresh workspace setup.
     ignored.discard(".env.example")
-    active=Path(_ACTIVE_RUN_OUTPUT).resolve() if _ACTIVE_RUN_OUTPUT else None
-    current=Path(directory).resolve()
+    active=Path(os.path.abspath(_ACTIVE_RUN_OUTPUT)) if _ACTIVE_RUN_OUTPUT else None
+    current=Path(os.path.abspath(directory))
     if active and active.parent==current:
         ignored.add(active.name)
     if active and active==current:
         ignored.update(names)
     return ignored
 
-def reject_symlinks(root):
-    """Reject symlinks in a source tree before it is copied into an agent workspace.
+def _require_descriptor_safe_filesystem():
+    """Require the POSIX openat/O_NOFOLLOW primitives used by secure workspace copying."""
+    supported = (
+        os.name == "posix"
+        and hasattr(os, "O_NOFOLLOW")
+        and hasattr(os, "O_DIRECTORY")
+        and os.open in os.supports_dir_fd
+        and os.stat in os.supports_dir_fd
+        and os.mkdir in os.supports_dir_fd
+        and os.listdir in os.supports_fd
+    )
+    if not supported:
+        raise ValueError(
+            "Secure autonomous workspace operations require POSIX dir_fd and O_NOFOLLOW support; "
+            "refusing an unsafe filesystem fallback."
+        )
 
-    The copy operation also preserves symlinks (rather than dereferencing them) and
-    validates the destination afterward to close the common check/copy race.
-    A source tree containing symlinks is rejected; callers must replace them with
-    regular files/directories before starting an autonomous cycle.
-    """
+
+def _directory_signature(info):
+    return (info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _file_signature(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+
+
+def _open_directory_nofollow(path, label):
+    """Open every path component relative to an already-open directory, never following links."""
+    _require_descriptor_safe_filesystem()
+    absolute = os.path.abspath(os.fspath(path))
+    parts = Path(absolute).parts
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    fd = None
+    try:
+        fd = os.open(os.path.sep, flags)
+        for component in parts[1:]:
+            next_fd = os.open(component, flags, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise ValueError(f"Autonomous workspace {label} must be a directory.")
+        return fd, absolute
+    except OSError as exc:
+        if fd is not None:
+            os.close(fd)
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise ValueError(
+                f"Symlinked or non-directory component in autonomous workspace {label} path is not allowed."
+            ) from None
+        raise
+
+
+def _open_child_directory_nofollow(parent_fd, name, expected):
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=parent_fd)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
+            raise ValueError(f"Workspace source changed or a symlink appeared at: {name}") from None
+        raise
+    actual = os.fstat(fd)
+    if not stat.S_ISDIR(actual.st_mode) or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino):
+        os.close(fd)
+        raise ValueError(f"Workspace source directory changed during secure copy: {name}")
+    return fd
+
+
+def _open_regular_file_nofollow(parent_fd, name, expected):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=parent_fd)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
+            raise ValueError(f"Workspace source changed or a symlink appeared at: {name}") from None
+        raise
+    actual = os.fstat(fd)
+    if (
+        not stat.S_ISREG(actual.st_mode)
+        or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino)
+        or actual.st_nlink != 1
+    ):
+        os.close(fd)
+        raise ValueError(f"Workspace source file changed, is linked, or is not regular: {name}")
+    return fd
+
+
+def _validate_directory_fd(directory_fd, display_path):
+    before = os.fstat(directory_fd)
+    for name in sorted(os.listdir(directory_fd)):
+        try:
+            info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            raise ValueError(f"Workspace source changed during validation: {display_path / name}") from None
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"Symlink is not allowed in autonomous workspace copy: {display_path / name}")
+        if stat.S_ISDIR(info.st_mode):
+            child_fd = _open_child_directory_nofollow(directory_fd, name, info)
+            try:
+                _validate_directory_fd(child_fd, display_path / name)
+            finally:
+                os.close(child_fd)
+        elif stat.S_ISREG(info.st_mode):
+            if info.st_nlink != 1:
+                raise ValueError(f"Hard-linked workspace file is not allowed: {display_path / name}")
+        else:
+            raise ValueError(f"Special filesystem entry is not allowed in workspace copy: {display_path / name}")
+    after = os.fstat(directory_fd)
+    if _directory_signature(before) != _directory_signature(after):
+        raise ValueError(f"Workspace directory changed during validation: {display_path}")
+
+
+def reject_symlinks(root):
+    """Reject symlinked path components, links, hard links and special files in a source tree."""
     root = Path(root)
     if root.is_symlink():
         raise ValueError("Symlink is not allowed as autonomous workspace source root.")
-    root = root.resolve(strict=True)
-    if not root.is_dir():
-        raise ValueError("Autonomous workspace source must be an existing directory.")
-    for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
-        for name in [*dirs, *files]:
-            candidate = Path(current) / name
-            if candidate.is_symlink():
-                raise ValueError(f"Symlink is not allowed in autonomous workspace copy: {candidate.relative_to(root)}")
+    fd, absolute = _open_directory_nofollow(root, "source root")
+    try:
+        _validate_directory_fd(fd, Path(absolute))
+    finally:
+        os.close(fd)
+
+
+def _copy_directory_fd(source_fd, destination_fd, source_display):
+    """Copy one directory using anchored descriptors and verify it stayed unchanged."""
+    before = os.fstat(source_fd)
+    names = sorted(os.listdir(source_fd))
+    ignored = workspace_copy_ignore(str(source_display), names)
+    for name in names:
+        if name in ignored:
+            continue
+        try:
+            info = os.stat(name, dir_fd=source_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            raise ValueError(f"Workspace source changed during secure copy: {source_display / name}") from None
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"Symlink is not allowed in autonomous workspace copy: {source_display / name}")
+        if stat.S_ISDIR(info.st_mode):
+            child_source_fd = _open_child_directory_nofollow(source_fd, name, info)
+            try:
+                os.mkdir(name, 0o755, dir_fd=destination_fd)
+                child_destination_fd = os.open(
+                    name,
+                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=destination_fd,
+                )
+                try:
+                    _copy_directory_fd(child_source_fd, child_destination_fd, source_display / name)
+                    os.fchmod(child_destination_fd, 0o755)
+                finally:
+                    os.close(child_destination_fd)
+            finally:
+                os.close(child_source_fd)
+        elif stat.S_ISREG(info.st_mode):
+            if info.st_nlink != 1:
+                raise ValueError(f"Hard-linked workspace file is not allowed: {source_display / name}")
+            source_file_fd = _open_regular_file_nofollow(source_fd, name, info)
+            try:
+                before_file = os.fstat(source_file_fd)
+                destination_file_fd = os.open(
+                    name,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+                    0o600,
+                    dir_fd=destination_fd,
+                )
+                try:
+                    while True:
+                        chunk = os.read(source_file_fd, 1024 * 1024)
+                        if not chunk:
+                            break
+                        view = memoryview(chunk)
+                        while view:
+                            written = os.write(destination_file_fd, view)
+                            if written <= 0:
+                                raise OSError("Short write while copying autonomous workspace file.")
+                            view = view[written:]
+                    after_file = os.fstat(source_file_fd)
+                    if _file_signature(before_file) != _file_signature(after_file):
+                        raise ValueError(f"Workspace source file changed during secure copy: {source_display / name}")
+                    mode = 0o755 if before_file.st_mode & 0o111 else 0o644
+                    os.fchmod(destination_file_fd, mode)
+                finally:
+                    os.close(destination_file_fd)
+            finally:
+                os.close(source_file_fd)
+        else:
+            raise ValueError(f"Special filesystem entry is not allowed in workspace copy: {source_display / name}")
+    after = os.fstat(source_fd)
+    if _directory_signature(before) != _directory_signature(after):
+        raise ValueError(f"Workspace directory changed during secure copy: {source_display}")
+
 
 def copy_workspace_safely(source, destination):
-    """Copy a quiescent source tree without following symlinks."""
+    """Copy a workspace without following path components or racing source entries."""
     source = Path(source)
-    # Inspect the caller-supplied root before resolve() can hide a root symlink.
-    reject_symlinks(source)
-    source = source.resolve(strict=True)
-    destination = Path(destination)
-    shutil.copytree(source, destination, ignore=workspace_copy_ignore, symlinks=True)
+    if source.is_symlink():
+        raise ValueError("Symlink is not allowed as autonomous workspace source root.")
+    source_fd, source_absolute = _open_directory_nofollow(source, "source")
+    destination_absolute = os.path.abspath(os.fspath(destination))
+    destination_name = os.path.basename(destination_absolute)
+    if not destination_name or destination_name in {".", ".."}:
+        os.close(source_fd)
+        raise ValueError("Autonomous workspace destination must name a new directory.")
     try:
-        reject_symlinks(destination)
+        common = os.path.commonpath((source_absolute, destination_absolute))
+    except ValueError:
+        common = None
+    if common == source_absolute:
+        active = os.path.abspath(_ACTIVE_RUN_OUTPUT) if _ACTIVE_RUN_OUTPUT else None
+        try:
+            is_active_output = bool(active) and os.path.commonpath((active, destination_absolute)) == active
+        except ValueError:
+            is_active_output = False
+        if not is_active_output:
+            os.close(source_fd)
+            raise ValueError("Workspace destination inside its source is allowed only under the active run output.")
+    destination_parent_fd = None
+    destination_created = False
+    try:
+        destination_parent_fd, _ = _open_directory_nofollow(os.path.dirname(destination_absolute), "destination parent")
+        os.mkdir(destination_name, 0o700, dir_fd=destination_parent_fd)
+        destination_created = True
+        destination_fd = os.open(
+            destination_name,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+            dir_fd=destination_parent_fd,
+        )
+        try:
+            _copy_directory_fd(source_fd, destination_fd, Path(source_absolute))
+            os.fchmod(destination_fd, 0o755)
+        finally:
+            os.close(destination_fd)
     except Exception:
-        shutil.rmtree(destination, ignore_errors=True)
+        if destination_created:
+            shutil.rmtree(destination_absolute, ignore_errors=True)
         raise
+    finally:
+        if destination_parent_fd is not None:
+            os.close(destination_parent_fd)
+        os.close(source_fd)
 
 def safe_subprocess_env(workspace, source_env=None):
     """Build a minimal child environment without inherited credentials."""
@@ -115,9 +322,13 @@ def container_agent_command(runtime, image, command, workspace):
     # under the same tag between review, test and execution.
     if not image or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/:+-]*@sha256:[a-f0-9]{64}", image):
         raise ValueError("RESEARCH_AGENT_CONTAINER_IMAGE must be pinned by a lowercase sha256 digest.")
-    workspace_path=Path(workspace).resolve(strict=True)
-    if not workspace_path.is_dir():
-        raise ValueError("Agent workspace must be an existing directory.")
+    workspace_fd, workspace_absolute = _open_directory_nofollow(workspace, "agent workspace")
+    try:
+        if not stat.S_ISDIR(os.fstat(workspace_fd).st_mode):
+            raise ValueError("Agent workspace must be an existing directory.")
+    finally:
+        os.close(workspace_fd)
+    workspace_path = Path(workspace_absolute)
     # Docker/Podman --mount uses comma-separated options; reject paths that could
     # inject additional mount options into the generated argument.
     if any(ch in str(workspace_path) for ch in (",", "\n", "\r")):
