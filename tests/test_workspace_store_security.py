@@ -279,7 +279,7 @@ def test_restore_rolls_back_new_and_overwritten_files_after_mid_commit_io_failur
     existing.write_bytes(b"original-value")
     backup = _restore_archive([
         ("projects/existing.json", b"replacement-value"),
-        ("projects/new.json", b"new-value"),
+        ("projects/newdir/new.json", b"new-value"),
     ])
 
     original_link = workspace_store.os.link
@@ -305,7 +305,8 @@ def test_restore_rolls_back_new_and_overwritten_files_after_mid_commit_io_failur
 
     assert link_calls == 2
     assert existing.read_bytes() == b"original-value"
-    assert not (store.projects / "new.json").exists()
+    assert not (store.projects / "newdir" / "new.json").exists()
+    assert not (store.projects / "newdir").exists()
     assert not any(path.name.startswith(".workspace-restore-") for path in store.root.iterdir())
     assert not any(path.name.startswith(".workspace-restore-") for path in store.projects.iterdir())
 
