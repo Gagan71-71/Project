@@ -116,7 +116,8 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
 
-                    page.get_by_role("button", name="Open", exact=True).click()
+                    # The project card action is distinct from the selectbox popup button also named "Open".
+                    page.get_by_test_id("stBaseButton-secondary").filter(has_text="Open").click()
                     with page.expect_download(timeout=20_000) as download_event:
                         page.get_by_role("button", name="Export project JSON", exact=True).click()
                     download = download_event.value
