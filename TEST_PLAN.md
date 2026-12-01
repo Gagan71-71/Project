@@ -98,3 +98,12 @@
 - Record console errors, page exceptions, failed requests and HTTP error responses. Redact URL query strings and common credential-shaped values before writing diagnostic JSON.
 - Save a screenshot on failure and a trace for each engine; upload both under the per-version CI evidence artifact.
 - Use current Node 24 GitHub Actions releases and disable persisted checkout credentials because the test/build job does not need Git authentication. Keep workflow permissions at contents: read.
+
+
+## QA browser evidence gate and CI concurrency — 2026-12-01
+
+- Parse the generated JUnit XML after the browser suite and require exactly one successful parameterized full-workflow case for each browser: `[chromium]` and `[webkit]`. A missing or skipped browser case is a CI failure.
+- Require each engine's Playwright trace ZIP and diagnostics JSON. Validate trace ZIP CRCs and the diagnostics browser identity plus the four expected diagnostic arrays before packaging evidence.
+- Publish per-engine console-error, page-error, failed-request and HTTP-error counts in the GitHub Actions step summary. Diagnostics are evidence for review, not an automatic assertion that every browser/network warning is a product defect.
+- Coalesce push and pull-request runs using the head repository and head branch so the same commit does not consume two full Python/browser matrices. Preserve separate concurrency groups for same-named branches from different repositories.
+- Keep the three-version matrix, `contents: read`, non-persisted checkout credentials, deterministic offline fixtures, and no secret or deployment permissions.
