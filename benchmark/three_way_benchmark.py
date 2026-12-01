@@ -1,11 +1,12 @@
 """Three-way benchmark for Engine, Consensus and Scopus exports."""
-import sys, json, argparse, re, math
+import sys, json, argparse
 from pathlib import Path
 import pandas as pd
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from sycophancy_search.ranker import score_papers
 from sycophancy_search.link_validation import validate_row
 from sycophancy_search.secure_egress import managed_get
+from sycophancy_search.benchmark import evaluate as evaluate_relevance, load_independent_gold
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA=ROOT/"benchmark"
@@ -46,12 +47,24 @@ def load_datasets(engine_csv, consensus_csv, scopus_csv):
           "label_basis":"prior manual title screening; direct=2 adjacent=1 irrelevant=0"})
     return engine,consensus,scopus
 
-def ndcg(labels,k):
-    gains=[2**int(x)-1 for x in labels[:k]]
-    ideal=sorted([2**int(x)-1 for x in labels],reverse=True)[:k]
-    dcg=sum(g/math.log2(i+2) for i,g in enumerate(gains))
-    idcg=sum(g/math.log2(i+2) for i,g in enumerate(ideal))
-    return round(dcg/idcg,4) if idcg else 0
+def add_independent_relevance_metrics(summary_row, original_order, common_model_order, gold_rows, gold_status):
+    """Attach metrics only from rows validated by load_independent_gold."""
+    summary_row["independent_gold_metric_status"] = gold_status
+    if gold_rows is None:
+        return summary_row
+    for order_name, ordered in (("original", original_order), ("common_model", common_model_order)):
+        records = ordered.to_dict("records") if hasattr(ordered, "to_dict") else list(ordered)
+        evaluation = evaluate_relevance(records, gold_rows, ks=(10, 20, 50))
+        summary_row[f"{order_name}_gold_pool_size"] = evaluation["gold_pool_size"]
+        summary_row[f"{order_name}_unlabelled_returned"] = evaluation["unlabelled_returned"]
+        for cutoff, metrics in evaluation["metrics"].items():
+            summary_row[f"{order_name}_precision_at_{cutoff}"] = metrics["precision_at_k"]
+            summary_row[f"{order_name}_recall_at_{cutoff}_labelled_pool"] = metrics["recall_at_k_within_labelled_pool"]
+            summary_row[f"{order_name}_ndcg_at_{cutoff}"] = metrics["ndcg_at_k"]
+            summary_row[f"{order_name}_judged_coverage_at_{cutoff}"] = metrics["judged_coverage_at_k"]
+            summary_row[f"{order_name}_ndcg_status_at_{cutoff}"] = metrics["ndcg_status"]
+    return summary_row
+
 
 def main():
     ap=argparse.ArgumentParser()
@@ -59,7 +72,13 @@ def main():
     ap.add_argument("--consensus",default=str(DATA/"input/consensus_50_enriched.csv"))
     ap.add_argument("--scopus",default=str(DATA/"input/scopus_133_screened.csv"))
     ap.add_argument("--verify-links",action="store_true")
+    ap.add_argument("--independent-gold-csv",help="Blindly adjudicated pooled gold CSV; metrics are withheld without this and its manifest.")
+    ap.add_argument("--independent-gold-manifest",help="Checksum-bound manifest attesting independent review, blinding and adjudication.")
     args=ap.parse_args()
+    try:
+        gold_rows,gold_metadata=load_independent_gold(args.independent_gold_csv,args.independent_gold_manifest)
+    except ValueError as exc:
+        ap.error(str(exc))
     datasets=load_datasets(args.engine,args.consensus,args.scopus)
     combined=[]
     for rows in datasets:
@@ -75,7 +94,6 @@ def main():
     summaries=[]
     for platform,grp in all_df.groupby("platform",sort=False):
         ranked=grp.sort_values(["relevance_score","cited_by_count"],ascending=[False,False],na_position="last")
-        labels=grp["original_label"].dropna().astype(int).tolist()
         model_labels=grp["strict_relevance_label"].tolist()
         row={"platform":platform,"records":len(grp),
           "mean_common_relevance_score":round(grp["relevance_score"].mean(),2),
@@ -90,27 +108,8 @@ def main():
           "title_only_or_no_abstract":int((~grp["has_abstract"]).sum()),
           "exact_title_duplicate_excess":int(grp["title"].fillna("").astype(str).str.lower().str.replace(r"[^a-z0-9]+","",regex=True).duplicated().sum()),
           "duplicate_doi_excess":int(grp.loc[grp["doi"].fillna("").astype(str).str.strip().ne(""),"doi"].astype(str).str.lower().str.strip().duplicated().sum()),
-          "original_label_coverage":len(labels)}
-        if labels:
-            # Evaluate both vendor order and common-model reranking against prior labels.
-            prior={0:"irrelevant",1:"adjacent",2:"direct"}
-            gold_relevant=sum(int(x)==2 for x in labels)
-            for order_name,ordered in (("original",grp.sort_values("original_rank")),
-                                        ("common_model",ranked)):
-                ordered=ordered.dropna(subset=["original_label"])
-                ordered_labels=ordered["original_label"].astype(int).tolist()
-                for k in (10,20,50):
-                    top=ordered_labels[:k]
-                    row[f"{order_name}_P@{k}"]=round(sum(x==2 for x in top)/min(k,len(top)),4) if top else 0
-                    row[f"{order_name}_Recall@{k}_labelled_pool"]=round(sum(x==2 for x in top)/gold_relevant,4) if gold_relevant else 0
-                    row[f"{order_name}_nDCG@{k}"]=ndcg(ordered_labels,k)
-            # Agreement is not accuracy; strict screen vs prior labels.
-            comparable=grp.dropna(subset=["original_label"])
-            row["strict_screen_agreement_with_prior_labels"]=round(sum(
-                r.strict_relevance_label==prior[int(r.original_label)] for r in comparable.itertuples())/len(comparable),3) if len(comparable) else None
-        else:
-            row["original_order_nDCG@10"]=None; row["original_order_nDCG@20"]=None; row["original_order_nDCG@50"]=None
-            row["strict_screen_agreement_with_prior_labels"]=None
+          "legacy_screening_label_coverage":int(grp["original_label"].notna().sum())}
+        add_independent_relevance_metrics(row,grp.sort_values("original_rank"),ranked,gold_rows,gold_metadata["status"])
         summaries.append(row)
         ranked.to_csv(DATA/(platform.lower().replace(" ","_").replace(".","")+"_common_reranked.csv"),index=False)
     summary=pd.DataFrame(summaries)
@@ -139,11 +138,14 @@ def main():
         linkdf.to_csv(DATA/"three_way_link_validation.csv",index=False)
     else:
         linkdf=None
-    report={"method":"Common strict lexical screen and BM25 ranking applied to all three exports; the same model and query are used for each.",
-      "caveats":["Engine has no independent human labels; no precision/recall or nDCG is claimed for it.",
-      "Consensus labels preserve prior title/key-takeaway screening; Scopus labels preserve the prior manual title-screening export.",
+    report={"method":"Descriptive common strict-screen and BM25 ranking summary; legacy source labels are not used as ground truth.",
+      "caveats":["Engine, Consensus and Scopus strict relevance labels and confidence values are model outputs, not human relevance judgements or scientific accuracy.",
+      "Consensus and Scopus legacy screening labels are preserved only for provenance and are not used as ranking ground truth.",
+      "Relevance metrics are emitted only when an independent gold CSV and checksum-bound manifest pass structural checks for independent reviewers, blinding, completed adjudication and valid unique labels.",
+      "Manifest checks are structural attestations; reviewer identities and the actual blinding/adjudication process are not authenticated by this code.",
       "The datasets differ in metadata completeness: Engine has abstracts, Consensus has key takeaways, Scopus export is title/metadata only.",
       "Common relevance scores are model scores, not probabilities and not ground-truth accuracy."],
+      "independent_gold_evaluation":gold_metadata,
       "summary":summaries}
     (DATA/"three_way_benchmark_report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
     summary.to_csv(DATA/"three_way_benchmark_summary.csv",index=False)

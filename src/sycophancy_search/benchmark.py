@@ -1,5 +1,6 @@
-import math, re
+import math, re, hashlib, json
 from collections import defaultdict
+from pathlib import Path
 from urllib.parse import urlparse, unquote
 from .engine import load_csv
 from .text import normalize
@@ -119,8 +120,95 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
     return out
 
 
-def compare(ours_path, baseline_path, gold_path, ks=(10,20,50)):
-    gold = load_csv(gold_path)
+LABEL_SCALE = {"0": "irrelevant", "1": "adjacent", "2": "direct"}
+
+
+def load_independent_gold(gold_path, manifest_path):
+    """Load labels only when a checksum-bound independent-review manifest is supplied.
+
+    Manifest validation is structural. It cannot authenticate reviewer identities
+    or prove that blinding and adjudication actually occurred.
+    """
+    if not gold_path and not manifest_path:
+        return None, {
+            "status": "unavailable_no_independent_blind_gold_manifest",
+            "metrics_emitted": False,
+        }
+    if not gold_path or not manifest_path:
+        raise ValueError("Both an independent gold CSV and its manifest are required.")
+
+    gold_file = Path(gold_path)
+    manifest_file = Path(manifest_path)
+    if not gold_file.is_file() or not manifest_file.is_file():
+        raise ValueError("Independent gold CSV and manifest must both exist.")
+
+    try:
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Independent gold manifest is unreadable or invalid JSON.") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("Independent gold manifest must use schema_version 1.")
+    if manifest.get("independent_blind_adjudication") is not True:
+        raise ValueError("Manifest must attest independent blind adjudication.")
+    if manifest.get("blinded_to_platform_rank_and_model_scores") is not True:
+        raise ValueError("Manifest must attest blinding to platform, rank and model scores.")
+    if manifest.get("adjudication_complete") is not True:
+        raise ValueError("Manifest must attest completed adjudication.")
+
+    reviewer_values = manifest.get("independent_annotator_ids")
+    if not isinstance(reviewer_values, list):
+        raise ValueError("Manifest must list independent_annotator_ids.")
+    reviewer_ids = {
+        value.strip() for value in reviewer_values
+        if isinstance(value, str) and value.strip()
+    }
+    if len(reviewer_ids) < 2:
+        raise ValueError("At least two distinct independent annotator IDs are required.")
+    for field in ("protocol_version", "adjudication_method"):
+        if not isinstance(manifest.get(field), str) or not manifest[field].strip():
+            raise ValueError(f"Manifest field {field} must be a non-empty string.")
+    if manifest.get("label_scale") != LABEL_SCALE:
+        raise ValueError("Gold labels must use the fixed 0=irrelevant, 1=adjacent, 2=direct scale.")
+
+    try:
+        dataset_digest = hashlib.sha256(gold_file.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise ValueError("Independent gold CSV could not be read.") from exc
+    if manifest.get("dataset_sha256") != dataset_digest:
+        raise ValueError("Independent gold CSV SHA-256 does not match its manifest.")
+
+    rows = load_csv(str(gold_file))
+    if not rows:
+        raise ValueError("Independent gold CSV contains no labelled records.")
+    identities = [key(row) for row in rows]
+    if any(not identity for identity in identities) or len(set(identities)) != len(identities):
+        raise ValueError("Independent gold CSV must have unique, identifiable records.")
+    audit = evaluate([], rows, ks=(1,))
+    if (
+        audit["metric_status"] != "available"
+        or audit["invalid_or_unlabelled_gold_rows"] != 0
+        or audit["conflicting_duplicate_gold_identities"] != 0
+    ):
+        raise ValueError("Every independent gold record must have one valid explicit 0/1/2 label.")
+
+    return rows, {
+        "status": "available_manifest_checked",
+        "metrics_emitted": True,
+        "dataset_sha256": dataset_digest,
+        "protocol_version": manifest["protocol_version"],
+        "independent_annotator_count": len(reviewer_ids),
+        "validation_scope": "structural manifest and dataset-integrity checks only",
+        "limitation": "The manifest is an attestation; reviewer identities and the actual blinding/adjudication process are not authenticated by this code.",
+    }
+
+
+def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manifest_path=None):
+    gold, metadata = load_independent_gold(gold_path, gold_manifest_path)
+    methodology = "Labels 2=directly relevant, 1=adjacent, 0=irrelevant. Recall is limited to the supplied independently labelled pool, not the universe of all papers. Results outside the gold pool are unjudged, not automatically irrelevant."
+    if gold is None:
+        unavailable = {"metric_status": metadata["status"], "metrics": {}}
+        return {"ours": dict(unavailable), "baseline": dict(unavailable),
+                "independent_gold_evaluation": metadata, "methodology": methodology}
     ours = load_csv(ours_path); baseline = load_csv(baseline_path)
     return {"ours": evaluate(ours, gold, ks), "baseline": evaluate(baseline, gold, ks),
-            "methodology": "Labels 2=directly relevant, 1=adjacent, 0=irrelevant. Precision@k counts only label 2. Recall is limited to the manually labelled pool, not the universe of all papers. Results not in the gold file are unjudged, not automatically irrelevant."}
+            "independent_gold_evaluation": metadata, "methodology": methodology}
