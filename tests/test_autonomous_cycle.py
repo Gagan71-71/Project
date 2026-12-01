@@ -664,6 +664,69 @@ def test_timeout_does_not_kill_unlabelled_id_from_mutable_cidfile(tmp_path, monk
     assert list(output.glob(".container-control-*")) == []
 
 
+
+def test_container_control_paths_remain_anchored_when_output_path_is_replaced(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    moved = tmp_path / "reports-original"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("outside sentinel")
+    extra_fd = runner.os.open(str(sentinel), runner.os.O_RDONLY)
+    observed = {}
+
+    def fake_run(command, **kwargs):
+        control_home = kwargs["cwd"]
+        assert control_home.startswith("/dev/fd/")
+        control_fd = int(control_home.rsplit("/", 1)[1])
+        assert control_fd in kwargs["pass_fds"]
+        assert extra_fd in kwargs["pass_fds"]
+        assert kwargs["env"]["HOME"] == control_home
+        assert kwargs["env"]["USERPROFILE"] == control_home
+        descriptor_info = runner.os.fstat(control_fd)
+        path_info = runner.os.stat(control_home)
+        assert (descriptor_info.st_dev, descriptor_info.st_ino) == (
+            path_info.st_dev, path_info.st_ino
+        )
+
+        control_name = Path(runner.os.readlink(control_home)).name
+        cidfile = Path(command[command.index("--cidfile") + 1])
+        assert cidfile.parent == Path(control_home)
+
+        output.rename(moved)
+        output.symlink_to(outside, target_is_directory=True)
+        cidfile.write_text("f" * 64)
+
+        original_record = moved / control_name / "container.id"
+        assert original_record.read_text() == "f" * 64
+        assert not (outside / "container.id").exists()
+        observed["control_name"] = control_name
+        return subprocess.CompletedProcess(command, 0, stdout="completed")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    try:
+        result = runner.run_container_process(
+            ["docker", "run", "--rm", "agent@sha256:" + "f" * 64],
+            "docker",
+            output,
+            timeout=1,
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin"},
+            pass_fds=(extra_fd,),
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+    finally:
+        runner.os.close(extra_fd)
+
+    assert result.returncode == 0
+    assert observed["control_name"]
+    assert sentinel.read_text() == "outside sentinel"
+    assert not (outside / "container.id").exists()
+    assert not (moved / observed["control_name"]).exists()
+
 def _activate_test_run_output(output_path, output_fd):
     runner._ACTIVE_RUN_OUTPUT = output_path
     runner._ACTIVE_RUN_OUTPUT_FD = output_fd
