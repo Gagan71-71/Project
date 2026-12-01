@@ -16,6 +16,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -107,6 +108,7 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
             stderr=subprocess.STDOUT,
         )
         recovery_log = None
+        restore_log = None
         try:
             _wait_for_streamlit(process, health_url, log_path)
             with sync_playwright() as playwright:
@@ -277,9 +279,115 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     assert document_payload["sha256"] == hashlib.sha256(pdf_path.read_bytes()).hexdigest()
                     assert document_payload["evidence_chunks"]
                     assert document_payload["evidence_chunks"][0]["page"] == 1
+
+                    # Export a full workspace backup from the recovered process. The
+                    # archive must contain both the project manifest and the original
+                    # source PDF bytes, not just the browser-visible metadata.
+                    page.get_by_role("button", name="Settings", exact=True).click()
+                    page.get_by_role("heading", name="Settings", exact=True).wait_for(timeout=20_000)
+                    with page.expect_download(timeout=20_000) as backup_download_event:
+                        page.get_by_role("button", name="Download complete workspace backup", exact=True).click()
+                    backup_download = backup_download_event.value
+                    backup_path = tmp_path / "workspace-backup.zip"
+                    backup_download.save_as(backup_path)
+                    assert backup_path.stat().st_size > 0
+
+                    stored_path = Path(document_payload["stored_path"]).as_posix()
+                    with zipfile.ZipFile(backup_path, "r") as backup_archive:
+                        backup_members = set(backup_archive.namelist())
+                        assert f"projects/{exported_project['id']}.json" in backup_members
+                        assert stored_path in backup_members
+                        assert backup_archive.testzip() is None
+                        assert backup_archive.read(stored_path) == pdf_path.read_bytes()
+
+                    # Restore into a different, initially empty workspace. This
+                    # exercises the actual Settings upload/restore flow rather than
+                    # proving only that the original workspace directory survived.
+                    page.close()
+                    _stop_streamlit(process)
+                    process = None
+                    if recovery_log is not None:
+                        recovery_log.flush()
+                        recovery_log.close()
+                        recovery_log = None
+
+                    restore_root = tmp_path / "restored-workspace"
+                    restore_root.mkdir()
+                    restore_port = _free_local_port()
+                    restore_base_url = f"http://127.0.0.1:{restore_port}"
+                    restore_health_url = restore_base_url + "/_stcore/health"
+                    restore_command = [
+                        f"--server.port={restore_port}" if argument == f"--server.port={port}" else argument
+                        for argument in command
+                    ]
+                    restore_log = log_path.open("a", encoding="utf-8")
+                    process = subprocess.Popen(
+                        restore_command,
+                        cwd=restore_root,
+                        env=environment,
+                        stdout=restore_log,
+                        stderr=subprocess.STDOUT,
+                    )
+                    _wait_for_streamlit(process, restore_health_url, log_path)
+
+                    page = browser.new_page()
+                    page.goto(restore_base_url, wait_until="domcontentloaded", timeout=60_000)
+                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
+                    page.get_by_role("button", name="Settings", exact=True).click()
+                    page.get_by_role("heading", name="Settings", exact=True).wait_for(timeout=20_000)
+
+                    restore_uploader = page.get_by_test_id("stFileUploader").filter(
+                        has_text="Restore from a workspace backup ZIP"
+                    )
+                    restore_uploader.wait_for(state="visible", timeout=20_000)
+                    restore_file_input = restore_uploader.locator('input[type="file"]')
+                    assert restore_file_input.count() == 1
+                    restore_file_input.set_input_files(str(backup_path))
+                    restore_button = page.get_by_role("button", name="Restore workspace backup", exact=True)
+                    restore_button.wait_for(state="visible", timeout=20_000)
+                    restore_button.click()
+                    restore_confirmation = page.get_by_text(
+                        re.compile(r"^Restored \d+ files; skipped 0 existing files\.$")
+                    )
+                    restore_confirmation.wait_for(state="visible", timeout=30_000)
+
+                    # Reload so the sidebar/project list is read from the restored
+                    # workspace, then export the restored project and verify its
+                    # on-disk source document against the original content hash.
+                    page.reload(wait_until="domcontentloaded")
+                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=30_000)
+                    page.get_by_role("button", name="Projects", exact=True).click()
+                    page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
+                    page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
+                    page.get_by_test_id("stBaseButton-secondary").filter(has_text="Open").click()
+                    with page.expect_download(timeout=20_000) as restored_export_event:
+                        page.get_by_role("button", name="Export project JSON", exact=True).click()
+                    restored_export = restored_export_event.value
+                    restored_export_path = tmp_path / "restored-project-export.json"
+                    restored_export.save_as(restored_export_path)
+                    restored_project = json.loads(restored_export_path.read_text(encoding="utf-8"))
+                    assert restored_project["id"] == exported_project["id"]
+                    assert restored_project["name"] == project_name
+
+                    restored_documents = [
+                        artifact for artifact in restored_project["artifacts"]
+                        if artifact.get("type") == "source_document"
+                    ]
+                    assert len(restored_documents) == 1
+                    restored_payload = restored_documents[0]["payload"]
+                    assert restored_payload["sha256"] == document_payload["sha256"]
+                    assert restored_payload["stored_path"] == document_payload["stored_path"]
+                    restored_workspace = (restore_root / "data" / "workspace").resolve()
+                    restored_document_path = (restored_workspace / restored_payload["stored_path"]).resolve()
+                    assert restored_document_path.is_relative_to(restored_workspace)
+                    restored_bytes = restored_document_path.read_bytes()
+                    assert restored_bytes == pdf_path.read_bytes()
+                    assert hashlib.sha256(restored_bytes).hexdigest() == restored_payload["sha256"]
                 finally:
                     browser.close()
         finally:
             _stop_streamlit(process)
             if recovery_log is not None:
                 recovery_log.close()
+            if restore_log is not None:
+                restore_log.close()
