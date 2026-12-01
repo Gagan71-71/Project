@@ -12,7 +12,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
 import requests
-from .secure_egress import configured_public_egress_proxy, validate_public_host, _strict_urlsplit
+from .secure_egress import (
+    configured_public_egress_proxy, validate_public_host, _strict_urlsplit,
+    _normalize_host_or_ip, _canonical_https_url,
+)
 
 UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
 CACHE_PATH = Path(os.getenv("SYCO_SEARCH_CACHE", str(Path.home() / ".sycophancy_search" / "http_cache.sqlite3")))
@@ -114,23 +117,44 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     ):
         raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
     request_url = requests.Request("GET", url, params=params).prepare().url
-    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
-    parts = urlsplit(request_url)
+    parts = _strict_urlsplit(request_url)
     host = (parts.hostname or "").lower()
     started = time.perf_counter()
     event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
              "attempts": 0, "elapsed_ms": 0, "error": ""}
+    # The fixed-origin policy is checked before cache access. A cache hit is still
+    # a response to a provider request and must not turn an arbitrary URL into an
+    # accepted source merely because a matching key happens to exist locally.
+    try:
+        if (
+            parts.scheme.lower() != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.port not in (None, 443)
+        ):
+            raise ValueError("invalid provider origin")
+        host = _normalize_host_or_ip(parts.hostname)
+        if host not in ALLOWED_PROVIDER_HOSTS:
+            raise ValueError("provider origin is not allowlisted")
+        # Use the same canonical ASCII host for the cache identity and the
+        # eventual request, not a separately interpreted Unicode spelling.
+        request_url = _canonical_https_url(parts, host)
+        event["host"] = host
+        event["url"] = _redact_url(request_url)
+    except (ValueError, RuntimeError, UnicodeError):
+        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
+                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist") from None
+
+    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
         hit = _cache_get(key)
         if hit is not None:
             event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
             _REQUEST_EVENTS.append(event)
             return hit
-    if parts.scheme.lower() != "https" or host not in ALLOWED_PROVIDER_HOSTS or parts.port not in (None, 443) or parts.username is not None or parts.password is not None:
-        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
-                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
-        _REQUEST_EVENTS.append(event)
-        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
     proxy = configured_public_egress_proxy()
     validate_public_host(host, 443)
     last = None
