@@ -97,15 +97,17 @@ def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
                 raise ValueError("Evidence chunk text SHA-256 does not match its supplied text.")
 
         page_digest = chunk.get("page_text_sha256")
+        page_number = chunk.get("page_start") or chunk.get("page")
+        page_end_number = chunk.get("page_end") or chunk.get("page_start") or chunk.get("page")
         page_start = chunk.get("page_char_start")
-        if page_start is None:
+        if page_start is None and (page_digest is not None or page_number is not None):
             page_start = chunk.get("quote_start_char")
-        if page_start is None:
+        if page_start is None and page_number is not None:
             page_start = chunk.get("char_start")
         page_end = chunk.get("page_char_end")
-        if page_end is None:
+        if page_end is None and (page_digest is not None or page_number is not None):
             page_end = chunk.get("quote_end_char")
-        if page_end is None:
+        if page_end is None and page_number is not None:
             page_end = chunk.get("char_end")
         has_page_offsets = page_start is not None or page_end is not None
         if has_page_offsets:
@@ -135,8 +137,6 @@ def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
         ):
             raise ValueError("Evidence page-text length is inconsistent with its offsets.")
 
-        page_number = chunk.get("page_start") or chunk.get("page")
-        page_end_number = chunk.get("page_end") or chunk.get("page_start") or chunk.get("page")
         source_field = str(chunk.get("source") or "full_text")
         section = str(chunk.get("section") or chunk.get("source") or "full_text")
         for idx, (quote_start, quote_end, sentence) in enumerate(_sentence_spans(source_text)):

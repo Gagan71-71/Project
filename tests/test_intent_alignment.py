@@ -165,3 +165,20 @@ def test_evidence_unit_limit_is_validated_and_zero_returns_no_units():
         extract_evidence_units(paper, max_units=-1)
     with pytest.raises(ValueError, match="non-negative integer"):
         extract_evidence_units(paper, max_units=True)
+
+
+def test_non_page_chunk_offsets_are_not_reported_as_page_offsets():
+    source_text = "A metadata source chunk contains enough words for exact sentence provenance."
+    unit = extract_evidence_units({
+        "evidence_chunks": [{
+            "chunk_id": "abstract-chunk",
+            "source": "abstract",
+            "char_start": 100,
+            "char_end": 100 + len(source_text),
+            "text": source_text,
+        }]
+    })[0]
+
+    assert unit["provenance_status"] == "chunk_text_sha256_and_offsets"
+    assert "page_quote_start_char" not in unit
+    assert "page_quote_end_char" not in unit
