@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -151,7 +152,13 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     _write_synthetic_pdf(pdf_path)
                     file_input.set_input_files(str(pdf_path))
                     page.get_by_role("button", name="Extract paper text", exact=True).click()
-                    page.get_by_text("Extracted", exact=False).wait_for(timeout=30_000)
+                    # Match only the extraction-result sentence. A broad "Extracted"
+                    # substring also matches the download, preview and save controls,
+                    # causing Playwright strict-mode failures.
+                    extraction_result = page.get_by_text(
+                        re.compile(r"^Extracted \\d+ characters from \\d+ pages in [0-9.]+s\\.$")
+                    )
+                    extraction_result.wait_for(timeout=30_000)
 
                     with page.expect_download(timeout=20_000) as text_download_event:
                         page.get_by_role("button", name="Download extracted text", exact=True).click()
