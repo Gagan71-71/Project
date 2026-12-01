@@ -290,16 +290,61 @@ def to_evidence_chunks(extraction: dict[str, Any], *, chunk_chars: int = 1400,
 
     Offsets use Python Unicode code points and index the exact page text returned
     by extraction. Chunk text is an exact trimmed slice of that page text.
+    Supplied page hashes, lengths and page locators are validated before any
+    chunks are emitted; malformed source metadata is never silently repaired.
     """
+    if not isinstance(extraction, dict):
+        raise ValueError("PDF extraction result must be a mapping.")
+    if isinstance(chunk_chars, bool) or not isinstance(chunk_chars, int) or chunk_chars < 1:
+        raise ValueError("chunk_chars must be a positive integer.")
+    effective_chunk_chars = max(200, chunk_chars)
+    if isinstance(overlap, bool) or not isinstance(overlap, int) or overlap < 0:
+        raise ValueError("overlap must be a non-negative integer.")
+    if overlap >= effective_chunk_chars:
+        raise ValueError("overlap must be smaller than the effective chunk size.")
+    pages = extraction.get("pages", [])
+    if not isinstance(pages, list):
+        raise ValueError("Extracted pages must be a list.")
     chunks: list[dict[str, Any]] = []
-    for page in extraction.get("pages", []):
+    previous_page_number = 0
+    for page in pages:
+        if not isinstance(page, dict):
+            raise ValueError("Each extracted page must be a mapping.")
+        page_number = page.get("page")
+        if (
+            isinstance(page_number, bool)
+            or not isinstance(page_number, int)
+            or page_number < 1
+            or page_number <= previous_page_number
+        ):
+            raise ValueError("Extracted page numbers must be positive, unique and strictly increasing integers.")
+        previous_page_number = page_number
         text = page.get("text", "")
         if not isinstance(text, str):
             raise ValueError("Extracted page text must be a string before evidence chunking.")
         page_digest = sha256(text.encode("utf-8")).hexdigest()
+        supplied_digest = page.get("page_text_sha256")
+        if supplied_digest is not None and supplied_digest != page_digest:
+            raise ValueError(f"Page {page_number} text does not match its supplied page_text_sha256.")
+        for length_key in ("characters", "page_text_length"):
+            if length_key in page:
+                declared_length = page[length_key]
+                if (
+                    isinstance(declared_length, bool)
+                    or not isinstance(declared_length, int)
+                    or declared_length != len(text)
+                ):
+                    raise ValueError(f"Page {page_number} {length_key} does not match its extracted text.")
+        extraction_method = page.get("method", "unknown")
+        if (
+            not isinstance(extraction_method, str)
+            or not extraction_method
+            or extraction_method != extraction_method.strip()
+        ):
+            raise ValueError(f"Page {page_number} extraction method must be a non-empty trimmed string.")
         start = 0
         while start < len(text):
-            end = min(len(text), start + max(200, chunk_chars))
+            end = min(len(text), start + effective_chunk_chars)
             window = text[start:end]
             leading = len(window) - len(window.lstrip())
             body_start = start + leading
@@ -307,14 +352,14 @@ def to_evidence_chunks(extraction: dict[str, Any], *, chunk_chars: int = 1400,
             body = text[body_start:body_end]
             if body:
                 ident = sha256(
-                    f"{extraction.get('file_sha256')}|{page.get('page')}|{start}|{body}".encode()
+                    f"{extraction.get('file_sha256')}|{page_number}|{start}|{body}".encode()
                 ).hexdigest()[:20]
                 chunks.append({
                     "evidence_id": ident,
                     "paper_id": extraction.get("file_sha256", extraction.get("file_name", "uploaded-pdf")),
                     "title": extraction.get("file_name", ""),
                     "source": extraction.get("file_name", ""),
-                    "page": page.get("page"),
+                    "page": page_number,
                     "text": body,
                     "chunk_text_sha256": sha256(body.encode("utf-8")).hexdigest(),
                     "page_text_sha256": page_digest,
@@ -322,9 +367,9 @@ def to_evidence_chunks(extraction: dict[str, Any], *, chunk_chars: int = 1400,
                     "page_char_start": body_start,
                     "page_char_end": body_end,
                     "quote_offset_unit": "unicode_code_points",
-                    "extraction_method": page.get("method", "unknown"),
+                    "extraction_method": extraction_method,
                 })
             if end >= len(text):
                 break
-            start = max(start + 1, end - max(0, overlap))
+            start = max(start + 1, end - overlap)
     return chunks
