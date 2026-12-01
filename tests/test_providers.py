@@ -97,9 +97,6 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("supersecret",str(raised.exception))
         self.assertNotIn("supersecret",repr(_REQUEST_EVENTS))
 
-if __name__ == "__main__": unittest.main()
-
-
     def test_provider_response_body_is_bounded_and_closed(self):
         from sycophancy_search.providers import _request, ProviderRequestError
         class OversizedResponse(FakeResponse):
@@ -116,3 +113,6 @@ if __name__ == "__main__": unittest.main()
         session=self._provider_session(FakeResponse({"results":[]}))
         _request("https://api.openalex.org/works", cache=False)
         self.assertTrue(session.get.call_args.kwargs["stream"])
+
+if __name__ == "__main__":
+    unittest.main()
