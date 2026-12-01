@@ -87,7 +87,7 @@ def test_model_endpoint_rejects_mixed_public_and_private_dns(monkeypatch):
     private=(socket.AF_INET,socket.SOCK_STREAM,6,"",("169.254.169.254",443))
     monkeypatch.setattr(socket,"getaddrinfo",lambda *a,**k:[public,private])
     with pytest.raises(SecureEgressError,match="public IP"):
-        validate_model_endpoint("https://model.example/v1")
+        validate_model_endpoint("https://model.example.org/v1")
 
 
 def test_real_connection_attempt_is_sent_to_configured_policy_proxy(monkeypatch):
