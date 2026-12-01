@@ -27,7 +27,7 @@ def _upload_and_extract(page, pdf: Path, timeout_ms: int = 60_000) -> int:
     go(page, "New Research")
     expand(page, "Paper extraction & evidence workspace")
     upload(page, "Upload research paper PDF", pdf)
-    click(page, "Extract paper text")
+    click(page, "Extract paper text", timeout_ms=timeout_ms)
     message = page.get_by_text(EXTRACTED)
     message.wait_for(timeout=timeout_ms)
     return int(EXTRACTED.match(message.inner_text()).group(1))

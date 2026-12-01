@@ -214,15 +214,33 @@ def open_app(page, base_url: str) -> None:
     wait_idle(page)
 
 
-def wait_idle(page, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> None:
-    """Wait until Streamlit has finished the current script run."""
-    page.wait_for_function(
-        """() => {
-            const w = document.querySelector('[data-testid="stStatusWidget"]');
-            return !w || !/running/i.test(w.innerText || '');
-        }""",
-        timeout=timeout_ms,
-    )
+_IDLE_JS = """() => {
+    const app = document.querySelector('[data-testid="stApp"]');
+    return !!app
+        && app.dataset.testScriptState !== 'running'
+        && app.dataset.testConnectionState === 'CONNECTED'
+        && document.querySelectorAll('[data-stale="true"]').length === 0;
+}"""
+
+
+def wait_idle(page, timeout_ms: int = DEFAULT_TIMEOUT_MS, settle_checks: int = 3) -> None:
+    """Wait until Streamlit has finished its script run and replaced stale elements.
+
+    Streamlit exposes the run state as ``data-test-script-state`` on ``stApp``
+    (the status widget only shows a "Stop" control, so its text is not a
+    reliable signal) and marks not-yet-replaced elements ``data-stale="true"``.
+    The idle state must hold for several consecutive checks so that a rerun
+    triggered by the preceding action, which starts asynchronously, is not missed.
+    """
+    deadline = time.monotonic() + timeout_ms / 1000
+    stable = 0
+    while stable < settle_checks:
+        remaining = max(1, int((deadline - time.monotonic()) * 1000))
+        page.wait_for_function(_IDLE_JS, timeout=remaining)
+        stable += 1
+        page.wait_for_timeout(100)
+        if not page.evaluate(_IDLE_JS):
+            stable = 0
 
 
 def go(page, section: str) -> None:
@@ -244,29 +262,54 @@ def assert_no_app_exception(page) -> None:
 
 
 def expand(page, summary_text: str) -> None:
+    """Open an st.expander by its summary text.
+
+    Immediately after a rerun (e.g. one triggered by a download button) Streamlit
+    can briefly keep the stale and the new element in the DOM together, so wait
+    until exactly one summary remains before acting on it.
+    """
     summary = page.locator("summary").filter(has_text=summary_text)
     summary.first.wait_for(state="visible", timeout=DEFAULT_TIMEOUT_MS)
-    if summary.count() != 1:
-        raise AssertionError(f"Expected one expander {summary_text!r}, found {summary.count()}")
-    if not summary.evaluate("(s) => s.parentElement.open"):
-        summary.click()
-    wait_idle(page)
+    deadline = time.monotonic() + DEFAULT_TIMEOUT_MS / 1000
+    while True:
+        wait_idle(page)
+        count = summary.count()
+        if count == 1:
+            try:
+                if not summary.evaluate("(s) => s.parentElement.open"):
+                    summary.click()
+                wait_idle(page)
+                return
+            except Exception:  # Replaced by a rerun between count() and evaluate(); retry.
+                pass
+        if time.monotonic() > deadline:
+            raise AssertionError(f"Expected one expander {summary_text!r}, found {count}")
+        page.wait_for_timeout(200)
+
+
+def single(page, locator, description: str):
+    """Wait until a locator resolves to exactly one element (reruns can leave stale copies)."""
+    locator.first.wait_for(state="visible", timeout=DEFAULT_TIMEOUT_MS)
+    deadline = time.monotonic() + DEFAULT_TIMEOUT_MS / 1000
+    while locator.count() != 1:
+        if time.monotonic() > deadline:
+            raise AssertionError(f"Expected one {description}, found {locator.count()}")
+        page.wait_for_timeout(200)
+    return locator
 
 
 def upload(page, uploader_label: str, *paths: Path) -> None:
-    uploader = page.get_by_test_id("stFileUploader").filter(has_text=uploader_label)
-    uploader.first.wait_for(state="visible", timeout=DEFAULT_TIMEOUT_MS)
-    if uploader.count() != 1:
-        raise AssertionError(f"Expected one uploader {uploader_label!r}, found {uploader.count()}")
+    uploader = single(page, page.get_by_test_id("stFileUploader").filter(has_text=uploader_label),
+                      f"uploader {uploader_label!r}")
     uploader.locator('input[type="file"]').set_input_files([str(p) for p in paths])
     for path in paths:
         uploader.get_by_text(Path(path).name, exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
     wait_idle(page)
 
 
-def click(page, name: str) -> None:
+def click(page, name: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> None:
     page.get_by_role("button", name=name, exact=True).click()
-    wait_idle(page)
+    wait_idle(page, timeout_ms=timeout_ms)
 
 
 def download(page, button_name: str, destination: Path) -> Path:
