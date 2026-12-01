@@ -623,6 +623,79 @@ elif page=="Projects":
                 st.markdown("**Evidence and analysis artefacts**")
                 for artifact in p.get("artifacts",[]): st.write("•",artifact.get("type"),"—",artifact.get("title"))
                 st.download_button("Export project JSON",json.dumps(p,ensure_ascii=False,indent=2,default=str),file_name=f"{p['name'].replace(' ','_')}.json",key="export_"+p["id"])
+                with st.expander("Evidence bundle — provenance-preserving export/import"):
+                    st.caption("Export stored PDF evidence passages with stable IDs, document SHA-256, DOI/URL identity, page/character offsets, passage hashes and retrieval score availability. Imported bundles are integrity-checked and stored as project artefacts; this does not establish scientific validity.")
+                    try:
+                        from sycophancy_search.evidence_bundle import (
+                            export_project_evidence, import_evidence_bundle, EvidenceBundleError, MAX_BUNDLE_BYTES,
+                        )
+                        evidence_bundle = export_project_evidence(p)
+                        st.metric("Exportable evidence passages", evidence_bundle["record_count"])
+                        if evidence_bundle["record_count"]:
+                            st.download_button(
+                                "Export evidence bundle JSON",
+                                json.dumps(evidence_bundle, ensure_ascii=False, indent=2, allow_nan=False),
+                                file_name=f"{p['id']}-evidence-bundle.json",
+                                mime="application/json",
+                                key="evidence_bundle_export_"+p["id"],
+                            )
+                        else:
+                            st.info("This project has no saved source-document evidence passages to export.")
+                    except Exception as exc:
+                        st.error(f"Evidence bundle export failed: {type(exc).__name__}: {exc}")
+
+                    uploaded_evidence_bundle = st.file_uploader(
+                        "Import evidence bundle JSON",
+                        type=["json"],
+                        key="evidence_bundle_upload_"+p["id"],
+                    )
+                    if uploaded_evidence_bundle is not None and st.button(
+                        "Validate and import evidence bundle",
+                        key="evidence_bundle_import_"+p["id"],
+                    ):
+                        try:
+                            raw_bundle = uploaded_evidence_bundle.getvalue()
+                            if len(raw_bundle) > MAX_BUNDLE_BYTES:
+                                raise EvidenceBundleError("Evidence bundle exceeds the 256 MB size limit.")
+                            def reject_non_finite_json_constant(value):
+                                raise EvidenceBundleError(f"Evidence bundle JSON contains non-finite number {value}")
+                            parsed_bundle = json.loads(
+                                raw_bundle.decode("utf-8"),
+                                parse_constant=reject_non_finite_json_constant,
+                            )
+                            validated_bundle = import_evidence_bundle(parsed_bundle)
+                            existing_import = next((
+                                artifact for artifact in p.get("artifacts", [])
+                                if artifact.get("type") == "imported_evidence_bundle"
+                                and (artifact.get("payload") or {}).get("content_sha256") == validated_bundle["content_sha256"]
+                            ), None)
+                            if existing_import:
+                                st.info("This exact evidence bundle is already stored in the project.")
+                            else:
+                                imported_payload = {
+                                    "schema": "research-evidence-bundle",
+                                    "schema_version": 1,
+                                    "content_sha256": validated_bundle["content_sha256"],
+                                    "context": validated_bundle["context"],
+                                    "record_count": len(validated_bundle["records"]),
+                                    "records": validated_bundle["records"],
+                                    "validation_status": "integrity_verified",
+                                    "integrity_scope": "provenance and content integrity only; not scientific validity",
+                                }
+                                STORE.add_artifact(
+                                    p["id"],
+                                    "imported_evidence_bundle",
+                                    uploaded_evidence_bundle.name or "Imported evidence bundle",
+                                    imported_payload,
+                                    source_refs=[validated_bundle["content_sha256"]],
+                                )
+                                st.success(
+                                    f"Imported and validated {len(validated_bundle['records'])} evidence records. "
+                                    "The bundle is saved as a separate project artefact."
+                                )
+                                st.rerun()
+                        except Exception as exc:
+                            st.error(f"Evidence bundle import rejected: {type(exc).__name__}: {exc}")
 
 elif page=="Chats":
     st.title("Chats"); st.caption("Persistent research conversations, optionally linked to a project. Chat threads are stored locally.")
