@@ -75,3 +75,14 @@ Managed egress enforcement is implemented across outbound application clients an
 - CI keeps `contents: read` permissions, tests Python 3.11/3.12/3.13, uploads JUnit/wheel artifacts for seven days, and verifies the built wheel from an isolated target directory.
 - CI run 46589602502 on commit daa09a2d25da5dbccc7e05621746345da2d82a77 completed successfully. All three Python jobs passed all 441 tests; compileall, wheel build, archive validation, isolated target installation, import, both console entry points and licensing package data passed. The job logs and uploaded artifacts were inspected.
 - The bounded browser smoke does not close G-28 or establish full upload/evidence/recovery, WebKit, native macOS/Windows, live-provider/model, container-runtime or expert-science acceptance. Do not merge or deploy.
+
+
+## Unified release candidate — 2026-12-01
+
+- Integration branch: integration/release-candidate-2026-12-01.
+- Integrated QA foundation, security hardening, research-intelligence integrity work and evidence provenance bundle work without merging to main.
+- Added Chromium/WebKit E2E harness and separate browser workflow, with all eight sections, PDF extraction, persistence/restart, backup/restore and malicious archive checks.
+- Fixed the research-map backup omission by placing maps under the workspace root and allowing the dedicated root in secure restore validation. Removed the strict expected-failure marker and added required unit/E2E coverage.
+- Added storage-layer case-insensitive project-name uniqueness.
+- Wired evidence bundle export/import into the Projects UI and added a browser E2E round trip.
+- Final integration CI and PR review are still required. The prior Agent 3 final run passed Chromium and WebKit 24/1-xfail each; that was pre-integration evidence. Native macOS/Windows, live provider/model, OCR corpus, real egress gateway, Docker/Podman runtime and independent expert gold validation remain external.
