@@ -125,3 +125,16 @@
 - Both browser jobs must pass all scenarios, including research-map backup/restore, and retain valid Playwright traces, screenshots and diagnostics.
 - Workspace backup must include research maps under the workspace root; restore must preserve descriptor-relative no-follow, path allowlist, CRC preflight, size limits, rollback and no-partial-write guarantees.
 - Project-name uniqueness is enforced by both the Streamlit UI and the storage layer.
+
+
+## Final integrated acceptance results — 2026-12-01
+
+- Research Workspace CI: PASS — 738 passed, 27 skipped on Python 3.11, 3.12 and 3.13; package build and isolated wheel installation verified.
+- Security Platform CI: PASS — 739 passed, 26 skipped on Python 3.11, 3.12 and 3.13; 28 subtests passed.
+- Chromium browser E2E: PASS — 26 passed.
+- WebKit browser E2E: PASS — 26 passed.
+- Research-map backup and legacy migration: required unit and browser tests pass.
+- Evidence bundle provenance and UI round trip: unit and browser tests pass, including page character offsets and Evidence Lab loading.
+- Store-level project-name uniqueness: regression test passes.
+
+External acceptance remains open for native macOS/Windows, Firefox, live scholarly providers and model endpoints, OCR accuracy on a representative scanned corpus, near-200 MB upload testing, concurrent sessions, Docker/Podman runtime isolation, proxy-side DNS/IP pinning and independent expert-adjudicated scientific gold. No scientific-quality or retrieval-quality metric is certified by the provisional label fixture.
