@@ -331,3 +331,25 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 ## Final security verification — 2026-12-01
 
 Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 739 passed, 26 skipped, one warning and 28 subtests per job. The integrated browser suite also passed Chromium and WebKit 26/26 each. Workspace restore includes research_maps only through the existing strict allowlist and descriptor-relative validation; legacy map migration refuses symlinks and conflicting destinations without overwriting. Remaining security validation: production proxy-side DNS/IP pinning, live public-only egress enforcement, Docker/Podman runtime isolation and native Windows handle-based filesystem review.
+
+
+## 2026-12-01 — Provider SQLite cache filesystem hardening
+
+- Replaced the cache's path-existence check and direct SQLite path open with descriptor-relative traversal from the filesystem root. Every cache-path component is opened without following symlinks. Ancestors must be root- or current-user-owned and not group/world writable, except a sticky world-writable temporary ancestor such as `/tmp`; the final cache directory must be current-user-owned and private.
+- Newly created cache directories use mode 0700. The database must be a current-user-owned, single-link regular file; it is opened with `O_NOFOLLOW`, restricted to mode 0600, and its device/inode identity is checked before and after SQLite opens it. SQLite uses `mode=rw` so a concurrent deletion cannot silently create a replacement database.
+- Existing `-journal`, `-wal` and `-shm` sidecars are checked without following links and rejected if they are symlinks, hard links, special files, foreign-owned or group/world accessible. Read connections set `trusted_schema=OFF` and `query_only=ON`.
+- Cache path/permission/SQLite failures remain non-fatal to provider discovery: unsafe cache reads become misses and writes are skipped. The fixed provider-host allowlist, managed proxy and DNS checks remain unchanged. This hardens the local cache file boundary; it does not cryptographically authenticate cache contents or protect against a malicious process running as the same user.
+- Added nine adversarial regressions covering private directory/file modes, existing file permission tightening, cache-file symlink and hard-link rejection, symlinked parent rejection, broadly accessible directory rejection, symlinked WAL sidecar rejection, writable non-sticky ancestor rejection, and secure creation of a missing cache directory.
+- Previous head `1b496660e68d9a38392d5cc7982730f281f0f920` passed Security Platform CI [#172](https://github.com/Gagan71-71/Project/actions/runs/46733654059) and Research Workspace CI [#272](https://github.com/Gagan71-71/Project/actions/runs/46733654270). All six Python 3.11/3.12/3.13 jobs reported **529 passed, 1 warning, 6 subtests passed**; compile/package, wheel build and evidence upload succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- A follow-up review fixed descriptor cleanup: rejected child directory descriptors are closed, and the SQLite connection plus held file/directory descriptors are released even if connection close raises.
+- Current implementation head `607c617f5361c26c9dedce8c3cac564072f5869c` contains the cache hardening, nine adversarial tests and cleanup refinement. Its Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this head until all jobs complete and are inspected.
+- The cache guard requires POSIX `O_NOFOLLOW`, `O_DIRECTORY`, descriptor-relative filesystem operations and effective-user ownership checks. On platforms without those primitives (notably native Windows), the optional cache fails closed while provider requests continue through the managed outbound policy. Native macOS/Windows behavior and same-UID concurrent tampering remain unverified.
+
+
+## 2026-12-01 — Provider cache payload integrity and bounded reads
+
+- Cache reads now enforce the same 8 MB serialized-body ceiling as live provider responses before returning the body to Python for JSON decoding. Oversized or non-text SQLite values are treated as cache misses.
+- Cache timestamps must be finite, non-negative and no more than 60 seconds in the future; stale or malformed rows are ignored.
+- JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
+- Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
+- These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
