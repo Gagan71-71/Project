@@ -192,6 +192,13 @@ def build_fixture_manifest(
         if len(selected) != len(set(selected)):
             raise ValueError("Fixture manifest input contains duplicate paths")
         selected = sorted(selected)
+        if set(selected) != set(discovered):
+            omitted = sorted(set(discovered) - set(selected))
+            extra = sorted(set(selected) - set(discovered))
+            raise ValueError(
+                "Explicit fixture paths must exactly match discovered fixtures "
+                f"(omitted={omitted}, extra={extra})"
+            )
 
     digests: dict[str, str] = {}
     for name in selected:

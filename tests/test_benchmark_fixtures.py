@@ -95,6 +95,14 @@ def test_manifest_builder_rejects_duplicate_explicit_paths(tmp_path):
         build_fixture_manifest(tmp_path, reason="test", files=["data/x.csv", "data/x.csv"])
 
 
+def test_manifest_builder_rejects_incomplete_explicit_fixture_list(tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.csv").write_text("a\n", encoding="utf-8")
+    (tmp_path / "data" / "b.csv").write_text("b\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exactly match discovered fixtures"):
+        build_fixture_manifest(tmp_path, reason="test", files=["data/a.csv"])
+
+
 def test_manifest_verifier_rejects_path_traversal_and_bad_digest(tmp_path):
     manifest = _write_manifest(tmp_path)
     manifest["files"] = {"../outside.csv": "0" * 64}
