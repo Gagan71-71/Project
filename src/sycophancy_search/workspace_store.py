@@ -7,7 +7,7 @@ from pathlib import Path
 from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from typing import Any
-import unicodedata
+import unicodedata, stat
 
 
 def _now(): return datetime.now(timezone.utc).isoformat()
@@ -21,9 +21,91 @@ def _workspace_locked(fn):
             return fn(self, *args, **kwargs)
     return wrapped
 
+
+_BACKUP_MAX_ENTRIES = 5000
+_BACKUP_MAX_BYTES = 500_000_000
+_BACKUP_RESERVED_NAMES = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
+def _backup_stat_signature(info):
+    """Metadata used to detect replacement or mutation during descriptor reads."""
+    return (
+        info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+        info.st_mtime_ns, info.st_ctime_ns,
+        getattr(info, "st_uid", None), getattr(info, "st_gid", None),
+    )
+
+
+def _require_descriptor_backup_support():
+    """Require the POSIX primitives needed for race-resistant workspace traversal."""
+    if (
+        os.name != "posix"
+        or os.open not in getattr(os, "supports_dir_fd", set())
+        or os.stat not in getattr(os, "supports_dir_fd", set())
+        or os.stat not in getattr(os, "supports_follow_symlinks", set())
+        or os.listdir not in getattr(os, "supports_fd", set())
+        or not getattr(os, "O_NOFOLLOW", 0)
+        or not getattr(os, "O_DIRECTORY", 0)
+    ):
+        raise RuntimeError(
+            "Race-resistant workspace backup requires POSIX dir_fd, O_NOFOLLOW, "
+            "O_DIRECTORY and descriptor-based listdir support"
+        )
+
+
+def _open_directory_chain_nofollow(path):
+    """Open every component of an absolute directory path without following links."""
+    _require_descriptor_backup_support()
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    absolute = os.path.abspath(os.fspath(path))
+    parts = Path(absolute).parts[1:]
+    current_fd = os.open(os.sep, flags)
+    try:
+        for component in parts:
+            before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+            if not stat.S_ISDIR(before.st_mode):
+                raise ValueError("Workspace backup root contains a symlink or non-directory component")
+            child_fd = os.open(component, flags, dir_fd=current_fd)
+            try:
+                opened = os.fstat(child_fd)
+                if _backup_stat_signature(before) != _backup_stat_signature(opened):
+                    raise ValueError("Workspace backup root changed while it was opened")
+            except Exception:
+                os.close(child_fd)
+                raise
+            os.close(current_fd)
+            current_fd = child_fd
+        return current_fd
+    except Exception:
+        os.close(current_fd)
+        raise
+
+
+def _validate_backup_component(component):
+    if (
+        not component
+        or component in {".", ".."}
+        or "\\" in component
+        or any(ord(char) < 32 or char in '<>:"|?*' for char in component)
+        or component.endswith((".", " "))
+    ):
+        raise ValueError("Workspace contains a non-portable backup path component")
+    try:
+        component.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Workspace contains a non-UTF-8 backup path component") from exc
+    stem = component.split(".", 1)[0].rstrip(" .").casefold()
+    if stem in _BACKUP_RESERVED_NAMES:
+        raise ValueError("Workspace contains a reserved backup path component")
+
+
 class WorkspaceStore:
     def __init__(self, directory="data/workspace"):
-        self.root=Path(directory); self.root.mkdir(parents=True,exist_ok=True)
+        self.root=Path(directory).absolute(); self.root.mkdir(parents=True,exist_ok=True)
         # Recursive OS-backed lock protects JSON read-modify-write cycles across app/API processes.
         self._lock=FileLock(str(self.root/".workspace.lock"), timeout=30)
         self.projects=self.root/"projects"; self.chats=self.root/"chats"; self.documents=self.root/"documents"; self.monitors=self.root/"monitors"
@@ -140,16 +222,107 @@ class WorkspaceStore:
         self.update_project(p); return p
     @_workspace_locked
     def create_backup(self) -> bytes:
-        """Create a portable ZIP backup of all local workspace data."""
-        # Do not follow workspace links into bytes outside the backup root.
-        for path in self.root.rglob("*"):
-            if path.is_symlink():
-                raise ValueError(f"Workspace backup does not include symlinks: {path.relative_to(self.root)}")
+        """Create a portable ZIP using descriptor-anchored, no-follow traversal."""
+        root_fd = _open_directory_chain_nofollow(self.root)
+        root_before = _backup_stat_signature(os.fstat(root_fd))
+        root_device = os.fstat(root_fd).st_dev
         buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path in sorted(self.root.rglob("*")):
-                if path.is_file() and path.name != ".workspace.lock" and not path.name.startswith(".workspace-"):
-                    archive.write(path, path.relative_to(self.root).as_posix())
+        seen_paths = set()
+        file_count = 0
+        total_bytes = 0
+        directory_flags = (
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        )
+        file_flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+
+        def add_directory(directory_fd: int, prefix: tuple[str, ...]) -> None:
+            nonlocal file_count, total_bytes
+            names = sorted(os.listdir(directory_fd))
+            for name in names:
+                _validate_backup_component(name)
+                before = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+                relative_parts = prefix + (name,)
+                relative_name = PurePosixPath(*relative_parts).as_posix()
+                normalized_name = unicodedata.normalize("NFC", relative_name).casefold()
+                if normalized_name in seen_paths:
+                    raise ValueError("Workspace contains filesystem-colliding backup paths")
+                seen_paths.add(normalized_name)
+
+                if stat.S_ISLNK(before.st_mode):
+                    raise ValueError(f"Workspace backup does not include symlinks: {relative_name}")
+                if before.st_dev != root_device:
+                    raise ValueError("Workspace backup does not cross filesystem boundaries")
+
+                if stat.S_ISDIR(before.st_mode):
+                    child_fd = os.open(name, directory_flags, dir_fd=directory_fd)
+                    try:
+                        opened = os.fstat(child_fd)
+                        if _backup_stat_signature(before) != _backup_stat_signature(opened):
+                            raise ValueError(f"Workspace directory changed while opening: {relative_name}")
+                        add_directory(child_fd, relative_parts)
+                        after_fd = os.fstat(child_fd)
+                        after_name = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+                        if (
+                            _backup_stat_signature(opened) != _backup_stat_signature(after_fd)
+                            or _backup_stat_signature(opened) != _backup_stat_signature(after_name)
+                        ):
+                            raise ValueError(f"Workspace directory changed during backup: {relative_name}")
+                    finally:
+                        os.close(child_fd)
+                    continue
+
+                if not stat.S_ISREG(before.st_mode):
+                    raise ValueError(f"Workspace backup rejects special filesystem entries: {relative_name}")
+                if name == ".workspace.lock" or name.startswith(".workspace-"):
+                    continue
+                if before.st_nlink != 1:
+                    raise ValueError(f"Workspace backup rejects hard-linked files: {relative_name}")
+                if file_count >= _BACKUP_MAX_ENTRIES:
+                    raise ValueError("Workspace backup contains too many files")
+                if before.st_size > _BACKUP_MAX_BYTES - total_bytes:
+                    raise ValueError("Workspace backup expands beyond the 500 MB limit")
+
+                file_fd = os.open(name, file_flags, dir_fd=directory_fd)
+                try:
+                    opened = os.fstat(file_fd)
+                    if (
+                        not stat.S_ISREG(opened.st_mode)
+                        or opened.st_nlink != 1
+                        or _backup_stat_signature(before) != _backup_stat_signature(opened)
+                    ):
+                        raise ValueError(f"Workspace file changed while opening: {relative_name}")
+
+                    bytes_read = 0
+                    with archive.open(relative_name, "w") as archived_file:
+                        while True:
+                            chunk = os.read(file_fd, 1024 * 1024)
+                            if not chunk:
+                                break
+                            bytes_read += len(chunk)
+                            if bytes_read > opened.st_size or bytes_read > _BACKUP_MAX_BYTES - total_bytes:
+                                raise ValueError(f"Workspace file grew during backup: {relative_name}")
+                            archived_file.write(chunk)
+
+                    after_fd = os.fstat(file_fd)
+                    after_name = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+                    if (
+                        bytes_read != opened.st_size
+                        or _backup_stat_signature(opened) != _backup_stat_signature(after_fd)
+                        or _backup_stat_signature(opened) != _backup_stat_signature(after_name)
+                    ):
+                        raise ValueError(f"Workspace file changed during backup: {relative_name}")
+                    file_count += 1
+                    total_bytes += bytes_read
+                finally:
+                    os.close(file_fd)
+
+        try:
+            with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                add_directory(root_fd, ())
+                if _backup_stat_signature(os.fstat(root_fd)) != root_before:
+                    raise ValueError("Workspace root changed during backup")
+        finally:
+            os.close(root_fd)
         return buffer.getvalue()
 
     @_workspace_locked
