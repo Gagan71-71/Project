@@ -283,7 +283,11 @@ def test_copy_workspace_rejects_symlink_swapped_after_lstat(tmp_path, monkeypatc
             swapped = True
         return original_open(path, flags, mode, dir_fd=dir_fd)
 
+    # The delegating wrapper preserves the host dir_fd capability. Keep the
+    # platform capability probe aligned with the wrapped os.open used below.
+    supported_dir_fd = set(os.supports_dir_fd)
     monkeypatch.setattr(runner.os, "open", swap_before_open)
+    monkeypatch.setattr(runner.os, "supports_dir_fd", supported_dir_fd | {swap_before_open})
     try:
         runner.copy_workspace_safely(source, destination)
     except ValueError as exc:
