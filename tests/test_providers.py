@@ -125,7 +125,7 @@ class ProviderTests(unittest.TestCase):
             {"Cookie": "session=secret"},
             {"Proxy-Authorization": "Basic secret"},
             {"X-API-Key": "first", "x-api-key": "second"},
-            {"x-api-key": "line1\\r\\nHost:attacker.example.org"},
+            {"x-api-key": "line1\r\nHost:attacker.example.org"},
             {"x-api-key": ""},
             {"x-api-key": "contains whitespace"},
             {"x-api-key": 123},
