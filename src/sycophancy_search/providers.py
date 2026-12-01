@@ -407,6 +407,14 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         _REQUEST_EVENTS.append(event)
         raise ValueError("Provider URL is outside the fixed HTTPS host allowlist") from None
 
+    if "x-api-key" in h and host != "api.semanticscholar.org":
+        event.update({
+            "error": "ProviderRequestError: API key restricted to Semantic Scholar origin",
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        })
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Semantic Scholar API key may only be sent to its fixed provider origin.")
+
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
         hit = _cache_get(key, expect=expect)
