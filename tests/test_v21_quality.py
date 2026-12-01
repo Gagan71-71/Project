@@ -25,7 +25,7 @@ class V21QualityTests(unittest.TestCase):
         from sycophancy_search.link_validation import _public_https_url
         public=("AF_INET", "SOCK_STREAM", 6, "", ("93.184.216.34",443))
         private=("AF_INET", "SOCK_STREAM", 6, "", ("10.1.2.3",443))
-        with patch("sycophancy_search.link_validation.socket.getaddrinfo",return_value=[public,private]):
+        with patch("sycophancy_search.secure_egress.socket.getaddrinfo",return_value=[public,private]):
             self.assertIsNone(_public_https_url("https://publisher.example/paper"))
 
     @patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
