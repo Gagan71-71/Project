@@ -98,3 +98,14 @@ Managed egress enforcement is implemented across outbound application clients an
 - Agent PRs #6, #7, #8 and #9 were integrated. Agent PR #10 was closed as superseded after its changes were integrated manually and improved; PR #11 contains the consolidated release candidate.
 - Automated engineering work is complete for the local single-user evaluation scope. No merge to main or deployment occurred.
 - External validation still required: live providers/models via configured public egress proxy, independent expert gold labels, representative scanned-PDF/OCR corpus, native macOS/Windows, Firefox, near-200 MB uploads, concurrency, production DNS/IP pinning and Docker/Podman runtime.
+
+
+## Follow-on integration handoff — 2026-12-01
+
+- Stable parent release candidate: `integration/release-candidate-2026-12-01` at `82ecf37928a16483e4e05782f439537033c7144d`; its Research Workspace, Security Platform and Chromium/WebKit CI runs are green.
+- Follow-on branch: `automation/release-integration-2026-12-01`, head `92b581a6e058e4854b7cff087b5ef7d49f7cfb99`.
+- Validation PR: https://github.com/Gagan71-71/Project/pull/15 (draft, not merged).
+- This branch contains the newer provider cache hardening, prepared-authority equality check, evidence provenance validation and focused regression tests. Security review and all persistent status records were updated.
+- Draft PRs #12 and #13 were closed as superseded after their distinct changes were carried into the integration branch. PR #14 was closed and replaced by PR #15.
+- Combined-head GitHub Actions runs #46756574094, #46756574101, #46756720950, #46756720953 and #46756720965 report failures, but job-step lists are empty, log downloads return BlobNotFound and artifacts are absent. Retrying did not restore logs. The integration delta is not verified; do not merge it until execution evidence becomes available and tests pass.
+- No merge to main, deployment or auto-merge occurred.
