@@ -309,3 +309,13 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - The prepared URL is then checked against the fixed provider allowlist, its exact hostname is validated, and that same prepared URL is sent to the session. Empty user-info is also rejected after preparation if it remains present.
 - Added adversarial provider tests for empty user-info, percent-encoded authority delimiters and backslash authority confusion. These complement the root-dot alias and exact-prepared-URL tests.
 - No redirect following, credential forwarding, proxy bypass or relaxed allowlist was introduced. Current-head CI validation is pending.
+
+## 2026-12-01 — Provider cache origin enforcement
+
+- A security review of `providers._request` found that the SQLite cache was queried before the fixed provider-host allowlist. A request to a non-provider origin could therefore return a matching pre-existing cache entry without reaching the network allowlist check. Although this did not create a network request, it bypassed the source-origin policy and could cause untrusted cached content to be presented as a scholarly-provider result.
+- Moved strict parsing, HTTPS/port/credential checks, IDNA/IP host normalization and exact fixed-host allowlist enforcement ahead of cache-key construction and cache reads.
+- The canonical ASCII hostname is now used consistently for cache identity and the eventual outbound request. Non-allowlisted hosts and lookalike suffixes fail before cache access, DNS resolution, proxy configuration or HTTP session creation.
+- Allowlisted cache hits remain usable offline: because no connection is made, they do not require proxy configuration or a fresh DNS lookup. Cache misses continue through the existing mandatory managed-proxy and public-DNS checks before a request.
+- Added adversarial regressions for an arbitrary attacker host, provider-name suffix lookalikes, and a positive allowlisted cache-hit path that asserts no network setup occurs.
+- This is an application source-policy fix. It does not authenticate the SQLite cache file or establish that cached records are scientifically correct; cache-file ownership/tamper protection and provider-content provenance remain separate controls.
+- Final-head GitHub Actions validation is triggered by the security branch update. Earlier successful workflow runs validate earlier commits only; no pass is claimed for this change until the latest Security Platform and Research Workspace jobs are inspected.
