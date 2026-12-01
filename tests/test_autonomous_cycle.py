@@ -428,3 +428,169 @@ def test_partial_copy_cleanup_stays_anchored_when_destination_parent_path_is_rep
     assert not (moved_parent / "isolated").exists()
     assert sentinel.read_text() == "outside data"
 
+
+
+def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    container_id = "a" * 64
+    control_file = []
+    ps_calls = 0
+    calls = []
+
+    def fake_run(command, **kwargs):
+        nonlocal ps_calls
+        calls.append((command, kwargs))
+        if command[1] == "run":
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            control_file.append(cidfile)
+            assert command[command.index("--label") + 1].startswith("autonomous-cycle-")
+            cidfile.write_text(container_id)
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"], output="partial agent output")
+        if command[1] == "ps":
+            ps_calls += 1
+            stdout = container_id + "\n" if ps_calls == 1 else ""
+            return subprocess.CompletedProcess(command, 0, stdout=stdout)
+        if command[1] == "kill":
+            assert command[-1] == container_id
+            return subprocess.CompletedProcess(command, 0, stdout=container_id)
+        raise AssertionError(f"Unexpected runtime command: {command}")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_container_process(
+        ["docker", "run", "--rm", "agent@sha256:" + "a" * 64],
+        "docker",
+        output,
+        timeout=5,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin"},
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    assert result.returncode == 124
+    assert "no container with this invocation label remains" in result.stdout
+    assert any(command[1] == "kill" for command, _ in calls)
+    assert all(kwargs.get("shell") is False for _, kwargs in calls)
+    assert control_file and not control_file[0].exists()
+    assert list(output.glob(".container-control-*")) == []
+
+
+def test_timed_out_container_is_discovered_by_label_without_cidfile(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    container_id = "b" * 64
+    ps_calls = 0
+
+    def fake_run(command, **kwargs):
+        nonlocal ps_calls
+        if command[1] == "run":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if command[1] == "ps":
+            ps_calls += 1
+            stdout = container_id + "\n" if ps_calls == 1 else ""
+            return subprocess.CompletedProcess(command, 0, stdout=stdout)
+        if command[1] == "kill":
+            assert command[-1] == container_id
+            return subprocess.CompletedProcess(command, 0, stdout=container_id)
+        raise AssertionError(f"Unexpected runtime command: {command}")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_container_process(
+        ["podman", "run", "--rm", "agent@sha256:" + "b" * 64],
+        "podman",
+        output,
+        timeout=1,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin"},
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    assert result.returncode == 124
+    assert ps_calls == 2
+    assert list(output.glob(".container-control-*")) == []
+
+
+def test_timed_out_container_cleanup_uncertainty_fails_closed_and_preserves_record(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    container_id = "c" * 64
+    ps_calls = 0
+
+    def fake_run(command, **kwargs):
+        nonlocal ps_calls
+        if command[1] == "run":
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            cidfile.write_text(container_id)
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if command[1] == "ps":
+            ps_calls += 1
+            return subprocess.CompletedProcess(command, 0, stdout=container_id + "\n")
+        if command[1] == "kill":
+            return subprocess.CompletedProcess(command, 1, stdout="kill denied")
+        raise AssertionError(f"Unexpected runtime command: {command}")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_container_process(
+        ["docker", "run", "--rm", "agent@sha256:" + "c" * 64],
+        "docker",
+        output,
+        timeout=1,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin"},
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    records = list(output.glob(".container-control-*/container.id"))
+    assert result.returncode == 125
+    assert "cleanup could not be confirmed" in result.stdout
+    assert len(records) == 1
+    assert records[0].read_text() == container_id
+    records[0].unlink()
+    records[0].parent.rmdir()
+
+
+def test_timed_out_container_never_follows_replaced_cidfile_symlink(tmp_path, monkeypatch):
+    output = tmp_path / "reports"
+    output.mkdir()
+    container_id = "d" * 64
+    outside = tmp_path / "outside-id.txt"
+    outside.write_text("outside sentinel")
+    ps_calls = 0
+
+    def fake_run(command, **kwargs):
+        nonlocal ps_calls
+        if command[1] == "run":
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            cidfile.symlink_to(outside)
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if command[1] == "ps":
+            ps_calls += 1
+            stdout = container_id + "\n" if ps_calls == 1 else ""
+            return subprocess.CompletedProcess(command, 0, stdout=stdout)
+        if command[1] == "kill":
+            assert command[-1] == container_id
+            return subprocess.CompletedProcess(command, 0, stdout=container_id)
+        raise AssertionError(f"Unexpected runtime command: {command}")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    result = runner.run_container_process(
+        ["docker", "run", "--rm", "agent@sha256:" + "d" * 64],
+        "docker",
+        output,
+        timeout=1,
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin"},
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    assert result.returncode == 124
+    assert outside.read_text() == "outside sentinel"
+    assert list(output.glob(".container-control-*")) == []
