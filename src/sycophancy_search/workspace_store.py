@@ -43,12 +43,13 @@ def _backup_stat_signature(info):
 def _require_descriptor_backup_support():
     """Require the POSIX primitives needed for race-resistant workspace traversal."""
     dir_fd_functions = (
-        os.open, os.stat, os.mkdir, os.rename, os.unlink,
+        os.open, os.stat, os.mkdir, os.rename, os.unlink, os.link,
     )
     if (
         os.name != "posix"
         or any(function not in getattr(os, "supports_dir_fd", set()) for function in dir_fd_functions)
         or os.stat not in getattr(os, "supports_follow_symlinks", set())
+        or os.link not in getattr(os, "supports_follow_symlinks", set())
         or os.listdir not in getattr(os, "supports_fd", set())
         or not getattr(os, "O_NOFOLLOW", 0)
         or not getattr(os, "O_DIRECTORY", 0)
@@ -87,12 +88,35 @@ def _open_directory_chain_nofollow(path):
         raise
 
 
-def _open_restore_directory_chain(root_fd, components, root_device, *, create):
-    """Open a destination directory chain relative to root_fd without following links."""
+def _restore_identity(info):
+    """Return the stable filesystem identity used for rollback authorization."""
+    return (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
+
+
+def _reject_incomplete_restore_transaction(root_fd):
+    """Refuse a new restore when a prior interrupted transaction left its marker."""
+    if any(name.startswith(".workspace-restore-") for name in os.listdir(root_fd)):
+        raise ValueError(
+            "Workspace contains an incomplete restore transaction; inspect its "
+            ".workspace-restore-* recovery marker before backup or restore"
+        )
+
+
+def _open_restore_directory_chain(
+    root_fd, components, root_device, *, create, created_directories=None
+):
+    """Open a destination directory chain relative to root_fd without following links.
+
+    When creating directories, record each new directory's relative path and inode
+    identity immediately so a later write failure can remove only directories
+    created by this restore.
+    """
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
     current_fd = os.dup(root_fd)
+    prefix = []
     try:
         for component in components:
+            created = False
             try:
                 before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
             except FileNotFoundError:
@@ -102,9 +126,18 @@ def _open_restore_directory_chain(root_fd, components, root_device, *, create):
                     return None
                 try:
                     os.mkdir(component, 0o700, dir_fd=current_fd)
+                    created = True
                 except FileExistsError:
                     pass
+                if created and created_directories is not None:
+                    created_directories.append((tuple(prefix + [component]), None))
                 before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+                if created:
+                    if created_directories is not None:
+                        created_directories[-1] = (
+                            tuple(prefix + [component]), _restore_identity(before)
+                        )
+                    os.fsync(current_fd)
 
             if stat.S_ISLNK(before.st_mode):
                 raise ValueError("Workspace restore path contains a symlink")
@@ -148,6 +181,7 @@ def _open_restore_directory_chain(root_fd, components, root_device, *, create):
 
             os.close(current_fd)
             current_fd = child_fd
+            prefix.append(component)
         return current_fd
     except Exception:
         if current_fd is not None:
@@ -389,6 +423,11 @@ class WorkspaceStore:
 
                 if not stat.S_ISREG(before.st_mode):
                     raise ValueError(f"Workspace backup rejects special filesystem entries: {relative_name}")
+                if name.startswith(".workspace-restore-"):
+                    raise ValueError(
+                        "Workspace contains an incomplete restore transaction; "
+                        "inspect the recovery marker before creating a backup"
+                    )
                 if name == ".workspace.lock" or name.startswith(".workspace-"):
                     continue
                 if before.st_nlink != 1:
@@ -443,7 +482,15 @@ class WorkspaceStore:
 
     @_workspace_locked
     def restore_backup(self, content: bytes, *, overwrite: bool = False) -> dict[str, Any]:
-        """Restore a validated ZIP using descriptor-relative, no-follow destination writes."""
+        """Restore a validated ZIP with rollback for failures during file placement.
+
+        Every member is CRC/size-preflighted before mutation. Files are first
+        written to no-follow temporary siblings, then linked into place with
+        no-clobber semantics. Existing files selected for overwrite are moved
+        to same-directory recovery names until every member is committed. A
+        durable workspace-root marker makes interrupted transactions fail
+        closed on subsequent backup/restore operations.
+        """
         if not isinstance(content, bytes) or not content:
             raise ValueError("Backup must be non-empty bytes")
 
@@ -451,10 +498,14 @@ class WorkspaceStore:
         written = []
         skipped_existing = 0
         root_fd = _open_directory_chain_nofollow(self.root)
-        root_info = os.fstat(root_fd)
-        root_device = root_info.st_dev
+        root_device = os.fstat(root_fd).st_dev
+        marker_name = None
+        rollback_entries = []
+        created_directories = []
+        marker_active = False
 
         try:
+            _reject_incomplete_restore_transaction(root_fd)
             try:
                 archive = zipfile.ZipFile(io.BytesIO(content), "r")
             except (zipfile.BadZipFile, EOFError) as exc:
@@ -559,7 +610,7 @@ class WorkspaceStore:
                     finally:
                         os.close(parent_fd)
 
-                # Validate every member's CRC and actual expansion before workspace mutation.
+                # Verify every member's CRC and actual expansion before workspace mutation.
                 verified_total = 0
                 for member in members:
                     if member.is_dir():
@@ -576,118 +627,364 @@ class WorkspaceStore:
                     if actual_size != member.file_size:
                         raise ValueError("Backup member size does not match its declared size")
 
-                for member in members:
-                    name = PurePosixPath(member.filename)
-                    if member.is_dir():
-                        directory_fd = _open_restore_directory_chain(
-                            root_fd, name.parts, root_device, create=True
-                        )
-                        if directory_fd is None:
-                            raise ValueError("Workspace restore directory could not be created")
-                        try:
-                            _assert_restore_directory_attached(
-                                self.root, root_fd, name.parts, directory_fd, root_device
-                            )
-                        finally:
-                            os.close(directory_fd)
-                        continue
-
-                    parent_components = name.parts[:-1]
-                    target_name = name.parts[-1]
-                    parent_fd = _open_restore_directory_chain(
-                        root_fd, parent_components, root_device, create=True
-                    )
-                    if parent_fd is None:
-                        raise ValueError("Workspace restore parent directory could not be created")
-
-                    temporary_name = ".restore-" + uuid.uuid4().hex + ".tmp"
-                    temporary_fd = None
+                # Persist an interruption marker before creating any destination path.
+                marker_name = ".workspace-restore-" + uuid.uuid4().hex + ".txn"
+                marker_payload = json.dumps(
+                    {
+                        "schema_version": 1,
+                        "created_at": _now(),
+                        "overwrite": bool(overwrite),
+                        "members": [member.filename for member in members],
+                        "state": "in_progress",
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode("utf-8")
+                marker_flags = (
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0)
+                )
+                marker_fd = os.open(marker_name, marker_flags, 0o600, dir_fd=root_fd)
+                try:
+                    view = memoryview(marker_payload)
+                    while view:
+                        count = os.write(marker_fd, view)
+                        if count <= 0:
+                            raise OSError("Short write while creating workspace restore marker")
+                        view = view[count:]
+                    os.fsync(marker_fd)
+                    os.fsync(root_fd)
+                    marker_active = True
+                except Exception:
                     try:
+                        os.unlink(marker_name, dir_fd=root_fd)
+                        os.fsync(root_fd)
+                    except OSError:
+                        marker_active = True
+                    raise
+                finally:
+                    os.close(marker_fd)
+
+                try:
+                    for member in members:
+                        name = PurePosixPath(member.filename)
+                        if member.is_dir():
+                            directory_fd = _open_restore_directory_chain(
+                                root_fd, name.parts, root_device, create=True,
+                                created_directories=created_directories,
+                            )
+                            if directory_fd is None:
+                                raise ValueError("Workspace restore directory could not be created")
+                            try:
+                                _assert_restore_directory_attached(
+                                    self.root, root_fd, name.parts, directory_fd, root_device
+                                )
+                            finally:
+                                os.close(directory_fd)
+                            continue
+
+                        parent_components = name.parts[:-1]
+                        target_name = name.parts[-1]
+                        parent_fd = _open_restore_directory_chain(
+                            root_fd, parent_components, root_device, create=True,
+                            created_directories=created_directories,
+                        )
+                        if parent_fd is None:
+                            raise ValueError("Workspace restore parent directory could not be created")
+
+                        temporary_name = ".workspace-restore-stage-" + uuid.uuid4().hex
+                        temporary_fd = None
                         try:
-                            existing = os.stat(
+                            flags = (
+                                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                                | getattr(os, "O_CLOEXEC", 0)
+                            )
+                            temporary_fd = os.open(
+                                temporary_name, flags, 0o600, dir_fd=parent_fd
+                            )
+                            actual_size = 0
+                            for chunk in _iter_verified_backup_member_chunks(archive, member):
+                                actual_size += len(chunk)
+                                if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
+                                    raise ValueError("Backup member grew beyond its validated size")
+                                view = memoryview(chunk)
+                                while view:
+                                    written_bytes = os.write(temporary_fd, view)
+                                    if written_bytes <= 0:
+                                        raise OSError("Short write while restoring workspace backup")
+                                    view = view[written_bytes:]
+
+                            if actual_size != member.file_size:
+                                raise ValueError("Backup member size changed during restore")
+                            os.fsync(temporary_fd)
+                            temporary_info = os.fstat(temporary_fd)
+                            if (
+                                not stat.S_ISREG(temporary_info.st_mode)
+                                or temporary_info.st_nlink != 1
+                                or temporary_info.st_size != actual_size
+                            ):
+                                raise ValueError("Workspace restore temporary file failed integrity checks")
+
+                            _assert_restore_directory_attached(
+                                self.root, root_fd, parent_components, parent_fd, root_device
+                            )
+                            try:
+                                existing = os.stat(
+                                    target_name, dir_fd=parent_fd, follow_symlinks=False
+                                )
+                            except FileNotFoundError:
+                                existing = None
+
+                            if existing is not None:
+                                if (
+                                    not stat.S_ISREG(existing.st_mode)
+                                    or existing.st_nlink != 1
+                                    or existing.st_dev != root_device
+                                ):
+                                    raise ValueError("Backup destination is linked, outside the workspace device, or not a regular file")
+                                if not overwrite:
+                                    skipped_existing += 1
+                                    continue
+
+                            backup_name = (
+                                ".workspace-restore-backup-" + uuid.uuid4().hex
+                                if existing is not None else None
+                            )
+                            entry = {
+                                "parent_fd": os.dup(parent_fd),
+                                "parent_components": parent_components,
+                                "target_name": target_name,
+                                "new_identity": _restore_identity(temporary_info),
+                                "backup_name": backup_name,
+                                "backup_identity": _restore_identity(existing) if existing is not None else None,
+                            }
+                            rollback_entries.append(entry)
+
+                            if backup_name is not None:
+                                os.rename(
+                                    target_name, backup_name,
+                                    src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                                )
+                                backup_info = os.stat(
+                                    backup_name, dir_fd=parent_fd, follow_symlinks=False
+                                )
+                                if _restore_identity(backup_info) != entry["backup_identity"]:
+                                    raise ValueError("Workspace restore target changed before overwrite backup")
+
+                            # link() provides atomic no-clobber placement; rename() would
+                            # silently replace a target created after the last stat.
+                            os.link(
+                                temporary_name, target_name,
+                                src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                                follow_symlinks=False,
+                            )
+                            placed_info = os.stat(
                                 target_name, dir_fd=parent_fd, follow_symlinks=False
                             )
-                        except FileNotFoundError:
-                            existing = None
-
-                        if existing is not None:
                             if (
-                                not stat.S_ISREG(existing.st_mode)
-                                or existing.st_nlink != 1
-                                or existing.st_dev != root_device
+                                _restore_identity(placed_info) != entry["new_identity"]
+                                or not stat.S_ISREG(placed_info.st_mode)
+                                or placed_info.st_nlink != 2
                             ):
-                                raise ValueError("Backup destination is linked, outside the workspace device, or not a regular file")
-                            if not overwrite:
-                                skipped_existing += 1
-                                continue
+                                raise ValueError("Restored workspace file changed during atomic placement")
 
-                        flags = (
-                            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-                            | getattr(os, "O_CLOEXEC", 0)
-                        )
-                        temporary_fd = os.open(
-                            temporary_name, flags, 0o600, dir_fd=parent_fd
-                        )
-                        actual_size = 0
-                        for chunk in _iter_verified_backup_member_chunks(archive, member):
-                            actual_size += len(chunk)
-                            if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
-                                raise ValueError("Backup member grew beyond its validated size")
-                            view = memoryview(chunk)
-                            while view:
-                                written_bytes = os.write(temporary_fd, view)
-                                if written_bytes <= 0:
-                                    raise OSError("Short write while restoring workspace backup")
-                                view = view[written_bytes:]
-
-                        if actual_size != member.file_size:
-                            raise ValueError("Backup member size changed during restore")
-                        os.fsync(temporary_fd)
-                        temporary_info = os.fstat(temporary_fd)
-                        if (
-                            not stat.S_ISREG(temporary_info.st_mode)
-                            or temporary_info.st_nlink != 1
-                            or temporary_info.st_size != actual_size
-                        ):
-                            raise ValueError("Workspace restore temporary file failed integrity checks")
-
-                        _assert_restore_directory_attached(
-                            self.root, root_fd, parent_components, parent_fd, root_device
-                        )
-                        os.rename(
-                            temporary_name,
-                            target_name,
-                            src_dir_fd=parent_fd,
-                            dst_dir_fd=parent_fd,
-                        )
-                        final_info = os.stat(
-                            target_name, dir_fd=parent_fd, follow_symlinks=False
-                        )
-                        if (
-                            not stat.S_ISREG(final_info.st_mode)
-                            or final_info.st_dev != root_device
-                            or (final_info.st_dev, final_info.st_ino)
-                            != (temporary_info.st_dev, temporary_info.st_ino)
-                        ):
-                            raise ValueError("Restored workspace file changed during atomic placement")
-                        os.fsync(parent_fd)
-                        written.append(member.filename)
-                    finally:
-                        if temporary_fd is not None:
-                            os.close(temporary_fd)
-                        try:
                             os.unlink(temporary_name, dir_fd=parent_fd)
-                        except FileNotFoundError:
-                            pass
-                        os.close(parent_fd)
+                            final_info = os.stat(
+                                target_name, dir_fd=parent_fd, follow_symlinks=False
+                            )
+                            if (
+                                _restore_identity(final_info) != entry["new_identity"]
+                                or not stat.S_ISREG(final_info.st_mode)
+                                or final_info.st_nlink != 1
+                            ):
+                                raise ValueError("Restored workspace file failed post-placement integrity checks")
+                            os.fsync(parent_fd)
+                            written.append(member.filename)
+                        finally:
+                            if temporary_fd is not None:
+                                os.close(temporary_fd)
+                            try:
+                                os.unlink(temporary_name, dir_fd=parent_fd)
+                            except FileNotFoundError:
+                                pass
+                            os.close(parent_fd)
+
+                    os.fsync(root_fd)
+                except Exception as original_error:
+                    rollback_errors = []
+
+                    # Remove only targets whose inode is the one staged by this restore.
+                    for entry in reversed(rollback_entries):
+                        parent_fd = entry["parent_fd"]
+                        target_name = entry["target_name"]
+                        backup_name = entry["backup_name"]
+                        backup_identity = entry["backup_identity"]
+                        new_identity = entry["new_identity"]
+                        try:
+                            try:
+                                target_info = os.stat(
+                                    target_name, dir_fd=parent_fd, follow_symlinks=False
+                                )
+                            except FileNotFoundError:
+                                target_info = None
+
+                            if target_info is not None and _restore_identity(target_info) == new_identity:
+                                os.unlink(target_name, dir_fd=parent_fd)
+                                target_info = None
+                            elif target_info is not None and (
+                                backup_identity is None
+                                or _restore_identity(target_info) != backup_identity
+                            ):
+                                raise RuntimeError(
+                                    f"Rollback refused to remove a changed destination: {target_name}"
+                                )
+
+                            if backup_name is not None:
+                                try:
+                                    backup_info = os.stat(
+                                        backup_name, dir_fd=parent_fd, follow_symlinks=False
+                                    )
+                                except FileNotFoundError:
+                                    backup_info = None
+
+                                if backup_info is not None:
+                                    if _restore_identity(backup_info) != backup_identity:
+                                        raise RuntimeError(
+                                            f"Rollback backup identity changed: {backup_name}"
+                                        )
+                                    if target_info is not None:
+                                        raise RuntimeError(
+                                            f"Rollback cannot restore over an unexpected destination: {target_name}"
+                                        )
+                                    os.rename(
+                                        backup_name, target_name,
+                                        src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                                    )
+                                    restored_info = os.stat(
+                                        target_name, dir_fd=parent_fd, follow_symlinks=False
+                                    )
+                                    if _restore_identity(restored_info) != backup_identity:
+                                        raise RuntimeError(
+                                            f"Rollback did not restore the original destination: {target_name}"
+                                        )
+                                elif target_info is None or _restore_identity(target_info) != backup_identity:
+                                    raise RuntimeError(
+                                        f"Rollback could not find the original destination: {target_name}"
+                                    )
+
+                            os.fsync(parent_fd)
+                        except Exception as rollback_error:
+                            rollback_errors.append(str(rollback_error))
+
+                    # Remove only empty directories created by this restore, deepest first.
+                    for components, identity in reversed(created_directories):
+                        if identity is None:
+                            rollback_errors.append(
+                                "Rollback could not verify a newly created directory: " + "/".join(components)
+                            )
+                            continue
+                        parent_fd = None
+                        try:
+                            parent_fd = _open_restore_directory_chain(
+                                root_fd, components[:-1], root_device, create=False
+                            )
+                            if parent_fd is None:
+                                continue
+                            try:
+                                directory_info = os.stat(
+                                    components[-1], dir_fd=parent_fd, follow_symlinks=False
+                                )
+                            except FileNotFoundError:
+                                continue
+                            if (
+                                not stat.S_ISDIR(directory_info.st_mode)
+                                or _restore_identity(directory_info) != identity
+                            ):
+                                raise RuntimeError(
+                                    "Rollback refused to remove a replaced directory: " + "/".join(components)
+                                )
+                            os.rmdir(components[-1], dir_fd=parent_fd)
+                            os.fsync(parent_fd)
+                        except OSError as rollback_error:
+                            rollback_errors.append(
+                                "Rollback could not remove directory "
+                                + "/".join(components) + ": " + str(rollback_error)
+                            )
+                        except Exception as rollback_error:
+                            rollback_errors.append(str(rollback_error))
+                        finally:
+                            if parent_fd is not None:
+                                os.close(parent_fd)
+
+                    if rollback_errors:
+                        raise RuntimeError(
+                            "Workspace restore failed and rollback was incomplete; preserve and inspect "
+                            + str(marker_name) + ": " + "; ".join(rollback_errors)
+                        ) from original_error
+
+                    try:
+                        os.unlink(marker_name, dir_fd=root_fd)
+                        os.fsync(root_fd)
+                        marker_active = False
+                    except OSError as marker_error:
+                        raise RuntimeError(
+                            "Workspace restore was rolled back, but its recovery marker could not be removed: "
+                            + str(marker_name)
+                        ) from marker_error
+                    raise
+
+                # All destination files are durable. Old overwritten files can now be discarded.
+                cleanup_pending = []
+                for entry in rollback_entries:
+                    backup_name = entry["backup_name"]
+                    if backup_name is None:
+                        continue
+                    try:
+                        backup_info = os.stat(
+                            backup_name, dir_fd=entry["parent_fd"], follow_symlinks=False
+                        )
+                    except FileNotFoundError:
+                        continue
+                    if _restore_identity(backup_info) != entry["backup_identity"]:
+                        cleanup_pending.append(backup_name)
+                        continue
+                    try:
+                        os.unlink(backup_name, dir_fd=entry["parent_fd"])
+                        os.fsync(entry["parent_fd"])
+                    except OSError:
+                        cleanup_pending.append(backup_name)
+
+                if cleanup_pending:
+                    # Preserve the marker so future backup/restore operations do not
+                    # silently package or overwrite unresolved recovery material.
+                    cleanup_pending.insert(0, marker_name)
+                else:
+                    try:
+                        os.unlink(marker_name, dir_fd=root_fd)
+                        os.fsync(root_fd)
+                        marker_active = False
+                    except OSError:
+                        cleanup_pending.append(marker_name)
+
+                for entry in rollback_entries:
+                    os.close(entry["parent_fd"])
+
+                result = {
+                    "restored_files": len(written),
+                    "skipped_existing": skipped_existing,
+                    "paths": written,
+                }
+                if cleanup_pending:
+                    result["cleanup_pending"] = cleanup_pending
+                return result
         finally:
+            for entry in rollback_entries:
+                try:
+                    os.close(entry["parent_fd"])
+                except OSError:
+                    pass
             os.close(root_fd)
 
-        return {
-            "restored_files": len(written),
-            "skipped_existing": skipped_existing,
-            "paths": written,
-        }
 
     @_workspace_locked
     def get_monitor_snapshot(self, monitor_id: str):
