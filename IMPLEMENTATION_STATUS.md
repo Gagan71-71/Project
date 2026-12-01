@@ -159,3 +159,14 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Integrated the Agent 3 Playwright harness and separate Chromium/WebKit GitHub Actions workflow. The real Streamlit application is exercised in isolated processes across all eight sections, document extraction/persistence, restarts, backup/restore, corrupted archives and upload boundaries.
 - The prior Agent 3 final head passed 24 tests per engine with one expected failure for research-map backup. The integration branch relocates research maps inside the workspace, adds them to the secure restore allowlist, and promotes the map-backup E2E scenario to a required test. New integration CI is the acceptance gate for this correction.
 - Native macOS/Windows, Firefox, live scholarly/model endpoints, OCR accuracy, large near-limit uploads and concurrent sessions remain external validation items.
+
+
+## Final integrated engineering status — 2026-12-01
+
+- Integration branch: integration/release-candidate-2026-12-01.
+- Release PR: #11, open against main; no merge or deployment performed.
+- Research Workspace CI run 46747915444: 738 passed, 27 skipped on each of Python 3.11, 3.12 and 3.13; package build and isolated wheel-install verification passed.
+- Security Platform CI run 46747915501: 739 passed, 26 skipped on each of Python 3.11, 3.12 and 3.13; 28 subtests passed.
+- Browser E2E run 46747900942: Chromium 26 passed; WebKit 26 passed.
+- Research-map backup, legacy map migration, project-name uniqueness, evidence-bundle UI import/export, page character offsets and Evidence Lab bundle loading are implemented and covered by automated tests.
+- Engineering CI is green. Real provider/model traffic, expert-adjudicated scientific ground truth, native macOS/Windows, Docker/Podman runtime isolation, production egress proxy enforcement and representative OCR accuracy remain external validation work.
