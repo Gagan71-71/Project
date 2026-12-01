@@ -138,8 +138,10 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     extraction_summary = page.locator("summary").filter(
                         has_text="Paper extraction & evidence workspace"
                     )
+                    extraction_summary.wait_for(state="visible", timeout=20_000)
                     assert extraction_summary.count() == 1
-                    extraction_summary.click()
+                    if not extraction_summary.evaluate("(summary) => summary.parentElement.open"):
+                        extraction_summary.click()
                     uploader = page.get_by_test_id("stFileUploader").filter(
                         has_text="Upload research paper PDF"
                     )
@@ -163,20 +165,27 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     save_document_summary = page.locator("summary").filter(
                         has_text="Save source PDF and extraction to a project"
                     )
+                    save_document_summary.wait_for(state="visible", timeout=20_000)
                     assert save_document_summary.count() == 1
-                    save_document_summary.click()
+                    if not save_document_summary.evaluate("(summary) => summary.parentElement.open"):
+                        save_document_summary.click()
                     save_document_button = page.get_by_role(
                         "button", name="Save PDF, extracted text and evidence chunks", exact=True
                     )
                     save_document_button.wait_for(state="visible", timeout=20_000)
                     save_document_button.click()
-                    # Streamlit reruns after the save action and resets the expander's
-                    # open state. Re-open it before waiting for the nested success message.
-                    save_document_summary.click()
-                    page.get_by_text(
+                    # Wait for the save result to be rendered before inspecting the
+                    # expander. Streamlit may preserve or reset the details open state
+                    # across reruns, so toggle only when the success message is hidden.
+                    save_confirmation = page.get_by_text(
                         "PDF, page-level extraction and evidence chunks saved with a content hash.",
                         exact=True,
-                    ).wait_for(timeout=20_000)
+                    )
+                    save_confirmation.wait_for(state="attached", timeout=20_000)
+                    save_document_summary.wait_for(state="visible", timeout=20_000)
+                    if not save_document_summary.evaluate("(summary) => summary.parentElement.open"):
+                        save_document_summary.click()
+                    save_confirmation.wait_for(state="visible", timeout=20_000)
 
                     # Download buttons trigger a Streamlit rerun. Finish all actions
                     # on this session first, then open a fresh session to verify the
