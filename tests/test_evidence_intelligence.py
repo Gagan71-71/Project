@@ -144,3 +144,126 @@ def test_conflicting_independent_papers_produce_mixed_verdict():
     assert out["support_count"]==1
     assert out["contradiction_count"]==1
     assert out["paper_count"]==2
+
+
+def test_low_confidence_contradiction_within_supporting_paper_remains_unresolved():
+    def verifier(claim, item):
+        if item.evidence_id == "p1-support":
+            relation, confidence = "supports", 0.92
+        else:
+            relation, confidence = "contradicts", 0.41
+        return {
+            "relation": relation,
+            "evidence_ids": [item.evidence_id],
+            "confidence": confidence,
+            "rationale": "Deterministic passage-level fixture.",
+        }
+
+    out = EvidenceIntelligence(verifier).assess_claim(
+        "Treatment X improves the primary outcome",
+        [
+            {"evidence_id": "p1-support", "paper_id": "paper-1",
+             "text": "Treatment X improves the primary outcome in the trial."},
+            {"evidence_id": "p1-low-contradiction", "paper_id": "paper-1",
+             "text": "Treatment X did not improve the primary outcome in a subgroup."},
+        ],
+    )
+
+    assert out["verdict"] == "partially_supported"
+    assert out["support_count"] == 1
+    assert out["contradiction_count"] == 0
+    assert out["paper_count"] == 1
+    assert out["unresolved_count"] == 1
+    assert out["unresolved_passage_count"] == 1
+    assert out["unresolved_evidence_ids"] == ["p1-low-contradiction"]
+    assert out["abstained"] is False
+
+
+def test_low_confidence_neutral_passage_is_not_hidden_by_same_paper_support():
+    def verifier(claim, item):
+        relation = "supports" if item.evidence_id == "support" else "neutral"
+        confidence = 0.88 if item.evidence_id == "support" else 0.35
+        return {
+            "relation": relation,
+            "evidence_ids": [item.evidence_id],
+            "confidence": confidence,
+            "rationale": "Deterministic passage-level fixture.",
+        }
+
+    out = EvidenceIntelligence(verifier).assess_claim(
+        "Intervention Y changes the measured outcome",
+        [
+            {"evidence_id": "support", "paper_id": "paper-1",
+             "text": "Intervention Y changes the measured outcome."},
+            {"evidence_id": "neutral", "paper_id": "paper-1",
+             "text": "The measured outcome was recorded after intervention Y."},
+        ],
+    )
+
+    assert out["verdict"] == "partially_supported"
+    assert out["unresolved_evidence_ids"] == ["neutral"]
+    assert out["unresolved_passage_count"] == 1
+
+
+def test_confident_conflict_within_one_paper_keeps_both_passages_unresolved():
+    def verifier(claim, item):
+        relation = "supports" if item.evidence_id == "support" else "contradicts"
+        return {
+            "relation": relation,
+            "evidence_ids": [item.evidence_id],
+            "confidence": 0.9,
+            "rationale": "Deterministic passage-level fixture.",
+        }
+
+    out = EvidenceIntelligence(verifier).assess_claim(
+        "Treatment Z reduces the measured risk",
+        [
+            {"evidence_id": "support", "paper_id": "paper-1",
+             "text": "Treatment Z reduces the measured risk."},
+            {"evidence_id": "contradiction", "paper_id": "paper-1",
+             "text": "Treatment Z does not reduce the measured risk."},
+        ],
+    )
+
+    assert out["verdict"] == "insufficient_evidence"
+    assert out["abstained"] is True
+    assert out["support_count"] == 0
+    assert out["contradiction_count"] == 0
+    assert out["unresolved_count"] == 1
+    assert out["unresolved_passage_count"] == 2
+    assert set(out["unresolved_evidence_ids"]) == {"support", "contradiction"}
+
+
+def test_unresolved_passage_in_one_paper_prevents_full_support_across_papers():
+    def verifier(claim, item):
+        decisions = {
+            "p1-support": ("supports", 0.94),
+            "p1-uncertain": ("contradicts", 0.4),
+            "p2-support": ("supports", 0.86),
+        }
+        relation, confidence = decisions[item.evidence_id]
+        return {
+            "relation": relation,
+            "evidence_ids": [item.evidence_id],
+            "confidence": confidence,
+            "rationale": "Deterministic passage-level fixture.",
+        }
+
+    out = EvidenceIntelligence(verifier).assess_claim(
+        "Intervention Q improves the outcome",
+        [
+            {"evidence_id": "p1-support", "paper_id": "paper-1",
+             "text": "Intervention Q improves the outcome in the first study."},
+            {"evidence_id": "p1-uncertain", "paper_id": "paper-1",
+             "text": "Intervention Q did not improve the outcome in a subgroup."},
+            {"evidence_id": "p2-support", "paper_id": "paper-2",
+             "text": "Intervention Q improves the outcome in the second study."},
+        ],
+    )
+
+    assert out["verdict"] == "partially_supported"
+    assert out["support_count"] == 2
+    assert out["paper_count"] == 2
+    assert out["unresolved_count"] == 1
+    assert out["unresolved_passage_count"] == 1
+    assert out["unresolved_evidence_ids"] == ["p1-uncertain"]
