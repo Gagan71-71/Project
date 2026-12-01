@@ -139,12 +139,17 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     )
                     assert extraction_summary.count() == 1
                     extraction_summary.click()
-                    upload_control = page.get_by_label("Upload research paper PDF", exact=True)
-                    upload_control.wait_for(state="visible", timeout=20_000)
+                    uploader = page.get_by_test_id("stFileUploader").filter(
+                        has_text="Upload research paper PDF"
+                    )
+                    assert uploader.count() == 1
+                    uploader.wait_for(state="visible", timeout=20_000)
+                    file_input = uploader.locator('input[type="file"]')
+                    assert file_input.count() == 1
 
                     pdf_path = tmp_path / "ci-synthetic-paper.pdf"
                     _write_synthetic_pdf(pdf_path)
-                    upload_control.set_input_files(str(pdf_path))
+                    file_input.set_input_files(str(pdf_path))
                     page.get_by_role("button", name="Extract paper text", exact=True).click()
                     page.get_by_text("Extracted", exact=False).wait_for(timeout=30_000)
 
