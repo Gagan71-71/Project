@@ -5,13 +5,80 @@ configured verifier adapter and valid cited evidence IDs. The built-in lexical m
 is explicitly diagnostic and never emits SUPPORT/CONTRADICT as a factual verdict.
 """
 from __future__ import annotations
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import Any, Callable, Iterable
-import hashlib, math, re
+import hashlib, json, math, re
 from numbers import Real
 
 RELATIONS = {"supports", "contradicts", "neutral", "insufficient"}
 FINAL_VERDICTS = {"supported", "partially_supported", "contradicted", "mixed", "insufficient_evidence"}
+
+# Bibliographic metadata can aid discovery but is not passage-level evidence.
+TITLE_ONLY_SOURCES = frozenset({"title", "title_only", "metadata", "bibliographic_metadata"})
+
+# Keys represented by typed fields or retrieval bookkeeping, not copied into
+# the extensible provenance map.
+_CORE_KEYS = frozenset({
+    "evidence_id", "chunk_id", "paper_id", "text", "title", "source", "page",
+    "page_start", "page_end", "entity", "doi", "url", "source_url", "canonical_url",
+    "document_sha256", "file_sha256", "char_start", "char_end", "quote_start_char",
+    "quote_end_char", "start_char", "end_char", "offset_unit", "quote_offset_unit",
+    "passage_sha256", "extraction_method", "evidence_id_origin", "provenance",
+    "retrieval_score", "retrieval_mode", "candidate_score", "candidate_method",
+    "score_status", "rank",
+})
+
+
+def passage_sha256(text: str) -> str:
+    """SHA-256 of the exact UTF-8 passage text without normalization."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _first_present(record: dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        if key in record and record[key] is not None and record[key] != "":
+            return record[key]
+    return None
+
+
+def _optional_page(value: Any, name: str) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a positive integer page number")
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped.isdigit():
+            raise ValueError(f"{name} must be a positive integer page number")
+        value = int(stripped)
+    elif isinstance(value, Real) and not isinstance(value, int):
+        if not math.isfinite(float(value)) or not float(value).is_integer():
+            raise ValueError(f"{name} must be a positive integer page number")
+        value = int(value)
+    if not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer page number")
+    return value
+
+
+def _optional_offset(value: Any, name: str) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer character offset")
+    return value
+
+
+def _json_safe_provenance(extra: dict[str, Any]) -> dict[str, Any]:
+    """Preserve additional provenance only when it is deterministic JSON data."""
+    try:
+        return json.loads(json.dumps(
+            extra, ensure_ascii=False, allow_nan=False, sort_keys=True
+        ))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "Evidence provenance must be JSON-serializable without NaN/Infinity"
+        ) from exc
+
 
 @dataclass
 class EvidenceItem:
@@ -22,15 +89,114 @@ class EvidenceItem:
     source: str = ""
     page: int | None = None
     entity: str | None = None
+    # Appended defaults preserve compatibility with existing positional callers.
+    page_end: int | None = None
+    doi: str = ""
+    url: str = ""
+    document_sha256: str = ""
+    char_start: int | None = None
+    char_end: int | None = None
+    offset_unit: str = ""
+    passage_sha256: str = ""
+    extraction_method: str = ""
+    evidence_id_origin: str = "supplied"
+    provenance: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_title_only(self) -> bool:
+        """Whether this record is bibliographic metadata rather than a passage."""
+        if self.source.strip().casefold() in TITLE_ONLY_SOURCES:
+            return True
+        title = self.title.strip().casefold()
+        return bool(title) and self.text.strip().casefold() == title
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "EvidenceItem":
-        text = str(d.get("text") or "")
-        eid = str(d.get("evidence_id") or d.get("chunk_id") or hashlib.sha256(
-            (str(d.get("paper_id",""))+"|"+text).encode()).hexdigest()[:16])
-        return cls(eid, str(d.get("paper_id") or "unknown"), text,
-                   str(d.get("title") or ""), str(d.get("source") or ""),
-                   d.get("page"), d.get("entity"))
+        if not isinstance(d, dict):
+            raise TypeError("Evidence rows must be mappings")
+        raw_text = d.get("text")
+        if raw_text is not None and not isinstance(raw_text, str):
+            raise ValueError("Evidence text must be a string")
+        text = raw_text or ""
+
+        # Preserve supplied identifiers, including numeric zero. Only absent IDs
+        # receive a deterministic derived ID, explicitly labelled as derived.
+        raw_id = _first_present(d, "evidence_id", "chunk_id")
+        if raw_id is None:
+            raw_paper_id = _first_present(d, "paper_id")
+            identity = str(raw_paper_id) if raw_paper_id is not None else ""
+            eid = hashlib.sha256((identity + "|" + text).encode("utf-8")).hexdigest()[:16]
+            origin = "derived_content_hash"
+        else:
+            if isinstance(raw_id, bool) or not isinstance(raw_id, (str, int)):
+                raise ValueError("Evidence IDs must be non-empty trimmed strings")
+            eid = str(raw_id)
+            if not eid or eid != eid.strip():
+                raise ValueError("Evidence IDs must be non-empty trimmed strings")
+            origin = str(d.get("evidence_id_origin") or "supplied")
+
+        raw_paper_id = _first_present(d, "paper_id")
+        paper_id = str(raw_paper_id) if raw_paper_id is not None else "unknown"
+        page = _optional_page(_first_present(d, "page", "page_start"), "page")
+        page_end = _optional_page(d.get("page_end"), "page_end")
+        if page is not None and page_end is not None and page_end < page:
+            raise ValueError("page_end must not precede page")
+
+        char_start = _optional_offset(
+            _first_present(d, "char_start", "quote_start_char", "start_char"),
+            "char_start",
+        )
+        char_end = _optional_offset(
+            _first_present(d, "char_end", "quote_end_char", "end_char"),
+            "char_end",
+        )
+        if char_start is not None and char_end is not None and char_end < char_start:
+            raise ValueError("char_end must not precede char_start")
+
+        computed_hash = passage_sha256(text)
+        supplied_hash = d.get("passage_sha256")
+        if supplied_hash not in (None, ""):
+            if (
+                not isinstance(supplied_hash, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", supplied_hash)
+                or supplied_hash.lower() != computed_hash
+            ):
+                raise ValueError(f"Passage hash does not match the text of evidence {eid!r}")
+
+        document_digest = str(
+            _first_present(d, "document_sha256", "file_sha256") or ""
+        ).strip().lower()
+        if document_digest and not re.fullmatch(r"[0-9a-f]{64}", document_digest):
+            raise ValueError("document_sha256 must be a 64-character hexadecimal digest")
+
+        provenance: dict[str, Any] = {}
+        nested = d.get("provenance")
+        if isinstance(nested, dict):
+            provenance.update(nested)
+        elif nested is not None:
+            raise ValueError("Evidence provenance must be a mapping")
+        provenance.update({key: value for key, value in d.items() if key not in _CORE_KEYS})
+
+        return cls(
+            evidence_id=eid,
+            paper_id=paper_id,
+            text=text,
+            title=str(d.get("title") or ""),
+            source=str(d.get("source") or ""),
+            page=page,
+            entity=d.get("entity"),
+            page_end=page_end,
+            doi=str(d.get("doi") or "").strip(),
+            url=str(_first_present(d, "url", "source_url", "canonical_url") or "").strip(),
+            document_sha256=document_digest,
+            char_start=char_start,
+            char_end=char_end,
+            offset_unit=str(_first_present(d, "offset_unit", "quote_offset_unit") or ""),
+            passage_sha256=computed_hash,
+            extraction_method=str(d.get("extraction_method") or ""),
+            evidence_id_origin=origin,
+            provenance=_json_safe_provenance(provenance),
+        )
 
 def _tokens(text: str) -> set[str]:
     stop={"the","and","for","with","from","that","this","were","was","are","is","into","than","not","but","have","has","had","using","used","their","they","these","those","our","study","paper"}
@@ -56,60 +222,96 @@ def _validate_evidence_items(items: list[EvidenceItem]) -> None:
     if len(ids) != len(set(ids)):
         raise ValueError("Evidence IDs must be unique within a claim assessment")
 
+def _candidate_record(item: EvidenceItem, score: float, method: str, rank: int) -> dict[str, Any]:
+    record = asdict(item)
+    if not record.get("passage_sha256"):
+        record["passage_sha256"] = passage_sha256(item.text)
+    record.update({
+        "candidate_score": score,
+        "candidate_method": method,
+        "score_status": "available",
+        "rank": rank,
+    })
+    return record
+
+
 def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int=10,
                         retriever: Any=None) -> list[dict[str, Any]]:
-    """Use semantic retriever if provided; otherwise transparent lexical candidates."""
+    """Select candidates while preserving provenance and deterministic ranking."""
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
         raise ValueError("top_k must be a non-negative integer")
     if top_k == 0:
         return []
-    items=list(evidence)
+    items = list(evidence)
     _validate_evidence_items(items)
     if retriever is not None:
-        # A retriever is a candidate selector, not an authority on evidence identity.
-        # Accept only known, unique passages with an actual finite numeric score.
-        # Invalid hits are ignored; if none survive, the transparent lexical fallback
-        # below is used rather than manufacturing a semantic score of zero.
-        hits=retriever.search(claim, top_k=top_k)
-        by_id={x.evidence_id:x for x in items}
-        out=[]
-        seen=set()
+        # A retriever selects candidate IDs; its scores are not human relevance labels.
+        hits = retriever.search(claim, top_k=top_k)
+        by_id = {item.evidence_id: item for item in items}
+        out = []
+        seen = set()
         try:
-            hit_iter=iter(hits) if hits is not None else iter(())
+            hit_iter = iter(hits) if hits is not None else iter(())
         except TypeError:
-            hit_iter=iter(())
-        for h in hit_iter:
-            if not isinstance(h,dict):
+            hit_iter = iter(())
+        for hit in hit_iter:
+            if not isinstance(hit, dict):
                 continue
-            raw_id=h.get("chunk_id") or h.get("evidence_id")
-            if not isinstance(raw_id,str) or not raw_id or raw_id != raw_id.strip():
+            raw_id = _first_present(hit, "chunk_id", "evidence_id")
+            if isinstance(raw_id, bool) or not isinstance(raw_id, (str, int)):
                 continue
-            eid=raw_id
-            if eid not in by_id or eid in seen:
+            evidence_id = str(raw_id)
+            if not evidence_id or evidence_id != evidence_id.strip():
                 continue
-            raw_score=h.get("retrieval_score")
-            if isinstance(raw_score,bool) or not isinstance(raw_score,Real):
+            if evidence_id not in by_id or evidence_id in seen:
+                continue
+            raw_score = hit.get("retrieval_score")
+            if isinstance(raw_score, bool) or not isinstance(raw_score, Real):
                 continue
             try:
-                score=float(raw_score)
-            except (TypeError,ValueError,OverflowError):
+                score = float(raw_score)
+            except (TypeError, ValueError, OverflowError):
                 continue
             if not math.isfinite(score):
                 continue
-            method=h.get("retrieval_mode")
-            if not isinstance(method,str) or not method.strip():
-                method="semantic"
-            out.append({**asdict(by_id[eid]),"candidate_score":score,
-                        "candidate_method":method})
-            seen.add(eid)
-            if len(out)>=top_k:
-                break
-        if out: return out
-    scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
-    # Evidence IDs provide a deterministic tie-break when lexical scores are equal.
-    scored.sort(key=lambda z: (-z[0], z[1].evidence_id))
-    return [{**asdict(x),"candidate_score":round(s,6),"candidate_method":"lexical_fallback"}
-            for s,x in scored[:top_k]]
+            method = hit.get("retrieval_mode")
+            if not isinstance(method, str) or not method.strip():
+                method = "semantic"
+            out.append((score, by_id[evidence_id], method))
+            seen.add(evidence_id)
+        if out:
+            out.sort(key=lambda row: (-row[0], row[1].evidence_id))
+            return [
+                _candidate_record(item, score, method, rank)
+                for rank, (score, item, method) in enumerate(out[:top_k], 1)
+            ]
+
+    # Sort on the same rounded value exposed to callers so displayed ties are stable.
+    scored = [(round(lexical_candidate_score(claim, item.text), 6), item) for item in items]
+    scored.sort(key=lambda row: (-row[0], row[1].evidence_id))
+    return [
+        _candidate_record(item, score, "lexical_fallback", rank)
+        for rank, (score, item) in enumerate(scored[:top_k], 1)
+    ]
+
+
+def partition_passage_evidence(
+    items: list[EvidenceItem],
+) -> tuple[list[EvidenceItem], list[dict[str, str]]]:
+    """Exclude empty and title-only records while retaining an auditable reason."""
+    usable: list[EvidenceItem] = []
+    excluded: list[dict[str, str]] = []
+    for item in items:
+        if not item.text.strip():
+            excluded.append({"evidence_id": item.evidence_id, "reason": "empty_text"})
+        elif item.is_title_only:
+            excluded.append({
+                "evidence_id": item.evidence_id,
+                "reason": "title_only_metadata_not_passage_evidence",
+            })
+        else:
+            usable.append(item)
+    return usable, excluded
 
 def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str, Any]:
     if not isinstance(result,dict): raise ValueError("Verifier must return an object")
@@ -239,14 +441,14 @@ class EvidenceIntelligence:
         if not claim or not claim.strip(): raise ValueError("Claim cannot be empty")
         items=[x if isinstance(x,EvidenceItem) else EvidenceItem.from_dict(x) for x in evidence]
         _validate_evidence_items(items)
-        items=[x for x in items if x.text.strip()]
+        items, excluded_evidence = partition_passage_evidence(items)
         candidates=retrieve_candidates(claim,items,top_k,retriever)
         if self.verifier is None:
             return {"claim":claim,"verdict":"insufficient_evidence","confidence":0.0,
                     "relations":[],"evidence_ids":[],"abstained":True,
                     "mode":"candidate_retrieval_only",
                     "warning":"No entailment verifier configured. Similarity is not evidence support.",
-                    "candidates":candidates}
+                    "candidates":candidates,"excluded_evidence":excluded_evidence}
         by_id={x.evidence_id:x for x in items}; relations=[]
         for candidate in candidates:
             item=by_id[candidate["evidence_id"]]
@@ -259,6 +461,7 @@ class EvidenceIntelligence:
         paper_by_evidence_id = {item.evidence_id: (item.paper_id if item.paper_id and item.paper_id != "unknown" else f"evidence:{item.evidence_id}") for item in items}
         aggregate=aggregate_relations(relations,self.min_confidence,paper_by_evidence_id)
         return {"claim":claim,**aggregate,"relations":relations,"candidates":candidates,
+                "excluded_evidence":excluded_evidence,
                 "mode":"verifier_adapter","warning":"Automated verdict; calibrated human validation is required for research-grade claims."}
 
     def compare_claim_pair(self, claim_a:str, claim_b:str, evidence:list[dict[str,Any]]|list[EvidenceItem]) -> dict[str,Any]:
