@@ -1,5 +1,6 @@
 import math, re, hashlib, json
 from collections import defaultdict
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import urlparse, unquote, parse_qsl, urlencode
@@ -224,6 +225,10 @@ def _evaluate_rows(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=Fal
     conflicting = set()
     invalid = 0
     for row in gold_rows:
+        if not isinstance(row, Mapping):
+            # A non-record gold row is malformed input, not an unjudged record.
+            invalid += 1
+            continue
         try:
             raw_label=row.get("label")
             if isinstance(raw_label,bool): raise ValueError
@@ -251,13 +256,24 @@ def _evaluate_rows(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=Fal
     ranked = []
     seen = set()
     unidentifiable = 0
+    malformed = 0
+    duplicates = 0
     for row in system_rows:
+        if not isinstance(row, Mapping):
+            # Malformed output rows are counted, never ranked and never silently
+            # shift later records up the list.
+            malformed += 1
+            continue
         k = key(row)
         if not k:
             unidentifiable+=1
             continue
-        if k not in seen: ranked.append((k, row)); seen.add(k)
+        if k in seen:
+            duplicates += 1
+            continue
+        ranked.append((k, row)); seen.add(k)
     out = {"returned_unique": len(ranked), "gold_pool_size": len(gold), "invalid_or_unlabelled_gold_rows": invalid,
+           "malformed_returned_rows": malformed, "duplicate_returned_rows": duplicates,
            "conflicting_duplicate_gold_identities": len(conflicting), "unidentifiable_returned_rows": unidentifiable,
            "gold_relevant_count": sum(1 for v in gold.values() if v == 2),
            "adjacent_gold_count": sum(1 for v in gold.values() if v == 1), "metrics": {},
@@ -394,13 +410,25 @@ def load_independent_gold(gold_path, manifest_path):
     }
 
 
+def _input_digest(path):
+    """Content digest of a benchmark input so a result can be tied to exact data."""
+    if not path:
+        return None
+    file_path = Path(path)
+    if not file_path.is_file():
+        return {"path": str(path), "sha256": None, "status": "missing"}
+    return {"path": str(path), "sha256": hashlib.sha256(file_path.read_bytes()).hexdigest(), "status": "read"}
+
+
 def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manifest_path=None):
+    inputs = {"ours": _input_digest(ours_path), "baseline": _input_digest(baseline_path),
+              "gold": _input_digest(gold_path), "gold_manifest": _input_digest(gold_manifest_path)}
     gold, metadata = load_independent_gold(gold_path, gold_manifest_path)
     methodology = "Labels 2=directly relevant, 1=adjacent, 0=irrelevant. Recall is limited to the supplied independently labelled pool, not the universe of all papers. Results outside the gold pool are unjudged, not automatically irrelevant."
     if gold is None:
         unavailable = {"metric_status": metadata["status"], "metrics": {}}
         return {"ours": dict(unavailable), "baseline": dict(unavailable),
-                "independent_gold_evaluation": metadata, "methodology": methodology}
+                "independent_gold_evaluation": metadata, "methodology": methodology, "inputs": inputs}
     ours = load_csv(ours_path); baseline = load_csv(baseline_path)
     return {"ours": evaluate(ours, gold, ks), "baseline": evaluate(baseline, gold, ks),
-            "independent_gold_evaluation": metadata, "methodology": methodology}
+            "independent_gold_evaluation": metadata, "methodology": methodology, "inputs": inputs}
