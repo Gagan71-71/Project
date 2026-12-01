@@ -1,6 +1,6 @@
 """Persistent local workspace store for projects, chats, searches and saved research."""
 from __future__ import annotations
-import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io
+import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io, errno
 from functools import wraps
 from filelock import FileLock
 from pathlib import Path
@@ -42,18 +42,20 @@ def _backup_stat_signature(info):
 
 def _require_descriptor_backup_support():
     """Require the POSIX primitives needed for race-resistant workspace traversal."""
+    dir_fd_functions = (
+        os.open, os.stat, os.mkdir, os.replace, os.unlink,
+    )
     if (
         os.name != "posix"
-        or os.open not in getattr(os, "supports_dir_fd", set())
-        or os.stat not in getattr(os, "supports_dir_fd", set())
+        or any(function not in getattr(os, "supports_dir_fd", set()) for function in dir_fd_functions)
         or os.stat not in getattr(os, "supports_follow_symlinks", set())
         or os.listdir not in getattr(os, "supports_fd", set())
         or not getattr(os, "O_NOFOLLOW", 0)
         or not getattr(os, "O_DIRECTORY", 0)
     ):
         raise RuntimeError(
-            "Race-resistant workspace backup requires POSIX dir_fd, O_NOFOLLOW, "
-            "O_DIRECTORY and descriptor-based listdir support"
+            "Race-resistant workspace backup/restore requires POSIX dir_fd, O_NOFOLLOW, "
+            "O_DIRECTORY, descriptor-based listdir, and descriptor-relative replace/unlink support"
         )
 
 
@@ -83,6 +85,85 @@ def _open_directory_chain_nofollow(path):
     except Exception:
         os.close(current_fd)
         raise
+
+
+def _open_restore_directory_chain(root_fd, components, root_device, *, create):
+    """Open a destination directory chain relative to root_fd without following links."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    current_fd = os.dup(root_fd)
+    try:
+        for component in components:
+            try:
+                before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                if not create:
+                    os.close(current_fd)
+                    current_fd = None
+                    return None
+                try:
+                    os.mkdir(component, 0o700, dir_fd=current_fd)
+                except FileExistsError:
+                    pass
+                before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+
+            if not stat.S_ISDIR(before.st_mode) or before.st_dev != root_device:
+                raise ValueError("Workspace restore path contains a symlink, non-directory, or mount boundary")
+
+            try:
+                child_fd = os.open(component, flags, dir_fd=current_fd)
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
+                    raise ValueError("Workspace restore directory changed or became a symlink") from None
+                raise
+
+            try:
+                opened = os.fstat(child_fd)
+                after_name = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+                if (
+                    not stat.S_ISDIR(opened.st_mode)
+                    or opened.st_dev != root_device
+                    or _backup_stat_signature(before) != _backup_stat_signature(opened)
+                    or _backup_stat_signature(opened) != _backup_stat_signature(after_name)
+                ):
+                    raise ValueError("Workspace restore directory changed while it was opened")
+            except Exception:
+                os.close(child_fd)
+                raise
+
+            os.close(current_fd)
+            current_fd = child_fd
+        return current_fd
+    except Exception:
+        if current_fd is not None:
+            os.close(current_fd)
+        raise
+
+
+def _assert_restore_directory_attached(workspace_root, root_fd, components, directory_fd, root_device):
+    """Confirm an opened destination directory is still reachable through the workspace path."""
+    current_root_fd = _open_directory_chain_nofollow(workspace_root)
+    try:
+        original_root = os.fstat(root_fd)
+        current_root = os.fstat(current_root_fd)
+        if (original_root.st_dev, original_root.st_ino) != (current_root.st_dev, current_root.st_ino):
+            raise ValueError("Workspace root changed during restore")
+    finally:
+        os.close(current_root_fd)
+
+    current_directory_fd = _open_restore_directory_chain(
+        root_fd, components, root_device, create=False
+    )
+    if current_directory_fd is None:
+        raise ValueError("Workspace restore destination directory was detached")
+    try:
+        original_directory = os.fstat(directory_fd)
+        current_directory = os.fstat(current_directory_fd)
+        if (original_directory.st_dev, original_directory.st_ino) != (
+            current_directory.st_dev, current_directory.st_ino
+        ):
+            raise ValueError("Workspace restore destination directory was replaced")
+    finally:
+        os.close(current_directory_fd)
 
 
 def _validate_backup_component(component):
@@ -327,79 +408,227 @@ class WorkspaceStore:
 
     @_workspace_locked
     def restore_backup(self, content: bytes, *, overwrite: bool = False) -> dict[str, Any]:
-        """Safely restore a workspace ZIP, rejecting traversal, symlinks and oversized archives."""
-        if not isinstance(content, bytes) or not content: raise ValueError("Backup must be non-empty bytes")
-        written=[]; total=0
-        allowed_roots={"projects", "chats", "documents", "monitors"}
-        with zipfile.ZipFile(io.BytesIO(content), "r") as archive:
-            members=archive.infolist()
-            if len(members)>5000: raise ValueError("Backup contains too many entries")
-            seen_paths=set()
-            file_paths=set()
-            normalized_paths=[]
-            for member in members:
-                if "\\" in member.filename:
-                    raise ValueError("Backup paths must use portable forward slashes")
-                name=PurePosixPath(member.filename)
-                if name.is_absolute() or ".." in name.parts or not name.parts or name.parts[0] not in allowed_roots:
-                    raise ValueError("Backup contains an unsafe or unsupported path")
-                for component in name.parts:
-                    stem=component.split(".",1)[0].rstrip(" .").casefold()
-                    if ":" in component or component.endswith(("."," ")) or stem in {
-                        "con","prn","aux","nul",*(f"com{i}" for i in range(1,10)),*(f"lpt{i}" for i in range(1,10)),
-                    }:
-                        raise ValueError("Backup contains a path that is not portable across supported filesystems")
-                normalized=unicodedata.normalize("NFC",name.as_posix()).casefold()
-                if normalized in seen_paths:
-                    raise ValueError("Backup contains duplicate or filesystem-colliding paths")
-                seen_paths.add(normalized)
-                normalized_paths.append((name,normalized,member.is_dir()))
-                if not member.is_dir(): file_paths.add(normalized)
-                mode=(member.external_attr >> 16) & 0o170000
-                if mode==0o120000: raise ValueError("Symbolic links are not permitted in backups")
-                total += member.file_size
-                if total>500_000_000: raise ValueError("Backup expands beyond the 500 MB limit")
-            for name,normalized,is_directory in normalized_paths:
-                if is_directory: continue
-                parent=PurePosixPath()
-                for component in name.parts[:-1]:
-                    parent=parent/component
-                    if unicodedata.normalize("NFC",parent.as_posix()).casefold() in file_paths:
-                        raise ValueError("Backup contains a file/directory path conflict")
-            # Check all destinations and parent components before restoring any member.
-            root=self.root.resolve()
-            for name,_,is_directory in normalized_paths:
-                target=self.root.joinpath(*name.parts)
-                resolved=target.resolve()
-                if root not in resolved.parents and resolved!=root:
-                    raise ValueError("Backup path escapes workspace root")
-                if is_directory:
-                    continue
-                if target.exists() and overwrite and target.is_dir():
-                    raise ValueError("Backup file conflicts with an existing directory")
-                parent=target.parent
-                while parent!=self.root and root in parent.resolve().parents:
-                    if parent.exists() and not parent.is_dir():
-                        raise ValueError("Backup parent conflicts with an existing file")
-                    parent=parent.parent
-            corrupt_member=archive.testzip()
-            if corrupt_member is not None:
-                raise ValueError(f"Backup member failed its CRC check: {corrupt_member}")
-            for member in members:
-                if member.is_dir(): continue
-                target=(self.root / member.filename).resolve()
-                if self.root.resolve() not in target.parents: raise ValueError("Backup path escapes workspace root")
-                if target.exists() and not overwrite: continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                data=archive.read(member)
-                fd,tmp=tempfile.mkstemp(prefix=".restore-",dir=target.parent)
-                try:
-                    with os.fdopen(fd,"wb") as handle: handle.write(data); handle.flush(); os.fsync(handle.fileno())
-                    os.replace(tmp,target)
-                finally:
-                    if os.path.exists(tmp): os.unlink(tmp)
-                written.append(member.filename)
-        return {"restored_files":len(written),"skipped_existing":len(members)-len(written),"paths":written}
+        """Restore a validated ZIP using descriptor-relative, no-follow destination writes."""
+        if not isinstance(content, bytes) or not content:
+            raise ValueError("Backup must be non-empty bytes")
+
+        allowed_roots = {"projects", "chats", "documents", "monitors"}
+        written = []
+        skipped_existing = 0
+        root_fd = _open_directory_chain_nofollow(self.root)
+        root_info = os.fstat(root_fd)
+        root_device = root_info.st_dev
+
+        try:
+            with zipfile.ZipFile(io.BytesIO(content), "r") as archive:
+                members = archive.infolist()
+                if len(members) > _BACKUP_MAX_ENTRIES:
+                    raise ValueError("Backup contains too many entries")
+
+                seen_paths = set()
+                file_paths = set()
+                normalized_paths = []
+                declared_total = 0
+
+                for member in members:
+                    if "\\\\" in member.filename:
+                        raise ValueError("Backup paths must use portable forward slashes")
+                    name = PurePosixPath(member.filename)
+                    if (
+                        name.is_absolute()
+                        or ".." in name.parts
+                        or not name.parts
+                        or name.parts[0] not in allowed_roots
+                    ):
+                        raise ValueError("Backup contains an unsafe or unsupported path")
+
+                    for component in name.parts:
+                        _validate_backup_component(component)
+
+                    normalized = unicodedata.normalize("NFC", name.as_posix()).casefold()
+                    if normalized in seen_paths:
+                        raise ValueError("Backup contains duplicate or filesystem-colliding paths")
+                    seen_paths.add(normalized)
+                    is_directory = member.is_dir()
+                    normalized_paths.append((name, normalized, is_directory))
+                    if not is_directory:
+                        file_paths.add(normalized)
+
+                    mode = (member.external_attr >> 16) & 0o170000
+                    allowed_modes = (0, stat.S_IFDIR) if is_directory else (0, stat.S_IFREG)
+                    if mode not in allowed_modes:
+                        raise ValueError("Backup contains a symlink or unsupported filesystem entry")
+
+                    if member.file_size < 0 or member.file_size > _BACKUP_MAX_BYTES - declared_total:
+                        raise ValueError("Backup expands beyond the 500 MB limit")
+                    declared_total += member.file_size
+
+                for name, normalized, is_directory in normalized_paths:
+                    if is_directory:
+                        continue
+                    parent = PurePosixPath()
+                    for component in name.parts[:-1]:
+                        parent = parent / component
+                        parent_key = unicodedata.normalize("NFC", parent.as_posix()).casefold()
+                        if parent_key in file_paths:
+                            raise ValueError("Backup contains a file/directory path conflict")
+
+                # Validate existing destinations without following links and before writing.
+                for name, _, is_directory in normalized_paths:
+                    parent_fd = _open_restore_directory_chain(
+                        root_fd, name.parts[:-1], root_device, create=False
+                    )
+                    if parent_fd is None:
+                        continue
+                    try:
+                        try:
+                            existing = os.stat(
+                                name.parts[-1], dir_fd=parent_fd, follow_symlinks=False
+                            )
+                        except FileNotFoundError:
+                            continue
+
+                        if is_directory:
+                            if not stat.S_ISDIR(existing.st_mode):
+                                raise ValueError("Backup directory conflicts with an existing non-directory")
+                        else:
+                            if not stat.S_ISREG(existing.st_mode) or existing.st_nlink != 1:
+                                raise ValueError("Backup destination is linked or is not a regular file")
+                    finally:
+                        os.close(parent_fd)
+
+                # Validate every member's CRC and actual expansion before workspace mutation.
+                verified_total = 0
+                for member in members:
+                    if member.is_dir():
+                        continue
+                    actual_size = 0
+                    with archive.open(member, "r") as input_file:
+                        while True:
+                            chunk = input_file.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            actual_size += len(chunk)
+                            verified_total += len(chunk)
+                            if (
+                                actual_size > member.file_size
+                                or verified_total > _BACKUP_MAX_BYTES
+                            ):
+                                raise ValueError("Backup expands beyond its declared size or the 500 MB limit")
+                    if actual_size != member.file_size:
+                        raise ValueError("Backup member size does not match its declared size")
+
+                for member in members:
+                    name = PurePosixPath(member.filename)
+                    if member.is_dir():
+                        directory_fd = _open_restore_directory_chain(
+                            root_fd, name.parts, root_device, create=True
+                        )
+                        if directory_fd is None:
+                            raise ValueError("Workspace restore directory could not be created")
+                        try:
+                            _assert_restore_directory_attached(
+                                self.root, root_fd, name.parts, directory_fd, root_device
+                            )
+                        finally:
+                            os.close(directory_fd)
+                        continue
+
+                    parent_components = name.parts[:-1]
+                    target_name = name.parts[-1]
+                    parent_fd = _open_restore_directory_chain(
+                        root_fd, parent_components, root_device, create=True
+                    )
+                    if parent_fd is None:
+                        raise ValueError("Workspace restore parent directory could not be created")
+
+                    temporary_name = ".restore-" + uuid.uuid4().hex + ".tmp"
+                    temporary_fd = None
+                    try:
+                        try:
+                            existing = os.stat(
+                                target_name, dir_fd=parent_fd, follow_symlinks=False
+                            )
+                        except FileNotFoundError:
+                            existing = None
+
+                        if existing is not None:
+                            if not stat.S_ISREG(existing.st_mode) or existing.st_nlink != 1:
+                                raise ValueError("Backup destination is linked or is not a regular file")
+                            if not overwrite:
+                                skipped_existing += 1
+                                continue
+
+                        flags = (
+                            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                            | getattr(os, "O_CLOEXEC", 0)
+                        )
+                        temporary_fd = os.open(
+                            temporary_name, flags, 0o600, dir_fd=parent_fd
+                        )
+                        actual_size = 0
+                        with archive.open(member, "r") as input_file:
+                            while True:
+                                chunk = input_file.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                actual_size += len(chunk)
+                                if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
+                                    raise ValueError("Backup member grew beyond its validated size")
+                                view = memoryview(chunk)
+                                while view:
+                                    written_bytes = os.write(temporary_fd, view)
+                                    if written_bytes <= 0:
+                                        raise OSError("Short write while restoring workspace backup")
+                                    view = view[written_bytes:]
+
+                        if actual_size != member.file_size:
+                            raise ValueError("Backup member size changed during restore")
+                        os.fsync(temporary_fd)
+                        temporary_info = os.fstat(temporary_fd)
+                        if (
+                            not stat.S_ISREG(temporary_info.st_mode)
+                            or temporary_info.st_nlink != 1
+                            or temporary_info.st_size != actual_size
+                        ):
+                            raise ValueError("Workspace restore temporary file failed integrity checks")
+
+                        _assert_restore_directory_attached(
+                            self.root, root_fd, parent_components, parent_fd, root_device
+                        )
+                        os.replace(
+                            temporary_name,
+                            target_name,
+                            src_dir_fd=parent_fd,
+                            dst_dir_fd=parent_fd,
+                        )
+                        final_info = os.stat(
+                            target_name, dir_fd=parent_fd, follow_symlinks=False
+                        )
+                        if (
+                            not stat.S_ISREG(final_info.st_mode)
+                            or (final_info.st_dev, final_info.st_ino)
+                            != (temporary_info.st_dev, temporary_info.st_ino)
+                        ):
+                            raise ValueError("Restored workspace file changed during atomic placement")
+                        os.fsync(parent_fd)
+                        written.append(member.filename)
+                    finally:
+                        if temporary_fd is not None:
+                            os.close(temporary_fd)
+                        try:
+                            os.unlink(temporary_name, dir_fd=parent_fd)
+                        except FileNotFoundError:
+                            pass
+                        os.close(parent_fd)
+        finally:
+            os.close(root_fd)
+
+        return {
+            "restored_files": len(written),
+            "skipped_existing": skipped_existing,
+            "paths": written,
+        }
 
     @_workspace_locked
     def get_monitor_snapshot(self, monitor_id: str):
