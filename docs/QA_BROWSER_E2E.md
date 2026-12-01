@@ -1,8 +1,8 @@
 # Browser End-to-End QA — Research Workspace
 
-Status: implemented on `automation/qa-e2e-chromium-webkit` (based on `automation/qa-release` @ `e6eb633`), 2026-12-01.
-Scope: the real Streamlit application driven by real browser engines, offline, on Linux.
-For executed results see `TEST_EVIDENCE.md`. Latest CI: [Browser E2E run 46715589057](https://github.com/Gagan71-71/Project/actions/runs/46715589057), where Chromium 159.0.8154.6 and WebKit 27.2 each gave 24 passed and 1 strict xfail. **This suite does not establish release readiness on its own** (see §6).
+Status: integrated on integration/release-candidate-2026-12-01, 2026-12-01.
+Scope: the real Streamlit application driven by real Chromium and WebKit browser engines, offline, on Linux.
+For executed results see TEST_EVIDENCE.md. Latest cross-engine run: https://github.com/Gagan71-71/Project/actions/runs/46747900942, with 26 passed on Chromium and 26 passed on WebKit. Research-map backup is a required passing scenario; no expected failures remain. This suite does not establish release readiness on its own (see §6).
 
 ## 1. Running it
 
@@ -86,7 +86,7 @@ Without `SYCO_BROWSER_E2E=1` the suite is collected and skipped, so `python -m p
 | QA-D4 | A damaged PDF that "extracts" to 0 pages was reported as a successful extraction and could be saved | Fixed: reported as "Extraction failed: … no readable PDF pages" |
 | QA-D5 | Every New Research / Evidence Lab extraction left a copy of the uploaded PDF in the system temp directory | Fixed: temp file removed after extraction |
 | QA-D6 | Research maps and the extraction cache were written beside `app.py` (install directory), not beside the workspace; tests and multiple workspaces shared them | Fixed: stored under the working directory's `data/` |
-| QA-D7 | Research maps (`data/research_maps`) are outside `data/workspace`, so the Settings backup and restore omit them | **Open.** Strict-xfail test. Needs backup/restore allowed-root changes in `workspace_store.py`, which the security workstream owns |
+| QA-D7 | Research maps were outside the workspace backup root | Fixed and verified: maps are stored under data/workspace/research_maps, legacy maps migrate without overwrite, secure restore allows the dedicated root, and both unit and browser backup tests pass |
 | QA-O1 | Leaving a section discards that section's uploaded file (Streamlit removes state for widgets that are not rendered) | Observation; documented in the interrupted-operation test |
 | QA-O2 | The reason an over-limit upload was refused is shown only as a hover tooltip | Observation (Streamlit behaviour) |
 
@@ -108,3 +108,11 @@ Without `SYCO_BROWSER_E2E=1` the suite is collected and skipped, so `python -m p
 
 - The E2E suite exports a bundle from a real saved PDF through the Projects UI, validates the downloaded bundle digest and document SHA-256 values, imports it through the UI, and checks the persisted project artefact.
 - Bundle round-trip coverage complements the unit-level tamper, schema, duplicate-ID, score-status and provenance checks.
+
+
+## Final integrated verification — 2026-12-01
+
+- Release-candidate head: a08f5fd5c710770a90f4bc2b9ac401efd87aabf4.
+- Browser E2E run 46747900942: Chromium 26 passed; WebKit 26 passed.
+- The suite requires research-map backup, verifies migration from the legacy data/research_maps location, tests evidence-bundle export/import and loading imported records into Evidence Lab, and has no xfailed tests.
+- Browser evidence remains Linux-only, offline and based on deterministic synthetic PDFs. It is not native Safari/macOS/Windows or live-service evidence.
