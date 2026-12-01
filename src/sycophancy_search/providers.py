@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
 import requests
-from .secure_egress import configured_public_egress_proxy, validate_public_host
+from .secure_egress import configured_public_egress_proxy, validate_public_host, _strict_urlsplit
 
 UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
 CACHE_PATH = Path(os.getenv("SYCO_SEARCH_CACHE", str(Path.home() / ".sycophancy_search" / "http_cache.sqlite3")))
@@ -103,6 +103,16 @@ def _cache_put(key, payload):
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
     h = {"User-Agent": UA}
     if headers: h.update(headers)
+    # Reject ambiguous raw authorities before Requests can normalize them.
+    raw_parts = _strict_urlsplit(str(url))
+    if (
+        raw_parts.scheme.lower() != "https"
+        or not raw_parts.hostname
+        or raw_parts.username is not None
+        or raw_parts.password is not None
+        or raw_parts.port not in (None, 443)
+    ):
+        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
     request_url = requests.Request("GET", url, params=params).prepare().url
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     parts = urlsplit(request_url)
@@ -116,7 +126,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
             _REQUEST_EVENTS.append(event)
             return hit
-    if parts.scheme.lower() != "https" or host not in ALLOWED_PROVIDER_HOSTS or parts.port not in (None, 443) or parts.username or parts.password:
+    if parts.scheme.lower() != "https" or host not in ALLOWED_PROVIDER_HOSTS or parts.port not in (None, 443) or parts.username is not None or parts.password is not None:
         event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
                       "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
         _REQUEST_EVENTS.append(event)
