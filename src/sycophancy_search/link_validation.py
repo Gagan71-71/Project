@@ -5,7 +5,7 @@ metadata is checked independently; landing-page reachability uses only an
 explicitly configured public egress proxy. Network failures are unknown.
 """
 from __future__ import annotations
-import os, re, time, ipaddress, socket, requests
+import os, re, time, requests
 from difflib import SequenceMatcher
 from urllib.parse import quote, urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 
@@ -37,25 +37,24 @@ def redact_url(url):
         return "[URL REDACTED]"
 
 def _public_https_url(url):
-    """Validate a URL before handing it to an explicitly managed egress proxy."""
-    from urllib.parse import urlsplit
-    try:
-        parts=urlsplit(str(url))
-        if parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password:
-            return None
-        if parts.port not in (None,443): return None
-        host=parts.hostname.rstrip(".").lower()
-        try:
-            ip=ipaddress.ip_address(host)
-            if not ip.is_global: return None
-        except ValueError:
-            answers=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
-            addresses={ipaddress.ip_address(item[4][0]) for item in answers}
-            if not addresses or any(not address.is_global for address in addresses): return None
-        return parts
-    except (ValueError, OSError, UnicodeError):
-        return None
+    """Validate URLs with the shared strict parser and public-DNS policy.
 
+    This helper is used before every initial request and redirect hop. Keeping
+    parsing and DNS policy shared with managed clients prevents parser drift
+    between the URL checked here and the URL later handed to Requests.
+    """
+    from .secure_egress import SecureEgressError, _strict_urlsplit, validate_public_host
+    try:
+        parts = _strict_urlsplit(str(url))
+        if (parts.scheme.lower() != "https" or not parts.hostname or
+                parts.username is not None or parts.password is not None or
+                parts.port not in (None, 443)):
+            return None
+        host = parts.hostname.rstrip(".").lower()
+        validate_public_host(host, 443)
+        return parts
+    except (SecureEgressError, ValueError, OSError, UnicodeError):
+        return None
 def clean_doi(value):
     s=str(value or "").strip()
     s=re.sub(r"^https?://(dx\.)?doi\.org/","",s,flags=re.I)
