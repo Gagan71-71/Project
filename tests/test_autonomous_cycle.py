@@ -68,6 +68,25 @@ def test_agent_command_requires_no_network_container_and_only_workspace_mount(tm
     assert command[-2:]==["agent","--safe"]
 
 
+def test_agent_container_runs_as_unprivileged_host_identity(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.os, "getuid", lambda: 1001, raising=False)
+    monkeypatch.setattr(runner.os, "getgid", lambda: 1002, raising=False)
+    command=runner.container_agent_command("docker","research-agent@sha256:"+"c"*64,["agent"],tmp_path)
+    user_index=command.index("--user")
+    assert command[user_index+1]=="1001:1002"
+
+
+def test_agent_container_refuses_root_host_identity(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner.os, "getuid", lambda: 0, raising=False)
+    monkeypatch.setattr(runner.os, "getgid", lambda: 0, raising=False)
+    try:
+        runner.container_agent_command("docker","research-agent@sha256:"+"d"*64,["agent"],tmp_path)
+    except ValueError as exc:
+        assert "non-root host identity" in str(exc)
+    else:
+        raise AssertionError("root container execution was accepted")
+
+
 def test_agent_image_must_be_content_pinned_and_mount_path_unambiguous(tmp_path):
     valid="research-agent@sha256:"+"b"*64
     assert runner.container_agent_command("docker",valid,["agent"],tmp_path)[-2] == valid
