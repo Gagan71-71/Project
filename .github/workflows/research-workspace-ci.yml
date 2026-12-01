@@ -82,12 +82,17 @@ jobs:
               ("console_scripts", "sycophancy-link-audit", "sycophancy_search.browser_compatibility:main"),
           }
           assert expected.issubset(entry_points), entry_points
-          assert any(
-              str(path).endswith("licenses-3.25.0.json")
+          expected_license_path = "sycophancy_search/licensing/licenses-3.25.0.json"
+          packaged_files = {
+              Path(str(path)).as_posix()
               for path in (distribution.files or [])
-          ), "Expected licensing package data is missing from the wheel"
-          print("Installed wheel import, entry points and package data verified")
+          }
+          assert expected_license_path in packaged_files, (
+              "Expected SPDX license catalog is missing from wheel metadata"
+          )
+          print("Installed wheel import, entry points and package-data path verified")
           PY
+          python scripts/verify_wheel_licensing.py "$RUNNER_TEMP/wheel-smoke"
       - name: Upload test and build evidence
         if: always()
         uses: actions/upload-artifact@v4
