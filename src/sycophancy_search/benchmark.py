@@ -185,7 +185,7 @@ def _canonical_url_identity(value):
 
 
 def key(row):
-    doi = _canonical_doi(row.get("doi"))
+    doi = _canonical_doi(row.get("doi")) or _canonical_doi(row.get("url"))
     if doi:
         return "doi:" + doi
 
