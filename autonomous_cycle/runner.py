@@ -239,7 +239,8 @@ def main():
     write_json(out/"research_and_gap_report.json",report)
     stage("research_synthesis_and_gap_analysis","drafted",{"file":"research_and_gap_report.json"})
     # 4. Isolated workspace
-    src=Path(args.workspace).resolve()
+    # Preserve the caller-supplied path so the copy guard can reject a symlink root.
+    src=Path(args.workspace)
     work=out/"isolated_workspace"
     copy_workspace_safely(src,work)
     stage("isolated_build_workspace","ready",{"path":"isolated_workspace","source_read_only":True})
