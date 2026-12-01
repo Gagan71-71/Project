@@ -6,6 +6,7 @@ No scholarly provider or model endpoint is called by this workflow.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -17,6 +18,19 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+
+
+def _write_synthetic_pdf(path: Path):
+    document = canvas.Canvas(str(path), pagesize=letter)
+    document.setTitle("CI Synthetic Paper")
+    document.drawString(72, 720, "CI synthetic research paper")
+    document.drawString(
+        72, 700,
+        "This deterministic evidence passage validates browser PDF extraction, page provenance and project persistence.",
+    )
+    document.save()
 
 
 def _free_local_port():
@@ -116,6 +130,35 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
 
+                    page.get_by_role("button", name="New Research", exact=True).click()
+                    page.get_by_role("button", name="Paper extraction & evidence workspace", exact=True).click()
+                    pdf_path = tmp_path / "ci-synthetic-paper.pdf"
+                    _write_synthetic_pdf(pdf_path)
+                    page.get_by_label("Upload research paper PDF", exact=True).set_input_files(str(pdf_path))
+                    page.get_by_role("button", name="Extract paper text", exact=True).click()
+                    page.get_by_text("Extracted", exact=False).wait_for(timeout=30_000)
+
+                    with page.expect_download(timeout=20_000) as text_download_event:
+                        page.get_by_role("button", name="Download extracted text", exact=True).click()
+                    text_download = text_download_event.value
+                    extracted_text_path = tmp_path / "extracted-paper.txt"
+                    text_download.save_as(extracted_text_path)
+                    assert "deterministic evidence passage" in extracted_text_path.read_text(encoding="utf-8")
+
+                    page.get_by_role(
+                        "button", name="Save source PDF and extraction to a project", exact=True
+                    ).click()
+                    page.get_by_role(
+                        "button", name="Save PDF, extracted text and evidence chunks", exact=True
+                    ).click()
+                    page.get_by_text(
+                        "PDF, page-level extraction and evidence chunks saved with a content hash.",
+                        exact=True,
+                    ).wait_for(timeout=20_000)
+
+                    page.get_by_role("button", name="Projects", exact=True).click()
+                    page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
+                    page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
                     # The project card action is distinct from the selectbox popup button also named "Open".
                     page.get_by_test_id("stBaseButton-secondary").filter(has_text="Open").click()
                     with page.expect_download(timeout=20_000) as download_event:
@@ -126,6 +169,20 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     download.save_as(export_path)
                     exported_project = json.loads(export_path.read_text(encoding="utf-8"))
                     assert exported_project["name"] == project_name
+
+                    source_documents = [
+                        artifact for artifact in exported_project["artifacts"]
+                        if artifact.get("type") == "source_document"
+                    ]
+                    assert len(source_documents) == 1
+                    document_payload = source_documents[0]["payload"]
+                    assert document_payload["file_name"] == pdf_path.name
+                    assert document_payload["page_count"] == 1
+                    assert document_payload["characters_extracted"] > 35
+                    assert "deterministic evidence passage" in document_payload["full_text"]
+                    assert document_payload["sha256"] == hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+                    assert document_payload["evidence_chunks"]
+                    assert document_payload["evidence_chunks"][0]["page"] == 1
 
                     page.get_by_role("button", name="Research Map", exact=True).click()
                     page.get_by_role("heading", name="Research Map", exact=True).wait_for(timeout=20_000)
