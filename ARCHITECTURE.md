@@ -31,10 +31,17 @@ Research question → provider retrieval → ranking/interpretation → project 
 - Backup restore validates member CRCs before writing, rejects duplicate normalized paths and requires portable forward-slash paths to avoid partial restores and cross-platform path ambiguity.
 
 ## Persistence
-Workspace root contains `projects/`, `chats/`, `documents/` and `monitors/`. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.
+Workspace root contains `projects/`, `chats/`, `documents/`, `monitors/` and project-scoped `research_maps/<project-id>/` data. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.
 
 ### Evidence and backup boundary audit (2026-11-30)
 Model-assisted PRI/IASR receives passage-bearing evidence units only; title metadata lacking a passage locator is excluded from claim grounding. Duplicate papers are checked using canonical DOI/OpenAlex identities. Workspace backup refuses symlinks. Restore validates portable path names and collisions, checks archive integrity, and preflights destination conflicts before writing. This reduces local integrity risks but does not make filesystem writes transactional against external concurrent mutation or establish native-platform behavior.
 
 ### Managed outbound requests (2026-11-30)
 Provider, model, metadata, citation and link-audit requests use managed HTTPS transport requiring `SYCO_PUBLIC_EGRESS_PROXY`, with `trust_env=False`, bounded bodies and disabled automatic redirects. Exact allowlists apply to fixed provider/registry clients; redirects requiring browser/citation traversal are checked one hop at a time. Local DNS is checked for public answers, but the connection is resolved by the proxy and is not pinned to the checked answer. The proxy must enforce destination policy at connect time. Current tests verify routing through a controlled local proxy, not the enforcement behavior of a real egress gateway.
+
+
+### Evidence bundle and research-map recovery integration (2026-12-01)
+
+Project source-document evidence can be exported from the Projects UI as a versioned, deterministic evidence bundle. The bundle preserves stable evidence identity, document digest, DOI/URL identity, page and character offsets, exact passage hash, extraction provenance, retrieval method/rank and score availability. Import validates the full canonical digest and each record before storing a separate project artefact. It does not authenticate the exporter or establish scientific validity.
+
+Research maps now live beneath the workspace root so the existing descriptor-relative backup traversal includes them. Restore permits the dedicated research_maps root while retaining the same portable-path, no-follow, CRC/size preflight, destination conflict, rollback and interrupted-transaction controls. Project-name uniqueness is enforced by WorkspaceStore under the workspace lock.
