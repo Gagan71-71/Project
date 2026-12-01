@@ -453,18 +453,20 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         calls.append((command, kwargs))
-        assert_host_cli_home(kwargs)
         if command[1] == "run":
             cidfile = Path(command[command.index("--cidfile") + 1])
             control_file.append(cidfile)
+            assert_host_cli_home(kwargs)
             assert command[command.index("--label") + 1].startswith("autonomous-cycle-")
             cidfile.write_text(container_id)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"], output="partial agent output")
         if command[1] == "ps":
+            assert_host_cli_home(kwargs)
             ps_calls += 1
             stdout = container_id + "\n" if ps_calls == 1 else ""
             return subprocess.CompletedProcess(command, 0, stdout=stdout)
         if command[1] == "kill":
+            assert_host_cli_home(kwargs)
             assert command[-1] == container_id
             return subprocess.CompletedProcess(command, 0, stdout=container_id)
         raise AssertionError(f"Unexpected runtime command: {command}")
