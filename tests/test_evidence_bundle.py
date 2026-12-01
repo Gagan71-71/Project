@@ -236,6 +236,9 @@ def test_workspace_project_evidence_exports_with_stored_document_identity(tmp_pa
     assert all(r["provenance"]["project_id"] == project["id"] for r in bundle["records"])
     assert {r["document"]["document_sha256"] for r in bundle["records"]} == {digest}
     assert {r["location"]["page"] for r in bundle["records"]} == {1}
+    assert all(r["location"]["char_start"] is not None for r in bundle["records"])
+    assert all(r["location"]["char_end"] > r["location"]["char_start"] for r in bundle["records"])
+    assert {r["location"]["offset_unit"] for r in bundle["records"]} == {"unicode_code_points"}
     assert import_evidence_bundle(bundle)["content_sha256"] == bundle["content_sha256"]
 
 
