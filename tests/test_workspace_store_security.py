@@ -375,3 +375,13 @@ def test_legacy_research_maps_migrate_into_workspace_backup_root(tmp_path):
     import zipfile
     with zipfile.ZipFile(io.BytesIO(store.create_backup())) as archive:
         assert f"research_maps/{project['id']}/{legacy_map.name}" in archive.namelist()
+
+
+def test_default_research_map_store_path_is_inside_workspace(tmp_path, monkeypatch):
+    from pathlib import Path
+    from sycophancy_search.research_map.store import ResearchMapStore
+
+    monkeypatch.chdir(tmp_path)
+    store = ResearchMapStore()
+    assert store.directory == Path("data/workspace/research_maps")
+    assert store.directory.is_dir()
