@@ -235,13 +235,18 @@ def test_map_document_marks_truncated_quote_with_exact_page_offsets(tmp_path):
         "The intervention improved outcomes across the measured treatment groups "
         "and the prespecified follow-up period " * 4
     )
-    make_pdf(pdf, [long_passage])
+    from textwrap import wrap
+
+    # ReportLab drawString does not wrap text; keep each rendered line inside
+    # the page so the fixture tests passage truncation rather than PDF clipping.
+    make_pdf(pdf, wrap(long_passage, width=70))
     result = map_document(
         pdf, "intervention outcomes", ocr_if_needed=False, context_chars=100
     )
     passage = result["candidate_passages"][0]
     page_text = result["pages"][0]["text"]
 
+    assert len(page_text) > 100
     assert passage["quote_truncated"] is True
     assert len(passage["quote"]) == 100
     assert page_text[passage["quote_start_char"]:passage["quote_end_char"]] == passage["quote"]
