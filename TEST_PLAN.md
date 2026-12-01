@@ -77,10 +77,11 @@
 
 - Run a fixture-driven integrity benchmark test using one Engine, one Consensus and one Scopus CSV row. The default harness must remain offline, emit explicit `not_tested` states, preserve source fixture bytes, and write only to a caller-selected output directory.
 - Verify the benchmark's external registry/URL path is reachable only when `--live` is explicitly supplied; use a stub in the test, not live network access.
-- Run a real Playwright-managed Chromium workflow against a temporary Streamlit server: all eight navigation sections, project creation, persistence after browser reload, JSON export content, and Research Map navigation. Keep provider/model calls out of this test.
+- Run the same real Streamlit workflow in Playwright-managed Chromium and WebKit: all eight navigation sections, project creation, synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup and restore into a clean workspace, and restored PDF SHA-256 verification. Keep provider/model calls out of this test.
+- Capture browser console errors, page errors, failed requests and HTTP error responses with URL query strings redacted; save a Playwright trace for each engine and a screenshot when a browser workflow fails. Upload diagnostics with the JUnit and wheel evidence.
 - In every Python 3.11/3.12/3.13 CI matrix job, compile all application/test sources, build the wheel, verify ZIP integrity, install it into an isolated target directory, import the installed package from that target, and assert both console entry points and required licensing package data are present.
 - Keep GitHub Actions permissions at `contents: read`; retain JUnit and wheel artifacts for seven days. CI pass claims require inspection of all matrix jobs and their relevant logs.
-- This browser workflow is a CI integration smoke, not the full product acceptance workflow. Upload-to-extraction, provider-backed search, full evidence review, backup recovery, WebKit, native OS launch and external services remain separate validations.
+- This browser workflow is a deterministic Linux CI integration acceptance path for the covered synthetic data and local workspace operations. It does not establish provider-backed search, live model behavior, representative PDF/OCR accuracy, native macOS/Windows launch, or external-service acceptance.
 
 
 ## QA browser backup/restore acceptance (2026-12-01)
@@ -88,3 +89,12 @@
 - Extend the Playwright Chromium workflow after the synthetic PDF upload/extraction/save and same-workspace process restart: download a complete workspace ZIP from Settings, verify archive CRC plus project-manifest and original-PDF entries, and restore through the Settings uploader into a separate clean workspace directory.
 - After restore, reload the app, open the restored project, export its JSON, verify the source-document artifact and stored path, then compare the restored PDF bytes and SHA-256 against the original synthetic upload.
 - Keep this test offline and deterministic. It validates the Linux/Chromium application workflow only; it does not close WebKit, native macOS/Windows, live provider/model, container-runtime or expert scientific validation.
+
+
+## QA cross-engine browser diagnostics and CI runtime — 2026-12-01
+
+- Parameterize the full temporary-Streamlit Playwright workflow across Chromium and WebKit; do not infer WebKit compatibility from Chromium results.
+- Start tracing at browser-context scope so navigation, upload, extraction, persistence, restart, backup and restore are represented in each engine's trace.
+- Record console errors, page exceptions, failed requests and HTTP error responses. Redact URL query strings and common credential-shaped values before writing diagnostic JSON.
+- Save a screenshot on failure and a trace for each engine; upload both under the per-version CI evidence artifact.
+- Use current Node 24 GitHub Actions releases and disable persisted checkout credentials because the test/build job does not need Git authentication. Keep workflow permissions at contents: read.

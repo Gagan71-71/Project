@@ -45,11 +45,19 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 | G-25 | Autonomous container security properties lack runtime evidence | Execution security | Open / environment-blocked | Docker and Podman are absent; image digest, network isolation, read-only root, capabilities, no-new-privileges, resource and mount constraints need runtime verification. |
 | G-26 | Research-quality metrics lack independent labels | Scientific validity | Open / dataset-blocked | Existing 12-row labels are provisional and not independently adjudicated; no precision/recall/nDCG or agreement scores are reported. Requires qualified annotators and a versioned protocol/dataset. |
 | G-27 | Real PDF extraction accuracy lacks representative corpus and OCR runtime | Document integrity | Open / corpus-blocked | PyMuPDF is installed and synthetic fixtures pass, but no lawful representative ground-truth corpus or Tesseract runtime is present. Synthetic fixtures are not accuracy evidence. |
-| G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified | Local Streamlit workspace and Access & Evidence navigation rendered. Managed browser binaries, Chromium/WebKit workflow automation and Windows/native installer environments are unavailable. |
+| G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified — Linux Chromium CI | GitHub Actions run #208 verified the synthetic Chromium workflow end to end: all eight sections, PDF upload/extraction/evidence save, process restart, project export, workspace backup/restore into a clean workspace and restored PDF SHA-256. WebKit CI coverage is being added; native macOS/Windows launch and filesystem behavior remain unverified. |
 
 ## QA / integration / release follow-up — 2026-12-01
 
 - The CI workflow's Playwright Chromium Streamlit navigation/project-persistence/export smoke and installed-wheel packaging check passed in GitHub Actions run 46589602502 on 2026-12-01: Python 3.11, 3.12 and 3.13 each completed 441 tests successfully; compile, wheel build, isolated install, entry-point and package-data checks also passed.
-- G-28 remains open: the new CI smoke does not cover the full upload-to-extraction/evidence/recovery workflow, WebKit, native macOS/Windows launch, or browser behavior on user machines.
+- Run #208 now verifies the full synthetic upload-to-extraction/evidence/process-restart/backup/restore workflow in Linux Chromium. G-28 remains partially open for WebKit CI, native macOS/Windows launch and filesystem behavior, and user-machine acceptance.
 - G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation; no live requests or credentials are used by the new benchmark/browser tests.
 - G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain open pending independent expert-labelled scientific validation.
+
+
+## QA cross-engine follow-up — 2026-12-01
+
+- Chromium full-workflow evidence is recorded in `TEST_EVIDENCE.md` for run #208: 456 passed per Python version, including synthetic PDF extraction, evidence persistence, process restart, backup/restore and restored-byte/SHA-256 checks.
+- WebKit execution and browser diagnostics are being added to the same least-privilege CI job. They remain unverified until a completed GitHub Actions run has all three Python matrix jobs green.
+- G-28 remains open for native macOS/Windows launch and filesystem semantics; Linux Chromium or WebKit does not establish native platform compatibility.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains runtime-blocked. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation.

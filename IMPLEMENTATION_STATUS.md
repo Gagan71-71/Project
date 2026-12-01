@@ -123,7 +123,14 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 | Area | Code-level status | Evidence / limitation |
 |---|---|---|
 | Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests passed in all three CI versions (included in 441 passing tests per version). |
-| Browser integration | Added | Playwright-managed Chromium workflow passed in all three CI versions: eight Streamlit sections, project creation, persistence after reload, JSON export and Research Map navigation. No provider/model requests are part of the test. |
+| Browser integration | Linux Chromium workflow verified | Run #208 passed in all three Python versions; covers eight Streamlit sections, synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup/restore into a clean workspace and restored PDF SHA-256. No provider/model requests are made. |
 | Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
 | CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
-| Full product/browser acceptance | Open | Upload/extract/evidence/recovery flow, WebKit, native macOS/Windows and external-provider/model behavior are not covered by this bounded CI smoke. |
+| Full product/browser acceptance | Partially verified | Linux Chromium synthetic upload/extract/evidence/restart/backup/restore is verified by run #208. WebKit is being added to CI; native macOS/Windows, live provider/model, representative PDF/OCR and external acceptance remain open. |
+
+
+## QA cross-engine and diagnostic follow-up — 2026-12-01
+
+- **Verified:** GitHub Actions run #208 passed 456 tests on Python 3.11, 3.12 and 3.13; the Playwright Chromium test completed the synthetic upload, extraction, evidence persistence, process restart, project export, workspace backup/restore and restored source-byte/SHA-256 checks. Compile, wheel build, isolated install, entry points and SPDX catalog validation passed.
+- **In progress:** Extend the same deterministic workflow to WebKit and persist browser traces, failure screenshots, console/page errors, failed requests and HTTP error diagnostics as CI artifacts. Do not mark WebKit complete until the new matrix run is inspected.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.

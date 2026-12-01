@@ -32,9 +32,11 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -42,13 +44,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr
       - name: Run full regression and browser workflow suite
         env:
           DISABLE_EMBEDDINGS: "1"
           SYCO_BROWSER_E2E: "1"
+          SYCO_BROWSER_ARTIFACT_DIR: test-results/browser-artifacts
         run: |
           mkdir -p test-results
           python -m pytest -q --junitxml=test-results/junit.xml
@@ -95,7 +98,7 @@ jobs:
           python scripts/verify_wheel_licensing.py "$RUNNER_TEMP/wheel-smoke"
       - name: Upload test and build evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: research-workspace-python-${{ matrix.python-version }}-evidence
           path: |

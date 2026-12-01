@@ -1,7 +1,7 @@
 """Playwright smoke for the real Streamlit navigation and local workspace flow.
 
 The test is enabled in CI by SYCO_BROWSER_E2E=1. Local runs skip unless the
-operator explicitly opts in and has installed the managed Chromium browser.
+operator explicitly opts in and has installed the managed Chromium and WebKit browsers.
 No scholarly provider or model endpoint is called by this workflow.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from reportlab.lib.pagesizes import letter
@@ -70,7 +71,8 @@ def _stop_streamlit(process):
         process.wait(timeout=10)
 
 
-def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
+@pytest.mark.parametrize("browser_name", ("chromium", "webkit"))
+def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path, browser_name):
     if os.environ.get("SYCO_BROWSER_E2E") != "1":
         pytest.skip("Set SYCO_BROWSER_E2E=1 to run the full Streamlit browser workflow")
 
@@ -112,9 +114,75 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
         try:
             _wait_for_streamlit(process, health_url, log_path)
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
+                browser = getattr(playwright, browser_name).launch(headless=True)
+                context = browser.new_context(accept_downloads=True)
+                artifact_dir = Path(
+                    os.environ.get("SYCO_BROWSER_ARTIFACT_DIR", tmp_path / "browser-artifacts")
+                )
+                artifact_dir.mkdir(parents=True, exist_ok=True)
+                trace_path = artifact_dir / f"{browser_name}-trace.zip"
+                screenshot_path = artifact_dir / f"{browser_name}-failure.png"
+                diagnostics_path = artifact_dir / f"{browser_name}-diagnostics.json"
+                diagnostics = {
+                    "browser": browser_name,
+                    "console_errors": [],
+                    "page_errors": [],
+                    "failed_requests": [],
+                    "http_errors": [],
+                }
+
+                def _safe_url(raw_url):
+                    parsed = urlsplit(raw_url)
+                    host = parsed.hostname or ""
+                    try:
+                        port_number = parsed.port
+                    except ValueError:
+                        port_number = None
+                    if port_number is not None:
+                        host = f"{host}:{port_number}"
+                    return f"{parsed.scheme}://{host}{parsed.path}"
+
+                def _safe_text(value):
+                    message = str(value)
+                    message = re.sub(
+                        r"(https?://[^\s?#]+)\?[^\s#]*",
+                        r"\1?[redacted]",
+                        message,
+                    )
+                    message = re.sub(
+                        r"(?i)\b(authorization|api[_-]?key|token|secret)\b(\s*[:=]\s*)[^\s,;]+",
+                        r"\1\2[redacted]",
+                        message,
+                    )
+                    return message[:2000]
+
+                def _observe(page):
+                    page.on(
+                        "console",
+                        lambda message: diagnostics["console_errors"].append(_safe_text(message.text))
+                        if message.type == "error" else None,
+                    )
+                    page.on("pageerror", lambda error: diagnostics["page_errors"].append(_safe_text(error)))
+                    page.on(
+                        "requestfailed",
+                        lambda request: diagnostics["failed_requests"].append({
+                            "url": _safe_url(request.url),
+                            "failure": _safe_text(request.failure or "unknown"),
+                        }),
+                    )
+                    page.on(
+                        "response",
+                        lambda response: diagnostics["http_errors"].append({
+                            "url": _safe_url(response.url),
+                            "status": response.status,
+                        }) if response.status >= 400 else None,
+                    )
+
+                page = None
                 try:
-                    page = browser.new_page()
+                    context.tracing.start(screenshots=True, snapshots=True, sources=True)
+                    page = context.new_page()
+                    _observe(page)
                     page.goto(base_url, wait_until="domcontentloaded", timeout=60_000)
                     page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
 
@@ -240,7 +308,8 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     )
                     _wait_for_streamlit(process, recovery_health_url, log_path)
 
-                    page = browser.new_page()
+                    page = context.new_page()
+                    _observe(page)
                     page.goto(recovery_base_url, wait_until="domcontentloaded", timeout=60_000)
                     page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
 
@@ -330,7 +399,8 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     )
                     _wait_for_streamlit(process, restore_health_url, log_path)
 
-                    page = browser.new_page()
+                    page = context.new_page()
+                    _observe(page)
                     page.goto(restore_base_url, wait_until="domcontentloaded", timeout=60_000)
                     page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
                     page.get_by_role("button", name="Settings", exact=True).click()
@@ -383,7 +453,22 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     restored_bytes = restored_document_path.read_bytes()
                     assert restored_bytes == pdf_path.read_bytes()
                     assert hashlib.sha256(restored_bytes).hexdigest() == restored_payload["sha256"]
+                except Exception:
+                    if page is not None and not page.is_closed():
+                        try:
+                            page.screenshot(path=str(screenshot_path), full_page=True)
+                        except Exception as screenshot_error:
+                            diagnostics["screenshot_error"] = _safe_text(screenshot_error)
+                    raise
                 finally:
+                    try:
+                        context.tracing.stop(path=str(trace_path))
+                    except Exception as trace_error:
+                        diagnostics["trace_error"] = _safe_text(trace_error)
+                    diagnostics_path.write_text(
+                        json.dumps(diagnostics, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8",
+                    )
                     browser.close()
         finally:
             _stop_streamlit(process)
