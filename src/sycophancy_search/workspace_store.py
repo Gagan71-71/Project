@@ -376,6 +376,43 @@ class WorkspaceStore:
             item={**item,"id":_id("saved"),"saved_at":_now()}; p["saved_items"].append(item)
             p["events"].append({"type":"item_saved","item_id":item["id"],"at":_now()})
         self.update_project(p); return p
+
+    @_workspace_locked
+    def migrate_legacy_research_maps(self) -> int:
+        """Move pre-workspace research maps under the backup root without overwriting data."""
+        legacy_root = self.root.parent / "research_maps"
+        target_root = self.root / "research_maps"
+        if legacy_root.is_symlink():
+            raise ValueError("Legacy research-map directory cannot be a symlink")
+        if not legacy_root.exists():
+            return 0
+        if not legacy_root.is_dir():
+            raise ValueError("Legacy research-map path is not a directory")
+        if target_root.is_symlink():
+            raise ValueError("Workspace research-map directory cannot be a symlink")
+        if target_root.exists():
+            if not target_root.is_dir():
+                raise ValueError("Workspace research-map path is not a directory")
+            if any(target_root.iterdir()):
+                raise ValueError(
+                    "Both legacy and workspace research-map directories contain data; "
+                    "automatic migration refused to overwrite either directory"
+                )
+            target_root.rmdir()
+        for entry in legacy_root.rglob("*"):
+            if entry.is_symlink():
+                raise ValueError(
+                    f"Legacy research-map migration refuses symlinks: {entry.relative_to(legacy_root)}"
+                )
+            if not (entry.is_file() or entry.is_dir()):
+                raise ValueError("Legacy research-map directory contains an unsupported filesystem entry")
+        file_count = sum(1 for entry in legacy_root.rglob("*") if entry.is_file())
+        target_root.parent.mkdir(parents=True, exist_ok=True)
+        # Both paths are beneath the same data directory. Rename preserves bytes
+        # and metadata atomically without copying or following file links.
+        os.replace(legacy_root, target_root)
+        return file_count
+
     @_workspace_locked
     def create_backup(self) -> bytes:
         """Create a portable ZIP using descriptor-anchored, no-follow traversal."""
