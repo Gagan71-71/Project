@@ -150,5 +150,26 @@ class ProviderTests(unittest.TestCase):
             validate.assert_not_called()
 
 
+
+    def test_provider_request_rejects_ambiguous_raw_authorities_before_dns_or_session(self):
+        from sycophancy_search.providers import _request
+
+        invalid_urls = (
+            "https://@api.openalex.org/works",
+            "https://api.openalex.org%2e.attacker.org/works",
+            "https://api.openalex.org\\attacker.org/works",
+        )
+        with patch("sycophancy_search.providers.requests.Session") as factory, \
+             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for url in invalid_urls:
+                with self.subTest(url=url):
+                    with self.assertRaises(RuntimeError):
+                        _request(url, cache=False)
+
+            factory.assert_not_called()
+            validate.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
