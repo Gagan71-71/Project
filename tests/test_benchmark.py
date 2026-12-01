@@ -174,4 +174,25 @@ class BenchmarkTests(unittest.TestCase):
                     valid,
                 )
 
+
+    def test_url_only_doi_resolver_precedes_generic_url_identity(self):
+        from sycophancy_search.benchmark import key
+
+        expected = "doi:10.1000/abc"
+        resolver_urls = (
+            "https://doi.org/10.1000/ABC",
+            "https://dx.doi.org/10.1000/ABC?source=fixture#references",
+        )
+        for resolver_url in resolver_urls:
+            with self.subTest(resolver_url=resolver_url):
+                self.assertEqual(key({"url": resolver_url}), expected)
+
+        self.assertEqual(
+            key({
+                "doi": "not-a-doi",
+                "url": "https://dx.doi.org/10.1000/ABC",
+            }),
+            expected,
+        )
+
 if __name__ == "__main__": unittest.main()
