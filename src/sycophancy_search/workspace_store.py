@@ -765,6 +765,7 @@ class WorkspaceStore:
                                     target_name, backup_name,
                                     src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
                                 )
+                                os.fsync(parent_fd)
                                 backup_info = os.stat(
                                     backup_name, dir_fd=parent_fd, follow_symlinks=False
                                 )
@@ -945,6 +946,9 @@ class WorkspaceStore:
                         )
                     except FileNotFoundError:
                         continue
+                    except OSError:
+                        cleanup_pending.append(backup_name)
+                        continue
                     if _restore_identity(backup_info) != entry["backup_identity"]:
                         cleanup_pending.append(backup_name)
                         continue
@@ -965,9 +969,6 @@ class WorkspaceStore:
                         marker_active = False
                     except OSError:
                         cleanup_pending.append(marker_name)
-
-                for entry in rollback_entries:
-                    os.close(entry["parent_fd"])
 
                 result = {
                     "restored_files": len(written),
