@@ -212,13 +212,13 @@ def main(argv=None):
         args.output_dir / "three_way_integrity_audit.csv",
         index=False,
         encoding="utf-8",
-        lineterminator="\\n",
+        lineterminator="\n",
     )
     summary_frame.to_csv(
         args.output_dir / "three_way_integrity_summary.csv",
         index=False,
         encoding="utf-8",
-        lineterminator="\\n",
+        lineterminator="\n",
     )
 
     print(summary_frame.to_string(index=False))
