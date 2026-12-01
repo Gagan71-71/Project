@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Auditable research -> validate -> build -> test -> benchmark -> local publish cycle."""
 from __future__ import annotations
-import argparse, csv, datetime as dt, errno, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, time, urllib.parse
+import argparse, csv, datetime as dt, errno, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, time, urllib.parse, uuid
 from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
@@ -372,6 +372,142 @@ def container_agent_command(runtime, image, command, workspace):
             "--security-opt=no-new-privileges","--pids-limit=256","--memory=4g","--cpus=2",
             "--tmpfs","/tmp:rw,nosuid,nodev,size=1g","--mount",f"type=bind,src={workspace},dst=/workspace,rw",
             "--workdir","/workspace",image,*command]
+def _read_container_id_at(directory_fd):
+    """Read a runtime-written container ID without following a cidfile symlink."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open("container.id", flags, dir_fd=directory_fd)
+    except OSError:
+        return ""
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            return ""
+        value = os.read(fd, 256).decode("ascii").strip()
+    except (OSError, UnicodeError):
+        return ""
+    finally:
+        os.close(fd)
+    return value if re.fullmatch(r"[0-9a-f]{12,64}", value) else ""
+
+
+def _runtime_cli(runtime, args, cwd, env):
+    """Run a bounded, shell-free Docker/Podman control command."""
+    try:
+        return subprocess.run(
+            [runtime, *args],
+            shell=False,
+            cwd=cwd,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _runtime_container_ids(runtime, label, cwd, env):
+    """Return all IDs carrying this invocation's unique label, or None on uncertainty."""
+    result = _runtime_cli(
+        runtime, ["ps", "--all", "--quiet", "--filter", f"label={label}"], cwd, env
+    )
+    if result is None or result.returncode != 0:
+        return None
+    output = result.stdout or ""
+    if isinstance(output, bytes):
+        output = output.decode("utf-8", "replace")
+    ids = [line.strip() for line in output.splitlines() if line.strip()]
+    if any(not re.fullmatch(r"[0-9a-f]{12,64}", value) for value in ids):
+        return None
+    return list(dict.fromkeys(ids))
+
+
+def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs):
+    """Run a container and stop it if the client-side timeout expires.
+
+    Docker/Podman may leave the daemon-side container running after the CLI is
+    killed by subprocess.run(timeout=...). A unique label plus cidfile lets the
+    host find and stop that exact invocation. If cleanup cannot be confirmed,
+    return a distinct failure code and preserve the control directory for review.
+    """
+    if len(command) < 2 or command[0] != runtime or command[1] != "run":
+        raise ValueError("Container process helper accepts only a generated Docker/Podman run command.")
+
+    parent_fd, parent_absolute = _open_directory_nofollow(output_dir, "container control parent")
+    control_name = ".container-control-" + uuid.uuid4().hex
+    control_fd = None
+    control_created = False
+    preserve_control = False
+    try:
+        os.mkdir(control_name, 0o700, dir_fd=parent_fd)
+        control_created = True
+        control_fd = os.open(
+            control_name,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+            dir_fd=parent_fd,
+        )
+        label = "autonomous-cycle-" + uuid.uuid4().hex
+        cidfile = os.path.join(parent_absolute, control_name, "container.id")
+        wrapped = list(command)
+        wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
+        cwd = run_kwargs.get("cwd")
+        env = run_kwargs.get("env")
+
+        try:
+            return subprocess.run(wrapped, shell=False, timeout=timeout, **run_kwargs)
+        except subprocess.TimeoutExpired as exc:
+            cid = _read_container_id_at(control_fd)
+            ids = _runtime_container_ids(runtime, label, cwd, env)
+            if ids is None:
+                ids = [cid] if cid else None
+            elif cid and cid not in ids:
+                ids.append(cid)
+
+            cleanup_confirmed = ids is not None
+            if ids:
+                for container_id in ids:
+                    _runtime_cli(runtime, ["kill", container_id], cwd, env)
+                remaining = _runtime_container_ids(runtime, label, cwd, env)
+                cleanup_confirmed = remaining == []
+
+            partial = exc.output or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", "replace")
+            if cleanup_confirmed:
+                message = (
+                    str(partial)
+                    + f"\nContainer command exceeded {timeout} seconds. "
+                    + "Runtime inspection confirmed no container with this invocation label remains."
+                )
+                return subprocess.CompletedProcess(wrapped, 124, stdout=message)
+
+            preserve_control = True
+            message = (
+                str(partial)
+                + f"\nContainer command exceeded {timeout} seconds. "
+                + "Container cleanup could not be confirmed; inspect "
+                + f"{cidfile} and runtime label {label} before retrying."
+            )
+            return subprocess.CompletedProcess(wrapped, 125, stdout=message)
+    finally:
+        if control_fd is not None:
+            if not preserve_control:
+                try:
+                    os.unlink("container.id", dir_fd=control_fd)
+                except OSError:
+                    pass
+            os.close(control_fd)
+        if control_created and not preserve_control:
+            try:
+                os.rmdir(control_name, dir_fd=parent_fd)
+            except OSError:
+                pass
+        os.close(parent_fd)
+
+
 def source_entry(provider, record):
     return {
       "provider":provider,
@@ -412,7 +548,7 @@ def run_tests(workspace, out, runtime, image):
     env["DISABLE_EMBEDDINGS"]="1"
     cmd=container_agent_command(runtime,image,["python","-m","pytest","-q","tests"],workspace)
     if not (workspace/"tests").exists(): return {"status":"not_run","reason":"No tests directory in isolated workspace"}
-    p=subprocess.run(cmd,cwd=workspace,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+    p=run_container_process(cmd,runtime,out,timeout=7200,cwd=workspace,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     (out/"test.log").write_text(p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"test.log","command":"pytest -q tests"}
 def benchmark(workspace,out,runtime,image):
@@ -420,7 +556,7 @@ def benchmark(workspace,out,runtime,image):
     candidates=[workspace/"tests/test_large_scale_benchmark.py",workspace/"tests/test_multi_topic_suite.py"]
     existing=[str(p.relative_to(workspace)) for p in candidates if p.exists()]
     if not existing: return {"status":"not_run","reason":"No benchmark test modules found"}
-    p=subprocess.run(container_agent_command(runtime,image,["python","-m","pytest","-q",*existing],workspace),cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+    p=run_container_process(container_agent_command(runtime,image,["python","-m","pytest","-q",*existing],workspace),runtime,out,timeout=7200,cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     (out/"benchmark.log").write_text(p.stdout)
     return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"modules":existing,"log":"benchmark.log",
             "quality_note":"Passing benchmark code tests is not a retrieval-quality score. Gold-labelled topic runs are reported separately."}
@@ -494,7 +630,7 @@ def main():
             task=("Implement only in /workspace. Read .codex-research/gap_report.json. Preserve APIs; add tests. "
                   "Do not access external network, credentials, host files, or deploy. Prompt:\n"+prompt)
             container_cmd=container_agent_command(runtime,image,agent_argv,work)
-            p=subprocess.run(container_cmd,shell=False,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+            p=run_container_process(container_cmd,runtime,out,timeout=7200,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             (out/"build_agent.log").write_text(p.stdout)
             build={"status":"completed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"build_agent.log",
                    "isolation":{"runtime":Path(runtime).name,"network":"disabled","root_filesystem":"read_only","writable_mount":"isolated_workspace_only","credentials":"not_inherited"}}
