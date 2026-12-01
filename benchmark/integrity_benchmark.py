@@ -206,8 +206,20 @@ def main(argv=None):
     audit_frame = pd.DataFrame(rows)
     summary_frame = _summary_frame(audit_frame)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    audit_frame.to_csv(args.output_dir / "three_way_integrity_audit.csv", index=False)
-    summary_frame.to_csv(args.output_dir / "three_way_integrity_summary.csv", index=False)
+    # Pin encoding and record separators so identical offline inputs produce
+    # byte-identical artifacts on Linux, macOS and Windows.
+    audit_frame.to_csv(
+        args.output_dir / "three_way_integrity_audit.csv",
+        index=False,
+        encoding="utf-8",
+        lineterminator="\\n",
+    )
+    summary_frame.to_csv(
+        args.output_dir / "three_way_integrity_summary.csv",
+        index=False,
+        encoding="utf-8",
+        lineterminator="\\n",
+    )
 
     print(summary_frame.to_string(index=False))
     print("Live registry and HTTP checks:", args.live)
