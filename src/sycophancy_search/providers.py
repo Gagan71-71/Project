@@ -47,6 +47,35 @@ def _redact_text(value):
                   r"\1[REDACTED]",text)
 
 
+MAX_PROVIDER_RESPONSE_BYTES = 8_000_000
+
+
+def _buffer_provider_response(response, max_bytes=MAX_PROVIDER_RESPONSE_BYTES):
+    """Consume a streamed provider response under a strict byte ceiling."""
+    try:
+        raw_length = response.headers.get("Content-Length") if response.headers else None
+        if raw_length is not None:
+            try:
+                declared = int(raw_length)
+            except (TypeError, ValueError):
+                raise ProviderRequestError("Provider response has an invalid Content-Length header.") from None
+            if declared < 0:
+                raise ProviderRequestError("Provider response has an invalid Content-Length header.")
+            if declared > max_bytes:
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+        body = bytearray()
+        for chunk in response.iter_content(64 * 1024):
+            if not chunk:
+                continue
+            body.extend(chunk)
+            if len(body) > max_bytes:
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+        response._content = bytes(body)
+        response._content_consumed = True
+    finally:
+        response.close()
+
+
 def _cache_get(key):
     try:
         if not CACHE_PATH.exists(): return None
@@ -94,14 +123,14 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
     proxy = configured_public_egress_proxy()
     validate_public_host(host, 443)
-    session = requests.Session()
-    session.trust_env = False
     last = None
     for attempt in range(4):
         event["attempts"] = attempt + 1
+        session = requests.Session()
+        session.trust_env = False
         try:
             response = session.get(url, params=params, headers=h, timeout=timeout,
-                                   proxies={"https":proxy}, allow_redirects=False)
+                                   proxies={"https":proxy}, allow_redirects=False, stream=True)
             event["http_status"] = getattr(response, "status_code", None)
             if 300 <= getattr(response, "status_code", 200) < 400:
                 response.close()
@@ -120,6 +149,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                 time.sleep(delay)
                 continue
             response.raise_for_status()
+            _buffer_provider_response(response)
             payload = response.json() if expect == "json" else response.text
             if cache: _cache_put(key, payload)
             event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
