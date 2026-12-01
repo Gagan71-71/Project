@@ -71,27 +71,27 @@ def _stop_streamlit(process):
         process.wait(timeout=10)
 
 
-_URL_IN_TEXT = re.compile(r"https?://[^\\s\\\"'<>]+", re.IGNORECASE)
+_URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
 _SECRET_ASSIGNMENT = re.compile(
     r"""
     (?P<prefix>
-        [\\\"']?
+        [\"']?
         (?:authorization|proxy-authorization|(?:x-)?api[_-]?key|
            access[_-]?token|refresh[_-]?token|id[_-]?token|
            client[_-]?secret|secret|password|passwd|token)
-        [\\\"']?
-        \\s*[:=]\\s*
+        [\"']?
+        \s*[:=]\s*
     )
     (?:
-        \\"(?:\\\\.|[^\\\"])*\\"
-        |'(?:\\\\.|[^'])*'
-        |(?:Bearer|Basic)\\s+[^\\s,;&}\\]]+
-        |[^\\s,;&}\\]]+
+        "(?:\\.|[^"])*"
+        |'(?:\\.|[^'])*'
+        |(?:Bearer|Basic)\s+[^\s,;&}\]]+
+        |[^\s,;&}\]]+
     )
     """,
     re.IGNORECASE | re.VERBOSE,
 )
-_AUTH_SCHEME = re.compile(r"\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE)
+_AUTH_SCHEME = re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE)
 
 
 def _safe_diagnostic_url(raw_url: str) -> str:
@@ -115,7 +115,7 @@ def _safe_diagnostic_text(value: object) -> str:
     message = str(value)
     message = _URL_IN_TEXT.sub(lambda match: _safe_diagnostic_url(match.group(0)), message)
     message = _SECRET_ASSIGNMENT.sub(lambda match: match.group("prefix") + "[redacted]", message)
-    message = _AUTH_SCHEME.sub(r"\\1 [redacted]", message)
+    message = _AUTH_SCHEME.sub(r"\1 [redacted]", message)
     return message[:2000]
 
 
