@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -20,60 +21,183 @@ class SecureEgressError(RuntimeError):
     """A model request was blocked before credentials could be sent."""
 
 
+_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_SPECIAL_USE_DNS_SUFFIXES = frozenset({
+    "localhost", "local", "internal", "test", "example", "invalid", "onion", "home.arpa",
+})
+
+
+def _normalize_dns_hostname(hostname: str) -> str:
+    """Return one unambiguous ASCII DNS name, rejecting parser-special host forms.
+
+    This deliberately accepts only multi-label public DNS names. It rejects
+    empty/oversized labels, underscores, leading/trailing hyphens, root-dot
+    aliases, special-use suffixes and numeric final labels that URL parsers may
+    reinterpret as legacy IPv4 notation.
+    """
+    if not isinstance(hostname, str) or not hostname:
+        raise SecureEgressError("Outbound DNS hostname must be a non-empty DNS name.")
+    if hostname != hostname.strip() or any(
+        ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7f for ch in hostname
+    ):
+        raise SecureEgressError("Outbound DNS hostname contains whitespace or control characters.")
+    try:
+        ascii_host = hostname.encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        raise SecureEgressError("Outbound DNS hostname is not valid IDNA.") from None
+
+    if (
+        not ascii_host
+        or len(ascii_host) > 253
+        or ascii_host.startswith(".")
+        or ascii_host.endswith(".")
+    ):
+        raise SecureEgressError("Outbound DNS hostname has a non-canonical length or root-dot form.")
+
+    labels = ascii_host.split(".")
+    if len(labels) < 2 or any(
+        len(label) > 63 or not _DNS_LABEL.fullmatch(label) for label in labels
+    ):
+        raise SecureEgressError("Outbound DNS hostname contains an invalid DNS label.")
+
+    final_label = labels[-1]
+    if final_label.isdecimal() or final_label.startswith("0x"):
+        raise SecureEgressError("Outbound DNS hostname uses an ambiguous numeric address form.")
+    if any(
+        ascii_host == suffix or ascii_host.endswith("." + suffix)
+        for suffix in _SPECIAL_USE_DNS_SUFFIXES
+    ):
+        raise SecureEgressError("Outbound DNS hostname uses a special-purpose namespace.")
+    return ascii_host
+
+
+def _reject_ipv4_mapped_ipv6(address) -> None:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        raise SecureEgressError("IPv4-mapped IPv6 destinations are not permitted for outbound requests.")
+
+
+def _normalize_host_or_ip(hostname: str) -> str:
+    """Normalize one host token identically before DNS validation and HTTP use."""
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return _normalize_dns_hostname(hostname)
+    _reject_ipv4_mapped_ipv6(address)
+    return str(address)
+
+
+def _canonical_https_url(parts, host: str) -> str:
+    """Rebuild a validated HTTPS URL with the exact ASCII host that was checked."""
+    authority = f"[{host}]" if ":" in host else host
+    if parts.port is not None:
+        authority += f":{parts.port}"
+    return urlunsplit(("https", authority, parts.path, parts.query, parts.fragment))
+
+
+def _strict_urlsplit(value: str):
+    """Parse an absolute URL without parser-ambiguous whitespace or authority syntax.
+
+    urllib.parse intentionally strips some control characters. Reject them before
+    parsing so the URL validated here is the same URL handed to requests. Percent-
+    encoded authority bytes, backslashes and even empty user-info are unnecessary
+    for the fixed HTTPS destinations used by this module and are rejected.
+    """
+    if not isinstance(value, str) or not value:
+        raise SecureEgressError("Outbound URL must be a non-empty absolute URL.")
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7f for ch in value):
+        raise SecureEgressError("Outbound URL contains whitespace or control characters.")
+    try:
+        parts = urlsplit(value)
+        _ = parts.port
+    except (ValueError, UnicodeError):
+        raise SecureEgressError("Outbound URL failed strict parsing.") from None
+    if not parts.netloc or any(ch in parts.netloc for ch in ("\\", "@", "%")):
+        raise SecureEgressError("Outbound URL authority contains unsupported or ambiguous syntax.")
+    return parts
+
+
 def validate_public_host(hostname: str, port: int = 443) -> None:
     """Require every current DNS answer to be globally routable (not pinning)."""
     try:
-        host = hostname.rstrip(".").lower()
+        host = _normalize_host_or_ip(hostname)
         try:
-            addresses = {ipaddress.ip_address(host)}
+            address = ipaddress.ip_address(host)
         except ValueError:
             answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             addresses = {ipaddress.ip_address(answer[4][0]) for answer in answers}
-        if not addresses or any(not address.is_global for address in addresses):
-            raise SecureEgressError("Outbound destination must resolve only to public IP addresses.")
+        else:
+            addresses = {address}
+
+        if not addresses:
+            raise SecureEgressError("Outbound destination returned no DNS addresses.")
+        for address in addresses:
+            _reject_ipv4_mapped_ipv6(address)
+            if not address.is_global:
+                raise SecureEgressError("Outbound destination must resolve only to public IP addresses.")
     except SecureEgressError:
         raise
-    except (ValueError, OSError, UnicodeError):
+    except (ValueError, OSError, UnicodeError, TypeError, IndexError):
         raise SecureEgressError("Outbound destination failed public DNS validation.") from None
 
 
+
+
+
+def canonicalize_public_https_url(url: str) -> str:
+    """Validate and return the exact canonical HTTPS URL used for DNS/request routing."""
+    parts = _strict_urlsplit(str(url))
+    if (
+        parts.scheme.lower() != "https"
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+        or parts.port not in (None, 443)
+    ):
+        raise SecureEgressError("Outbound URL must be credential-free HTTPS on port 443.")
+    host = _normalize_host_or_ip(parts.hostname)
+    validate_public_host(host, 443)
+    return _canonical_https_url(parts, host)
 def configured_public_egress_proxy() -> str:
     """Return a syntactically safe operator-configured proxy or fail closed."""
-    proxy = os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "").strip()
+    raw_proxy = os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "")
+    proxy = raw_proxy.strip()
     if not proxy:
         raise SecureEgressError("Outbound network checks are blocked until SYCO_PUBLIC_EGRESS_PROXY is configured.")
+    if raw_proxy != proxy:
+        raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must not contain surrounding whitespace.")
     try:
-        parts = urlsplit(proxy)
+        parts = _strict_urlsplit(proxy)
         if (parts.scheme.lower() not in {"http", "https"} or not parts.hostname or
                 parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/")):
             raise ValueError
-        _ = parts.port
-    except ValueError:
-        raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must be an HTTP(S) proxy URL without embedded credentials.") from None
+    except (ValueError, SecureEgressError):
+        raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must be an unambiguous HTTP(S) proxy URL without embedded credentials.") from None
     return proxy
 
 
 def validate_model_endpoint(endpoint: str, *, resolve_public_dns: bool = True) -> str:
     """Validate configured model URL syntax and reject non-public destinations."""
     try:
-        parts = urlsplit(str(endpoint).strip())
+        parts = _strict_urlsplit(str(endpoint))
         if (parts.scheme.lower() != "https" or not parts.hostname or parts.username or
                 parts.password or parts.port not in (None, 443) or parts.query or parts.fragment):
             raise SecureEgressError("Model endpoint must be a credential-free HTTPS URL on port 443 without query or fragment.")
-        host = parts.hostname.rstrip(".").lower()
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            if resolve_public_dns:
-                validate_public_host(host, 443)
+        host = _normalize_host_or_ip(parts.hostname)
+        if resolve_public_dns:
+            validate_public_host(host, 443)
         else:
-            if not address.is_global:
-                raise SecureEgressError("Model endpoint must resolve only to public IP addresses.")
+            try:
+                address = ipaddress.ip_address(host)
+            except ValueError:
+                pass
+            else:
+                if not address.is_global:
+                    raise SecureEgressError("Model endpoint must resolve only to public IP addresses.")
     except SecureEgressError:
         raise
     except (ValueError, OSError, UnicodeError):
         raise SecureEgressError("Model endpoint failed public HTTPS destination validation.") from None
-    return endpoint.strip().rstrip("/")
+    return _canonical_https_url(parts, host).rstrip("/")
 
 
 
@@ -108,7 +232,7 @@ def _read_bounded_response(response, max_response_bytes: int, size_error: str):
 def model_post(url: str, *, headers: dict, json: dict, timeout: int):
     """POST through the managed proxy, with ambient proxies and redirects disabled."""
     proxy = configured_public_egress_proxy()
-    validate_model_endpoint(url)
+    url = validate_model_endpoint(url)
     session = requests.Session()
     session.trust_env = False
     try:
@@ -127,12 +251,13 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
                 max_response_bytes: int = 8_000_000, allow_redirect_response: bool = False):
     """Bounded HTTPS GET through the managed proxy to an exact host allowlist."""
     try:
-        parts=urlsplit(url)
+        parts=_strict_urlsplit(url)
         if (parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password or
                 parts.port not in (None,443)):
             raise SecureEgressError("Outbound URL must be credential-free HTTPS on port 443.")
-        host=parts.hostname.encode("idna").decode("ascii").lower().rstrip(".")
-        if host not in allowed_hosts:
+        host = _normalize_host_or_ip(parts.hostname)
+        normalized_allowed = {_normalize_host_or_ip(str(item)) for item in allowed_hosts}
+        if host not in normalized_allowed:
             raise SecureEgressError("Outbound URL is outside its fixed host allowlist.")
     except SecureEgressError:
         raise
@@ -140,9 +265,10 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
         raise SecureEgressError("Outbound URL failed validation.") from None
     proxy=configured_public_egress_proxy()
     validate_public_host(host,443)
+    request_url = _canonical_https_url(parts, host)
     session=requests.Session(); session.trust_env=False
     try:
-        response=session.get(url,headers=headers,params=params,timeout=timeout,stream=True,
+        response=session.get(request_url,headers=headers,params=params,timeout=timeout,stream=True,
                              allow_redirects=False,proxies={"https":proxy})
         if 300<=response.status_code<400 and not allow_redirect_response:
             response.close()

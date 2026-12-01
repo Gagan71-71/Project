@@ -69,10 +69,10 @@ def test_semantic_roadmap_assignments_are_constrained_to_ids_and_steps():
     assert out['unassigned_sources']==[]
 
 def test_endpoint_accepts_base_or_full_chat_completions_url():
-    a=OpenAICompatibleClient('https://provider.example/v1','key','model')
-    b=OpenAICompatibleClient('https://provider.example/v1/chat/completions','key','model')
-    assert a.completion_url=='https://provider.example/v1/chat/completions'
-    assert b.completion_url=='https://provider.example/v1/chat/completions'
+    a=OpenAICompatibleClient('https://provider.example.org/v1','key','model')
+    b=OpenAICompatibleClient('https://provider.example.org/v1/chat/completions','key','model')
+    assert a.completion_url=='https://provider.example.org/v1/chat/completions'
+    assert b.completion_url=='https://provider.example.org/v1/chat/completions'
 
 
 def test_model_assisted_iasr_rejects_unknown_papers_and_interpretations():
@@ -263,7 +263,7 @@ def test_pdf_figure_extraction_is_page_constrained_and_rejects_invalid_pages(tmp
 
 def test_vision_client_enforces_image_request_size_limits():
     from sycophancy_search.model_orchestration import OpenAICompatibleClient
-    client = OpenAICompatibleClient('https://provider.example/v1', 'key', 'vision-model')
+    client = OpenAICompatibleClient('https://provider.example.org/v1', 'key', 'vision-model')
     with pytest.raises(ValueError, match='16 MB'):
         client.complete_json_with_images('system', {}, [
             {'mime_type': 'image/png', 'base64': 'a' * 8_000_000},
