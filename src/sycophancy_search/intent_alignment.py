@@ -80,10 +80,8 @@ def _first_identifier(record: dict, keys: tuple[str, ...], *, default: str | Non
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             raise ValueError(f"{key} must be a non-empty string or integer identifier.")
         if isinstance(value, str):
-            if not value.strip():
-                continue
-            if value != value.strip():
-                raise ValueError(f"{key} must not contain surrounding whitespace.")
+            if not value.strip() or value != value.strip():
+                raise ValueError(f"{key} must be a non-empty trimmed identifier.")
             return value
         return str(value)
     return default
