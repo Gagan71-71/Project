@@ -271,3 +271,55 @@ def test_restore_classifies_existing_non_directory_parent_before_writing(tmp_pat
     assert not (store.projects / "valid.json").exists()
     assert (store.projects / "blocker").read_text(encoding="utf-8") == "existing file"
 
+
+
+def test_restore_rolls_back_new_and_overwritten_files_after_mid_commit_io_failure(tmp_path, monkeypatch):
+    store = WorkspaceStore(tmp_path / "workspace")
+    existing = store.projects / "existing.json"
+    existing.write_bytes(b"original-value")
+    backup = _restore_archive([
+        ("projects/existing.json", b"replacement-value"),
+        ("projects/new.json", b"new-value"),
+    ])
+
+    original_link = workspace_store.os.link
+    link_calls = 0
+
+    def fail_second_link(source, destination, *args, **kwargs):
+        nonlocal link_calls
+        link_calls += 1
+        if link_calls == 2:
+            raise OSError(28, "simulated filesystem full")
+        return original_link(source, destination, *args, **kwargs)
+
+    dir_fd_support = set(workspace_store.os.supports_dir_fd)
+    dir_fd_support.add(fail_second_link)
+    follow_support = set(workspace_store.os.supports_follow_symlinks)
+    follow_support.add(fail_second_link)
+    monkeypatch.setattr(workspace_store.os, "link", fail_second_link)
+    monkeypatch.setattr(workspace_store.os, "supports_dir_fd", dir_fd_support)
+    monkeypatch.setattr(workspace_store.os, "supports_follow_symlinks", follow_support)
+
+    with pytest.raises(OSError, match="simulated filesystem full"):
+        store.restore_backup(backup, overwrite=True)
+
+    assert link_calls == 2
+    assert existing.read_bytes() == b"original-value"
+    assert not (store.projects / "new.json").exists()
+    assert not any(path.name.startswith(".workspace-restore-") for path in store.root.iterdir())
+    assert not any(path.name.startswith(".workspace-restore-") for path in store.projects.iterdir())
+
+
+def test_backup_and_restore_fail_closed_when_interrupted_restore_marker_exists(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    marker = store.root / ".workspace-restore-interrupted.txn"
+    marker.write_text('{"state":"in_progress"}', encoding="utf-8")
+    backup = _restore_archive([("projects/new.json", b"new-value")])
+
+    with pytest.raises(ValueError, match="incomplete restore transaction"):
+        store.restore_backup(backup)
+    with pytest.raises(ValueError, match="incomplete restore transaction"):
+        store.create_backup()
+
+    assert marker.read_text(encoding="utf-8") == '{"state":"in_progress"}'
+    assert not (store.projects / "new.json").exists()
