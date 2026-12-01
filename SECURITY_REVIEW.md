@@ -122,3 +122,14 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - **Platform boundary:** the secure copier intentionally refuses platforms without POSIX dir_fd and O_NOFOLLOW support. Native Windows execution therefore remains blocked until an equivalent handle-based implementation is provided and tested.
 - **Residual runtime boundary:** Docker/Podman resolves the bind-mount source after command construction. This code validates the path without following links, but does not prove that a hostile concurrent host process cannot replace a parent between validation and runtime mount. Container runtime/image isolation and native macOS/Windows behavior remain unverified.
 - CI validation for this commit is pending; no test pass is claimed for this change.
+
+
+## 2026-12-01 — Descriptor-anchored autonomous workspace copy
+
+- Replaced path-based shutil.copytree traversal with POSIX directory-descriptor traversal using dir_fd, O_DIRECTORY and O_NOFOLLOW. Every source ancestor and nested entry is opened relative to an already-open directory, so symlinked ancestors and final components fail closed.
+- Copying now uses opened file descriptors, verifies device/inode identity after opening, rejects hard-linked files and special filesystem entries, and compares file/directory metadata before and after copying. A source entry swapped to a symlink between stat and open, or a file modified while it is copied, causes rejection and removes the partial destination.
+- Destination-parent components are also opened without following symlinks. A destination nested beneath the source is accepted only inside the current active run-output directory, preventing accidental recursive self-copy.
+- The Docker/Podman command builder now validates the workspace path through the same no-follow directory traversal instead of calling Path.resolve() and silently accepting a symlink target.
+- **Platform boundary:** the secure copier intentionally refuses platforms without POSIX dir_fd and O_NOFOLLOW support. Native Windows execution therefore remains blocked until an equivalent handle-based implementation is provided and tested.
+- **Residual runtime boundary:** Docker/Podman resolves the bind-mount source after command construction. This code validates the path without following links, but does not prove that a hostile concurrent host process cannot replace a parent between validation and runtime mount. Container runtime/image isolation and native macOS/Windows behavior remain unverified.
+- CI validation for this commit is pending; no test pass is claimed for this change.
