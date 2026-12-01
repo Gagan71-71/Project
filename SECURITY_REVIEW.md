@@ -326,3 +326,8 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Research maps are stored beneath the workspace root and are included in backup traversal. Restore accepts only the dedicated research_maps root in addition to the existing project/chat/document/monitor roots; every member still passes canonical path, no-follow directory descriptor, CRC, size, device and destination-conflict checks.
 - Project names are checked for uniqueness after Unicode NFC normalization and case folding inside the locked WorkspaceStore create operation. The UI check remains a usability layer; storage validation is authoritative for API and non-UI callers.
 - Regression tests cover duplicate-name rejection and research-map backup/restore. The map-backup browser test is now required rather than xfailed. Integration CI must pass before this remediation is marked validated.
+
+
+## Final security verification — 2026-12-01
+
+Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 739 passed, 26 skipped, one warning and 28 subtests per job. The integrated browser suite also passed Chromium and WebKit 26/26 each. Workspace restore includes research_maps only through the existing strict allowlist and descriptor-relative validation; legacy map migration refuses symlinks and conflicting destinations without overwriting. Remaining security validation: production proxy-side DNS/IP pinning, live public-only egress enforcement, Docker/Podman runtime isolation and native Windows handle-based filesystem review.
