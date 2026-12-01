@@ -7,11 +7,11 @@ import sycophancy_search.secure_egress as secure_egress
 
 
 @pytest.mark.parametrize("url", [
-    "https://@publisher.example/article",
-    "https://publisher.example%2e.attacker.test/article",
-    "https://publisher.example\\attacker.test/article",
-    "https://publisher.example\n.attacker.test/article",
-    "https://publisher.example\t.attacker.test/article",
+    "https://@publisher.example.org/article",
+    "https://publisher.example.org%2e.attacker.test/article",
+    "https://publisher.example.org\\attacker.test/article",
+    "https://publisher.example.org\n.attacker.test/article",
+    "https://publisher.example.org\t.attacker.test/article",
 ])
 def test_public_link_parser_rejects_ambiguous_authorities_before_dns(monkeypatch, url):
     dns_calls = []
@@ -49,7 +49,7 @@ def test_public_link_parser_rejects_mixed_public_and_private_dns(monkeypatch):
         lambda *args, **kwargs: [public, private],
     )
 
-    assert link_validation._public_https_url("https://publisher.example/paper") is None
+    assert link_validation._public_https_url("https://publisher.example.org/paper") is None
 
 
 def test_request_status_stops_before_requesting_ambiguous_redirect(monkeypatch):
@@ -59,7 +59,7 @@ def test_request_status_stops_before_requesting_ambiguous_redirect(monkeypatch):
     class RedirectResponse:
         status_code = 302
         is_redirect = True
-        headers = {"Location": "https://@attacker.example/collect"}
+        headers = {"Location": "https://@attacker.example.org/collect"}
 
         def close(self):
             pass
@@ -79,11 +79,11 @@ def test_request_status_stops_before_requesting_ambiguous_redirect(monkeypatch):
     monkeypatch.setattr(link_validation, "EGRESS_SESSION", session)
 
     result = link_validation.request_status(
-        "https://publisher.example/paper", timeout=1, retries=0
+        "https://publisher.example.org/paper", timeout=1, retries=0
     )
 
     assert result["status"] == "blocked_unsafe_redirect"
-    assert session.requested == ["https://publisher.example/paper"]
+    assert session.requested == ["https://publisher.example.org/paper"]
 
 
 
