@@ -170,3 +170,15 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Browser E2E run 46747900942: Chromium 26 passed; WebKit 26 passed.
 - Research-map backup, legacy map migration, project-name uniqueness, evidence-bundle UI import/export, page character offsets and Evidence Lab bundle loading are implemented and covered by automated tests.
 - Engineering CI is green. Real provider/model traffic, expert-adjudicated scientific ground truth, native macOS/Windows, Docker/Podman runtime isolation, production egress proxy enforcement and representative OCR accuracy remain external validation work.
+
+
+## Follow-on integration validation — 2026-12-01
+
+- Isolated integration branch: `automation/release-integration-2026-12-01`, based on the green release candidate at `82ecf37928a16483e4e05782f439537033c7144d`.
+- Validation PR: #15, targeting `integration/release-candidate-2026-12-01`. It remains a draft; no merge to main or deployment has occurred.
+- Integrated the latest provider SQLite cache hardening, bounded cache payload/type/timestamp validation, raw-versus-prepared provider authority equality check, and adversarial provider tests.
+- Integrated the latest evidence identity/provenance validation and deterministic ranking tests. The existing release-candidate evidence bundle implementation and more extensive bundle tests were retained.
+- Research-map backup/restore and store-level project-name uniqueness are already implemented on the parent release candidate and remain required E2E tests.
+- New combined-head workflows #46756574094 (Browser E2E) and #46756574101 (Research Workspace CI), followed by #46756720950 (Browser E2E), #46756720953 (Security Platform CI), and #46756720965 (Research Workspace CI), are reported failed by GitHub. For every inspected job, the step endpoint returned an empty list, log download returned `BlobNotFound`, and the run exposed no artifacts. Retrying failed jobs reproduced the same evidence-availability failure.
+- These runs do not establish a code/test failure or a passing test result. The added integration delta remains unverified until CI exposes job steps/logs or equivalent execution evidence.
+- External validation remains open: policy-enforcing public-only proxy and DNS rebinding controls, Docker/Podman runtime isolation, native macOS/Windows, representative OCR corpus, live provider/model integrations and independent expert-adjudicated gold data.
