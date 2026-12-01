@@ -45,3 +45,10 @@ Provider, model, metadata, citation and link-audit requests use managed HTTPS tr
 Project source-document evidence can be exported from the Projects UI as a versioned, deterministic evidence bundle. The bundle preserves stable evidence identity, document digest, DOI/URL identity, page and character offsets, exact passage hash, extraction provenance, retrieval method/rank and score availability. Import validates the full canonical digest and each record before storing a separate project artefact. It does not authenticate the exporter or establish scientific validity.
 
 Research maps now live beneath the workspace root so the existing descriptor-relative backup traversal includes them. Restore permits the dedicated research_maps root while retaining the same portable-path, no-follow, CRC/size preflight, destination conflict, rollback and interrupted-transaction controls. Project-name uniqueness is enforced by WorkspaceStore under the workspace lock.
+
+
+### Final local data lifecycle
+
+On startup, WorkspaceStore migrates the legacy sibling data/research_maps directory into data/workspace/research_maps using an atomic directory rename when the destination is absent or empty. Symlinks and conflicting non-empty destination data are rejected without overwriting either location. ResearchMapStore defaults to the workspace-backed path. Workspace backups now include maps and restore permits only the dedicated research_maps root under the same path validation and descriptor-relative safeguards.
+
+Imported evidence bundles are stored as separate project artefacts. Evidence Lab reconstructs and checks the canonical content digest before loading imported passages for claim assessment.
