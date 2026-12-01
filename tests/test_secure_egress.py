@@ -277,3 +277,82 @@ def test_model_endpoint_rejects_ambiguous_authority_before_dns(endpoint):
     with pytest.raises(SecureEgressError):
         validate_model_endpoint(endpoint, resolve_public_dns=False)
 
+
+
+
+@pytest.mark.parametrize("hostname", [
+    "localhost",
+    "api..openalex.org",
+    ".api.openalex.org",
+    "api.openalex.org.",
+    "api.openalex.org..",
+    "api_openalex.org",
+    "-api.openalex.org",
+    "api-.openalex.org",
+    "a" * 64 + ".example.org",
+    "a" * 63 + "." + "b" * 63 + "." + "c" * 63 + "." + "d" * 63,
+    "api.123",
+    "2130706433",
+    "0177.0.0.1",
+    "0x7f000001",
+    "metadata.local",
+    "service.internal",
+    "host.example.test",
+])
+def test_public_host_rejects_ambiguous_or_non_public_dns_names_before_resolution(monkeypatch, hostname):
+    import sycophancy_search.secure_egress as egress
+
+    def unexpected_dns(*args, **kwargs):
+        pytest.fail("invalid DNS names must be rejected before resolution")
+
+    monkeypatch.setattr(egress.socket, "getaddrinfo", unexpected_dns)
+    with pytest.raises(SecureEgressError):
+        egress.validate_public_host(hostname, 443)
+
+
+@pytest.mark.parametrize("hostname", [
+    "::ffff:93.184.216.34",
+    "::ffff:169.254.169.254",
+])
+def test_public_host_rejects_ipv4_mapped_ipv6_literals(hostname):
+    import sycophancy_search.secure_egress as egress
+
+    with pytest.raises(SecureEgressError, match="IPv4-mapped IPv6"):
+        egress.validate_public_host(hostname, 443)
+
+
+def test_public_host_rejects_ipv4_mapped_ipv6_dns_answers(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+
+    mapped = (
+        socket.AF_INET6, socket.SOCK_STREAM, 6, "",
+        ("::ffff:93.184.216.34", 443, 0, 0),
+    )
+    monkeypatch.setattr(egress.socket, "getaddrinfo", lambda *args, **kwargs: [mapped])
+
+    with pytest.raises(SecureEgressError, match="IPv4-mapped IPv6"):
+        egress.validate_public_host("mapped.example.org", 443)
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://api..openalex.org/v1",
+    "https://api.openalex.org./v1",
+    "https://0177.0.0.1/v1",
+    "https://[::ffff:93.184.216.34]/v1",
+])
+def test_model_endpoint_rejects_ambiguous_dns_and_mapped_ipv6_before_resolution(endpoint):
+    with pytest.raises(SecureEgressError):
+        validate_model_endpoint(endpoint, resolve_public_dns=False)
+
+
+def test_managed_get_rejects_noncanonical_hostname_before_proxy_or_dns(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    dns_calls = []
+    monkeypatch.setattr(egress, "validate_public_host", lambda *args: dns_calls.append(args))
+
+    with pytest.raises(SecureEgressError):
+        managed_get("https://api.openalex.org../works", allowed_hosts={"api.openalex.org"})
+
+    assert dns_calls == []
