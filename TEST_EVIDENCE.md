@@ -224,3 +224,9 @@ Combined head: `92b581a6e058e4854b7cff087b5ef7d49f7cfb99` on `automation/release
 | Research Workspace CI | 46756720965 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
 
 The failed-job reruns were accepted by GitHub, but the same missing-log/empty-step condition persisted. The workflow conclusion is therefore recorded as **execution evidence unavailable**, not as a confirmed product regression. No test pass is claimed for the integration delta. The parent release-candidate runs remain separately valid evidence for commit `a08f5fd5c710770a90f4bc2b9ac401efd87aabf4` and its documentation-only follow-up.
+
+
+
+### Rerun completion addendum
+
+The Chromium retry for run 46756720950 subsequently completed as failed. All eight jobs across runs 46756720965 (Research Workspace), 46756720953 (Security Platform) and 46756720950 (Browser E2E) were then checked individually: every job-step endpoint returned an empty list. Representative log downloads from all three workflows returned `BlobNotFound`; the workflow artifact lists were empty. The failed conclusions therefore remain un-attributable to a test or code path. No automated pass is claimed for the follow-on integration head.
