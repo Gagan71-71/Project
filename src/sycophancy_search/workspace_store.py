@@ -1,6 +1,6 @@
 """Persistent local workspace store for projects, chats, searches and saved research."""
 from __future__ import annotations
-import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io, errno
+import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io, errno, zlib, lzma
 from functools import wraps
 from filelock import FileLock
 from pathlib import Path
@@ -106,14 +106,30 @@ def _open_restore_directory_chain(root_fd, components, root_device, *, create):
                     pass
                 before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
 
-            if not stat.S_ISDIR(before.st_mode) or before.st_dev != root_device:
-                raise ValueError("Workspace restore path contains a symlink, non-directory, or mount boundary")
+            if stat.S_ISLNK(before.st_mode):
+                raise ValueError("Workspace restore path contains a symlink")
+            if not stat.S_ISDIR(before.st_mode):
+                raise ValueError("Workspace restore parent conflicts with an existing non-directory")
+            if before.st_dev != root_device:
+                raise ValueError("Workspace restore path crosses a mount boundary")
 
             try:
                 child_fd = os.open(component, flags, dir_fd=current_fd)
             except OSError as exc:
-                if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
-                    raise ValueError("Workspace restore directory changed or became a symlink") from None
+                if exc.errno == errno.ELOOP:
+                    raise ValueError("Workspace restore path contains a symlink") from None
+                if exc.errno == errno.ENOTDIR:
+                    try:
+                        raced_entry = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+                    except FileNotFoundError:
+                        raise ValueError("Workspace restore directory changed or was removed") from None
+                    if stat.S_ISLNK(raced_entry.st_mode):
+                        raise ValueError("Workspace restore path contains a symlink") from None
+                    if not stat.S_ISDIR(raced_entry.st_mode):
+                        raise ValueError("Workspace restore parent conflicts with an existing non-directory") from None
+                    raise ValueError("Workspace restore directory changed while it was opened") from None
+                if exc.errno == errno.ENOENT:
+                    raise ValueError("Workspace restore directory changed or was removed") from None
                 raise
 
             try:
@@ -182,6 +198,25 @@ def _validate_backup_component(component):
     stem = component.split(".", 1)[0].rstrip(" .").casefold()
     if stem in _BACKUP_RESERVED_NAMES:
         raise ValueError("Workspace contains a reserved backup path component")
+
+
+def _iter_verified_backup_member_chunks(archive, member):
+    """Yield ZIP member chunks while normalizing corrupt archive read failures."""
+    try:
+        with archive.open(member, "r") as input_file:
+            while True:
+                chunk = input_file.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+    except zipfile.BadZipFile as exc:
+        if "CRC" in str(exc).upper():
+            raise ValueError(f"Backup member failed CRC check: {member.filename}") from exc
+        raise ValueError(f"Backup member is corrupt: {member.filename}") from exc
+    except (EOFError, NotImplementedError, RuntimeError, OSError, zlib.error, lzma.LZMAError) as exc:
+        raise ValueError(
+            f"Backup member is truncated, encrypted, or uses unsupported compression: {member.filename}"
+        ) from exc
 
 
 class WorkspaceStore:
@@ -420,7 +455,12 @@ class WorkspaceStore:
         root_device = root_info.st_dev
 
         try:
-            with zipfile.ZipFile(io.BytesIO(content), "r") as archive:
+            try:
+                archive = zipfile.ZipFile(io.BytesIO(content), "r")
+            except (zipfile.BadZipFile, EOFError) as exc:
+                raise ValueError("Backup archive is corrupt or truncated") from exc
+
+            with archive:
                 members = archive.infolist()
                 if len(members) > _BACKUP_MAX_ENTRIES:
                     raise ValueError("Backup contains too many entries")
@@ -460,6 +500,17 @@ class WorkspaceStore:
                     normalized_paths.append((name, normalized, is_directory))
                     if not is_directory:
                         file_paths.add(normalized)
+
+                    if member.flag_bits & 0x41:
+                        raise ValueError("Backup contains an encrypted entry")
+                    supported_compression = {
+                        zipfile.ZIP_STORED,
+                        zipfile.ZIP_DEFLATED,
+                        zipfile.ZIP_BZIP2,
+                        zipfile.ZIP_LZMA,
+                    }
+                    if member.compress_type not in supported_compression:
+                        raise ValueError("Backup contains an unsupported compression method")
 
                     mode = (member.external_attr >> 16) & 0o170000
                     allowed_modes = (0, stat.S_IFDIR) if is_directory else (0, stat.S_IFREG)
@@ -514,18 +565,14 @@ class WorkspaceStore:
                     if member.is_dir():
                         continue
                     actual_size = 0
-                    with archive.open(member, "r") as input_file:
-                        while True:
-                            chunk = input_file.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            actual_size += len(chunk)
-                            verified_total += len(chunk)
-                            if (
-                                actual_size > member.file_size
-                                or verified_total > _BACKUP_MAX_BYTES
-                            ):
-                                raise ValueError("Backup expands beyond its declared size or the 500 MB limit")
+                    for chunk in _iter_verified_backup_member_chunks(archive, member):
+                        actual_size += len(chunk)
+                        verified_total += len(chunk)
+                        if (
+                            actual_size > member.file_size
+                            or verified_total > _BACKUP_MAX_BYTES
+                        ):
+                            raise ValueError("Backup expands beyond its declared size or the 500 MB limit")
                     if actual_size != member.file_size:
                         raise ValueError("Backup member size does not match its declared size")
 
@@ -582,20 +629,16 @@ class WorkspaceStore:
                             temporary_name, flags, 0o600, dir_fd=parent_fd
                         )
                         actual_size = 0
-                        with archive.open(member, "r") as input_file:
-                            while True:
-                                chunk = input_file.read(1024 * 1024)
-                                if not chunk:
-                                    break
-                                actual_size += len(chunk)
-                                if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
-                                    raise ValueError("Backup member grew beyond its validated size")
-                                view = memoryview(chunk)
-                                while view:
-                                    written_bytes = os.write(temporary_fd, view)
-                                    if written_bytes <= 0:
-                                        raise OSError("Short write while restoring workspace backup")
-                                    view = view[written_bytes:]
+                        for chunk in _iter_verified_backup_member_chunks(archive, member):
+                            actual_size += len(chunk)
+                            if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
+                                raise ValueError("Backup member grew beyond its validated size")
+                            view = memoryview(chunk)
+                            while view:
+                                written_bytes = os.write(temporary_fd, view)
+                                if written_bytes <= 0:
+                                    raise OSError("Short write while restoring workspace backup")
+                                view = view[written_bytes:]
 
                         if actual_size != member.file_size:
                             raise ValueError("Backup member size changed during restore")
