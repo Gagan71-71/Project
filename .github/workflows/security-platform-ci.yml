@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - automation/security-platform
+      - "integration/**"
   pull_request:
     branches:
       - engineering/codex-backlog-handoff
+      - "integration/**"
     paths:
       - "autonomous_cycle/**"
       - "src/sycophancy_search/workspace_store.py"
