@@ -291,3 +291,12 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Added regressions that capture the exact outbound provider URL and assert it matches the allowlisted/DNS-validated hostname, and that a root-dot provider alias is rejected before DNS or session creation.
 - This closes the application-level provider URL mismatch; it does not pin the proxy's final TCP connection. Proxy-side public-only destination enforcement remains required.
 - The provider change and tests are committed on `automation/security-platform`. The current head's Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this provider refinement yet.
+
+
+
+## 2026-12-01 — Strict-DNS fixture correction after CI
+
+- Inspected Security Platform CI #147 and Research Workspace CI #252. All three Security Platform Python jobs and the completed Research Workspace Python 3.12/3.13 jobs reached pytest and reported the same three failures: two model-orchestration tests configured the reserved `.example` TLD, and the mixed-public/private DNS regression also used a `.example` host. The new public-egress policy correctly rejected those special-use names before DNS resolution; the mixed-address test therefore did not reach its intended assertion. Security jobs reported **521 passed, 3 failed, 1 warning** per Python version. Research Python 3.12/3.13 reported the same result; its Python 3.11 job was cancelled by the workflow concurrency group when newer commits arrived.
+- Updated the model-orchestration fixtures to `provider.example.org` and the mixed-DNS fixture to `model.example.org`. The special-use `.example` namespace remains blocked; no security control was relaxed.
+- The provider request URL parity fix is also included: the Requests-prepared URL used for allowlist/DNS validation is now the exact URL passed to the HTTP session, and trailing root dots are no longer stripped before allowlist comparison.
+- Corrected fixture/provider changes are committed on `automation/security-platform`. New-head GitHub Actions validation is pending; no pass is claimed until all Python matrix jobs finish.
