@@ -208,7 +208,7 @@ def test_research_map_create_edit_export_and_persist_inside_workspace(context, s
     store = WorkspaceStore(server.workspace)
     project = store.create_project("Map Project")
     store.save_item(project["id"], {"title": "Seed paper on sycophancy", "doi": "10.1234/seed"})
-    repo_maps = REPO_ROOT / "data" / "research_maps"
+    repo_maps = REPO_ROOT / "data" / "workspace" / "research_maps"
     repo_maps_before = sorted(p.name for p in repo_maps.glob("*")) if repo_maps.exists() else []
 
     server.start()
@@ -230,7 +230,7 @@ def test_research_map_create_edit_export_and_persist_inside_workspace(context, s
         n["title"] for n in exported["nodes"]}
     assert {"Seed paper on sycophancy", "Mechanisms of agreement"} <= titles
 
-    map_dir = server.workdir / "data" / "research_maps" / project["id"]
+    map_dir = server.workdir / "data" / "workspace" / "research_maps" / project["id"]
     assert any(map_dir.glob("*.json")), "research map was not persisted beside the workspace"
     after = sorted(p.name for p in repo_maps.glob("*")) if repo_maps.exists() else []
     assert after == repo_maps_before, "research map was written into the repository, not the app workspace"
