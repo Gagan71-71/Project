@@ -32,6 +32,16 @@ def dcg(rels):
 
 
 def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
+    # Reject malformed cutoffs rather than silently returning misleading slices
+    # (negative k values, booleans and fractional values have surprising Python
+    # slicing behavior and are not meaningful retrieval cutoffs).
+    try:
+        ks = tuple(ks)
+    except TypeError:
+        raise ValueError("ks must be a non-empty iterable of positive integers.") from None
+    if not ks or any(isinstance(k, bool) or not isinstance(k, int) or k <= 0 for k in ks):
+        raise ValueError("ks must contain only positive integers.")
+    ks = tuple(dict.fromkeys(ks))
     # An omitted/invalid label is unjudged. Treating it as irrelevant inflates
     # precision and nDCG, so metrics are unavailable until at least one valid
     # explicit label exists.
