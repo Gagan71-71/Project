@@ -76,4 +76,46 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIsNone(metrics["ndcg_at_k"])
         self.assertEqual(metrics["ndcg_status"],"unavailable_unjudged_or_empty_top_k_or_no_relevant_gold")
 
+
+    def test_doi_resolver_aliases_share_identity_across_doi_and_dx_hosts(self):
+        from sycophancy_search.benchmark import key
+        expected = key({"doi": "10.1000/ABC"})
+        resolver_urls = (
+            "https://doi.org/10.1000/ABC",
+            "http://doi.org/10.1000/ABC",
+            "https://dx.doi.org/10.1000/ABC",
+            "http://dx.doi.org/10.1000/ABC",
+            "https://www.dx.doi.org/10.1000%2FABC?utm_source=fixture#section",
+            "https://doi.org:443/10.1000/ABC",
+            "http://dx.doi.org:80/10.1000/ABC",
+        )
+        for resolver_url in resolver_urls:
+            with self.subTest(resolver_url=resolver_url):
+                self.assertEqual(key({"url": resolver_url}), expected)
+
+    def test_doi_field_accepts_dx_resolver_url_and_doi_prefix(self):
+        from sycophancy_search.benchmark import key
+        expected = key({"doi": "10.1000/ABC"})
+        self.assertEqual(
+            key({"doi": "https://dx.doi.org/10.1000/ABC?source=fixture#ref"}),
+            expected,
+        )
+        self.assertEqual(key({"doi": "DOI: 10.1000/ABC"}), expected)
+
+    def test_lookalike_userinfo_and_nondefault_port_urls_are_not_doi_resolvers(self):
+        from sycophancy_search.benchmark import key
+        expected = key({"doi": "10.1000/ABC"})
+        invalid_resolvers = (
+            "https://doi.org.evil.example/10.1000/ABC",
+            "https://user@doi.org/10.1000/ABC",
+            "https://doi.org:8443/10.1000/ABC",
+            "ftp://doi.org/10.1000/ABC",
+        )
+        for resolver_url in invalid_resolvers:
+            with self.subTest(resolver_url=resolver_url):
+                self.assertNotEqual(
+                    key({"url": resolver_url, "title": "A separate record"}),
+                    expected,
+                )
+
 if __name__ == "__main__": unittest.main()
