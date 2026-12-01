@@ -12,6 +12,16 @@ class BenchmarkTests(unittest.TestCase):
         self.assertAlmostEqual(result["metrics"]["3"]["recall_at_k_within_labelled_pool"], 2/3, places=4)
         self.assertGreater(result["metrics"]["3"]["ndcg_at_k"], 0.7)
 
+    def test_evaluation_rejects_invalid_or_empty_cutoffs(self):
+        for invalid in ((0,), (-1,), (1.5,), (True,), ("10",), ()):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    evaluate([], [], invalid)
+
+    def test_duplicate_cutoffs_are_evaluated_once(self):
+        result = evaluate([], [], (5, 5, 10))
+        self.assertEqual(set(result["metrics"]), {"5", "10"})
+
     def test_missing_or_invalid_labels_never_become_irrelevant_metrics(self):
         result = evaluate([{"title": "Candidate"}], [{"title": "Candidate"}, {"title": "Other", "label": "many"}], (1,))
         self.assertEqual(result["metric_status"], "unavailable_no_validated_labels")
