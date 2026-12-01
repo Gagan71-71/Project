@@ -155,12 +155,16 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     text_download.save_as(extracted_text_path)
                     assert "deterministic evidence passage" in extracted_text_path.read_text(encoding="utf-8")
 
-                    page.get_by_role(
-                        "button", name="Save source PDF and extraction to a project", exact=True
-                    ).click()
-                    page.get_by_role(
+                    save_document_summary = page.locator("summary").filter(
+                        has_text="Save source PDF and extraction to a project"
+                    )
+                    assert save_document_summary.count() == 1
+                    save_document_summary.click()
+                    save_document_button = page.get_by_role(
                         "button", name="Save PDF, extracted text and evidence chunks", exact=True
-                    ).click()
+                    )
+                    save_document_button.wait_for(state="visible", timeout=20_000)
+                    save_document_button.click()
                     page.get_by_text(
                         "PDF, page-level extraction and evidence chunks saved with a content hash.",
                         exact=True,
