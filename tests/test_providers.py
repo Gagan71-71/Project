@@ -1,4 +1,4 @@
-import sys, unittest
+import sys, unittest, json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -6,10 +6,13 @@ from sycophancy_search.providers import search_openalex, search_crossref, search
 
 class FakeResponse:
     def __init__(self, payload, status_code=200, headers=None):
-        self.payload = payload; self.status_code = status_code; self.headers = headers or {}
+        self.payload = payload; self.status_code = status_code; self.headers = headers or {}; self.closed = False
     def raise_for_status(self): pass
+    def iter_content(self, chunk_size): yield json.dumps(self.payload).encode("utf-8")
+    @property
+    def text(self): return json.dumps(self.payload)
     def json(self): return self.payload
-    def close(self): pass
+    def close(self): self.closed = True
 
 class ProviderTests(unittest.TestCase):
     def test_provider_diagnostics_redact_api_keys_and_email_values(self):
@@ -95,3 +98,21 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("supersecret",repr(_REQUEST_EVENTS))
 
 if __name__ == "__main__": unittest.main()
+
+
+    def test_provider_response_body_is_bounded_and_closed(self):
+        from sycophancy_search.providers import _request, ProviderRequestError
+        class OversizedResponse(FakeResponse):
+            def iter_content(self, chunk_size):
+                yield b"x" * (8_000_001)
+        response=OversizedResponse({}, headers={})
+        self._provider_session(response)
+        with self.assertRaisesRegex(ProviderRequestError, "8 MB"):
+            _request("https://api.openalex.org/works", cache=False)
+        self.assertTrue(response.closed)
+
+    def test_provider_requests_are_streamed(self):
+        from sycophancy_search.providers import _request
+        session=self._provider_session(FakeResponse({"results":[]}))
+        _request("https://api.openalex.org/works", cache=False)
+        self.assertTrue(session.get.call_args.kwargs["stream"])
