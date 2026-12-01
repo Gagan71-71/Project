@@ -429,9 +429,10 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
     """Run a container and stop it if the client-side timeout expires.
 
     Docker/Podman may leave the daemon-side container running after the CLI is
-    killed by subprocess.run(timeout=...). A unique label plus cidfile lets the
-    host find and stop that exact invocation. If cleanup cannot be confirmed,
-    return a distinct failure code and preserve the control directory for review.
+    killed by subprocess.run(timeout=...). A unique runtime label identifies the
+    invocation; the cidfile is retained as diagnostic evidence. Only IDs returned
+    by the runtime's exact-label query are eligible for termination. If cleanup
+    cannot be confirmed, return a distinct failure code and preserve the record.
     """
     if len(command) < 2 or command[0] != runtime or command[1] != "run":
         raise ValueError("Container process helper accepts only a generated Docker/Podman run command.")
@@ -461,13 +462,11 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
         except subprocess.TimeoutExpired as exc:
             cid = _read_container_id_at(control_fd)
             ids = _runtime_container_ids(runtime, label, cwd, env)
-            if ids is None:
-                ids = [cid] if cid else None
-            elif cid and cid not in ids:
-                ids.append(cid)
 
             cleanup_confirmed = ids is not None
-            if ids:
+            if ids is not None:
+                # Never kill an ID merely because it appeared in a mutable cidfile.
+                # The runtime's exact-label query is the authorization boundary.
                 for container_id in ids:
                     _runtime_cli(runtime, ["kill", container_id], cwd, env)
                 remaining = _runtime_container_ids(runtime, label, cwd, env)
@@ -489,7 +488,7 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
                 str(partial)
                 + f"\nContainer command exceeded {timeout} seconds. "
                 + "Container cleanup could not be confirmed; inspect "
-                + f"{cidfile} and runtime label {label} before retrying."
+                + f"{cidfile} (recorded ID: {cid or 'unavailable'}) and runtime label {label} before retrying."
             )
             return subprocess.CompletedProcess(wrapped, 125, stdout=message)
     finally:
