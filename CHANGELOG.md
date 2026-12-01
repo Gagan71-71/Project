@@ -116,4 +116,4 @@
 - Added deterministic synthetic CSV fixture tests for Engine, Consensus and Scopus inputs, offline/no-network behavior, source immutability, live-mode dispatch and missing-input handling.
 - Added a Playwright workflow against the actual Streamlit app covering all eight navigation sections, project creation, persistence after reload, project JSON export and Research Map navigation.
 - Extended the Python 3.11/3.12/3.13 CI matrix with required browser execution and isolated wheel install/import/entry-point/package-data checks.
-- Retained read-only CI permissions and seven-day test/build artifact retention. The new run's result is recorded only after the matrix jobs and logs are inspected.
+- Retained read-only CI permissions and seven-day test/build artifact retention. GitHub Actions run 46589602502 passed all three Python matrix jobs (3.11/3.12/3.13), each with 441 passed tests; compileall, wheel build, isolated wheel installation, entry-point and package-data checks also passed.
