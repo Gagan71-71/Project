@@ -65,6 +65,30 @@ def _sentences(text: str) -> list[str]:
     return [sentence for _, _, sentence in _sentence_spans(text)]
 
 
+def _first_identifier(record: dict, keys: tuple[str, ...], *, default: str | None = None) -> str | None:
+    """Return the first supplied source identifier without dropping numeric zero.
+
+    Identifiers are preserved as strings at the evidence boundary. Booleans and
+    compound values are rejected rather than silently converted into identities.
+    """
+    for key in keys:
+        if key not in record:
+            continue
+        value = record[key]
+        if value is None or value == "":
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise ValueError(f"{key} must be a non-empty string or integer identifier.")
+        if isinstance(value, str):
+            if not value.strip():
+                continue
+            if value != value.strip():
+                raise ValueError(f"{key} must not contain surrounding whitespace.")
+            return value
+        return str(value)
+    return default
+
+
 def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
     """Create bounded evidence units with exact, hash-bound source spans."""
     if not isinstance(max_units, int) or isinstance(max_units, bool) or max_units < 0:
@@ -75,7 +99,7 @@ def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
         raise TypeError("paper must be a dictionary")
 
     units = []
-    paper_id = str(paper.get("doi") or paper.get("openalex_id") or paper.get("id") or paper.get("title") or "unknown")
+    paper_id = _first_identifier(paper, ("doi", "openalex_id", "id", "title"), default="unknown") or "unknown"
     chunks = paper.get("evidence_chunks", []) if isinstance(paper.get("evidence_chunks", []), list) else []
     for chunk_index, chunk in enumerate(chunks):
         if not isinstance(chunk, dict):
@@ -84,8 +108,7 @@ def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
         source_text = raw_source_text if isinstance(raw_source_text, str) else str(raw_source_text)
         if not source_text:
             continue
-        raw_chunk_id = chunk.get("chunk_id") or chunk.get("evidence_id")
-        chunk_id = str(raw_chunk_id) if raw_chunk_id is not None else ""
+        chunk_id = _first_identifier(chunk, ("chunk_id", "evidence_id"), default="") or ""
         chunk_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
         declared_chunk_digest = chunk.get("chunk_text_sha256")
         if declared_chunk_digest is not None:
@@ -304,7 +327,7 @@ def evaluate_paper(paper: dict, standard: str, interpretations: list[str]) -> di
             "supporting_evidence": evidence,
             "candidate_questions": candidate_questions,
         })
-    return {"paper_id": paper.get("doi") or paper.get("openalex_id") or paper.get("title"),
+    return {"paper_id": _first_identifier(paper, ("doi", "openalex_id", "id", "title"), default=None),
             "title": paper.get("title", "Untitled"), "url": paper.get("url"),
             "candidate_question_method": "deterministic_extractive_v1",
             "llm_interpretation_status": "not_run_api_not_configured_or_adapter_not_enabled",

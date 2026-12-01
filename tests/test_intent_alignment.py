@@ -182,3 +182,39 @@ def test_non_page_chunk_offsets_are_not_reported_as_page_offsets():
     assert unit["provenance_status"] == "chunk_text_sha256_and_offsets"
     assert "page_quote_start_char" not in unit
     assert "page_quote_end_char" not in unit
+
+
+
+@pytest.mark.parametrize("chunk", [
+    {"chunk_id": 0},
+    {"chunk_id": "", "evidence_id": 0},
+])
+def test_zero_numeric_source_identifiers_are_preserved(chunk):
+    passage = "A zero-valued source identifier remains attached to this exact evidence passage."
+    unit = extract_evidence_units({
+        "id": 0,
+        "title": "Fallback paper title",
+        "evidence_chunks": [{**chunk, "text": passage}],
+    })[0]
+
+    assert unit["paper_id"] == "0"
+    assert unit["source_evidence_id"] == "0"
+    report = evaluate_paper(
+        {"id": 0, "title": "Fallback paper title", "evidence_chunks": [{**chunk, "text": passage}]},
+        STANDARD,
+        [I1],
+    )
+    assert report["paper_id"] == "0"
+
+
+@pytest.mark.parametrize("paper,chunk", [
+    ({"id": False, "title": "Fallback"}, {"chunk_id": "chunk-1"}),
+    ({"id": "paper-1"}, {"chunk_id": True}),
+    ({"id": "paper-1"}, {"chunk_id": "  "}),
+])
+def test_invalid_boolean_or_untrimmed_source_identifiers_are_rejected(paper, chunk):
+    with pytest.raises(ValueError, match="identifier"):
+        extract_evidence_units({
+            **paper,
+            "evidence_chunks": [{**chunk, "text": "A sufficiently long evidence passage for identifier validation."}],
+        })
