@@ -111,3 +111,60 @@ def test_benchmark_fails_clearly_when_an_input_export_is_missing(tmp_path):
             "--output-dir", str(tmp_path / "output"),
         ])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("filename", "drop_columns", "platform", "missing_group"),
+    [
+        ("engine_results_57.csv", ("title",), "Engine", "title"),
+        ("consensus_50_enriched.csv", ("Paper",), "Consensus", "title"),
+        ("scopus_133_screened.csv", ("Title",), "Scopus", "title"),
+        (
+            "engine_results_57.csv",
+            ("doi", "url", "arxiv_id", "pmid", "pmcid", "openalex_id", "semantic_scholar_id"),
+            "Engine",
+            "identifier",
+        ),
+        (
+            "consensus_50_enriched.csv",
+            (
+                "DOI", "doi", "Consensus URL", "URL", "url", "arxiv_id",
+                "PMID", "pmid", "PMCID", "pmcid", "OpenAlex ID", "openalex_id",
+            ),
+            "Consensus",
+            "identifier",
+        ),
+        ("scopus_133_screened.csv", ("DOI", "doi", "Link", "URL", "url"), "Scopus", "identifier"),
+    ],
+)
+def test_benchmark_rejects_missing_title_or_identifier_column_group(
+    tmp_path, filename, drop_columns, platform, missing_group
+):
+    input_dir = tmp_path / "fixtures"
+    _fixture_exports(input_dir)
+    export_path = input_dir / filename
+    frame = pd.read_csv(export_path, dtype="string")
+    frame = frame.drop(columns=[column for column in drop_columns if column in frame.columns])
+    frame.to_csv(export_path, index=False)
+
+    with pytest.raises(ValueError, match=rf"{platform} export.*{missing_group} column"):
+        BENCHMARK.records(input_dir)
+
+
+def test_benchmark_cli_reports_schema_drift_without_writing_outputs(tmp_path, capsys):
+    input_dir = tmp_path / "fixtures"
+    output_dir = tmp_path / "generated"
+    _fixture_exports(input_dir)
+    export_path = input_dir / "engine_results_57.csv"
+    frame = pd.read_csv(export_path, dtype="string").drop(columns=["doi", "url", "openalex_id"])
+    frame.to_csv(export_path, index=False)
+
+    with pytest.raises(SystemExit) as error:
+        BENCHMARK.main([
+            "--input-dir", str(input_dir),
+            "--output-dir", str(output_dir),
+        ])
+
+    assert error.value.code == 2
+    assert "Engine export engine_results_57.csv" in capsys.readouterr().err
+    assert not output_dir.exists()
