@@ -105,22 +105,66 @@ def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.
             else:
                 relation = "neutral" if any(r["relation"] == "neutral" for r in rows) else "insufficient"
                 confidence = max((r["confidence"] for r in rows), default=0.0)
-            evaluated.append({"relation": relation, "confidence": confidence,
-                              "evidence_ids": list(dict.fromkeys(eid for r in rows for eid in r.get("evidence_ids", [])))})
+
+            # Keep lower-confidence, neutral and insufficient passage judgments
+            # visible even when another passage from the same paper is decisive.
+            unresolved_rows = [
+                r for r in rows
+                if r["confidence"] < min_confidence
+                or r["relation"] in {"neutral", "insufficient"}
+            ]
+            paper_evidence_ids = list(dict.fromkeys(
+                eid for r in rows for eid in r.get("evidence_ids", [])
+            ))
+            if relation == "neutral":
+                # Confident support/contradiction within one paper is unresolved
+                # at the study level; retain both passage locators.
+                unresolved_evidence_ids = paper_evidence_ids
+            else:
+                unresolved_evidence_ids = list(dict.fromkeys(
+                    eid for r in unresolved_rows for eid in r.get("evidence_ids", [])
+                ))
+            evaluated.append({
+                "relation": relation,
+                "confidence": confidence,
+                "evidence_ids": paper_evidence_ids,
+                "unresolved": bool(unresolved_rows) or relation in {"neutral", "insufficient"},
+                "unresolved_evidence_ids": unresolved_evidence_ids,
+            })
     usable=[r for r in evaluated if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
     supports=[r for r in usable if r["relation"]=="supports"]
     contradicts=[r for r in usable if r["relation"]=="contradicts"]
     all_ids=list(dict.fromkeys(e for r in relations for e in r.get("evidence_ids",[])))
+    unresolved_units = [
+        r for r in evaluated
+        if r.get("unresolved", False)
+        or r["relation"] in {"neutral", "insufficient"}
+        or r["confidence"] < min_confidence
+    ]
+    unresolved_evidence_ids = list(dict.fromkeys(
+        eid
+        for r in evaluated
+        for eid in r.get(
+            "unresolved_evidence_ids",
+            r.get("evidence_ids", [])
+            if r["relation"] in {"neutral", "insufficient"} or r["confidence"] < min_confidence
+            else [],
+        )
+    ))
     if supports and contradicts: verdict="mixed"
     elif contradicts: verdict="contradicted"
     elif supports:
-        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in evaluated)
-        verdict="partially_supported" if unresolved else "supported"
+        verdict="partially_supported" if unresolved_units else "supported"
     else: verdict="insufficient_evidence"
     confidence=(sum(r["confidence"] for r in usable)/len(usable)) if usable else 0.0
     return {"verdict":verdict,"confidence":round(confidence,4),"evidence_ids":all_ids,
             "support_count":len(supports),"contradiction_count":len(contradicts),
-            "unresolved_count":len(evaluated)-len(usable),
+            "unresolved_count":len(unresolved_units),
+            "unresolved_passage_count":sum(
+                1 for r in relations
+                if any(eid in set(unresolved_evidence_ids) for eid in r.get("evidence_ids", []))
+            ),
+            "unresolved_evidence_ids":unresolved_evidence_ids,
             "passage_support_count":sum(r["relation"]=="supports" and r["confidence"]>=min_confidence for r in relations),
             "passage_contradiction_count":sum(r["relation"]=="contradicts" and r["confidence"]>=min_confidence for r in relations),
             "paper_count":len(evaluated) if paper_by_evidence_id is not None else None,
