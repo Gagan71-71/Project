@@ -226,3 +226,14 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 
 
 - Final implementation refinement after head e80aaa5: ZIP member names are required to be canonical (no collapsed dot/repeated-separator aliases), destination file entries must remain on the workspace device, and descriptor-relative placement uses POSIX dir_fd rename/unlink capabilities. Added a positive nested restore/overwrite-policy regression to verify normal restores, skip-existing behavior, overwrite behavior, and temporary-file cleanup. These final refinements are awaiting GitHub Actions validation.
+
+
+## 2026-12-01 — Workspace restore error normalization and parent-conflict classification
+
+- Inspected Security Platform CI run [#104](https://github.com/Gagan71-71/Project/actions/runs/46687806177) and Research Workspace CI run [#212](https://github.com/Gagan71-71/Project/actions/runs/46687805349) for head `87d6cd4fe3871b8c3689630573c7940f48f2b794`. All three Python matrix jobs failed in each workflow after reaching pytest; the same two restore regressions were reported: raw `zipfile.BadZipFile` escaped on CRC mismatch, and an existing regular file used as a restore parent was reported as a generic path conflict rather than a parent conflict. The representative Python 3.12 logs were inspected in both workflows.
+- Added a verified ZIP-member streaming reader that converts CRC failures to `ValueError` with an explicit CRC-check message and normalizes corrupt, truncated, encrypted and unsupported-compression member failures. Both archive preflight and restore-write passes use the same reader; all members remain completely verified before any workspace mutation.
+- Encrypted entries and unsupported compression methods are rejected during metadata preflight. No filesystem security guard, archive size/entry bound, descriptor-relative operation or no-partial-write preflight was removed or relaxed.
+- Refined descriptor-relative parent traversal to distinguish symlinks, existing non-directory parent conflicts, mount boundaries and paths changed during open. Race cases continue to fail closed.
+- Added security-specific regressions for CRC normalization/no partial writes and existing parent-file conflict/no partial writes. The original failing tests remain unchanged.
+- The changes in this section are committed on `automation/security-platform`; their GitHub Actions validation is pending. No test pass is claimed for this head until the new workflow jobs are inspected.
+- Residual limitation: preflight prevents archive-validation failures from writing any file, but a genuine I/O failure after the restore write phase begins (for example, disk exhaustion) can still leave files restored earlier in that phase. Transactional rollback/crash recovery remains open. Native macOS/Windows, actual Docker/Podman runtime isolation and independently enforced proxy-side DNS rebinding protection also remain external validation items.
