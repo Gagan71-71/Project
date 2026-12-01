@@ -6,7 +6,7 @@ from .models import ResearchMap, ResearchNode, ResearchEdge, now
 
 class ResearchMapStore:
     """JSON-backed local store. Each map is an atomic, independently persisted document."""
-    def __init__(self, directory: str | os.PathLike = "data/research_maps"):
+    def __init__(self, directory: str | os.PathLike = "data/workspace/research_maps"):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
 
