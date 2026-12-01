@@ -695,22 +695,38 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
             dir_fd=parent_fd,
         )
         label = "autonomous-cycle-" + uuid.uuid4().hex
-        cidfile = os.path.join(parent_absolute, control_name, "container.id")
+        run_kwargs = dict(run_kwargs)
+        existing_pass_fds = tuple(run_kwargs.get("pass_fds", ()))
+        # Keep the already-open control directory available to the child. Using
+        # /dev/fd/<fd> for cwd, HOME and cidfile prevents a renamed/replaced
+        # output pathname from redirecting host CLI file access.
+        run_kwargs["pass_fds"] = tuple(dict.fromkeys((*existing_pass_fds, control_fd)))
+        control_home = os.path.join("/dev/fd", str(control_fd))
+        try:
+            descriptor_info = os.fstat(control_fd)
+            path_info = os.stat(control_home)
+        except OSError as exc:
+            raise ValueError("Descriptor-backed container control paths are unavailable.") from exc
+        if (
+            not stat.S_ISDIR(descriptor_info.st_mode)
+            or (descriptor_info.st_dev, descriptor_info.st_ino)
+            != (path_info.st_dev, path_info.st_ino)
+        ):
+            raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
+        cidfile = os.path.join(control_home, "container.id")
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
         runtime_env = dict(run_kwargs.get("env") or {})
         # The agent can create files inside its writable workspace while the
         # container is running. Never let host runtime CLI processes read
         # configuration or credential helpers from that workspace.
-        control_home = os.path.join(parent_absolute, control_name)
         runtime_env["HOME"] = control_home
         runtime_env["USERPROFILE"] = control_home
         for key in ("DOCKER_CONFIG", "XDG_CONFIG_HOME", "CONTAINERS_AUTH_FILE", "REGISTRY_AUTH_FILE"):
             runtime_env.pop(key, None)
-        run_kwargs = dict(run_kwargs)
         run_kwargs["env"] = runtime_env
         # All generated mount sources are absolute. Run the host CLI from its
-        # private control directory, not from the untrusted writable workspace.
+        # private, descriptor-backed control directory, not the writable workspace.
         run_kwargs["cwd"] = control_home
         cwd = control_home
         env = runtime_env
@@ -745,8 +761,10 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
             message = (
                 str(partial)
                 + f"\nContainer command exceeded {timeout} seconds. "
-                + "Container cleanup could not be confirmed; inspect "
-                + f"{cidfile} (recorded ID: {cid or 'unavailable'}) and runtime label {label} before retrying."
+                + "Container cleanup could not be confirmed; inspect control directory "
+                + f"{control_name!r} under the original opened output directory "
+                + f"(normally {parent_absolute!r}; recorded ID: {cid or 'unavailable'}) and "
+                + f"runtime label {label} before retrying."
             )
             return subprocess.CompletedProcess(wrapped, 125, stdout=message)
     finally:
