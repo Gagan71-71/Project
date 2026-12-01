@@ -37,22 +37,15 @@ def redact_url(url):
         return "[URL REDACTED]"
 
 def _public_https_url(url):
-    """Validate URLs with the shared strict parser and public-DNS policy.
+    """Validate and canonicalize URLs before every initial request and redirect hop.
 
-    This helper is used before every initial request and redirect hop. Keeping
-    parsing and DNS policy shared with managed clients prevents parser drift
-    between the URL checked here and the URL later handed to Requests.
+    The exact ASCII hostname used for DNS validation is also placed in the URL
+    passed to Requests, avoiding differences between the stdlib IDNA codec and
+    the HTTP client's hostname preparation.
     """
-    from .secure_egress import SecureEgressError, _strict_urlsplit, validate_public_host
+    from .secure_egress import SecureEgressError, canonicalize_public_https_url
     try:
-        parts = _strict_urlsplit(str(url))
-        if (parts.scheme.lower() != "https" or not parts.hostname or
-                parts.username is not None or parts.password is not None or
-                parts.port not in (None, 443)):
-            return None
-        host = parts.hostname.rstrip(".").lower()
-        validate_public_host(host, 443)
-        return parts
+        return canonicalize_public_https_url(str(url))
     except (SecureEgressError, ValueError, OSError, UnicodeError):
         return None
 def clean_doi(value):
@@ -122,8 +115,10 @@ def request_status(url, timeout=12, retries=2):
         try:
             current=str(url); r=None
             for hop in range(6):
-                if not _public_https_url(current):
+                validated_current = _public_https_url(current)
+                if not validated_current:
                     return {"status":"blocked_unsafe_redirect","http_status":None,"final_url":"","attempts":attempt+1}
+                current = validated_current
                 r=EGRESS_SESSION.head(current,allow_redirects=False,timeout=timeout,proxies=proxies)
                 if r.status_code in (403,405,429) or r.status_code >= 500:
                     r.close()
