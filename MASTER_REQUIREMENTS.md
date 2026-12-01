@@ -78,3 +78,8 @@ A feature is implemented only when connected to the application or documented in
 - Workspace backup and restore must include project-scoped research maps while retaining descriptor-relative no-follow traversal, path allowlisting, CRC/size preflight, destination conflict checks, rollback and no-partial-write behavior.
 - Project names must be unique after Unicode NFC normalization and case folding at the storage boundary, not only in the Streamlit UI.
 - Status: implementation and regression coverage added on the integration branch; full integration CI is the acceptance gate. Cryptographic bundle signing, native macOS/Windows and external scientific validation remain open.
+
+
+## Final acceptance status — 2026-12-01
+
+The integrated release candidate satisfies the automated engineering acceptance criteria for the local single-user evaluation build: research/security CI passes on Python 3.11/3.12/3.13; Chromium and WebKit each pass 26 real-app browser scenarios; project-name uniqueness, research-map backup/migration and evidence-bundle provenance/import are covered. Independent scientific validation, live provider/model services, native desktop platforms, OCR corpus accuracy, production network egress controls and container-runtime isolation remain external requirements and are not marked complete.
