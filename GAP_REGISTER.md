@@ -96,3 +96,11 @@ The independent-gold and external-validation gaps remain open. The 12-row title-
 ## Release-candidate verification — 2026-12-01
 
 G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final research/security regression matrix and cross-browser E2E run on commit a08f5fd5c710770a90f4bc2b9ac401efd87aabf4. G-31 remains open: evidence bundles have content integrity digests but no cryptographic publisher signature or trust/key management.
+
+
+## Follow-on integration delta — 2026-12-01
+
+- Provider SQLite cache filesystem protections, bounded payload reads, strict JSON/text type handling, timestamp validation and raw/prepared authority comparison have been implemented on `automation/release-integration-2026-12-01`. Automated verification is pending because the associated GitHub jobs expose no step logs or artifacts.
+- Evidence identity/provenance validation now includes strict document and passage digest formats, page/offset validation, numeric-zero identifier preservation and deterministic ranking regressions. CI verification is pending for the same reason.
+- The cache remains unauthenticated against a malicious process running as the same OS user. Proxy-side DNS/IP enforcement, production egress policy, native Windows/macOS validation and real container-runtime enforcement remain open.
+- No retrieval-quality, scientific-accuracy, P@10, Recall@10, nDCG or expert-agreement claim is supported by this integration delta. Independent expert-adjudicated ground truth is still required.
