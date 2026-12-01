@@ -483,9 +483,48 @@ elif page=="Evidence Lab":
                     source_refs=[x.get("file_name") for x in studies])
                 st.success("Investigation and its evidence references saved to the project.")
     st.divider()
+    with st.expander("Use an imported evidence bundle"):
+        imported_bundles = []
+        for bundle_project in STORE.list_projects():
+            for bundle_artifact in bundle_project.get("artifacts", []):
+                if bundle_artifact.get("type") == "imported_evidence_bundle":
+                    imported_bundles.append((bundle_project, bundle_artifact))
+        if imported_bundles:
+            bundle_options = {
+                f"{project['name']} · {artifact.get('title', 'Evidence bundle')} · {artifact.get('id', '')[-6:]}":
+                    (project, artifact)
+                for project, artifact in imported_bundles
+            }
+            selected_bundle_label = st.selectbox(
+                "Imported evidence bundle",
+                list(bundle_options),
+                key="claim_imported_bundle_select",
+            )
+            if st.button("Load selected bundle passages", key="load_imported_evidence_bundle"):
+                try:
+                    from sycophancy_search.evidence_bundle import export_evidence_bundle
+                    bundle_project, bundle_artifact = bundle_options[selected_bundle_label]
+                    payload = bundle_artifact.get("payload") or {}
+                    reconstructed = export_evidence_bundle(
+                        payload.get("records", []),
+                        context=payload.get("context") or {},
+                    )
+                    if reconstructed["content_sha256"] != payload.get("content_sha256"):
+                        raise ValueError("Stored evidence bundle digest no longer matches its records.")
+                    st.session_state["claim_evidence_json"] = json.dumps(
+                        reconstructed["records"], ensure_ascii=False, indent=2, allow_nan=False
+                    )
+                    st.success(
+                        f"Loaded {len(reconstructed['records'])} integrity-checked passages "
+                        f"from {bundle_project['name']}."
+                    )
+                except Exception as exc:
+                    st.error(f"Could not load imported evidence: {type(exc).__name__}: {exc}")
+        else:
+            st.info("Import a verified evidence bundle from Projects before loading passages here.")
     st.subheader("Assess a claim against supplied paper passages")
     claim=st.text_area("Research claim",placeholder="Enter a specific, falsifiable claim")
-    evidence_json=st.text_area("Evidence passages as JSON",placeholder='[{"evidence_id":"E1","paper_id":"P1","title":"Paper title","page":4,"text":"Verbatim passage from the paper."}]',height=130)
+    evidence_json=st.text_area("Evidence passages as JSON",key="claim_evidence_json",placeholder='[{"evidence_id":"E1","paper_id":"P1","title":"Paper title","page":4,"text":"Verbatim passage from the paper."}]',height=130)
     if st.button("Assess claim",disabled=not (claim.strip() and evidence_json.strip())):
         try:
             rows=json.loads(evidence_json)
