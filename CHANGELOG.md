@@ -152,3 +152,8 @@
 - Enforced case-insensitive Unicode-normalized project-name uniqueness in WorkspaceStore, in addition to UI validation.
 - Added separate Chromium and WebKit browser E2E jobs; moved the full Python matrix to browser-free regression and package verification.
 - Integration CI is pending. Prior agent-specific CI results remain evidence for their respective pre-integration commits only; they are not substitutes for the release-candidate run.
+
+
+## Final release-candidate result — 2026-12-01
+
+Integrated security, research intelligence, provenance bundles and cross-browser QA. Research Workspace CI passed 738 tests (27 skipped) on Python 3.11/3.12/3.13; Security Platform CI passed 739 (26 skipped) on each version; Chromium and WebKit each passed 26 browser E2E tests. The Projects UI now imports/exports evidence bundles, Evidence Lab loads imported records after digest verification, research maps are backed up and legacy map data migrates safely, and project-name uniqueness is enforced in WorkspaceStore. Release PR #11 is open against main; no merge or deployment performed.
