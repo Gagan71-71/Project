@@ -116,7 +116,19 @@ def container_agent_command(runtime, image, command, workspace):
     if any(ch in str(workspace_path) for ch in (",", "\n", "\r")):
         raise ValueError("Agent workspace path contains unsupported mount syntax.")
     workspace=str(workspace_path)
-    return [runtime,"run","--rm","-i","--network=none","--read-only","--cap-drop=ALL",
+    # On POSIX hosts, map the container process to the invoking non-root user.
+    # This prevents a compromised agent from writing root-owned files through
+    # the only writable bind mount. Refuse root execution rather than silently
+    # running the agent with container UID 0.
+    uid_getter = getattr(os, "getuid", None)
+    gid_getter = getattr(os, "getgid", None)
+    user_args = []
+    if uid_getter is not None and gid_getter is not None:
+        uid, gid = uid_getter(), gid_getter()
+        if uid == 0:
+            raise ValueError("Agent container must run under a non-root host identity.")
+        user_args = ["--user", f"{uid}:{gid}"]
+    return [runtime,"run","--rm","-i",*user_args,"--network=none","--read-only","--cap-drop=ALL",
             "--security-opt=no-new-privileges","--pids-limit=256","--memory=4g","--cpus=2",
             "--tmpfs","/tmp:rw,nosuid,nodev,size=1g","--mount",f"type=bind,src={workspace},dst=/workspace,rw",
             "--workdir","/workspace",image,*command]
