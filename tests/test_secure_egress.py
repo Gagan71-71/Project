@@ -105,7 +105,7 @@ def test_real_connection_attempt_is_sent_to_configured_policy_proxy(monkeypatch)
             accepted.append(line)
             # Test proxy's configured DNS view maps this public-looking name to a
             # private address and blocks CONNECT before a tunnel can be established.
-            if line == "CONNECT rebinding.test:443 HTTP/1.0" or line == "CONNECT rebinding.test:443 HTTP/1.1":
+            if line == "CONNECT rebinding.example.org:443 HTTP/1.0" or line == "CONNECT rebinding.example.org:443 HTTP/1.1":
                 status="403 Forbidden"
             else:
                 status="403 Forbidden"
@@ -123,16 +123,16 @@ def test_real_connection_attempt_is_sent_to_configured_policy_proxy(monkeypatch)
     monkeypatch.setattr(egress, "validate_public_host", lambda host, port: None)
     real_dns=socket.getaddrinfo
     def fake_dns(host,*args,**kwargs):
-        if host=="rebinding.test":
+        if host=="rebinding.example.org":
             return [(socket.AF_INET,socket.SOCK_STREAM,6,"",("93.184.216.34",443))]
         return real_dns(host,*args,**kwargs)
     monkeypatch.setattr(socket,"getaddrinfo",fake_dns)
     try:
         with pytest.raises(Exception):
-            model_post("https://rebinding.test/v1/chat/completions",headers={"Authorization":"Bearer secret"},json={},timeout=2)
+            model_post("https://rebinding.example.org/v1/chat/completions",headers={"Authorization":"Bearer secret"},json={},timeout=2)
     finally:
         server.shutdown(); server.server_close(); thread.join(timeout=2)
-    assert accepted and accepted[0].startswith("CONNECT rebinding.test:443 HTTP/")
+    assert accepted and accepted[0].startswith("CONNECT rebinding.example.org:443 HTTP/")
 
 
 def test_real_provider_get_uses_proxy_and_does_not_follow_proxy_redirect(monkeypatch):
