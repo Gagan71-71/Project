@@ -2,7 +2,7 @@ import math, re, hashlib, json
 from collections import defaultdict
 from pathlib import Path
 from types import MappingProxyType
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qsl, urlencode
 from .engine import load_csv
 from .text import normalize
 
@@ -88,27 +88,113 @@ def _canonical_doi(value):
     return doi if DOI_PATTERN.fullmatch(doi) else ""
 
 
+_TRACKING_QUERY_KEYS = frozenset({
+    "fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid",
+    "ref_src", "yclid", "gbraid", "wbraid", "_ga", "_gl", "mkt_tok",
+})
+_URL_UNRESERVED = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+)
+
+
+def _normalize_url_percent_escapes(value):
+    """Decode only RFC 3986 unreserved escapes; retain reserved delimiters."""
+    def replace(match):
+        encoded = match.group(1)
+        character = chr(int(encoded, 16))
+        return character if character in _URL_UNRESERVED else "%" + encoded.upper()
+
+    return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+
+def _canonical_url_identity(value):
+    """Build a conservative HTTP(S) identity without dropping resource selectors.
+
+    Semantic query parameters, fragments, non-default ports, scheme and path
+    delimiters remain identity-bearing. Only a small explicit set of known
+    tracking parameters is removed. Query order and repeated values are kept.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+
+    try:
+        parsed = urlparse(raw)
+        scheme = parsed.scheme.lower()
+        raw_host = parsed.hostname
+        if (
+            scheme not in {"http", "https"}
+            or not raw_host
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return ""
+
+        if ":" in raw_host:
+            host = raw_host.lower()
+        else:
+            host = raw_host.encode("idna").decode("ascii").lower().rstrip(".")
+        if not host:
+            return ""
+
+        port = parsed.port
+    except (ValueError, UnicodeError):
+        return ""
+
+    default_port = 80 if scheme == "http" else 443
+    authority_host = f"[{host}]" if ":" in host else host
+    authority = authority_host
+    if port is not None and port != default_port:
+        authority += f":{port}"
+
+    path = _normalize_url_percent_escapes(parsed.path or "/")
+    query = ""
+    if parsed.query:
+        try:
+            pairs = parse_qsl(
+                parsed.query,
+                keep_blank_values=True,
+                strict_parsing=False,
+                encoding="utf-8",
+                errors="strict",
+                max_num_fields=256,
+            )
+        except (ValueError, UnicodeDecodeError):
+            # Preserve the raw query rather than falling back to a title key:
+            # an unusually large/malformed query can still distinguish records.
+            query = _normalize_url_percent_escapes(parsed.query)
+        else:
+            if not pairs:
+                query = _normalize_url_percent_escapes(parsed.query)
+            else:
+                filtered = [
+                    (name, item)
+                    for name, item in pairs
+                    if name.casefold() not in _TRACKING_QUERY_KEYS
+                    and not name.casefold().startswith("utm_")
+                ]
+                query = urlencode(filtered, doseq=True)
+
+    fragment = _normalize_url_percent_escapes(parsed.fragment)
+    identity = f"url:{scheme}://{authority}{path}"
+    if query:
+        identity += "?" + query
+    if fragment:
+        identity += "#" + fragment
+    return identity
+
+
 def key(row):
     doi = _canonical_doi(row.get("doi"))
     if doi:
         return "doi:" + doi
 
-    url = str(row.get("url", "") or "").strip()
-    if url:
-        doi_from_url = _canonical_doi(url)
-        if doi_from_url:
-            return "doi:" + doi_from_url
-        try:
-            parsed = urlparse(url)
-            host = parsed.hostname.lower().removeprefix("www.") if parsed.hostname else ""
-            path = re.sub(r"/+", "/", unquote(parsed.path)).rstrip("/")
-            if parsed.scheme.lower() in {"http", "https"} and host:
-                return "url:" + host + path
-        except ValueError:
-            pass
+    url_identity = _canonical_url_identity(row.get("url"))
+    if url_identity:
+        return url_identity
+
     title_key = re.sub(r"[^a-z0-9]", "", normalize(row.get("title", "")))
     return "title:" + title_key if title_key else ""
-
 
 def dcg(rels):
     return sum((2 ** r - 1) / math.log2(i + 2) for i, r in enumerate(rels))
