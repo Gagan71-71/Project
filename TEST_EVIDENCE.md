@@ -165,4 +165,6 @@ git diff --check
 - `scripts/verify_benchmark_fixtures.py` reported `valid: true` for all 52 fixtures before the suite, and again in each post-run working copy, so the suite does not modify benchmark or label fixtures.
 - The installed `sycophancy-search verify-evidence-bundle` entry point returned exit code 1 for a missing file.
 
-**Not established by these results:** retrieval relevance or ranking quality; P@10, Recall@10 or nDCG@10; verifier accuracy or calibrated confidence; semantic-model ranking behaviour at runtime; bundle authenticity (the content digest is not a signature). `data/gold_labels.csv` remains 12 provisional title-level labels and is not independent gold. GitHub Actions validation for this change is pending.
+**Not established by these results:** retrieval relevance or ranking quality; P@10, Recall@10 or nDCG@10; verifier accuracy or calibrated confidence; semantic-model ranking behaviour at runtime; bundle authenticity (the content digest is not a signature). `data/gold_labels.csv` remains 12 provisional title-level labels and is not independent gold.
+
+**GitHub Actions:** Research Workspace CI [run 46698504535](https://github.com/Gagan71-71/Project/actions/runs/46698504535) (workflow_dispatch on `research/provenance-reproducibility` @ `abb3081`) succeeded: Python 3.11, 3.12 and 3.13 each reported **588 passed, 1 warning, 22 subtests passed**. The extra test relative to the local run is the Chromium browser smoke test, which runs in CI. The test, compile/package and wheel steps all succeeded.

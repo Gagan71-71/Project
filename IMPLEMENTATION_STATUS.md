@@ -131,4 +131,4 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 | Benchmark input integrity | Implemented | Malformed/duplicate row counts, input SHA-256 digests in `compare()`, CLI `--gold-manifest`; 52-file fixture manifest with verification script and test |
 | Report identity | Implemented | Order-independent content fingerprint replaces the count-based `report_id` |
 
-Executed results: 587 passed, 1 skipped on Python 3.11, 3.12 and 3.13 (see `TEST_EVIDENCE.md`). No scientific-accuracy or retrieval-quality claim follows from these tests.
+Executed results: 587 passed, 1 skipped locally and 588 passed in GitHub Actions run 46698504535 on Python 3.11, 3.12 and 3.13 (see `TEST_EVIDENCE.md`). No scientific-accuracy or retrieval-quality claim follows from these tests.
