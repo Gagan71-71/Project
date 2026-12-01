@@ -261,3 +261,37 @@ def test_missing_stored_document_does_not_break_projects_or_backup(page, context
         assert not any(name.endswith(".pdf") for name in archive.namelist())
     go(fresh, "Research Map")
     assert_no_app_exception(fresh)
+
+
+def test_evidence_bundle_ui_exports_validates_and_persists_imported_provenance(page, server, tmp_path):
+    pdf = write_pdf(tmp_path / "bundle-source.pdf", title="Evidence Bundle Source", pages=2)
+    open_app(page, server.base_url)
+    create_project(page, "Evidence Bundle Project")
+    assert _upload_and_extract(page, pdf) == 2
+    _save_document(page)
+    alert(page, "success", SAVED)
+
+    go(page, "Projects")
+    page.get_by_role("button", name="Open", exact=True).last.click()
+    wait_idle(page)
+    expand(page, "Evidence bundle — provenance-preserving export/import")
+    exported_path = download(page, "Export evidence bundle JSON", tmp_path / "evidence-bundle.json")
+    bundle = json.loads(exported_path.read_text(encoding="utf-8"))
+    from sycophancy_search.evidence_bundle import import_evidence_bundle
+    validated = import_evidence_bundle(bundle)
+    assert bundle["record_count"] == 2
+    assert len(validated["records"]) == 2
+    assert validated["content_sha256"] == bundle["content_sha256"]
+    assert all(row["document_sha256"] == sha256_file(pdf) for row in validated["records"])
+
+    upload(page, "Import evidence bundle JSON", exported_path)
+    click(page, "Validate and import evidence bundle")
+    assert_no_app_exception(page)
+    project = next(p for p in load_projects(server.workspace) if p["name"] == "Evidence Bundle Project")
+    imported = [a for a in project["artifacts"] if a["type"] == "imported_evidence_bundle"]
+    assert len(imported) == 1
+    payload = imported[0]["payload"]
+    assert payload["validation_status"] == "integrity_verified"
+    assert payload["content_sha256"] == bundle["content_sha256"]
+    assert payload["record_count"] == 2
+    assert len(payload["records"]) == 2
