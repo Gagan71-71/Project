@@ -232,3 +232,42 @@ def test_restore_streams_nested_files_and_preserves_overwrite_policy(tmp_path):
     assert second["skipped_existing"] == 0
     assert existing.read_bytes() == b"replacement"
     assert not list(store.root.rglob(".restore-*.tmp"))
+
+def test_restore_normalizes_crc_failure_before_writing_any_member(tmp_path):
+    import io
+    import zipfile
+
+    store = WorkspaceStore(tmp_path / "workspace")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("projects/valid.json", b"valid payload")
+        archive.writestr("projects/corrupt.json", b"UNIQUE_SECURITY_CRC_MARKER")
+
+    damaged = bytearray(buffer.getvalue())
+    offset = damaged.index(b"UNIQUE_SECURITY_CRC_MARKER")
+    damaged[offset] ^= 1
+
+    with pytest.raises(ValueError, match="CRC check"):
+        store.restore_backup(bytes(damaged))
+
+    assert not (store.projects / "valid.json").exists()
+    assert not (store.projects / "corrupt.json").exists()
+
+
+def test_restore_classifies_existing_non_directory_parent_before_writing(tmp_path):
+    import io
+    import zipfile
+
+    store = WorkspaceStore(tmp_path / "workspace")
+    (store.projects / "blocker").write_text("existing file", encoding="utf-8")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("projects/valid.json", b"valid")
+        archive.writestr("projects/blocker/child.json", b"cannot be placed")
+
+    with pytest.raises(ValueError, match="parent conflicts"):
+        store.restore_backup(buffer.getvalue())
+
+    assert not (store.projects / "valid.json").exists()
+    assert (store.projects / "blocker").read_text(encoding="utf-8") == "existing file"
+
