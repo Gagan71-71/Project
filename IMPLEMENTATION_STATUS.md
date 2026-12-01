@@ -117,3 +117,13 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Executed:** focused managed-egress/provider/citation/model/access-currency set 113 passed, 2 skipped, 1 deselected; standalone controlled proxy test file 8 passed; after installing declared PyMuPDF, final full suite with loopback permission passed 425 tests with 1 skip. UI smoke rendered the local workspace and Access & Evidence resolver. Compileall and wheel build passed. See `TEST_EVIDENCE.md` for commands and warning/environment details.
 - **CI:** Phase 2 commit `bac5bb55f8c0e21668c70112bf47d4002f8872e4` passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): all tests (426 passed on Python 3.11, 3.12 and 3.13), compile/package and wheel build succeeded. The CI browser smoke ran; this local machine skips it because managed Chromium is absent. This does not complete full browser E2E or external policy/runtime/science validation.
 - **Not completed:** real scholarly API and model calls (no managed egress proxy configured; no paid calls authorized), autonomous Docker/Podman isolation (runtime absent), independent scientific metrics (no independently labelled corpus), representative lawful PDF accuracy (no corpus/Tesseract), full Chromium/WebKit workflows and Windows/macOS installer validation. These remain open; synthetic tests and local UI rendering are not real-world validation.
+
+## QA / integration / release workstream — 2026-12-01
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests added; CI execution pending. |
+| Browser integration | Added | Playwright-managed Chromium workflow covers eight Streamlit sections, project creation, reload persistence, JSON export and Research Map navigation. No provider/model requests are part of the test. CI execution pending. |
+| Wheel packaging | Strengthened | CI now checks wheel ZIP integrity, installs into an isolated target, verifies import origin, console entry points and licensing package data. CI execution pending. |
+| CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
+| Full product/browser acceptance | Open | Upload/extract/evidence/recovery flow, WebKit, native macOS/Windows and external-provider/model behavior are not covered by this bounded CI smoke. |
