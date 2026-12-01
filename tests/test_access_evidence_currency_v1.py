@@ -63,8 +63,13 @@ def test_hierarchical_map_extracts_exact_page_linked_candidates(tmp_path):
     result=map_document(pdf,"executive strategy product launch",ocr_if_needed=False)
     assert result["page_count"] == 1
     assert result["candidate_passages"]
-    assert result["candidate_passages"][0]["page"] == 1
-    assert "product" in result["candidate_passages"][0]["matched_terms"]
+    passage = result["candidate_passages"][0]
+    page_text = result["pages"][0]["text"]
+    assert passage["page"] == 1
+    assert "product" in passage["matched_terms"]
+    assert passage["page_text_sha256"] == result["pages"][0]["text_sha256"]
+    assert page_text[passage["quote_start_char"]:passage["quote_end_char"]] == passage["quote"]
+    assert passage["quote_offset_unit"] == "unicode_code_points"
     assert result["analysis_status"] == "CANDIDATES_EXTRACTED_REQUIRES_REVIEW"
 
 
@@ -220,3 +225,120 @@ def test_access_error_does_not_echo_unpaywall_email():
             return super().get(url,**kwargs)
     result=resolve_paper_access({"doi":"10.1234/abc"},email="researcher@example.org",session=FailingUnpaywall())
     assert "researcher@example.org" not in repr(result["errors"])
+
+
+def test_map_document_marks_truncated_quote_with_exact_page_offsets(tmp_path):
+    from hashlib import sha256
+
+    pdf = tmp_path / "long-passage.pdf"
+    long_passage = (
+        "The intervention improved outcomes across the measured treatment groups "
+        "and the prespecified follow-up period " * 4
+    )
+    from textwrap import wrap
+
+    # ReportLab drawString does not wrap text; keep each rendered line inside
+    # the page so the fixture tests passage truncation rather than PDF clipping.
+    make_pdf(pdf, wrap(long_passage, width=70))
+    result = map_document(
+        pdf, "intervention outcomes", ocr_if_needed=False, context_chars=100
+    )
+    passage = result["candidate_passages"][0]
+    page_text = result["pages"][0]["text"]
+
+    assert len(page_text) > 100
+    assert passage["quote_truncated"] is True
+    assert len(passage["quote"]) == 100
+    assert page_text[passage["quote_start_char"]:passage["quote_end_char"]] == passage["quote"]
+    assert passage["page_text_sha256"] == sha256(page_text.encode("utf-8")).hexdigest()
+
+
+def test_model_synthesis_preserves_verified_page_text_offsets():
+    import hashlib
+    from sycophancy_search.hierarchical_evidence import synthesize_evidence_with_model
+
+    page_text = "The trial reported a supported finding after follow-up."
+    document_sha256 = "a" * 64
+    page_text_sha256 = hashlib.sha256(page_text.encode("utf-8")).hexdigest()
+
+    class FakeClient:
+        def complete_json(self, system, payload):
+            return {
+                "observations": [{
+                    "statement": "The source reports a supported finding.",
+                    "interpretation_type": "supporting",
+                    "evidence": [{"evidence_id": "E1", "quote": "supported finding"}],
+                }],
+                "unresolved_questions": [],
+            }
+
+    mapped = {
+        "query": "trial finding",
+        "documents": [{
+            "document": "paper.pdf",
+            "sha256": document_sha256,
+            "pages": [{
+                "page": 2,
+                "text": page_text,
+                "text_sha256": page_text_sha256,
+            }],
+        }],
+        "evidence_register": [{
+            "evidence_id": "E1",
+            "document": "paper.pdf",
+            "document_sha256": document_sha256,
+            "page": 2,
+            "quote": page_text,
+            "page_text_sha256": page_text_sha256,
+            "quote_start_char": 0,
+            "quote_end_char": len(page_text),
+            "quote_offset_unit": "unicode_code_points",
+            "quote_truncated": False,
+        }],
+    }
+
+    result = synthesize_evidence_with_model(FakeClient(), mapped)
+    reference = result["observations"][0]["evidence"][0]
+    assert reference["passage_provenance_status"] == "verified_page_text_sha256_and_offsets"
+    assert page_text[reference["quote_start_char"]:reference["quote_end_char"]] == reference["quote"]
+    assert reference["quote"] == "supported finding"
+
+
+def test_model_synthesis_rejects_mismatched_page_text_offsets_before_model_call():
+    import hashlib
+    from sycophancy_search.hierarchical_evidence import synthesize_evidence_with_model
+
+    page_text = "The trial reported a supported finding."
+    document_sha256 = "b" * 64
+    page_text_sha256 = hashlib.sha256(page_text.encode("utf-8")).hexdigest()
+
+    class NeverCalledClient:
+        def complete_json(self, system, payload):
+            raise AssertionError("Unverified evidence must not be sent to the model")
+
+    mapped = {
+        "query": "trial finding",
+        "documents": [{
+            "document": "paper.pdf",
+            "sha256": document_sha256,
+            "pages": [{
+                "page": 1,
+                "text": page_text,
+                "text_sha256": page_text_sha256,
+            }],
+        }],
+        "evidence_register": [{
+            "evidence_id": "E1",
+            "document": "paper.pdf",
+            "document_sha256": document_sha256,
+            "page": 1,
+            "quote": page_text,
+            "page_text_sha256": page_text_sha256,
+            "quote_start_char": 1,
+            "quote_end_char": len(page_text),
+            "quote_offset_unit": "unicode_code_points",
+        }],
+    }
+
+    with pytest.raises(ValueError, match="No candidate evidence with verifiable page provenance"):
+        synthesize_evidence_with_model(NeverCalledClient(), mapped)

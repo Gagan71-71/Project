@@ -18,33 +18,13 @@ The v2.1 build adds strict relevance screening, title/version deduplication, DOI
 
 ## 1. Relevance and ranking benchmark
 
-### Existing human/title-screen labels
+### Label provenance and evaluation status
 
-- **Scopus:** the supplied manual title-screening file contains 42 direct, 82 adjacent and 9 irrelevant records.
-- **Consensus:** the earlier title/takeaway screen contains 49 direct and 1 adjacent record; 5 of the 50 supplied takeaways are blank. This is not full-text adjudication.
-- **Engine:** no independent human labels were supplied for the 57-paper export; 14 of its 57 records have no abstract. We do not report precision, recall or nDCG for Engine because that would require a gold set.
+The supplied Consensus and Scopus labels came from prior title/takeaway or title-only screening; they were not independently blinded and adjudicated. The Engine export had no human labels. These source labels are retained for traceability only and are not a valid gold set. All P@K, Recall@K, nDCG and model-versus-legacy-label agreement values formerly shown in this section are withdrawn. No retrieval-quality, scientific-accuracy or expert-agreement claims are made.
 
-### Original export order versus common-model reranking
+The benchmark runner now emits relevance metrics only when an independent gold CSV and checksum-bound manifest pass structural checks for at least two independent annotators, blinding to platform/rank/model scores, completed adjudication, a versioned protocol and valid unique 0/1/2 labels. These checks do not authenticate human identities or prove that the process occurred. No qualifying dataset is present in this repository.
 
-| Dataset | Ranking | P@10 | P@20 | P@50 | Recall@50 within labelled pool | nDCG@50 |
-|---|---|---:|---:|---:|---:|---:|
-| Consensus | Original export | 100% | 100% | 98% | 100% | 0.9985 |
-| Consensus | Common model rerank | 100% | 100% | 98% | 100% | 1.0000 |
-| Scopus | Original export | 30% | 30% | 30% | 35.7% | 0.5529 |
-| Scopus | Common model rerank | 100% | 100% | 82% | 97.6% | 0.9872 |
-
-Scopus original-order nDCG@10 = 0.5190 and nDCG@20 = 0.5034. Consensus original-order nDCG@10 = 1.0000 and nDCG@20 = 1.0000.
-
-These are **candidate-pool reranking diagnostics**. The common ranker reorders the same 133 Scopus or 50 Consensus records against labels already assigned to those pools. This is not an independent retrieval test, not a held-out test set, and not proof of superiority over either commercial product. In particular, Scopus titles only were available to the common ranker, while Consensus included key takeaways.
-
-### Agreement of the strict screen with prior labels
-
-| Dataset | Agreement |
-|---|---:|
-| Consensus | 92.0% |
-| Scopus | 35.3% |
-
-The lower Scopus agreement is largely a warning about sparse title-only metadata and the broad adjacent category in the supplied labels. It is not evidence that the human labels are wrong. The strict model is deliberately conservative and should be reviewed against a human-adjudicated sample before being treated as a classifier.
+The direct/adjacent/irrelevant counts in the executive-summary table are outputs of the strict model screen, not human labels.
 
 ## 2. Duplicate audit
 
@@ -89,7 +69,7 @@ Rejected records and reasons are written to `verification_audit` in `run.json`. 
 - DOI title-match check to catch mismatched or fabricated DOI/title combinations.
 - Landing-page HTTP reachability requirement before a newly fetched record is retained.
 - Full verification audit and provider errors in the run JSON.
-- Three-way common-ranker benchmark with P@K, Recall@K, nDCG, metadata coverage and duplicate counts.
+- Descriptive three-way common-ranker summary with metadata coverage and duplicate counts; relevance metrics require independently adjudicated gold labels.
 
 ## 5. Validation results
 
@@ -97,7 +77,7 @@ Rejected records and reasons are written to `verification_audit` in `run.json`. 
 - Stress test: **100 synthetic corpora × 100 papers = 10,000 records scored; 0 failures**.
 - Python compilation: passed.
 - Live scholarly API / per-record HTTP checks: **not executable in this environment due DNS/network restrictions**.
-- The optional embedding, cross-encoder and LLM verifier are not part of this benchmark run. Their availability does not alter the strict screening metrics above.
+- The optional embedding, cross-encoder and LLM verifier are not part of this benchmark run. Their availability does not establish relevance accuracy; strict-screen outputs remain unvalidated model predictions.
 
 ## 6. Re-run live link validation on a network-enabled machine
 

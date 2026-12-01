@@ -100,27 +100,91 @@ def _cache_put(key, payload):
         pass
 
 
+def _validated_provider_request_url(url, params=None):
+    """Prepare once and validate both raw and prepared URLs before cache or I/O.
+
+    Raw-authority checks run before Requests can normalize ambiguous user-info,
+    percent-escaped hosts, root-dot aliases, or backslash forms. The returned
+    prepared URL is the exact URL used for the cache key and outbound request.
+    """
+    message = "Provider URL is outside the fixed HTTPS host allowlist"
+    if (
+        not isinstance(url, str)
+        or not url
+        or chr(92) in url
+        or any(ord(char) <= 0x20 or ord(char) == 0x7F for char in url)
+    ):
+        raise ValueError(message)
+
+    def checked_origin(candidate):
+        parts = urlsplit(candidate)
+        if (
+            parts.scheme.lower() != "https"
+            or not parts.netloc
+            or "@" in parts.netloc
+            or "%" in parts.netloc
+            or chr(92) in candidate
+            or parts.username is not None
+            or parts.password is not None
+        ):
+            raise ValueError(message)
+        host = parts.hostname
+        if not host or host.endswith(".") or parts.port not in (None, 443):
+            raise ValueError(message)
+        host = host.encode("idna").decode("ascii").lower()
+        if host not in ALLOWED_PROVIDER_HOSTS:
+            raise ValueError(message)
+        return parts.scheme.lower(), host, parts.port or 443
+
+    try:
+        raw_origin = checked_origin(url)
+        prepared_url = requests.Request("GET", url, params=params).prepare().url
+        prepared_origin = checked_origin(prepared_url)
+        if prepared_origin != raw_origin:
+            raise ValueError(message)
+    except (TypeError, ValueError, UnicodeError, requests.RequestException):
+        raise ValueError(message) from None
+    return prepared_url, prepared_origin[1]
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
     h = {"User-Agent": UA}
-    if headers: h.update(headers)
-    request_url = requests.Request("GET", url, params=params).prepare().url
-    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
-    parts = urlsplit(request_url)
-    host = (parts.hostname or "").lower().rstrip(".")
+    if headers:
+        h.update(headers)
     started = time.perf_counter()
-    event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
-             "attempts": 0, "elapsed_ms": 0, "error": ""}
+    event = {
+        "host": "",
+        "url": "[URL REDACTED]",
+        "cache_hit": False,
+        "http_status": None,
+        "attempts": 0,
+        "elapsed_ms": 0,
+        "error": "",
+    }
+    try:
+        request_url, host = _validated_provider_request_url(url, params=params)
+    except ValueError:
+        event.update({
+            "error": "Provider URL is outside the fixed HTTPS host allowlist",
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        })
+        _REQUEST_EVENTS.append(event)
+        raise
+    event.update({"host": host, "url": _redact_url(request_url)})
+    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
+
+    # Validate the exact origin before consulting the cache. A poisoned or
+    # stale cache must never make a disallowed URL appear to be an allowed one.
     if cache:
         hit = _cache_get(key)
         if hit is not None:
-            event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
+            event.update({
+                "cache_hit": True,
+                "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+            })
             _REQUEST_EVENTS.append(event)
             return hit
-    if parts.scheme.lower() != "https" or host not in ALLOWED_PROVIDER_HOSTS or parts.port not in (None, 443) or parts.username or parts.password:
-        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
-                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
-        _REQUEST_EVENTS.append(event)
-        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
+
     proxy = configured_public_egress_proxy()
     validate_public_host(host, 443)
     last = None
@@ -130,17 +194,28 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         session.trust_env = False
         response = None
         try:
-            response = session.get(url, params=params, headers=h, timeout=timeout,
-                                   proxies={"https":proxy}, allow_redirects=False, stream=True)
+            # Send exactly the prepared URL whose origin and query were checked.
+            # Do not pass params again: that would create a second preparation.
+            response = session.get(
+                request_url,
+                headers=h,
+                timeout=timeout,
+                proxies={"https": proxy},
+                allow_redirects=False,
+                stream=True,
+            )
             event["http_status"] = getattr(response, "status_code", None)
             if 300 <= getattr(response, "status_code", 200) < 400:
                 response.close()
-                raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding")
+                raise ProviderRequestError(
+                    "Provider redirects are blocked to prevent credential forwarding"
+                )
             if getattr(response, "status_code", 200) in RETRYABLE:
                 if attempt == 3:
                     response.raise_for_status()
                 retry_after = getattr(response, "headers", {}).get("Retry-After", "")
-                try: delay = min(30.0, max(1.0, float(retry_after)))
+                try:
+                    delay = min(30.0, max(1.0, float(retry_after)))
                 except ValueError:
                     try:
                         dt = email.utils.parsedate_to_datetime(retry_after)
@@ -152,36 +227,41 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             response.raise_for_status()
             _buffer_provider_response(response)
             payload = response.json() if expect == "json" else response.text
-            if cache: _cache_put(key, payload)
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            if cache:
+                _cache_put(key, payload)
+            event["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
             _REQUEST_EVENTS.append(event)
             return payload
         except (requests.Timeout, requests.ConnectionError) as exc:
             last = exc
             if attempt == 3:
-                event["error"] = f"{type(exc).__name__}"
-                event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+                event["error"] = type(exc).__name__
+                event["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
                 _REQUEST_EVENTS.append(event)
-                raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+                raise ProviderRequestError(
+                    f"Provider request failed ({type(exc).__name__}); details redacted."
+                ) from None
             time.sleep(min(12.0, (2 ** attempt) + random.random()))
         except ProviderRequestError as exc:
             event["error"] = type(exc).__name__
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            event["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
             _REQUEST_EVENTS.append(event)
             raise
         except Exception as exc:
-            event["error"] = f"{type(exc).__name__}"
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            event["error"] = type(exc).__name__
+            event["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
             _REQUEST_EVENTS.append(event)
-            raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+            raise ProviderRequestError(
+                f"Provider request failed ({type(exc).__name__}); details redacted."
+            ) from None
         finally:
-            # Keep no open sockets after this bounded request attempt.
             if response is not None:
                 response.close()
             session.close()
-    event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+    event["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
     _REQUEST_EVENTS.append(event)
-    if last: raise last
+    if last:
+        raise last
     raise RuntimeError("Request failed without a response")
 
 
