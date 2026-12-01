@@ -37,7 +37,7 @@ def _strict_urlsplit(value: str):
         _ = parts.port
     except (ValueError, UnicodeError):
         raise SecureEgressError("Outbound URL failed strict parsing.") from None
-    if not parts.netloc or any(ch in parts.netloc for ch in ("\\\\", "@", "%")):
+    if not parts.netloc or any(ch in parts.netloc for ch in ("\\", "@", "%")):
         raise SecureEgressError("Outbound URL authority contains unsupported or ambiguous syntax.")
     return parts
 
