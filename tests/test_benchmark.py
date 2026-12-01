@@ -19,8 +19,14 @@ class BenchmarkTests(unittest.TestCase):
                     evaluate([], [], invalid)
 
     def test_duplicate_cutoffs_are_evaluated_once(self):
-        result = evaluate([], [], (5, 5, 10))
+        # A non-empty, explicit gold label is required before metrics are emitted.
+        # Keep this fixture valid so the assertion tests cutoff deduplication,
+        # not the separate fail-closed behavior for an unlabelled gold pool.
+        system = [{"title": "Relevant"}]
+        gold = [{"title": "Relevant", "label": 2}]
+        result = evaluate(system, gold, (5, 5, 10))
         self.assertEqual(set(result["metrics"]), {"5", "10"})
+        self.assertEqual(len(result["metrics"]), 2)
 
     def test_missing_or_invalid_labels_never_become_irrelevant_metrics(self):
         result = evaluate([{"title": "Candidate"}], [{"title": "Candidate"}, {"title": "Other", "label": "many"}], (1,))
