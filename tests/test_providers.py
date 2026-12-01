@@ -317,6 +317,21 @@ class ProviderCacheSecurityTests(unittest.TestCase):
 
         self.assertEqual(outside.read_bytes(), b"outside-sentinel")
 
+    def test_world_writable_nonsticky_cache_ancestor_is_rejected(self):
+        from sycophancy_search.providers import _cache_put
+
+        shared_parent = self.root / "world-writable-parent"
+        shared_parent.mkdir(mode=0o700)
+        os.chmod(shared_parent, 0o777)
+        private_child = shared_parent / "private-cache"
+        private_child.mkdir(mode=0o700)
+
+        with patch("sycophancy_search.providers.CACHE_PATH", private_child / "http_cache.sqlite3"):
+            _cache_put("key", {"poisoned": True})
+
+        self.assertFalse((private_child / "http_cache.sqlite3").exists())
+        self.assertEqual(stat.S_IMODE(shared_parent.stat().st_mode), 0o777)
+
     def test_new_cache_parent_is_created_private(self):
         from sycophancy_search.providers import _cache_get, _cache_put
 
