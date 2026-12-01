@@ -24,6 +24,31 @@ INPUT_FILES = (
     ("scopus_133_screened.csv", "Scopus"),
 )
 
+# Each export must retain a recognizable title field and at least one
+# supported identity field. Requiring a column group (rather than nonblank
+# values in every row) preserves incomplete records for explicit auditing.
+SCHEMA_COLUMN_GROUPS = {
+    "Engine": {
+        "title": ("title",),
+        "identifier": (
+            "doi", "url", "arxiv_id", "pmid", "pmcid",
+            "openalex_id", "semantic_scholar_id",
+        ),
+    },
+    "Consensus": {
+        "title": ("Paper", "title"),
+        "identifier": (
+            "DOI", "doi", "Consensus URL", "URL", "url",
+            "arxiv_id", "PMID", "pmid", "PMCID", "pmcid",
+            "OpenAlex ID", "openalex_id",
+        ),
+    },
+    "Scopus": {
+        "title": ("Title", "title"),
+        "identifier": ("DOI", "doi", "Link", "URL", "url"),
+    },
+}
+
 
 def _first_value(row, *names):
     for name in names:
@@ -31,6 +56,22 @@ def _first_value(row, *names):
         if value is not None and str(value).strip():
             return str(value).strip()
     return ""
+
+
+def _validate_export_schema(frame: pd.DataFrame, filename: str, platform: str) -> None:
+    """Reject export schema drift that would silently erase titles or IDs."""
+    requirements = SCHEMA_COLUMN_GROUPS[platform]
+    missing = [
+        f"{group} column (one of: {', '.join(aliases)})"
+        for group, aliases in requirements.items()
+        if not any(alias in frame.columns for alias in aliases)
+    ]
+    if missing:
+        available = ", ".join(str(column) for column in frame.columns) or "<none>"
+        raise ValueError(
+            f"{platform} export {filename} is missing required column group(s): "
+            f"{'; '.join(missing)}. Available columns: {available}"
+        )
 
 
 def records(input_dir: Path | str | None = None):
@@ -46,6 +87,10 @@ def records(input_dir: Path | str | None = None):
     engine = pd.read_csv(directory / "engine_results_57.csv", dtype="string").fillna("")
     consensus = pd.read_csv(directory / "consensus_50_enriched.csv", dtype="string").fillna("")
     scopus = pd.read_csv(directory / "scopus_133_screened.csv", dtype="string").fillna("")
+
+    _validate_export_schema(engine, "engine_results_57.csv", "Engine")
+    _validate_export_schema(consensus, "consensus_50_enriched.csv", "Consensus")
+    _validate_export_schema(scopus, "scopus_133_screened.csv", "Scopus")
 
     output = []
     for _, row in engine.iterrows():
@@ -119,7 +164,7 @@ def main(argv=None):
 
     try:
         input_records = records(args.input_dir)
-    except (FileNotFoundError, pd.errors.EmptyDataError) as exc:
+    except (FileNotFoundError, ValueError, pd.errors.EmptyDataError) as exc:
         parser.error(str(exc))
 
     if not input_records:
