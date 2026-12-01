@@ -319,3 +319,10 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Added adversarial regressions for an arbitrary attacker host, provider-name suffix lookalikes, and a positive allowlisted cache-hit path that asserts no network setup occurs.
 - This is an application source-policy fix. It does not authenticate the SQLite cache file or establish that cached records are scientifically correct; cache-file ownership/tamper protection and provider-content provenance remain separate controls.
 - Final-head GitHub Actions validation is triggered by the security branch update. Earlier successful workflow runs validate earlier commits only; no pass is claimed for this change until the latest Security Platform and Research Workspace jobs are inspected.
+
+
+## Workspace research-map backup and project identity — 2026-12-01
+
+- Research maps are stored beneath the workspace root and are included in backup traversal. Restore accepts only the dedicated research_maps root in addition to the existing project/chat/document/monitor roots; every member still passes canonical path, no-follow directory descriptor, CRC, size, device and destination-conflict checks.
+- Project names are checked for uniqueness after Unicode NFC normalization and case folding inside the locked WorkspaceStore create operation. The UI check remains a usability layer; storage validation is authoritative for API and non-UI callers.
+- Regression tests cover duplicate-name rejection and research-map backup/restore. The map-backup browser test is now required rather than xfailed. Integration CI must pass before this remediation is marked validated.
