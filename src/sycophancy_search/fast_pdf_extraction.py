@@ -72,7 +72,10 @@ def _read_cache(cache_path: Path, cache_key: str, file_sha256: str) -> dict[str,
         if isinstance(page_count, bool) or not isinstance(page_count, int) or page_count != len(pages):
             return None
         for index, page in enumerate(pages):
-            if not isinstance(page, dict) or page.get("page") != index + 1:
+            if not isinstance(page, dict):
+                return None
+            page_number = page.get("page")
+            if isinstance(page_number, bool) or not isinstance(page_number, int) or page_number != index + 1:
                 return None
             text = page.get("text")
             if not isinstance(text, str):
@@ -80,14 +83,20 @@ def _read_cache(cache_path: Path, cache_key: str, file_sha256: str) -> dict[str,
             expected_page_hash = sha256(text.encode("utf-8")).hexdigest()
             if page.get("page_text_sha256") != expected_page_hash:
                 return None
-            if page.get("characters") != len(text):
+            characters = page.get("characters")
+            if isinstance(characters, bool) or not isinstance(characters, int) or characters != len(text):
                 return None
         expected_full_text = "\n\n".join(
             f"[Page {page['page']}]\n{page['text']}" for page in pages if page["text"].strip()
         )
         if payload.get("full_text") != expected_full_text:
             return None
-        if payload.get("characters_extracted") != len(expected_full_text):
+        extracted_characters = payload.get("characters_extracted")
+        if (
+            isinstance(extracted_characters, bool)
+            or not isinstance(extracted_characters, int)
+            or extracted_characters != len(expected_full_text)
+        ):
             return None
         return payload
     except (OSError, UnicodeError, TypeError, ValueError):
