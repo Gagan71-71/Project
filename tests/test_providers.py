@@ -345,5 +345,73 @@ class ProviderCacheSecurityTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(new_path.stat().st_mode), 0o600)
 
 
+    def _insert_cache_row(self, key, created, body):
+        with sqlite3.connect(self.cache_path) as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)"
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO responses(cache_key,created,body) VALUES(?,?,?)",
+                (key, created, body),
+            )
+
+    def test_cache_read_rejects_oversized_row_before_json_decode(self):
+        from sycophancy_search.providers import _cache_get
+
+        with patch("sycophancy_search.providers.MAX_PROVIDER_RESPONSE_BYTES", 64):
+            self._insert_cache_row(
+                "oversized-row",
+                __import__("time").time(),
+                json.dumps({"payload": "x" * 80}),
+            )
+            with patch("sycophancy_search.providers.json.loads") as loads:
+                self.assertIsNone(_cache_get("oversized-row"))
+                loads.assert_not_called()
+
+    def test_cache_read_rejects_non_text_non_object_nonfinite_and_duplicate_json(self):
+        from sycophancy_search.providers import _cache_get
+
+        created = __import__("time").time()
+        rows = (
+            ("array-root", "[]"),
+            ("nonfinite-number", '{"value":NaN}'),
+            ("duplicate-key", '{"value":1,"value":2}'),
+            ("text-as-json", '"not a provider object"'),
+        )
+        for key, body in rows:
+            self._insert_cache_row(key, created, body)
+        self._insert_cache_row("blob-body", created, sqlite3.Binary(b'{"ok":true}'))
+
+        for key in ("array-root", "nonfinite-number", "duplicate-key", "text-as-json", "blob-body"):
+            with self.subTest(key=key):
+                self.assertIsNone(_cache_get(key))
+
+    def test_cache_read_rejects_future_timestamp(self):
+        from sycophancy_search.providers import _cache_get
+
+        self._insert_cache_row(
+            "future-created",
+            __import__("time").time() + 3600,
+            '{"ok":true}',
+        )
+        self.assertIsNone(_cache_get("future-created"))
+
+    def test_cache_text_entries_are_type_checked_and_round_trip(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        _cache_put("text-entry", "<feed/>", expect="text")
+
+        self.assertEqual(_cache_get("text-entry", expect="text"), "<feed/>")
+        self.assertIsNone(_cache_get("text-entry", expect="json"))
+
+    def test_cache_write_rejects_oversized_and_wrong_root_payloads(self):
+        from sycophancy_search.providers import _cache_put
+
+        with patch("sycophancy_search.providers.MAX_PROVIDER_RESPONSE_BYTES", 64):
+            _cache_put("oversized-write", {"payload": "x" * 80})
+            _cache_put("wrong-root-write", ["not", "a", "provider", "object"])
+
+        self.assertFalse(self.cache_path.exists())
+
 if __name__ == "__main__":
     unittest.main()
