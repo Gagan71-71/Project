@@ -156,7 +156,11 @@ def test_benchmark_cli_reports_schema_drift_without_writing_outputs(tmp_path, ca
     output_dir = tmp_path / "generated"
     _fixture_exports(input_dir)
     export_path = input_dir / "engine_results_57.csv"
-    frame = pd.read_csv(export_path, dtype="string").drop(columns=["doi", "url", "openalex_id"])
+    missing_identifier_columns = [
+        "doi", "url", "arxiv_id", "pmid", "pmcid",
+        "openalex_id", "semantic_scholar_id",
+    ]
+    frame = pd.read_csv(export_path, dtype="string").drop(columns=missing_identifier_columns)
     frame.to_csv(export_path, index=False)
 
     with pytest.raises(SystemExit) as error:
