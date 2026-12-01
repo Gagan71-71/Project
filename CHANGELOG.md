@@ -125,3 +125,11 @@
 - Added redacted browser diagnostics, per-engine Playwright traces and failure screenshots to the CI evidence artifact.
 - Updated checkout, Python setup and artifact upload to verified Node 24 action releases; disabled persisted checkout credentials because the CI job does not require Git authentication.
 - Preserved the workflow's `contents: read` permission boundary and offline synthetic test data. Cross-engine results remain pending the new GitHub Actions run.
+
+
+## 2026-12-01 — Browser evidence gate and CI run de-duplication
+
+- Added a post-test JUnit gate requiring successful Chromium and WebKit full-workflow cases, plus non-empty per-engine trace ZIPs and correctly identified diagnostics JSON.
+- Validate Playwright trace ZIP CRCs before evidence upload and publish per-engine console/page error, failed-request and HTTP-error counts in the Actions step summary.
+- Changed workflow concurrency identity to the PR head repository and branch, allowing push and pull-request events for the same branch to coalesce while keeping fork branches distinct.
+- Kept CI permissions read-only, checkout credentials disabled, and browser tests on deterministic synthetic/offline data. Validation of this follow-up is pending its own GitHub Actions run.
