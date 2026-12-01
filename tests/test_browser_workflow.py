@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from reportlab.lib.pagesizes import letter
@@ -69,6 +69,54 @@ def _stop_streamlit(process):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=10)
+
+
+_URL_IN_TEXT = re.compile(r"https?://[^\\s\\\"'<>]+", re.IGNORECASE)
+_SECRET_ASSIGNMENT = re.compile(
+    r"""
+    (?P<prefix>
+        [\\\"']?
+        (?:authorization|proxy-authorization|(?:x-)?api[_-]?key|
+           access[_-]?token|refresh[_-]?token|id[_-]?token|
+           client[_-]?secret|secret|password|passwd|token)
+        [\\\"']?
+        \\s*[:=]\\s*
+    )
+    (?:
+        \\"(?:\\\\.|[^\\\"])*\\"
+        |'(?:\\\\.|[^'])*'
+        |(?:Bearer|Basic)\\s+[^\\s,;&}\\]]+
+        |[^\\s,;&}\\]]+
+    )
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+_AUTH_SCHEME = re.compile(r"\\b(Bearer|Basic)\\s+[A-Za-z0-9._~+/-]+=*", re.IGNORECASE)
+
+
+def _safe_diagnostic_url(raw_url: str) -> str:
+    """Remove URL user-info, query parameters and fragments before diagnostics."""
+    try:
+        parsed = urlsplit(str(raw_url))
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return "[redacted-url]"
+    if not parsed.scheme or not hostname:
+        return "[redacted-url]"
+    host = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
+    if port is not None:
+        host = f"{host}:{port}"
+    return urlunsplit((parsed.scheme, host, parsed.path, "", ""))
+
+
+def _safe_diagnostic_text(value: object) -> str:
+    """Redact URLs and common credential forms before persisting browser diagnostics."""
+    message = str(value)
+    message = _URL_IN_TEXT.sub(lambda match: _safe_diagnostic_url(match.group(0)), message)
+    message = _SECRET_ASSIGNMENT.sub(lambda match: match.group("prefix") + "[redacted]", message)
+    message = _AUTH_SCHEME.sub(r"\\1 [redacted]", message)
+    return message[:2000]
 
 
 @pytest.mark.parametrize("browser_name", ("chromium", "webkit"))
@@ -132,29 +180,10 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path, b
                 }
 
                 def _safe_url(raw_url):
-                    parsed = urlsplit(raw_url)
-                    host = parsed.hostname or ""
-                    try:
-                        port_number = parsed.port
-                    except ValueError:
-                        port_number = None
-                    if port_number is not None:
-                        host = f"{host}:{port_number}"
-                    return f"{parsed.scheme}://{host}{parsed.path}"
+                    return _safe_diagnostic_url(raw_url)
 
                 def _safe_text(value):
-                    message = str(value)
-                    message = re.sub(
-                        r"(https?://[^\s?#]+)\?[^\s#]*",
-                        r"\1?[redacted]",
-                        message,
-                    )
-                    message = re.sub(
-                        r"(?i)\b(authorization|api[_-]?key|token|secret)\b(\s*[:=]\s*)[^\s,;]+",
-                        r"\1\2[redacted]",
-                        message,
-                    )
-                    return message[:2000]
+                    return _safe_diagnostic_text(value)
 
                 def _observe(page):
                     page.on(
@@ -476,3 +505,29 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path, b
                 recovery_log.close()
             if restore_log is not None:
                 restore_log.close()
+
+
+
+def test_browser_diagnostic_url_removes_userinfo_query_and_fragment():
+    raw = "https://alice:password@example.test/api/search?access_token=top-secret#private"
+    assert _safe_diagnostic_url(raw) == "https://example.test/api/search"
+
+
+def test_browser_diagnostic_text_redacts_json_headers_and_assignment_credentials():
+    message = (
+        '{"api_key": "key-123", "refresh_token":"refresh-456", '
+        '"client_secret":"client-789"} Authorization: Bearer header-abc '
+        "x-api-key=extra-321"
+    )
+    safe = _safe_diagnostic_text(message)
+    for secret in ("key-123", "refresh-456", "client-789", "header-abc", "extra-321"):
+        assert secret not in safe
+    assert safe.count("[redacted]") >= 5
+
+
+def test_browser_diagnostic_text_removes_embedded_url_credentials():
+    message = "Request failed: https://user:pass@example.test/path?token=secret#fragment"
+    safe = _safe_diagnostic_text(message)
+    for secret in ("user", "pass", "token=secret", "fragment"):
+        assert secret not in safe
+    assert "https://example.test/path" in safe
