@@ -6,21 +6,68 @@ from .engine import load_csv
 from .text import normalize
 
 
+DOI_RESOLVER_HOSTS = {"doi.org", "dx.doi.org"}
+DOI_PATTERN = re.compile(r"10\.\d{4,9}/\S+", re.I)
+
+
+def _canonical_doi(value):
+    """Return a normalized DOI from a DOI value or an exact DOI-resolver URL.
+
+    doi.org and dx.doi.org are aliases. Resolver query strings/fragments do not
+    form part of DOI identity. User-info, non-HTTP schemes, lookalike hosts and
+    non-default ports are deliberately not accepted as resolver URLs.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+
+    resolver_prefix = re.match(
+        r"^(?:https?://)?(?:www\.)?(?:dx\.)?doi\.org(?::\d+)?/",
+        raw,
+        flags=re.I,
+    )
+    if resolver_prefix:
+        candidate = raw if re.match(r"^https?://", raw, flags=re.I) else "//" + raw
+        try:
+            parsed = urlparse(candidate)
+            scheme = parsed.scheme.lower()
+            host = (parsed.hostname or "").lower().rstrip(".")
+            if host.startswith("www."):
+                host = host[4:]
+            if scheme not in {"", "http", "https"} or host not in DOI_RESOLVER_HOSTS:
+                return ""
+            if parsed.username is not None or parsed.password is not None:
+                return ""
+            port = parsed.port
+            expected_port = 80 if scheme == "http" else 443 if scheme == "https" else None
+            if port is not None and port != expected_port:
+                return ""
+            doi = unquote(parsed.path.lstrip("/"))
+        except ValueError:
+            return ""
+    else:
+        doi = re.sub(r"^doi:\s*", "", raw, flags=re.I)
+        doi = unquote(doi)
+
+    doi = doi.strip().rstrip(".,;/").casefold()
+    return doi if DOI_PATTERN.fullmatch(doi) else ""
+
+
 def key(row):
-    doi = unquote(str(row.get("doi", "") or "")).strip()
-    doi = re.sub(r"^(?:https?://)?(?:dx\.)?doi\.org/|^doi:\s*", "", doi, flags=re.I).rstrip(".,;/").casefold()
-    if re.fullmatch(r"10\.\d{4,9}/\S+",doi,re.I): return "doi:" + doi
+    doi = _canonical_doi(row.get("doi"))
+    if doi:
+        return "doi:" + doi
+
     url = str(row.get("url", "") or "").strip()
     if url:
+        doi_from_url = _canonical_doi(url)
+        if doi_from_url:
+            return "doi:" + doi_from_url
         try:
             parsed = urlparse(url)
             host = parsed.hostname.lower().removeprefix("www.") if parsed.hostname else ""
             path = re.sub(r"/+", "/", unquote(parsed.path)).rstrip("/")
             if parsed.scheme.lower() in {"http", "https"} and host:
-                if host == "doi.org":
-                    doi_path = path.lstrip("/")
-                    doi_path=re.sub(r"\s+", "", doi_path).rstrip(".,;/").casefold()
-                    if re.fullmatch(r"10\.\d{4,9}/\S+",doi_path,re.I): return "doi:" + doi_path
                 return "url:" + host + path
         except ValueError:
             pass
