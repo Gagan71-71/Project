@@ -14,6 +14,7 @@ on:
       - "src/sycophancy_search/link_validation.py"
       - "SECURITY_REVIEW.md"
       - "tests/test_link_validation_security.py"
+      - "tests/test_v21_quality.py"
       - "tests/test_autonomous_cycle.py"
       - "tests/test_secure_egress.py"
       - "tests/test_providers.py"
