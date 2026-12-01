@@ -156,3 +156,39 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Packaging: `compileall`, distributable wheel build, ZIP integrity, isolated target installation, import-origin verification, both console entry points and installed SPDX package-data validation passed. The installed SPDX 3.25.0 catalog contained **666 unique licenses**.
 - Evidence artifacts: JUnit/wheel artifacts uploaded for Python 3.11, 3.12 and 3.13 with seven-day retention. Artifact digests are recorded by GitHub Actions; all three artifacts were associated with run #177 and head SHA above.
 - This is Ubuntu CI with Playwright Chromium and synthetic/offline data. It does not establish WebKit behavior, native macOS/Windows launch or filesystem semantics, live provider/model behavior, container isolation, gateway enforcement or expert scientific validity. No live provider/model request was made.
+
+
+## Browser E2E — Chromium and WebKit — 2026-12-01
+
+Branch `automation/qa-e2e-chromium-webkit` (base `automation/qa-release` @ `e6eb633`). Details: `docs/QA_BROWSER_E2E.md`.
+
+**GitHub Actions, final harness commit `d340f7b`:**
+
+| Workflow / job | Result | Environment (from `environment.json` and the install log) |
+|---|---|---|
+| [Browser E2E run 46715589057](https://github.com/Gagan71-71/Project/actions/runs/46715589057) — Chromium | **24 passed, 1 xfailed** (450 s) | Chrome for Testing 159.0.8154.6 (Playwright chromium v1255; headless runs use Chrome Headless Shell 159.0.8154.6) |
+| Same run — WebKit | **24 passed, 1 xfailed** (465 s) | WebKit 27.2 (Playwright webkit v2388) |
+| Both | | Playwright 1.65.2, Streamlit 1.67.0, Python 3.12.16, Ubuntu 24.04.5 LTS, runner image ubuntu24 20261122.23.1 |
+| [Research Workspace CI run 46715589134](https://github.com/Gagan71-71/Project/actions/runs/46715589134) | **455 passed, 25 skipped** on Python 3.11, 3.12 and 3.13; compile, wheel and installed-wheel verification passed | The 25 skips are the E2E suite, which this workflow no longer runs |
+
+The xfail on both engines is the strict known-defect test QA-D7 (research maps are not included in workspace backups). Each job uploaded artefact `browser-e2e-<engine>`: screenshots, traces, `diagnostics.json`, `environment.json`, JUnit, Playwright version and install log. The artefacts could not be downloaded into the authoring sandbox (its proxy blocks the blob host); the results above come from the job logs.
+
+**CI history on this branch (not hidden):**
+- [Run 46708072675](https://github.com/Gagan71-71/Project/actions/runs/46708072675) (`f9ee1dd`): Chromium 24 passed, 1 xfailed. WebKit had all 24 functional tests passing but 2 teardown errors: WebKit reports a refused connection as "Could not connect to 127.0.0.1: Connection refused", which the crash tests' allow-list did not cover. Fixed in `c4d57dc`, scoped to the two SIGKILL tests.
+- [Run 46709301566](https://github.com/Gagan71-71/Project/actions/runs/46709301566) (`c4d57dc`): Chromium 1 failed (strict-mode duplicate `<summary>` after a rerun); WebKit 3 failed (save confirmations never appeared). Its WebKit dependency install took about 18 minutes against about 1 minute normally (Ubuntu mirror). A Playwright trace showed the root cause was in the harness: `wait_idle()` matched "running" in the status widget text, but Streamlit 1.67 shows only "Stop", so it never waited, and a Save click landed mid-rerun and was dropped. Fixed in `d340f7b` by waiting on `stApp[data-test-script-state]`, connection state and `data-stale` elements over consecutive checks, and by tolerating transient stale DOM copies.
+
+**Local execution (authoring sandbox):** Linux x86_64, Ubuntu 24.04.5, Python 3.12.3, Playwright 1.65.2, Streamlit 1.67.0, preinstalled **Chrome for Testing 158.0.8127.88** via `SYCO_E2E_CHROMIUM_EXECUTABLE` (run as root with `--no-sandbox`).
+- Full suite, first harness: 24 passed, 1 xfailed (twice).
+- After the `wait_idle` fix: 24 passed, 1 xfailed.
+- The run that exposed the race recorded 2 failures before the fix; its log is retained.
+- Regression with `python -m pytest -q` as a non-root user: **454 passed, 26 skipped** on Python 3.11.18, 3.12.3 and 3.13.18. Baseline `e6eb633`: 454 passed, 2 skipped. `compileall` and wheel build passed.
+
+**Could not execute:**
+- **WebKit locally:** `cdn.playwright.dev` returned HTTP 403 from the sandbox proxy, so WebKit evidence is CI-only.
+- **Playwright-managed Chromium locally:** blocked by the same 403.
+- **Native macOS and Windows:** no such runners or machines were used.
+- **Firefox:** no CI job.
+- **Provider, model and OCR paths:** offline by design; Tesseract is not installed in the E2E jobs.
+- **Uploads near 200 MB:** the limit was verified with a 1 MB configured limit.
+
+These results do not establish release readiness, native-platform compatibility or scientific validity.

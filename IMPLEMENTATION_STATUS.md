@@ -127,3 +127,16 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 | Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
 | CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
 | Full product/browser acceptance | Open | Upload/extract/evidence/recovery flow, WebKit, native macOS/Windows and external-provider/model behavior are not covered by this bounded CI smoke. |
+
+
+## Browser E2E QA — Chromium and WebKit (2026-12-01)
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Real-browser E2E suite | Implemented | `tests/e2e`: 25 scenarios across all 8 sections, persistence, crash recovery, uploads, backup/restore and corruption. CI run 46715589057: Chromium 159 and WebKit 27.2 each 24 passed, 1 strict xfail |
+| Separate WebKit CI | Implemented | `browser-e2e.yml` runs Chromium and WebKit as separate jobs with screenshots, traces, diagnostics and environment artefacts |
+| Backup → separate workspace | Verified (Linux, both engines) | Per-file SHA-256 equality between archive, source and restored workspace; corrupted and malicious archives rejected with no writes |
+| Crash recovery | Verified (Linux, both engines) | SIGKILL after and during save leaves parseable records and hash-consistent documents |
+| App defects QA-D1…D6 | Fixed | Claim assessment abstains without a model (FR-07); duplicate project names rejected; duplicate PDF save idempotent; zero-page PDFs rejected; temp-file leak removed; research maps and extraction cache moved beside the workspace |
+| QA-D7 research maps missing from backups | Open | Strict xfail; needs backup allowed-root change in `workspace_store.py` (security workstream) |
+| Native macOS/Windows, Safari, Firefox, provider/model/OCR flows | Not verified | Ubuntu CI and an offline suite do not establish these |

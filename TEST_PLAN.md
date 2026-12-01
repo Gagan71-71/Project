@@ -88,3 +88,27 @@
 - Extend the Playwright Chromium workflow after the synthetic PDF upload/extraction/save and same-workspace process restart: download a complete workspace ZIP from Settings, verify archive CRC plus project-manifest and original-PDF entries, and restore through the Settings uploader into a separate clean workspace directory.
 - After restore, reload the app, open the restored project, export its JSON, verify the source-document artifact and stored path, then compare the restored PDF bytes and SHA-256 against the original synthetic upload.
 - Keep this test offline and deterministic. It validates the Linux/Chromium application workflow only; it does not close WebKit, native macOS/Windows, live provider/model, container-runtime or expert scientific validation.
+
+
+## Browser E2E — Chromium and WebKit (2026-12-01)
+
+Full design, coverage map, defects and non-executed items: `docs/QA_BROWSER_E2E.md`.
+
+- Run `tests/e2e` (enabled by `SYCO_BROWSER_E2E=1`) once per engine in **separate CI jobs**: `Browser E2E (chromium)` and `Browser E2E (webkit)` in `.github/workflows/browser-e2e.yml`. A pass on one engine is never recorded as evidence for the other.
+- Each test launches the real `app.py` as its own Streamlit process in an isolated working directory, offline (model variables blanked, no provider or model calls), with deterministic ReportLab `invariant` PDF fixtures.
+- Verify outcomes, not visibility: on-disk project, document, chat and research-map records; SHA-256 of stored and restored files; downloaded file contents; and specific success or error messages.
+- Scenarios:
+  - functional checks in all eight sections;
+  - project creation, validation and duplicate rejection, and the empty project;
+  - PDF upload, extraction and evidence persistence;
+  - graceful restart, SIGKILL after save and SIGKILL during save;
+  - interrupted extraction;
+  - invalid, disallowed and over-limit uploads, and a ~13 MB 301-page upload;
+  - duplicate save;
+  - missing stored document;
+  - backup and restore into a separate server with per-file hash equality;
+  - restore with and without overwrite;
+  - CRC-corrupted, truncated, non-ZIP, traversal and unsupported-root backups rejected with zero writes.
+- Diagnostics per test and engine: console messages, page errors, failed requests, HTTP errors, step timings, browser/OS/Playwright/Streamlit versions. Screenshots and traces are always kept in CI and kept locally on failure. Uncaught page errors, console errors and HTTP 5xx fail a test.
+- Known defects are encoded as strict xfail (QA-D7: research maps are absent from workspace backups), so a fix turns them into a visible failure.
+- Not covered: native macOS/Windows, Safari as distinct from Playwright WebKit, Firefox in CI, provider/model features, OCR with Tesseract, uploads near 200 MB, concurrent sessions.

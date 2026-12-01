@@ -2,7 +2,7 @@
 
 Status: implemented on `automation/qa-e2e-chromium-webkit` (based on `automation/qa-release` @ `e6eb633`), 2026-12-01.
 Scope: the real Streamlit application driven by real browser engines, offline, on Linux.
-For executed results see `TEST_EVIDENCE.md`. **This suite does not establish release readiness on its own** (see §6).
+For executed results see `TEST_EVIDENCE.md`. Latest CI: [Browser E2E run 46715589057](https://github.com/Gagan71-71/Project/actions/runs/46715589057), where Chromium 159.0.8154.6 and WebKit 27.2 each gave 24 passed and 1 strict xfail. **This suite does not establish release readiness on its own** (see §6).
 
 ## 1. Running it
 
@@ -36,6 +36,10 @@ Without `SYCO_BROWSER_E2E=1` the suite is collected and skipped, so `python -m p
 * **Deterministic fixtures.** PDFs are generated with ReportLab `invariant=1`. The large fixture uses a seeded PRNG, so its bytes and every asserted SHA-256 are identical across runs and machines.
 * **Outcome assertions.** Tests assert persisted state on disk (project JSON, stored PDF bytes and hashes, chat records, research-map files), downloaded file contents, and specific success or error messages. Button visibility alone never counts as success.
 * **Diagnostics.** Each test records console messages, uncaught page errors, failed requests, HTTP ≥ 400 responses and step timings in `diagnostics.json`. Uncaught page errors, console errors and HTTP 5xx **fail the test**. Only the tests that deliberately kill a server with a page open allow Streamlit's disconnect messages, by exact pattern. On failure: full-page screenshots of every open page, `trace.zip` and the Streamlit server log. `environment.json` records the engine, browser version and executable, Playwright, Streamlit, Python, platform and OS release, plus GitHub runner image identifiers when in CI.
+
+### Synchronising with Streamlit
+
+`wait_idle()` waits on `stApp`'s `data-test-script-state` (not `running`), `data-test-connection-state` (`CONNECTED`) and the absence of `data-stale="true"` elements. The idle state must hold over consecutive checks, because a rerun triggered by the preceding action starts asynchronously. The status widget's text is **not** used: in Streamlit 1.67 it shows only "Stop", which made the first harness version's wait a no-op and caused intermittent CI failures (see `TEST_EVIDENCE.md`). `expand()`, `upload()` and `alert()` also wait until exactly one matching element remains, because a rerun can briefly leave a stale copy, and `alert()` reopens a collapsed expander that hides its message.
 
 ## 3. Coverage
 
