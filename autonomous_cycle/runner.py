@@ -455,7 +455,18 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
         cwd = run_kwargs.get("cwd")
-        env = run_kwargs.get("env")
+        runtime_env = dict(run_kwargs.get("env") or {})
+        # The agent can create files inside its writable workspace while the
+        # container is running. Never let subsequent host Docker/Podman CLI
+        # processes read configuration or credential helpers from that workspace.
+        control_home = os.path.join(parent_absolute, control_name)
+        runtime_env["HOME"] = control_home
+        runtime_env["USERPROFILE"] = control_home
+        for key in ("DOCKER_CONFIG", "XDG_CONFIG_HOME", "CONTAINERS_AUTH_FILE", "REGISTRY_AUTH_FILE"):
+            runtime_env.pop(key, None)
+        run_kwargs = dict(run_kwargs)
+        run_kwargs["env"] = runtime_env
+        env = runtime_env
 
         try:
             return subprocess.run(wrapped, shell=False, timeout=timeout, **run_kwargs)
