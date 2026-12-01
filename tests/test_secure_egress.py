@@ -267,3 +267,13 @@ def test_public_host_normalizes_idna_before_dns(monkeypatch):
 
     assert queried == ["xn--exmple-cua.org"]
 
+@pytest.mark.parametrize("endpoint", [
+    "https://@93.184.216.34/v1",
+    "https://93.184.216.34%2eexample/v1",
+    "https://93.184.216.34\\evil.example/v1",
+    "https://93.184.216.34\n/v1",
+])
+def test_model_endpoint_rejects_ambiguous_authority_before_dns(endpoint):
+    with pytest.raises(SecureEgressError):
+        validate_model_endpoint(endpoint, resolve_public_dns=False)
+
