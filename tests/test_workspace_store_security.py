@@ -354,3 +354,24 @@ def test_research_maps_are_backed_up_and_restored_inside_workspace(tmp_path):
     assert result["restored_files"] >= 2
     restored_map = restored.root / "research_maps" / project["id"] / map_file.name
     assert restored_map.read_bytes() == map_payload
+
+
+def test_legacy_research_maps_migrate_into_workspace_backup_root(tmp_path):
+    store = WorkspaceStore(tmp_path / "data" / "workspace")
+    project = store.create_project("Legacy Map Project")
+    legacy_root = store.root.parent / "research_maps"
+    legacy_project = legacy_root / project["id"]
+    legacy_project.mkdir(parents=True)
+    legacy_map = legacy_project / "map_0123456789ab.json"
+    payload = b'{"id":"map_0123456789ab","title":"Legacy map","nodes":{},"edges":[]}'
+    legacy_map.write_bytes(payload)
+
+    assert store.migrate_legacy_research_maps() == 1
+    migrated = store.root / "research_maps" / project["id"] / legacy_map.name
+    assert migrated.read_bytes() == payload
+    assert not legacy_root.exists()
+
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(store.create_backup())) as archive:
+        assert f"research_maps/{project['id']}/{legacy_map.name}" in archive.namelist()
