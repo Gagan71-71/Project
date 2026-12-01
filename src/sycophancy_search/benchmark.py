@@ -1,6 +1,7 @@
 import math, re, hashlib, json
 from collections import defaultdict
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import urlparse, unquote
 from .engine import load_csv
 from .text import normalize
@@ -8,6 +9,40 @@ from .text import normalize
 
 DOI_RESOLVER_HOSTS = {"doi.org", "dx.doi.org"}
 DOI_PATTERN = re.compile(r"10\.\d{4,9}/\S+", re.I)
+
+_VALIDATED_GOLD_TOKEN = object()
+
+
+class _ValidatedGold:
+    """Opaque, immutable labels returned only after manifest and checksum checks."""
+
+    __slots__ = ("_rows", "_token")
+
+    def __init__(self, rows, token):
+        if token is not _VALIDATED_GOLD_TOKEN:
+            raise TypeError("Validated gold can only be created by load_independent_gold.")
+        object.__setattr__(
+            self,
+            "_rows",
+            tuple(MappingProxyType(dict(row)) for row in rows),
+        )
+        object.__setattr__(self, "_token", token)
+
+    @property
+    def rows(self):
+        return self._rows
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __getitem__(self, index):
+        return self._rows[index]
+
+    def __setattr__(self, name, value):
+        raise AttributeError("Validated gold is immutable.")
 
 
 def _canonical_doi(value):
@@ -79,7 +114,7 @@ def dcg(rels):
     return sum((2 ** r - 1) / math.log2(i + 2) for i, r in enumerate(rels))
 
 
-def evaluate(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=False):
+def _evaluate_rows(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=False):
     """Calculate retrieval metrics only after the caller validates gold provenance.
 
     Set gold_verified=True only for load_independent_gold output or isolated
@@ -177,6 +212,20 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=False):
     return out
 
 
+def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
+    """Evaluate only opaque gold objects returned by load_independent_gold.
+
+    Raw label lists remain useful for diagnostics, but never authorize relevance
+    metrics. Synthetic metric arithmetic tests use the private _evaluate_rows helper.
+    """
+    validated = (
+        isinstance(gold_rows, _ValidatedGold)
+        and gold_rows._token is _VALIDATED_GOLD_TOKEN
+    )
+    rows = gold_rows.rows if validated else (() if gold_rows is None else gold_rows)
+    return _evaluate_rows(system_rows, rows, ks, gold_verified=validated)
+
+
 LABEL_SCALE = {"0": "irrelevant", "1": "adjacent", "2": "direct"}
 
 
@@ -240,7 +289,7 @@ def load_independent_gold(gold_path, manifest_path):
     identities = [key(row) for row in rows]
     if any(not identity for identity in identities) or len(set(identities)) != len(identities):
         raise ValueError("Independent gold CSV must have unique, identifiable records.")
-    audit = evaluate([], rows, ks=(1,), gold_verified=True)
+    audit = _evaluate_rows([], rows, ks=(1,), gold_verified=True)
     if (
         audit["metric_status"] != "available"
         or audit["invalid_or_unlabelled_gold_rows"] != 0
@@ -248,7 +297,7 @@ def load_independent_gold(gold_path, manifest_path):
     ):
         raise ValueError("Every independent gold record must have one valid explicit 0/1/2 label.")
 
-    return rows, {
+    return _ValidatedGold(rows, _VALIDATED_GOLD_TOKEN), {
         "status": "available_manifest_checked",
         "metrics_emitted": True,
         "dataset_sha256": dataset_digest,
@@ -267,5 +316,5 @@ def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manife
         return {"ours": dict(unavailable), "baseline": dict(unavailable),
                 "independent_gold_evaluation": metadata, "methodology": methodology}
     ours = load_csv(ours_path); baseline = load_csv(baseline_path)
-    return {"ours": evaluate(ours, gold, ks, gold_verified=True), "baseline": evaluate(baseline, gold, ks, gold_verified=True),
+    return {"ours": evaluate(ours, gold, ks), "baseline": evaluate(baseline, gold, ks),
             "independent_gold_evaluation": metadata, "methodology": methodology}

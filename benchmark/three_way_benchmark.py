@@ -48,13 +48,17 @@ def load_datasets(engine_csv, consensus_csv, scopus_csv):
     return engine,consensus,scopus
 
 def add_independent_relevance_metrics(summary_row, original_order, common_model_order, gold_rows, gold_status):
-    """Attach metrics only from rows validated by load_independent_gold."""
+    """Attach metrics only from the opaque object returned by the gold manifest gate."""
     summary_row["independent_gold_metric_status"] = gold_status
     if gold_rows is None or gold_status != "available_manifest_checked":
         return summary_row
+    validation_probe = evaluate_relevance([], gold_rows, ks=(1,))
+    if validation_probe["metric_status"] != "available":
+        summary_row["independent_gold_metric_status"] = validation_probe["metric_status"]
+        return summary_row
     for order_name, ordered in (("original", original_order), ("common_model", common_model_order)):
         records = ordered.to_dict("records") if hasattr(ordered, "to_dict") else list(ordered)
-        evaluation = evaluate_relevance(records, gold_rows, ks=(10, 20, 50), gold_verified=True)
+        evaluation = evaluate_relevance(records, gold_rows, ks=(10, 20, 50))
         summary_row[f"{order_name}_gold_pool_size"] = evaluation["gold_pool_size"]
         summary_row[f"{order_name}_unlabelled_returned"] = evaluation["unlabelled_returned"]
         for cutoff, metrics in evaluation["metrics"].items():

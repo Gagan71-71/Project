@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from sycophancy_search.benchmark import compare, load_independent_gold
+from sycophancy_search.benchmark import compare, evaluate, load_independent_gold
 
 
 class IndependentGoldGateTests(unittest.TestCase):
@@ -47,6 +47,20 @@ class IndependentGoldGateTests(unittest.TestCase):
         self.assertEqual(metadata["status"], "available_manifest_checked")
         self.assertEqual(metadata["independent_annotator_count"], 2)
         self.assertIn("not authenticated", metadata["limitation"])
+
+    def test_manifest_validated_gold_is_immutable_and_raw_lists_stay_unverified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            gold_path, manifest_path, _ = self._write_fixture(Path(directory))
+            validated, _ = load_independent_gold(gold_path, manifest_path)
+            with self.assertRaises(TypeError):
+                validated.rows[0]["label"] = "0"
+            with self.assertRaises(AttributeError):
+                validated._rows = ()
+
+        raw = [{"title": "Relevant paper", "doi": "10.1234/relevant", "label": 2}]
+        result = evaluate([{"title": "Relevant paper", "doi": "10.1234/relevant"}], raw, ks=(1,))
+        self.assertEqual(result["metric_status"], "unavailable_unverified_gold_labels")
+        self.assertEqual(result["metrics"], {})
 
     def test_manifest_rejects_single_reviewer_and_unblinded_review(self):
         with tempfile.TemporaryDirectory() as directory:
