@@ -26,7 +26,7 @@ The enriched CSV joins the RIS fields onto the original CSV using normalized exa
 
 The same strict relevance scorer was rerun with the enriched Consensus records.
 
-| Dataset | Records | Mean common relevance score | Direct | Adjacent | Irrelevant | DOI present | URL present |
+| Dataset | Records | Mean common relevance score | Model direct | Model adjacent | Model irrelevant | DOI present | URL present |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Engine v2.1 export | 57 | 65.54 | 54 | 0 | 3 | 56 | 57 |
 | Consensus enriched export | 50 | 61.73 | 46 | 2 | 2 | 50 | 50 |
@@ -34,13 +34,7 @@ The same strict relevance scorer was rerun with the enriched Consensus records.
 
 The Consensus mean score increased from the previous metadata-poor run (60.89) to 61.73 because the enriched metadata is now present in the benchmark record. The score is still generated from title + key takeaway, not DOI or author names; DOI enrichment primarily improves identity and link verification rather than topical relevance.
 
-Existing ranking diagnostics remain:
-- Consensus original order: P@50 98%, nDCG@50 0.9985.
-- Consensus common-model rerank: P@50 98%, nDCG@50 1.0000.
-- Scopus original order: P@50 30%, nDCG@50 0.5529.
-- Scopus common-model rerank: P@50 82%, nDCG@50 0.9872.
-
-These are within-pool diagnostics, not independent platform retrieval evaluations. Engine still has no independent human labels.
+The prior Consensus and Scopus screening labels were not independently blinded and adjudicated. Historical P@K/Recall@K/nDCG values previously derived from those labels are withdrawn and must not be cited. The labels remain only as legacy provenance; no ranking-quality or expert-agreement metric is reported. The benchmark runner now requires an independent gold CSV and checksum-bound manifest before emitting relevance metrics. No qualifying gold set is present in this repository.
 
 ## 3. DOI and URL quality audit
 
@@ -71,7 +65,7 @@ Outbound DNS/network access is unavailable in the build environment. Therefore n
 - `benchmark/input/consensus_50_original.ris` — untouched RIS.
 - `benchmark/consensus_ris_metadata_audit.csv` — row-level identifier conflict and metadata audit.
 - `benchmark/three_way_all_records_scored.csv` — rerun 240-record scored dataset.
-- `benchmark/three_way_benchmark_summary.csv` — rerun metrics.
+- `benchmark/three_way_benchmark_summary.csv` — descriptive rerun summary; relevance metrics are withheld until independent gold and manifest validation.
 - `benchmark/three_way_link_inventory.csv` — all three exports with enriched Consensus DOI and URL fields.
 
 ## 6. Validation

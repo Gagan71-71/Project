@@ -43,51 +43,201 @@ def _jaccard(a: str, b: str) -> float:
     return len(aa & bb) / len(aa | bb) if aa and bb else 0.0
 
 
+def _sentence_spans(text: str):
+    """Yield exact sentence slices and offsets in the supplied source text."""
+    source = text if isinstance(text, str) else str(text or "")
+    boundaries = [0]
+    boundaries.extend(match.end() for match in re.finditer(r"(?<=[.!?])\s+", source))
+    boundaries.append(len(source))
+    for raw_start, raw_end in zip(boundaries, boundaries[1:]):
+        start, end = raw_start, raw_end
+        while start < end and source[start].isspace():
+            start += 1
+        while end > start and source[end - 1].isspace():
+            end -= 1
+        sentence = source[start:end]
+        if len(sentence.split()) >= 7:
+            yield start, end, sentence
+
+
 def _sentences(text: str) -> list[str]:
-    text = re.sub(r"\s+", " ", text or "").strip()
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.split()) >= 7]
+    """Compatibility wrapper returning exact sentence text without offsets."""
+    return [sentence for _, _, sentence in _sentence_spans(text)]
+
+
+def _first_identifier(record: dict, keys: tuple[str, ...], *, default: str | None = None) -> str | None:
+    """Return the first supplied source identifier without dropping numeric zero.
+
+    Identifiers are preserved as strings at the evidence boundary. Booleans and
+    compound values are rejected rather than silently converted into identities.
+    """
+    for key in keys:
+        if key not in record:
+            continue
+        value = record[key]
+        if value is None or value == "":
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise ValueError(f"{key} must be a non-empty string or integer identifier.")
+        if isinstance(value, str):
+            if not value.strip() or value != value.strip():
+                raise ValueError(f"{key} must be a non-empty trimmed identifier.")
+            return value
+        return str(value)
+    return default
 
 
 def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
-    """Create evidence units from abstract/full text while retaining source location."""
+    """Create bounded evidence units with exact, hash-bound source spans."""
+    if not isinstance(max_units, int) or isinstance(max_units, bool) or max_units < 0:
+        raise ValueError("max_units must be a non-negative integer")
+    if max_units == 0:
+        return []
+    if not isinstance(paper, dict):
+        raise TypeError("paper must be a dictionary")
+
     units = []
-    paper_id = str(paper.get("doi") or paper.get("openalex_id") or paper.get("id") or paper.get("title") or "unknown")
-    chunks=paper.get("evidence_chunks",[]) if isinstance(paper.get("evidence_chunks",[]),list) else []
-    for chunk_index,chunk in enumerate(chunks):
-        if not isinstance(chunk,dict): continue
-        source_text=str(chunk.get("text") or "")
-        chunk_id=str(chunk.get("chunk_id") or chunk.get("evidence_id") or "")
-        for idx,sentence in enumerate(_sentences(source_text)):
-            material=f"{paper_id}\0chunk\0{chunk_id}\0{chunk_index}\0{idx}\0{sentence}"
-            units.append({"evidence_unit_id":"ev-"+hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
-                          "source_evidence_id":chunk_id or None,"text":sentence,
-                          "source_field":str(chunk.get("source") or "full_text"),
-                          "section":str(chunk.get("section") or chunk.get("source") or "full_text"),
-                          "chunk_index":chunk_index,"sentence_index":idx,"page":chunk.get("page_start") or chunk.get("page"),
-                          "page_end":chunk.get("page_end") or chunk.get("page_start") or chunk.get("page"),
-                          "table":chunk.get("table"),"figure":chunk.get("figure"),"paper_id":paper_id,
-                          "provenance_status":"page_chunk_locator" if chunk.get("page_start") or chunk.get("page") else "chunk_locator"})
-            if len(units)>=max_units: return units
+    paper_id = _first_identifier(paper, ("doi", "openalex_id", "id", "title"), default="unknown") or "unknown"
+    chunks = paper.get("evidence_chunks", []) if isinstance(paper.get("evidence_chunks", []), list) else []
+    for chunk_index, chunk in enumerate(chunks):
+        if not isinstance(chunk, dict):
+            continue
+        raw_source_text = chunk.get("text") or chunk.get("quote") or ""
+        source_text = raw_source_text if isinstance(raw_source_text, str) else str(raw_source_text)
+        if not source_text:
+            continue
+        chunk_id = _first_identifier(chunk, ("chunk_id", "evidence_id"), default="") or ""
+        chunk_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+        declared_chunk_digest = chunk.get("chunk_text_sha256")
+        if declared_chunk_digest is not None:
+            if (
+                not isinstance(declared_chunk_digest, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", declared_chunk_digest)
+                or declared_chunk_digest.lower() != chunk_digest
+            ):
+                raise ValueError("Evidence chunk text SHA-256 does not match its supplied text.")
+
+        page_digest = chunk.get("page_text_sha256")
+        page_number = chunk.get("page_start") or chunk.get("page")
+        page_end_number = chunk.get("page_end") or chunk.get("page_start") or chunk.get("page")
+        page_start = chunk.get("page_char_start")
+        if page_start is None and (page_digest is not None or page_number is not None):
+            page_start = chunk.get("quote_start_char")
+        if page_start is None and page_number is not None:
+            page_start = chunk.get("char_start")
+        page_end = chunk.get("page_char_end")
+        if page_end is None and (page_digest is not None or page_number is not None):
+            page_end = chunk.get("quote_end_char")
+        if page_end is None and page_number is not None:
+            page_end = chunk.get("char_end")
+        has_page_offsets = page_start is not None or page_end is not None
+        if has_page_offsets:
+            if (
+                isinstance(page_start, bool) or not isinstance(page_start, int)
+                or isinstance(page_end, bool) or not isinstance(page_end, int)
+                or page_start < 0 or page_end < page_start
+                or page_end - page_start != len(source_text)
+            ):
+                raise ValueError("Evidence page offsets must describe the exact supplied chunk text.")
+        if page_digest is not None:
+            if not isinstance(page_digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", page_digest):
+                raise ValueError("Evidence page-text SHA-256 must be a 64-character hexadecimal digest.")
+            if not has_page_offsets:
+                page_offset_status = "page_hash_only_no_offsets"
+            else:
+                page_offset_status = "page_text_sha256_and_offsets"
+        elif has_page_offsets:
+            page_offset_status = "page_offsets_unhashed"
+        else:
+            page_offset_status = None
+
+        page_length = chunk.get("page_text_length")
+        if page_length is not None and (
+            isinstance(page_length, bool) or not isinstance(page_length, int)
+            or page_length < 0 or (has_page_offsets and page_end > page_length)
+        ):
+            raise ValueError("Evidence page-text length is inconsistent with its offsets.")
+
+        source_field = str(chunk.get("source") or "full_text")
+        section = str(chunk.get("section") or chunk.get("source") or "full_text")
+        for idx, (quote_start, quote_end, sentence) in enumerate(_sentence_spans(source_text)):
+            material = f"{paper_id}\0chunk\0{chunk_id}\0{chunk_index}\0{idx}\0{sentence}"
+            unit = {
+                "evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+                "source_evidence_id": chunk_id or None,
+                "text": sentence,
+                "source_field": source_field,
+                "section": section,
+                "chunk_index": chunk_index,
+                "sentence_index": idx,
+                "page": page_number,
+                "page_end": page_end_number,
+                "table": chunk.get("table"),
+                "figure": chunk.get("figure"),
+                "paper_id": paper_id,
+                "source_chunk_sha256": chunk_digest,
+                "quote_start_char": quote_start,
+                "quote_end_char": quote_end,
+                "quote_offset_unit": "unicode_code_points",
+                "quote_offset_scope": "source_chunk_text",
+                "provenance_status": page_offset_status or ("page_chunk_locator" if page_number else "chunk_text_sha256_and_offsets"),
+            }
+            if page_digest is not None:
+                unit["page_text_sha256"] = page_digest.lower()
+            if has_page_offsets:
+                unit["page_quote_start_char"] = page_start + quote_start
+                unit["page_quote_end_char"] = page_start + quote_end
+                unit["page_quote_offset_unit"] = "unicode_code_points"
+            units.append(unit)
+            if len(units) >= max_units:
+                return units
+
     for field, label in (("abstract", "abstract"), ("full_text", "full_text"), ("methods", "methods"), ("findings", "findings")):
         raw = paper.get(field) or ""
         if isinstance(raw, list):
             raw = " ".join(map(str, raw))
-        for idx, sentence in enumerate(_sentences(str(raw))):
+        source_text = raw if isinstance(raw, str) else str(raw)
+        if not source_text:
+            continue
+        source_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+        for idx, (quote_start, quote_end, sentence) in enumerate(_sentence_spans(source_text)):
             material = f"{paper_id}\0{label}\0{idx}\0{sentence}"
-            unit = {"evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
-                    "text": sentence, "source_field": label, "section": paper.get(f"{field}_section") or label,
-                    "sentence_index": idx, "page": paper.get(f"{field}_page"), "page_end": paper.get(f"{field}_page"),
-                    "table": paper.get(f"{field}_table"), "figure": paper.get(f"{field}_figure"),
-                    "paper_id": paper_id, "provenance_status": "source_field_sentence_locator"}
+            unit = {
+                "evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+                "text": sentence,
+                "source_field": label,
+                "section": paper.get(f"{field}_section") or label,
+                "sentence_index": idx,
+                "page": paper.get(f"{field}_page"),
+                "page_end": paper.get(f"{field}_page"),
+                "table": paper.get(f"{field}_table"),
+                "figure": paper.get(f"{field}_figure"),
+                "paper_id": paper_id,
+                "source_text_sha256": source_digest,
+                "quote_start_char": quote_start,
+                "quote_end_char": quote_end,
+                "quote_offset_unit": "unicode_code_points",
+                "quote_offset_scope": f"paper.{field}",
+                "provenance_status": "source_field_text_sha256_and_offsets",
+            }
             units.append(unit)
             if len(units) >= max_units:
                 return units
     if not units and paper.get("title"):
         material = f"{paper_id}\0title\0{0}\0{paper['title']}"
-        units.append({"evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
-                      "text": str(paper["title"]), "source_field": "title", "section": "title",
-                      "sentence_index": 0, "page": None, "page_end": None, "table": None, "figure": None,
-                      "paper_id": paper_id, "provenance_status": "title_only_no_passage_locator"})
+        units.append({
+            "evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+            "text": str(paper["title"]),
+            "source_field": "title",
+            "section": "title",
+            "sentence_index": 0,
+            "page": None,
+            "page_end": None,
+            "table": None,
+            "figure": None,
+            "paper_id": paper_id,
+            "provenance_status": "title_only_no_passage_locator",
+        })
     return units
 
 
@@ -175,7 +325,7 @@ def evaluate_paper(paper: dict, standard: str, interpretations: list[str]) -> di
             "supporting_evidence": evidence,
             "candidate_questions": candidate_questions,
         })
-    return {"paper_id": paper.get("doi") or paper.get("openalex_id") or paper.get("title"),
+    return {"paper_id": _first_identifier(paper, ("doi", "openalex_id", "id", "title"), default=None),
             "title": paper.get("title", "Untitled"), "url": paper.get("url"),
             "candidate_question_method": "deterministic_extractive_v1",
             "llm_interpretation_status": "not_run_api_not_configured_or_adapter_not_enabled",

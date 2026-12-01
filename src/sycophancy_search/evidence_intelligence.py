@@ -7,7 +7,8 @@ is explicitly diagnostic and never emits SUPPORT/CONTRADICT as a factual verdict
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any, Callable, Iterable
-import hashlib, re
+import hashlib, math, re
+from numbers import Real
 
 RELATIONS = {"supports", "contradicts", "neutral", "insufficient"}
 FINAL_VERDICTS = {"supported", "partially_supported", "contradicted", "mixed", "insufficient_evidence"}
@@ -40,6 +41,21 @@ def lexical_candidate_score(claim: str, evidence: str) -> float:
     if not a or not b: return 0.0
     return len(a & b)/len(a)
 
+def _validate_evidence_items(items: list[EvidenceItem]) -> None:
+    """Validate passage identities before ranking or verifier attribution."""
+    ids = []
+    for item in items:
+        if not isinstance(item, EvidenceItem):
+            raise TypeError("Evidence candidates must be EvidenceItem instances")
+        evidence_id = item.evidence_id
+        if not isinstance(evidence_id, str) or not evidence_id or evidence_id != evidence_id.strip():
+            raise ValueError("Evidence IDs must be non-empty trimmed strings")
+        if not isinstance(item.text, str):
+            raise ValueError("Evidence text must be a string")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evidence IDs must be unique within a claim assessment")
+
 def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int=10,
                         retriever: Any=None) -> list[dict[str, Any]]:
     """Use semantic retriever if provided; otherwise transparent lexical candidates."""
@@ -48,19 +64,50 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
     if top_k == 0:
         return []
     items=list(evidence)
+    _validate_evidence_items(items)
     if retriever is not None:
-        # Caller may provide a fitted EvidenceRetriever; only matching evidence IDs survive.
+        # A retriever is a candidate selector, not an authority on evidence identity.
+        # Accept only known, unique passages with an actual finite numeric score.
+        # Invalid hits are ignored; if none survive, the transparent lexical fallback
+        # below is used rather than manufacturing a semantic score of zero.
         hits=retriever.search(claim, top_k=top_k)
         by_id={x.evidence_id:x for x in items}
         out=[]
-        for h in hits:
-            eid=str(h.get("chunk_id") or h.get("evidence_id") or "")
-            if eid in by_id:
-                out.append({**asdict(by_id[eid]),"candidate_score":float(h.get("retrieval_score",0)),
-                            "candidate_method":h.get("retrieval_mode","semantic")})
+        seen=set()
+        try:
+            hit_iter=iter(hits) if hits is not None else iter(())
+        except TypeError:
+            hit_iter=iter(())
+        for h in hit_iter:
+            if not isinstance(h,dict):
+                continue
+            raw_id=h.get("chunk_id") or h.get("evidence_id")
+            if not isinstance(raw_id,str) or not raw_id or raw_id != raw_id.strip():
+                continue
+            eid=raw_id
+            if eid not in by_id or eid in seen:
+                continue
+            raw_score=h.get("retrieval_score")
+            if isinstance(raw_score,bool) or not isinstance(raw_score,Real):
+                continue
+            try:
+                score=float(raw_score)
+            except (TypeError,ValueError,OverflowError):
+                continue
+            if not math.isfinite(score):
+                continue
+            method=h.get("retrieval_mode")
+            if not isinstance(method,str) or not method.strip():
+                method="semantic"
+            out.append({**asdict(by_id[eid]),"candidate_score":score,
+                        "candidate_method":method})
+            seen.add(eid)
+            if len(out)>=top_k:
+                break
         if out: return out
     scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
-    scored.sort(key=lambda z:z[0],reverse=True)
+    # Evidence IDs provide a deterministic tie-break when lexical scores are equal.
+    scored.sort(key=lambda z: (-z[0], z[1].evidence_id))
     return [{**asdict(x),"candidate_score":round(s,6),"candidate_method":"lexical_fallback"}
             for s,x in scored[:top_k]]
 
@@ -70,11 +117,21 @@ def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str,
     if relation not in RELATIONS: raise ValueError(f"Invalid relation: {relation}")
     ids=result.get("evidence_ids")
     if not isinstance(ids,list) or not ids: raise ValueError("Every relation must cite evidence_ids")
-    ids=[str(x) for x in ids]
-    if any(x not in valid_ids for x in ids): raise ValueError("Verifier cited unknown evidence ID")
-    try: confidence=float(result.get("confidence"))
-    except (TypeError,ValueError): raise ValueError("Verifier confidence must be numeric")
-    if not 0<=confidence<=1: raise ValueError("Verifier confidence must be within [0,1]")
+    if any(not isinstance(x,str) or not x or x != x.strip() for x in ids):
+        raise ValueError("Verifier evidence IDs must be non-empty trimmed strings")
+    if len(ids) != len(set(ids)):
+        raise ValueError("Verifier must cite each evidence ID only once")
+    if any(x not in valid_ids for x in ids):
+        raise ValueError("Verifier cited unknown evidence ID")
+    raw_confidence=result.get("confidence")
+    if isinstance(raw_confidence,bool) or not isinstance(raw_confidence,Real):
+        raise ValueError("Verifier confidence must be a finite numeric value")
+    try:
+        confidence=float(raw_confidence)
+    except (TypeError,ValueError,OverflowError):
+        raise ValueError("Verifier confidence must be a finite numeric value")
+    if not math.isfinite(confidence) or not 0<=confidence<=1:
+        raise ValueError("Verifier confidence must be finite and within [0,1]")
     rationale=str(result.get("rationale") or "").strip()
     if not rationale: raise ValueError("Verifier rationale is required")
     return {"relation":relation,"evidence_ids":ids,"confidence":confidence,"rationale":rationale[:1000]}
@@ -105,22 +162,66 @@ def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.
             else:
                 relation = "neutral" if any(r["relation"] == "neutral" for r in rows) else "insufficient"
                 confidence = max((r["confidence"] for r in rows), default=0.0)
-            evaluated.append({"relation": relation, "confidence": confidence,
-                              "evidence_ids": list(dict.fromkeys(eid for r in rows for eid in r.get("evidence_ids", [])))})
+
+            # Keep lower-confidence, neutral and insufficient passage judgments
+            # visible even when another passage from the same paper is decisive.
+            unresolved_rows = [
+                r for r in rows
+                if r["confidence"] < min_confidence
+                or r["relation"] in {"neutral", "insufficient"}
+            ]
+            paper_evidence_ids = list(dict.fromkeys(
+                eid for r in rows for eid in r.get("evidence_ids", [])
+            ))
+            if relation == "neutral":
+                # Confident support/contradiction within one paper is unresolved
+                # at the study level; retain both passage locators.
+                unresolved_evidence_ids = paper_evidence_ids
+            else:
+                unresolved_evidence_ids = list(dict.fromkeys(
+                    eid for r in unresolved_rows for eid in r.get("evidence_ids", [])
+                ))
+            evaluated.append({
+                "relation": relation,
+                "confidence": confidence,
+                "evidence_ids": paper_evidence_ids,
+                "unresolved": bool(unresolved_rows) or relation in {"neutral", "insufficient"},
+                "unresolved_evidence_ids": unresolved_evidence_ids,
+            })
     usable=[r for r in evaluated if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
     supports=[r for r in usable if r["relation"]=="supports"]
     contradicts=[r for r in usable if r["relation"]=="contradicts"]
     all_ids=list(dict.fromkeys(e for r in relations for e in r.get("evidence_ids",[])))
+    unresolved_units = [
+        r for r in evaluated
+        if r.get("unresolved", False)
+        or r["relation"] in {"neutral", "insufficient"}
+        or r["confidence"] < min_confidence
+    ]
+    unresolved_evidence_ids = list(dict.fromkeys(
+        eid
+        for r in evaluated
+        for eid in r.get(
+            "unresolved_evidence_ids",
+            r.get("evidence_ids", [])
+            if r["relation"] in {"neutral", "insufficient"} or r["confidence"] < min_confidence
+            else [],
+        )
+    ))
     if supports and contradicts: verdict="mixed"
     elif contradicts: verdict="contradicted"
     elif supports:
-        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in evaluated)
-        verdict="partially_supported" if unresolved else "supported"
+        verdict="partially_supported" if unresolved_units else "supported"
     else: verdict="insufficient_evidence"
     confidence=(sum(r["confidence"] for r in usable)/len(usable)) if usable else 0.0
     return {"verdict":verdict,"confidence":round(confidence,4),"evidence_ids":all_ids,
             "support_count":len(supports),"contradiction_count":len(contradicts),
-            "unresolved_count":len(evaluated)-len(usable),
+            "unresolved_count":len(unresolved_units),
+            "unresolved_passage_count":sum(
+                1 for r in relations
+                if any(eid in set(unresolved_evidence_ids) for eid in r.get("evidence_ids", []))
+            ),
+            "unresolved_evidence_ids":unresolved_evidence_ids,
             "passage_support_count":sum(r["relation"]=="supports" and r["confidence"]>=min_confidence for r in relations),
             "passage_contradiction_count":sum(r["relation"]=="contradicts" and r["confidence"]>=min_confidence for r in relations),
             "paper_count":len(evaluated) if paper_by_evidence_id is not None else None,
@@ -137,11 +238,7 @@ class EvidenceIntelligence:
                      top_k:int=10, retriever:Any=None) -> dict[str,Any]:
         if not claim or not claim.strip(): raise ValueError("Claim cannot be empty")
         items=[x if isinstance(x,EvidenceItem) else EvidenceItem.from_dict(x) for x in evidence]
-        ids=[x.evidence_id for x in items]
-        if any(not value.strip() for value in ids):
-            raise ValueError("Evidence IDs must be non-empty")
-        if len(ids)!=len(set(ids)):
-            raise ValueError("Evidence IDs must be unique within a claim assessment")
+        _validate_evidence_items(items)
         items=[x for x in items if x.text.strip()]
         candidates=retrieve_candidates(claim,items,top_k,retriever)
         if self.verifier is None:

@@ -1,40 +1,224 @@
-import math, re
+import math, re, hashlib, json
 from collections import defaultdict
-from urllib.parse import urlparse, unquote
+from pathlib import Path
+from types import MappingProxyType
+from urllib.parse import urlparse, unquote, parse_qsl, urlencode
 from .engine import load_csv
 from .text import normalize
 
 
-def key(row):
-    doi = unquote(str(row.get("doi", "") or "")).strip()
-    doi = re.sub(r"^(?:https?://)?(?:dx\.)?doi\.org/|^doi:\s*", "", doi, flags=re.I).rstrip(".,;/").casefold()
-    if re.fullmatch(r"10\.\d{4,9}/\S+",doi,re.I): return "doi:" + doi
-    url = str(row.get("url", "") or "").strip()
-    if url:
+DOI_RESOLVER_HOSTS = {"doi.org", "dx.doi.org"}
+DOI_PATTERN = re.compile(r"10\.\d{4,9}/\S+", re.I)
+
+_VALIDATED_GOLD_TOKEN = object()
+
+
+class _ValidatedGold:
+    """Opaque, immutable labels returned only after manifest and checksum checks."""
+
+    __slots__ = ("_rows", "_token")
+
+    def __init__(self, rows, token):
+        if token is not _VALIDATED_GOLD_TOKEN:
+            raise TypeError("Validated gold can only be created by load_independent_gold.")
+        object.__setattr__(
+            self,
+            "_rows",
+            tuple(MappingProxyType(dict(row)) for row in rows),
+        )
+        object.__setattr__(self, "_token", token)
+
+    @property
+    def rows(self):
+        return self._rows
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __getitem__(self, index):
+        return self._rows[index]
+
+    def __setattr__(self, name, value):
+        raise AttributeError("Validated gold is immutable.")
+
+
+def _canonical_doi(value):
+    """Return a normalized DOI from a DOI value or an exact DOI-resolver URL.
+
+    doi.org and dx.doi.org are aliases. Resolver query strings/fragments do not
+    form part of DOI identity. User-info, non-HTTP schemes, lookalike hosts and
+    non-default ports are deliberately not accepted as resolver URLs.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+
+    resolver_prefix = re.match(
+        r"^(?:https?://)?(?:www\.)?(?:dx\.)?doi\.org(?::\d+)?/",
+        raw,
+        flags=re.I,
+    )
+    if resolver_prefix:
+        candidate = raw if re.match(r"^https?://", raw, flags=re.I) else "//" + raw
         try:
-            parsed = urlparse(url)
-            host = parsed.hostname.lower().removeprefix("www.") if parsed.hostname else ""
-            path = re.sub(r"/+", "/", unquote(parsed.path)).rstrip("/")
-            if parsed.scheme.lower() in {"http", "https"} and host:
-                if host == "doi.org":
-                    doi_path = path.lstrip("/")
-                    doi_path=re.sub(r"\s+", "", doi_path).rstrip(".,;/").casefold()
-                    if re.fullmatch(r"10\.\d{4,9}/\S+",doi_path,re.I): return "doi:" + doi_path
-                return "url:" + host + path
+            parsed = urlparse(candidate)
+            scheme = parsed.scheme.lower()
+            host = (parsed.hostname or "").lower().rstrip(".")
+            if host.startswith("www."):
+                host = host[4:]
+            if scheme not in {"", "http", "https"} or host not in DOI_RESOLVER_HOSTS:
+                return ""
+            if parsed.username is not None or parsed.password is not None:
+                return ""
+            port = parsed.port
+            expected_port = 80 if scheme == "http" else 443 if scheme == "https" else None
+            if port is not None and port != expected_port:
+                return ""
+            doi = unquote(parsed.path.lstrip("/"))
         except ValueError:
-            pass
+            return ""
+    else:
+        doi = re.sub(r"^doi:\s*", "", raw, flags=re.I)
+        doi = unquote(doi)
+
+    doi = doi.strip().rstrip(".,;/").casefold()
+    return doi if DOI_PATTERN.fullmatch(doi) else ""
+
+
+_TRACKING_QUERY_KEYS = frozenset({
+    "fbclid", "gclid", "dclid", "msclkid", "igshid", "mc_cid", "mc_eid",
+    "ref_src", "yclid", "gbraid", "wbraid", "_ga", "_gl", "mkt_tok",
+})
+_URL_UNRESERVED = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+)
+
+
+def _normalize_url_percent_escapes(value):
+    """Decode only RFC 3986 unreserved escapes; retain reserved delimiters."""
+    def replace(match):
+        encoded = match.group(1)
+        character = chr(int(encoded, 16))
+        return character if character in _URL_UNRESERVED else "%" + encoded.upper()
+
+    return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+
+def _canonical_url_identity(value):
+    """Build a conservative HTTP(S) identity without dropping resource selectors.
+
+    Semantic query parameters, fragments, non-default ports, scheme and path
+    delimiters remain identity-bearing. Only a small explicit set of known
+    tracking parameters is removed. Query order and repeated values are kept.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+
+    try:
+        parsed = urlparse(raw)
+        scheme = parsed.scheme.lower()
+        raw_host = parsed.hostname
+        if (
+            scheme not in {"http", "https"}
+            or not raw_host
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return ""
+
+        if ":" in raw_host:
+            host = raw_host.lower()
+        else:
+            host = raw_host.encode("idna").decode("ascii").lower().rstrip(".")
+        if not host:
+            return ""
+
+        port = parsed.port
+    except (ValueError, UnicodeError):
+        return ""
+
+    default_port = 80 if scheme == "http" else 443
+    authority_host = f"[{host}]" if ":" in host else host
+    authority = authority_host
+    if port is not None and port != default_port:
+        authority += f":{port}"
+
+    path = _normalize_url_percent_escapes(parsed.path or "/")
+    query = ""
+    if parsed.query:
+        try:
+            pairs = parse_qsl(
+                parsed.query,
+                keep_blank_values=True,
+                strict_parsing=False,
+                encoding="utf-8",
+                errors="strict",
+                max_num_fields=256,
+            )
+        except (ValueError, UnicodeDecodeError):
+            # Preserve the raw query rather than falling back to a title key:
+            # an unusually large/malformed query can still distinguish records.
+            query = _normalize_url_percent_escapes(parsed.query)
+        else:
+            if not pairs:
+                query = _normalize_url_percent_escapes(parsed.query)
+            else:
+                filtered = [
+                    (name, item)
+                    for name, item in pairs
+                    if name.casefold() not in _TRACKING_QUERY_KEYS
+                    and not name.casefold().startswith("utm_")
+                ]
+                query = urlencode(filtered, doseq=True)
+
+    fragment = _normalize_url_percent_escapes(parsed.fragment)
+    identity = f"url:{scheme}://{authority}{path}"
+    if query:
+        identity += "?" + query
+    if fragment:
+        identity += "#" + fragment
+    return identity
+
+
+def key(row):
+    doi = _canonical_doi(row.get("doi")) or _canonical_doi(row.get("url"))
+    if doi:
+        return "doi:" + doi
+
+    url_identity = _canonical_url_identity(row.get("url"))
+    if url_identity:
+        return url_identity
+
     title_key = re.sub(r"[^a-z0-9]", "", normalize(row.get("title", "")))
     return "title:" + title_key if title_key else ""
-
 
 def dcg(rels):
     return sum((2 ** r - 1) / math.log2(i + 2) for i, r in enumerate(rels))
 
 
-def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
+def _evaluate_rows(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=False):
+    """Calculate retrieval metrics only after the caller validates gold provenance.
+
+    Set gold_verified=True only for load_independent_gold output or isolated
+    synthetic unit tests. Unverified labels are never scored by default.
+    """
+    # Reject malformed cutoffs rather than silently returning misleading slices
+    # (negative k values, booleans and fractional values have surprising Python
+    # slicing behavior and are not meaningful retrieval cutoffs).
+    try:
+        ks = tuple(ks)
+    except TypeError:
+        raise ValueError("ks must be a non-empty iterable of positive integers.") from None
+    if not ks or any(isinstance(k, bool) or not isinstance(k, int) or k <= 0 for k in ks):
+        raise ValueError("ks must contain only positive integers.")
+    ks = tuple(dict.fromkeys(ks))
     # An omitted/invalid label is unjudged. Treating it as irrelevant inflates
-    # precision and nDCG, so metrics are unavailable until at least one valid
-    # explicit label exists.
+    # precision and nDCG. Valid labels alone are insufficient: callers must also
+    # attest that the gold provenance passed independent-review validation.
     valid_labels = {0, 1, 2}
     gold = {}
     conflicting = set()
@@ -77,9 +261,14 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
            "conflicting_duplicate_gold_identities": len(conflicting), "unidentifiable_returned_rows": unidentifiable,
            "gold_relevant_count": sum(1 for v in gold.values() if v == 2),
            "adjacent_gold_count": sum(1 for v in gold.values() if v == 1), "metrics": {},
-           "metric_status": "available" if gold else "unavailable_no_validated_labels"}
+           "metric_status": "available" if gold and gold_verified else ("unavailable_unverified_gold_labels" if gold else "unavailable_no_validated_labels")}
     if not gold:
         out["metric_note"] = "Relevance metrics require explicit gold labels 0, 1, or 2; unlabelled rows are not treated as irrelevant."
+        out["unlabelled_returned"] = len(ranked)
+        out["unmatched_gold"] = []
+        return out
+    if not gold_verified:
+        out["metric_note"] = "Metrics withheld: gold label provenance has not been validated by load_independent_gold."
         out["unlabelled_returned"] = len(ranked)
         out["unmatched_gold"] = []
         return out
@@ -109,8 +298,109 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
     return out
 
 
-def compare(ours_path, baseline_path, gold_path, ks=(10,20,50)):
-    gold = load_csv(gold_path)
+def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
+    """Evaluate only opaque gold objects returned by load_independent_gold.
+
+    Raw label lists remain useful for diagnostics, but never authorize relevance
+    metrics. Synthetic metric arithmetic tests use the private _evaluate_rows helper.
+    """
+    validated = (
+        isinstance(gold_rows, _ValidatedGold)
+        and gold_rows._token is _VALIDATED_GOLD_TOKEN
+    )
+    rows = gold_rows.rows if validated else (() if gold_rows is None else gold_rows)
+    return _evaluate_rows(system_rows, rows, ks, gold_verified=validated)
+
+
+LABEL_SCALE = {"0": "irrelevant", "1": "adjacent", "2": "direct"}
+
+
+def load_independent_gold(gold_path, manifest_path):
+    """Load labels only when a checksum-bound independent-review manifest is supplied.
+
+    Manifest validation is structural. It cannot authenticate reviewer identities
+    or prove that blinding and adjudication actually occurred.
+    """
+    if not gold_path and not manifest_path:
+        return None, {
+            "status": "unavailable_no_independent_blind_gold_manifest",
+            "metrics_emitted": False,
+        }
+    if not gold_path or not manifest_path:
+        raise ValueError("Both an independent gold CSV and its manifest are required.")
+
+    gold_file = Path(gold_path)
+    manifest_file = Path(manifest_path)
+    if not gold_file.is_file() or not manifest_file.is_file():
+        raise ValueError("Independent gold CSV and manifest must both exist.")
+
+    try:
+        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Independent gold manifest is unreadable or invalid JSON.") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
+        raise ValueError("Independent gold manifest must use schema_version 1.")
+    if manifest.get("independent_blind_adjudication") is not True:
+        raise ValueError("Manifest must attest independent blind adjudication.")
+    if manifest.get("blinded_to_platform_rank_and_model_scores") is not True:
+        raise ValueError("Manifest must attest blinding to platform, rank and model scores.")
+    if manifest.get("adjudication_complete") is not True:
+        raise ValueError("Manifest must attest completed adjudication.")
+
+    reviewer_values = manifest.get("independent_annotator_ids")
+    if not isinstance(reviewer_values, list):
+        raise ValueError("Manifest must list independent_annotator_ids.")
+    reviewer_ids = {
+        value.strip() for value in reviewer_values
+        if isinstance(value, str) and value.strip()
+    }
+    if len(reviewer_ids) < 2:
+        raise ValueError("At least two distinct independent annotator IDs are required.")
+    for field in ("protocol_version", "adjudication_method"):
+        if not isinstance(manifest.get(field), str) or not manifest[field].strip():
+            raise ValueError(f"Manifest field {field} must be a non-empty string.")
+    if manifest.get("label_scale") != LABEL_SCALE:
+        raise ValueError("Gold labels must use the fixed 0=irrelevant, 1=adjacent, 2=direct scale.")
+
+    try:
+        dataset_digest = hashlib.sha256(gold_file.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise ValueError("Independent gold CSV could not be read.") from exc
+    if manifest.get("dataset_sha256") != dataset_digest:
+        raise ValueError("Independent gold CSV SHA-256 does not match its manifest.")
+
+    rows = load_csv(str(gold_file))
+    if not rows:
+        raise ValueError("Independent gold CSV contains no labelled records.")
+    identities = [key(row) for row in rows]
+    if any(not identity for identity in identities) or len(set(identities)) != len(identities):
+        raise ValueError("Independent gold CSV must have unique, identifiable records.")
+    audit = _evaluate_rows([], rows, ks=(1,), gold_verified=True)
+    if (
+        audit["metric_status"] != "available"
+        or audit["invalid_or_unlabelled_gold_rows"] != 0
+        or audit["conflicting_duplicate_gold_identities"] != 0
+    ):
+        raise ValueError("Every independent gold record must have one valid explicit 0/1/2 label.")
+
+    return _ValidatedGold(rows, _VALIDATED_GOLD_TOKEN), {
+        "status": "available_manifest_checked",
+        "metrics_emitted": True,
+        "dataset_sha256": dataset_digest,
+        "protocol_version": manifest["protocol_version"],
+        "independent_annotator_count": len(reviewer_ids),
+        "validation_scope": "structural manifest and dataset-integrity checks only",
+        "limitation": "The manifest is an attestation; reviewer identities and the actual blinding/adjudication process are not authenticated by this code.",
+    }
+
+
+def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manifest_path=None):
+    gold, metadata = load_independent_gold(gold_path, gold_manifest_path)
+    methodology = "Labels 2=directly relevant, 1=adjacent, 0=irrelevant. Recall is limited to the supplied independently labelled pool, not the universe of all papers. Results outside the gold pool are unjudged, not automatically irrelevant."
+    if gold is None:
+        unavailable = {"metric_status": metadata["status"], "metrics": {}}
+        return {"ours": dict(unavailable), "baseline": dict(unavailable),
+                "independent_gold_evaluation": metadata, "methodology": methodology}
     ours = load_csv(ours_path); baseline = load_csv(baseline_path)
     return {"ours": evaluate(ours, gold, ks), "baseline": evaluate(baseline, gold, ks),
-            "methodology": "Labels 2=directly relevant, 1=adjacent, 0=irrelevant. Precision@k counts only label 2. Recall is limited to the manually labelled pool, not the universe of all papers. Results not in the gold file are unjudged, not automatically irrelevant."}
+            "independent_gold_evaluation": metadata, "methodology": methodology}

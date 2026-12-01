@@ -23,22 +23,13 @@
 - Live OpenAlex request: **not executable in this environment**; outbound DNS/network connection failed. Therefore live retrieval, recall, provider rate limits and citation-expansion behavior remain unverified here.
 - Embedding, cross-encoder and LLM calls were not activated because their dependencies/model downloads and credentials are not present. Their fallback paths are tested indirectly; do not interpret this as live model validation.
 
-## Candidate-pool reranking check
+## Relevance evaluation status
 
-This uses the previously manually screened exports. It is **reranking of the supplied candidate pools**, not an independent retrieval comparison and not evidence that v2 outperforms Consensus or Scopus as products.
+The v2.0 candidate-pool table previously included ranking metrics calculated from vendor/prior title-and-takeaway screening labels. Those labels are not an independently blinded, adjudicated gold set. All P@K, Recall@K and nDCG values previously included in that section are withdrawn and must not be cited as retrieval quality, scientific accuracy or product superiority.
 
-| Candidate pool | N | Direct P@10 | Direct P@20 | Direct P@50 | Inclusive relevance P@50 | nDCG@10 | nDCG@50 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Scopus pool, v2 reranked | 133 | 1.000 | 0.850 | 0.780 | 1.000 | 1.000 | 0.957 |
-| Consensus pool, v2 reranked | 50 | 1.000 | 1.000 | 0.980 | 1.000 | 1.000 | 1.000 |
+The current reporting path requires a checksum-bound manifest that attests at least two independent annotators, blinding to platform/rank/model scores, completed adjudication, a fixed 0/1/2 label scale and a versioned protocol. The manifest checks are structural and do not authenticate annotators or verify the process. No qualifying gold dataset is present in this repository; therefore no ranking metrics are currently reported.
 
-### Interpretation and limitations
-
-- The Scopus export has titles and bibliographic metadata but no abstracts in the file used for this reranking. It is therefore a title/metadata ranking test.
-- The Consensus export has paper titles and short key takeaways; the labels are based on the prior title/takeaway screening.
-- The candidate-pool sizes differ (133 vs 50); scores should not be treated as a head-to-head product benchmark.
-- These metrics are ranking diagnostics on existing candidates. They do not measure search recall, corpus coverage, or the accuracy of newly retrieved records.
-- The strong top-10 results reflect a small, already topic-focused candidate set and should not be generalized to the full literature.
+Metadata completeness, model relevance scores and deterministic stress-test counts remain descriptive software outputs, not relevance ground truth.
 
 ## Remaining work before research-grade claims
 

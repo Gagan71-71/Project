@@ -1,3 +1,6 @@
+from hashlib import sha256
+import pytest
+
 from sycophancy_search.intent_alignment import (
     compare_intents, extract_evidence_units, synthesize_candidate_questions,
     evaluate_paper, advanced_rerank,
@@ -83,3 +86,135 @@ def test_intent_alignment_scores_are_explicitly_not_semantic_probabilities():
     result = compare_intents(STANDARD, I1)
     assert "lexical_heuristic" in result["score_type"]
     assert "not_probability" in result["score_type"]
+
+
+def test_chunk_units_preserve_hash_bound_sentence_and_page_offsets():
+    page_text = (
+        "Prefix material before the cited chunk. "
+        "Unicode 🙂 passage provenance preserves exact sentence offsets across "
+        "page and chunk boundaries for later verification. "
+        "Suffix material after the cited chunk."
+    )
+    chunk_start = page_text.index("Unicode")
+    chunk_end = page_text.index(" Suffix")
+    chunk_text = page_text[chunk_start:chunk_end]
+    chunk = {
+        "chunk_id": "chunk-verified",
+        "source": "pdf",
+        "page_start": 4,
+        "page_end": 4,
+        "text": chunk_text,
+        "chunk_text_sha256": sha256(chunk_text.encode("utf-8")).hexdigest(),
+        "page_text_sha256": sha256(page_text.encode("utf-8")).hexdigest(),
+        "page_text_length": len(page_text),
+        "page_char_start": chunk_start,
+        "page_char_end": chunk_end,
+    }
+
+    unit = extract_evidence_units({"doi": "10.1234/provenance", "evidence_chunks": [chunk]})[0]
+
+    assert unit["source_evidence_id"] == "chunk-verified"
+    assert unit["source_chunk_sha256"] == chunk["chunk_text_sha256"]
+    assert unit["page_text_sha256"] == chunk["page_text_sha256"]
+    assert chunk_text[unit["quote_start_char"]:unit["quote_end_char"]] == unit["text"]
+    assert page_text[unit["page_quote_start_char"]:unit["page_quote_end_char"]] == unit["text"]
+    assert unit["provenance_status"] == "page_text_sha256_and_offsets"
+    assert unit["quote_offset_unit"] == "unicode_code_points"
+
+
+def test_chunk_unit_rejects_mismatched_hash_and_inconsistent_page_offsets():
+    source_text = "A source passage contains enough words to create a stable evidence sentence."
+    with pytest.raises(ValueError, match="chunk text SHA-256"):
+        extract_evidence_units({
+            "evidence_chunks": [{
+                "chunk_id": "bad-hash",
+                "text": source_text,
+                "chunk_text_sha256": "0" * 64,
+            }]
+        })
+
+    with pytest.raises(ValueError, match="page offsets"):
+        extract_evidence_units({
+            "evidence_chunks": [{
+                "chunk_id": "bad-offsets",
+                "text": source_text,
+                "page_text_sha256": sha256(("x" + source_text).encode("utf-8")).hexdigest(),
+                "page_char_start": 1,
+                "page_char_end": len(source_text),
+            }]
+        })
+
+
+def test_metadata_evidence_units_include_exact_field_hash_and_offsets():
+    abstract = (
+        "Unicode 🙂 source-field evidence retains exact character offsets for review. "
+        "A second sentence provides another sufficiently long evidence passage."
+    )
+    unit = extract_evidence_units({"doi": "10.1234/abstract", "abstract": abstract})[0]
+
+    assert unit["source_text_sha256"] == sha256(abstract.encode("utf-8")).hexdigest()
+    assert abstract[unit["quote_start_char"]:unit["quote_end_char"]] == unit["text"]
+    assert unit["quote_offset_scope"] == "paper.abstract"
+    assert unit["provenance_status"] == "source_field_text_sha256_and_offsets"
+
+
+def test_evidence_unit_limit_is_validated_and_zero_returns_no_units():
+    paper = {"title": "Title", "abstract": "A sufficiently long abstract sentence has enough words to create evidence."}
+    assert extract_evidence_units(paper, max_units=0) == []
+    with pytest.raises(ValueError, match="non-negative integer"):
+        extract_evidence_units(paper, max_units=-1)
+    with pytest.raises(ValueError, match="non-negative integer"):
+        extract_evidence_units(paper, max_units=True)
+
+
+def test_non_page_chunk_offsets_are_not_reported_as_page_offsets():
+    source_text = "A metadata source chunk contains enough words for exact sentence provenance."
+    unit = extract_evidence_units({
+        "evidence_chunks": [{
+            "chunk_id": "abstract-chunk",
+            "source": "abstract",
+            "char_start": 100,
+            "char_end": 100 + len(source_text),
+            "text": source_text,
+        }]
+    })[0]
+
+    assert unit["provenance_status"] == "chunk_text_sha256_and_offsets"
+    assert "page_quote_start_char" not in unit
+    assert "page_quote_end_char" not in unit
+
+
+
+@pytest.mark.parametrize("chunk", [
+    {"chunk_id": 0},
+    {"chunk_id": "", "evidence_id": 0},
+])
+def test_zero_numeric_source_identifiers_are_preserved(chunk):
+    passage = "A zero-valued source identifier remains attached to this exact evidence passage."
+    unit = extract_evidence_units({
+        "id": 0,
+        "title": "Fallback paper title",
+        "evidence_chunks": [{**chunk, "text": passage}],
+    })[0]
+
+    assert unit["paper_id"] == "0"
+    assert unit["source_evidence_id"] == "0"
+    report = evaluate_paper(
+        {"id": 0, "title": "Fallback paper title", "evidence_chunks": [{**chunk, "text": passage}]},
+        STANDARD,
+        [I1],
+    )
+    assert report["paper_id"] == "0"
+
+
+@pytest.mark.parametrize("paper,chunk", [
+    ({"id": False, "title": "Fallback"}, {"chunk_id": "chunk-1"}),
+    ({"id": "paper-1"}, {"chunk_id": True}),
+    ({"id": "paper-1"}, {"chunk_id": "  "}),
+])
+def test_invalid_boolean_or_untrimmed_source_identifiers_are_rejected(paper, chunk):
+    with pytest.raises(ValueError, match="identifier"):
+        extract_evidence_units({
+            **paper,
+            "evidence_chunks": [{**chunk, "text": "A sufficiently long evidence passage for identifier validation."}],
+        })

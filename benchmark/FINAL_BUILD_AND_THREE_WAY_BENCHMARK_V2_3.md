@@ -14,20 +14,17 @@
 
 ## 2. Three-way discovery benchmark
 
-| Platform | Records | Direct | Adjacent | Irrelevant | Direct % | Abstract/takeaway coverage | DOI coverage | URL coverage |
+| Platform | Records | Model direct | Model adjacent | Model irrelevant | Model direct % | Abstract/takeaway coverage | DOI coverage | URL coverage |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Engine v2.2 frozen export | 57 | 54 | 0 | 3 | 94.7% | 43/57 | 56/57 | 57/57 |
 | Consensus | 50 | 46 | 2 | 2 | 92.0% | 45/50 | 50/50 | 50/50 |
 | Scopus | 133 | 35 | 3 | 95 | 26.3% | 0/133 | 125/133 | 133/133 |
 
-The common relevance score averages 65.54 for Engine, 61.73 for Consensus, and 25.75 for Scopus. These are model scores, **not probabilities or accuracy**. The Engine export has no independent human gold labels, so Engine precision/recall/nDCG is not reported. Consensus and Scopus labels were supplied/screened previously; their original-order and common-model ranking metrics are retained in `three_way_benchmark_summary.csv`. The common-model rerank results are candidate-pool reranking, not a controlled comparison of each platform's native retrieval system.
+The common relevance scores average 65.54 for Engine, 61.73 for Consensus and 25.75 for Scopus. These are model scores, **not probabilities or accuracy**. All direct/adjacent/irrelevant counts in this table are strict-model outputs, not human judgements. Consensus and Scopus legacy screening labels are retained only for provenance; they are not independent gold. Historical ranking and agreement metrics have been withdrawn. The benchmark runner now withholds relevance metrics unless an independent blind/adjudicated gold CSV and checksum-bound manifest pass validation. No qualifying gold set is present in this repository. The common-model rerank is descriptive candidate-pool ordering, not a controlled comparison of native retrieval systems.
 
-### Labelled ranking comparison
+### Relevance-evaluation status
 
-- Consensus original order: P@10 1.00, P@20 1.00, P@50 0.98; nDCG@10 1.00, nDCG@20 1.00, nDCG@50 0.9985.
-- Scopus original order: P@10 0.30, P@20 0.30, P@50 0.30; nDCG@10 0.519, nDCG@20 0.5034, nDCG@50 0.5529.
-- Common-model rerank: Consensus P@50 0.98 and nDCG@50 1.00; Scopus P@50 0.82 and nDCG@50 0.9872.
-- Engine has no gold labels; do not infer its precision from the 94.7% strict-screen direct share.
+No valid independent blind/adjudicated ground-truth dataset is available for these three candidate pools. The prior Consensus and Scopus labels were screening judgements, not independent held-out gold labels. All P@K, Recall@K, nDCG and model-versus-label agreement values formerly reported for these pools are withdrawn and must not be cited as retrieval quality, scientific accuracy or expert agreement.
 
 ## 3. Licence audit results
 
@@ -60,7 +57,7 @@ The v2.2 identifier/landing-page integrity inventory was re-run. It inventories 
 2. Licence checks only use explicit licence fields/text present in metadata. They do not crawl publisher full text or legal pages. A paper may have a licence not represented in the export.
 3. Author contact uses only supplied author metadata and paper landing-page URL. It does not scrape email addresses or invent contact details.
 4. Live identifier verification has not been run, so registry authenticity remains unconfirmed in this benchmark.
-5. Engine relevance has not been independently human-labelled; no Engine precision/recall claims are made.
+5. No platform has a valid independent blind/adjudicated gold set in this benchmark. Model-screen shares and legacy source labels are descriptive only; ranking-quality and expert-agreement metrics are withheld.
 
 ## 7. Reproducible commands
 
