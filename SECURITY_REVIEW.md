@@ -273,3 +273,11 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Added request-capture regressions proving that the hostname passed to `getaddrinfo` is exactly the hostname placed in the outgoing model/provider/link URL. Existing mixed-public/private DNS and ambiguous-redirect tests remain in place.
 - This change is a code-level consistency improvement, not DNS connection pinning. A proxy may still resolve a hostname again at connection time; the configured proxy must independently reject private, loopback, link-local, reserved and metadata destinations. Real proxy policy enforcement and live rebinding tests remain external blockers.
 - The prior strict-host-validation implementation has been committed; this canonical-request refinement and its tests are committed on `automation/security-platform`. GitHub Actions validation for the current head is pending and no test pass is claimed yet.
+
+
+
+## 2026-12-01 — Strict DNS test-fixture alignment
+
+- Updated public-destination test fixtures from reserved `.example`/ `.test` hostnames to `.example.org` names where the test must exercise DNS resolution and request routing. Those reserved suffixes are now intentionally rejected before DNS.
+- The local test proxy remains configured with a `.test` hostname because the proxy authority is an explicit operator-supplied test endpoint, not an outbound destination subject to the public-host allowlist. No real network or external service is required by these fixtures.
+- Updated mocked link-validator returns from parsed URL objects to canonical URL strings, matching the new private helper contract and ensuring request-capture assertions exercise the actual URL sent to Requests.
