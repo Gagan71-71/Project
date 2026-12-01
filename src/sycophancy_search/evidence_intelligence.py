@@ -41,6 +41,21 @@ def lexical_candidate_score(claim: str, evidence: str) -> float:
     if not a or not b: return 0.0
     return len(a & b)/len(a)
 
+def _validate_evidence_items(items: list[EvidenceItem]) -> None:
+    """Validate passage identities before ranking or verifier attribution."""
+    ids = []
+    for item in items:
+        if not isinstance(item, EvidenceItem):
+            raise TypeError("Evidence candidates must be EvidenceItem instances")
+        evidence_id = item.evidence_id
+        if not isinstance(evidence_id, str) or not evidence_id or evidence_id != evidence_id.strip():
+            raise ValueError("Evidence IDs must be non-empty trimmed strings")
+        if not isinstance(item.text, str):
+            raise ValueError("Evidence text must be a string")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evidence IDs must be unique within a claim assessment")
+
 def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int=10,
                         retriever: Any=None) -> list[dict[str, Any]]:
     """Use semantic retriever if provided; otherwise transparent lexical candidates."""
@@ -49,6 +64,7 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
     if top_k == 0:
         return []
     items=list(evidence)
+    _validate_evidence_items(items)
     if retriever is not None:
         # A retriever is a candidate selector, not an authority on evidence identity.
         # Accept only known, unique passages with an actual finite numeric score.
@@ -90,7 +106,8 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
                 break
         if out: return out
     scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
-    scored.sort(key=lambda z:z[0],reverse=True)
+    # Evidence IDs provide a deterministic tie-break when lexical scores are equal.
+    scored.sort(key=lambda z: (-z[0], z[1].evidence_id))
     return [{**asdict(x),"candidate_score":round(s,6),"candidate_method":"lexical_fallback"}
             for s,x in scored[:top_k]]
 
@@ -221,11 +238,7 @@ class EvidenceIntelligence:
                      top_k:int=10, retriever:Any=None) -> dict[str,Any]:
         if not claim or not claim.strip(): raise ValueError("Claim cannot be empty")
         items=[x if isinstance(x,EvidenceItem) else EvidenceItem.from_dict(x) for x in evidence]
-        ids=[x.evidence_id for x in items]
-        if any(not value.strip() for value in ids):
-            raise ValueError("Evidence IDs must be non-empty")
-        if len(ids)!=len(set(ids)):
-            raise ValueError("Evidence IDs must be unique within a claim assessment")
+        _validate_evidence_items(items)
         items=[x for x in items if x.text.strip()]
         candidates=retrieve_candidates(claim,items,top_k,retriever)
         if self.verifier is None:
