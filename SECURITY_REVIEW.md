@@ -281,3 +281,13 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Updated public-destination test fixtures from reserved `.example`/ `.test` hostnames to `.example.org` names where the test must exercise DNS resolution and request routing. Those reserved suffixes are now intentionally rejected before DNS.
 - The local test proxy remains configured with a `.test` hostname because the proxy authority is an explicit operator-supplied test endpoint, not an outbound destination subject to the public-host allowlist. No real network or external service is required by these fixtures.
 - Updated mocked link-validator returns from parsed URL objects to canonical URL strings, matching the new private helper contract and ensuring request-capture assertions exercise the actual URL sent to Requests.
+
+
+
+## 2026-12-01 — Provider URL preparation parity
+
+- A follow-up audit found that the scholarly provider client prepared a Requests URL for allowlist/DNS validation and cache identity, but then sent the original URL plus the separate `params` mapping. It also stripped trailing dots from the checked hostname. This left a parser/normalization gap between the URL checked and the URL actually sent.
+- The provider client now rejects trailing-root-dot aliases through exact allowlist matching and sends the same Requests-prepared URL whose hostname was validated. Query parameters are prepared once and are not re-applied to a different URL at request time.
+- Added regressions that capture the exact outbound provider URL and assert it matches the allowlisted/DNS-validated hostname, and that a root-dot provider alias is rejected before DNS or session creation.
+- This closes the application-level provider URL mismatch; it does not pin the proxy's final TCP connection. Proxy-side public-only destination enforcement remains required.
+- The provider change and tests are committed on `automation/security-platform`. The current head's Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this provider refinement yet.
