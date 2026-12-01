@@ -280,6 +280,12 @@ class WorkspaceStore:
     @_workspace_locked
     def create_project(self,name,description=""):
         if not name.strip(): raise ValueError("Project name is required")
+        normalized_name = unicodedata.normalize("NFC", name.strip()).casefold()
+        if any(
+            unicodedata.normalize("NFC", str(existing.get("name", "")).strip()).casefold() == normalized_name
+            for existing in self.list_projects()
+        ):
+            raise ValueError("A project with this name already exists. Choose a different name.")
         p={"id":_id("project"),"name":name.strip(),"description":description.strip(),"created_at":_now(),"updated_at":_now(),"searches":[],"saved_items":[],"iasr_runs":[],"pri_runs":[],"artifacts":[],"events":[]}
         self._write(self.projects/f"{p['id']}.json",p); return p
     @_workspace_locked
@@ -494,7 +500,7 @@ class WorkspaceStore:
         if not isinstance(content, bytes) or not content:
             raise ValueError("Backup must be non-empty bytes")
 
-        allowed_roots = {"projects", "chats", "documents", "monitors"}
+        allowed_roots = {"projects", "chats", "documents", "monitors", "research_maps"}
         written = []
         skipped_existing = 0
         root_fd = _open_directory_chain_nofollow(self.root)
