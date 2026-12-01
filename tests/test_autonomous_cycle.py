@@ -394,3 +394,37 @@ def test_autonomous_cycle_main_rejects_symlinked_workspace_root(tmp_path, monkey
         runner._ACTIVE_RUN_OUTPUT = None
 
     assert not list((runner_home / "reports").glob("*/isolated_workspace"))
+
+def test_partial_copy_cleanup_stays_anchored_when_destination_parent_path_is_replaced(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "app.py").write_text("safe")
+
+    destination_parent = tmp_path / "destination-parent"
+    destination_parent.mkdir()
+    outside_parent = tmp_path / "outside-parent"
+    outside_parent.mkdir()
+    outside_destination = outside_parent / "isolated"
+    outside_destination.mkdir()
+    sentinel = outside_destination / "do-not-delete.txt"
+    sentinel.write_text("outside data")
+
+    moved_parent = tmp_path / "destination-parent-moved"
+
+    def fail_after_replacing_parent(_source_fd, _destination_fd, _source_display):
+        destination_parent.rename(moved_parent)
+        destination_parent.symlink_to(outside_parent, target_is_directory=True)
+        raise ValueError("injected copy failure after destination creation")
+
+    monkeypatch.setattr(runner, "_copy_directory_fd", fail_after_replacing_parent)
+    try:
+        runner.copy_workspace_safely(source, destination_parent / "isolated")
+    except ValueError as exc:
+        assert "injected copy failure" in str(exc)
+    else:
+        raise AssertionError("injected workspace copy failure was not propagated")
+
+    assert destination_parent.is_symlink()
+    assert not (moved_parent / "isolated").exists()
+    assert sentinel.read_text() == "outside data"
+
