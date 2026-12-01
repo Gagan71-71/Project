@@ -23,7 +23,7 @@ _CORE_KEYS = frozenset({
     "evidence_id", "chunk_id", "paper_id", "text", "title", "source", "page",
     "page_start", "page_end", "entity", "doi", "url", "source_url", "canonical_url",
     "document_sha256", "file_sha256", "char_start", "char_end", "quote_start_char",
-    "quote_end_char", "start_char", "end_char", "offset_unit", "quote_offset_unit",
+    "quote_end_char", "start_char", "end_char", "page_char_start", "page_char_end", "offset_unit", "quote_offset_unit",
     "passage_sha256", "extraction_method", "evidence_id_origin", "provenance",
     "retrieval_score", "retrieval_mode", "candidate_score", "candidate_method",
     "score_status", "rank",
@@ -139,8 +139,8 @@ class EvidenceItem:
         if page is not None and page_end is not None and page_end < page:
             raise ValueError("page_end must not precede page")
 
-        char_start = _optional_offset(_first_present(d, "char_start", "quote_start_char", "start_char"), "char_start")
-        char_end = _optional_offset(_first_present(d, "char_end", "quote_end_char", "end_char"), "char_end")
+        char_start = _optional_offset(_first_present(d, "char_start", "quote_start_char", "start_char", "page_char_start"), "char_start")
+        char_end = _optional_offset(_first_present(d, "char_end", "quote_end_char", "end_char", "page_char_end"), "char_end")
         if char_start is not None and char_end is not None and char_end < char_start:
             raise ValueError("char_end must not precede char_start")
 
