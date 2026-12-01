@@ -72,3 +72,12 @@
 - Scientific acceptance: use independent labels and a preregistered annotation guide; report P@5/P@10, R@10, nDCG@10, support precision, unsupported-claim rate, duplicate P/R, and inter-annotator agreement with sample sizes and disagreement resolution.
 - PDF acceptance: manually verify examples by document stratum (born-digital, scan, columns, tables, figures, references/supplements, poor scan); report text/OCR and page/citation provenance accuracy against truth. Synthetic PDF fixtures test code paths only.
 - Browser acceptance: complete upload, extraction, search, filter, evidence review, export, persistence and recovery in Chromium and WebKit; cover local macOS and Windows launch where available. This run only rendered local UI screens and is not full workflow acceptance.
+
+## QA / integration / release CI additions (2026-12-01)
+
+- Run a fixture-driven integrity benchmark test using one Engine, one Consensus and one Scopus CSV row. The default harness must remain offline, emit explicit `not_tested` states, preserve source fixture bytes, and write only to a caller-selected output directory.
+- Verify the benchmark's external registry/URL path is reachable only when `--live` is explicitly supplied; use a stub in the test, not live network access.
+- Run a real Playwright-managed Chromium workflow against a temporary Streamlit server: all eight navigation sections, project creation, persistence after browser reload, JSON export content, and Research Map navigation. Keep provider/model calls out of this test.
+- In every Python 3.11/3.12/3.13 CI matrix job, compile all application/test sources, build the wheel, verify ZIP integrity, install it into an isolated target directory, import the installed package from that target, and assert both console entry points and required licensing package data are present.
+- Keep GitHub Actions permissions at `contents: read`; retain JUnit and wheel artifacts for seven days. CI pass claims require inspection of all matrix jobs and their relevant logs.
+- This browser workflow is a CI integration smoke, not the full product acceptance workflow. Upload-to-extraction, provider-backed search, full evidence review, backup recovery, WebKit, native OS launch and external services remain separate validations.
