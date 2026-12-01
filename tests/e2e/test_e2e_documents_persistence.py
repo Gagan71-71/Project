@@ -19,7 +19,8 @@ EXTRACTED = re.compile(r"^Extracted [\d,]+ characters from (\d+) pages in \d+(?:
 SAVED = "PDF, page-level extraction and evidence chunks saved with a content hash."
 # Expected when the server is stopped while a page is still connected.
 DISCONNECT_NOISE = (r"WebSocket|websocket|ERR_CONNECTION|Failed to fetch|NetworkError|net::|Load failed|"
-                    r"Client Error in reaching server endpoint|Streamlit server is not responding")
+                    r"Client Error in reaching server endpoint|Streamlit server is not responding|"
+                    r"Could not connect to 127\.0\.0\.1")  # WebKit's wording for a refused connection
 
 
 def _upload_and_extract(page, pdf: Path, timeout_ms: int = 60_000) -> int:

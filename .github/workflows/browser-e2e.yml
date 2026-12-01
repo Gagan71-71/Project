@@ -72,6 +72,7 @@ jobs:
       - name: Summarize browser environment and results
         if: always()
         run: |
+          cat "test-results/e2e/${SYCO_E2E_BROWSERS}/environment.json" || echo "environment.json missing: browser did not launch"
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, os, xml.etree.ElementTree as ET
           from pathlib import Path
