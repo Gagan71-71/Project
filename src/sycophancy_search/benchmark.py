@@ -32,7 +32,12 @@ def dcg(rels):
     return sum((2 ** r - 1) / math.log2(i + 2) for i, r in enumerate(rels))
 
 
-def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
+def evaluate(system_rows, gold_rows, ks=(10, 20, 50), *, gold_verified=False):
+    """Calculate retrieval metrics only after the caller validates gold provenance.
+
+    Set gold_verified=True only for load_independent_gold output or isolated
+    synthetic unit tests. Unverified labels are never scored by default.
+    """
     # Reject malformed cutoffs rather than silently returning misleading slices
     # (negative k values, booleans and fractional values have surprising Python
     # slicing behavior and are not meaningful retrieval cutoffs).
@@ -44,8 +49,8 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
         raise ValueError("ks must contain only positive integers.")
     ks = tuple(dict.fromkeys(ks))
     # An omitted/invalid label is unjudged. Treating it as irrelevant inflates
-    # precision and nDCG, so metrics are unavailable until at least one valid
-    # explicit label exists.
+    # precision and nDCG. Valid labels alone are insufficient: callers must also
+    # attest that the gold provenance passed independent-review validation.
     valid_labels = {0, 1, 2}
     gold = {}
     conflicting = set()
@@ -88,9 +93,14 @@ def evaluate(system_rows, gold_rows, ks=(10, 20, 50)):
            "conflicting_duplicate_gold_identities": len(conflicting), "unidentifiable_returned_rows": unidentifiable,
            "gold_relevant_count": sum(1 for v in gold.values() if v == 2),
            "adjacent_gold_count": sum(1 for v in gold.values() if v == 1), "metrics": {},
-           "metric_status": "available" if gold else "unavailable_no_validated_labels"}
+           "metric_status": "available" if gold and gold_verified else ("unavailable_unverified_gold_labels" if gold else "unavailable_no_validated_labels")}
     if not gold:
         out["metric_note"] = "Relevance metrics require explicit gold labels 0, 1, or 2; unlabelled rows are not treated as irrelevant."
+        out["unlabelled_returned"] = len(ranked)
+        out["unmatched_gold"] = []
+        return out
+    if not gold_verified:
+        out["metric_note"] = "Metrics withheld: gold label provenance has not been validated by load_independent_gold."
         out["unlabelled_returned"] = len(ranked)
         out["unmatched_gold"] = []
         return out
@@ -183,7 +193,7 @@ def load_independent_gold(gold_path, manifest_path):
     identities = [key(row) for row in rows]
     if any(not identity for identity in identities) or len(set(identities)) != len(identities):
         raise ValueError("Independent gold CSV must have unique, identifiable records.")
-    audit = evaluate([], rows, ks=(1,))
+    audit = evaluate([], rows, ks=(1,), gold_verified=True)
     if (
         audit["metric_status"] != "available"
         or audit["invalid_or_unlabelled_gold_rows"] != 0
@@ -210,5 +220,5 @@ def compare(ours_path, baseline_path, gold_path=None, ks=(10,20,50), gold_manife
         return {"ours": dict(unavailable), "baseline": dict(unavailable),
                 "independent_gold_evaluation": metadata, "methodology": methodology}
     ours = load_csv(ours_path); baseline = load_csv(baseline_path)
-    return {"ours": evaluate(ours, gold, ks), "baseline": evaluate(baseline, gold, ks),
+    return {"ours": evaluate(ours, gold, ks, gold_verified=True), "baseline": evaluate(baseline, gold, ks, gold_verified=True),
             "independent_gold_evaluation": metadata, "methodology": methodology}

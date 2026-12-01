@@ -7,7 +7,7 @@ class BenchmarkTests(unittest.TestCase):
     def test_precision_recall_ndcg(self):
         system = [{"title":"Relevant A"},{"title":"Irrelevant X"},{"title":"Relevant B"}]
         gold = [{"title":"Relevant A","label":2},{"title":"Irrelevant X","label":0},{"title":"Relevant B","label":2},{"title":"Relevant C","label":2}]
-        result = evaluate(system, gold, (3,))
+        result = evaluate(system, gold, (3,), gold_verified=True)
         self.assertAlmostEqual(result["metrics"]["3"]["precision_at_k"], 2/3, places=4)
         self.assertAlmostEqual(result["metrics"]["3"]["recall_at_k_within_labelled_pool"], 2/3, places=4)
         self.assertGreater(result["metrics"]["3"]["ndcg_at_k"], 0.7)
@@ -24,9 +24,14 @@ class BenchmarkTests(unittest.TestCase):
         # not the separate fail-closed behavior for an unlabelled gold pool.
         system = [{"title": "Relevant"}]
         gold = [{"title": "Relevant", "label": 2}]
-        result = evaluate(system, gold, (5, 5, 10))
+        result = evaluate(system, gold, (5, 5, 10), gold_verified=True)
         self.assertEqual(set(result["metrics"]), {"5", "10"})
         self.assertEqual(len(result["metrics"]), 2)
+
+    def test_unverified_gold_labels_do_not_emit_metrics(self):
+        result = evaluate([{"title": "Relevant"}], [{"title": "Relevant", "label": 2}], (1,))
+        self.assertEqual(result["metric_status"], "unavailable_unverified_gold_labels")
+        self.assertEqual(result["metrics"], {})
 
     def test_missing_or_invalid_labels_never_become_irrelevant_metrics(self):
         result = evaluate([{"title": "Candidate"}], [{"title": "Candidate"}, {"title": "Other", "label": "many"}], (1,))
@@ -51,7 +56,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["invalid_or_unlabelled_gold_rows"],3)
 
     def test_identifier_without_title_is_valid_but_unidentified_rows_are_excluded(self):
-        result=evaluate([{"doi":"10.1000/a"},{"title":" "}], [{"doi":"10.1000/a","label":2}], (1,))
+        result=evaluate([{"doi":"10.1000/a"},{"title":" "}], [{"doi":"10.1000/a","label":2}], (1,), gold_verified=True)
         self.assertEqual(result["gold_pool_size"],1)
         self.assertEqual(result["metrics"]["1"]["precision_at_k"],1.0)
         self.assertEqual(result["unidentifiable_returned_rows"],1)
@@ -62,7 +67,7 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_unjudged_retrieved_rows_are_not_counted_as_irrelevant(self):
         result=evaluate([{"title":"Unjudged result"},{"title":"Relevant","label":2}],
-                        [{"title":"Relevant","label":2},{"title":"Irrelevant","label":0}], (2,))
+                        [{"title":"Relevant","label":2},{"title":"Irrelevant","label":0}], (2,), gold_verified=True)
         metrics=result["metrics"]["2"]
         self.assertEqual(metrics["precision_at_k"],1.0)
         self.assertEqual(metrics["judged_count_at_k"],1)
