@@ -109,7 +109,11 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
 
                     page.reload(wait_until="domcontentloaded")
-                    page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=30_000)
+                    # Streamlit resets page selection on a full browser reload; the
+                    # project record itself must remain persisted in the workspace.
+                    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=30_000)
+                    page.get_by_role("button", name="Projects", exact=True).click()
+                    page.get_by_role("heading", name="Projects", exact=True).wait_for(timeout=20_000)
                     page.get_by_text(project_name, exact=True).wait_for(timeout=20_000)
 
                     page.get_by_role("button", name="Open", exact=True).click()
