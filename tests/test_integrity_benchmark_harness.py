@@ -1,0 +1,113 @@
+"""Deterministic CLI and fixture coverage for the three-way integrity benchmark."""
+import importlib.util
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "benchmark" / "integrity_benchmark.py"
+SPEC = importlib.util.spec_from_file_location("integrity_benchmark_under_test", SCRIPT)
+BENCHMARK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BENCHMARK)
+
+
+def _fixture_exports(directory: Path):
+    directory.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame([{
+        "title": "Engine fixture paper",
+        "doi": "10.1234/engine.fixture",
+        "url": "https://example.org/engine",
+        "arxiv_id": "",
+        "pmid": "",
+        "pmcid": "",
+        "openalex_id": "W1234567890",
+        "semantic_scholar_id": "",
+    }]).to_csv(directory / "engine_results_57.csv", index=False)
+    pd.DataFrame([{
+        "Paper": "Consensus fixture paper",
+        "DOI": "10.1234/consensus.fixture",
+        "Consensus URL": "https://example.org/consensus",
+        "PMID": "",
+        "PMCID": "",
+        "OpenAlex ID": "",
+    }]).to_csv(directory / "consensus_50_enriched.csv", index=False)
+    pd.DataFrame([{
+        "Title": "Scopus fixture paper",
+        "DOI": "10.1234/scopus.fixture",
+        "Link": "https://example.org/scopus",
+    }]).to_csv(directory / "scopus_133_screened.csv", index=False)
+
+
+def test_benchmark_default_mode_is_offline_and_outputs_are_reproducible(tmp_path, monkeypatch, capsys):
+    input_dir = tmp_path / "fixtures"
+    output_dir = tmp_path / "generated"
+    _fixture_exports(input_dir)
+    original_inputs = {path.name: path.read_bytes() for path in input_dir.iterdir()}
+
+    def reject_live_call(*args, **kwargs):
+        pytest.fail("Offline benchmark mode must never call audit_record")
+
+    monkeypatch.setattr(BENCHMARK, "audit_record", reject_live_call)
+    result = BENCHMARK.main([
+        "--input-dir", str(input_dir),
+        "--output-dir", str(output_dir),
+    ])
+
+    assert result == 0
+    audit = pd.read_csv(output_dir / "three_way_integrity_audit.csv", dtype="string").fillna("")
+    summary = pd.read_csv(output_dir / "three_way_integrity_summary.csv")
+
+    assert len(audit) == 3
+    assert set(audit["platform"]) == {"Engine", "Consensus", "Scopus"}
+    assert set(audit["publication_decision"]) == {"not_tested"}
+    assert set(audit["integrity_status"]) == {"not_tested"}
+    assert set(audit["link_status"]) == {"not_tested"}
+    assert dict(zip(summary["platform"], summary["records"])) == {
+        "Consensus": 1, "Engine": 1, "Scopus": 1,
+    }
+    assert dict(zip(summary["platform"], summary["not_tested"])) == {
+        "Consensus": 1, "Engine": 1, "Scopus": 1,
+    }
+    assert {path.name: path.read_bytes() for path in input_dir.iterdir()} == original_inputs
+    assert "Live registry and HTTP checks: False" in capsys.readouterr().out
+
+
+def test_live_benchmark_mode_is_explicit_and_forwards_timeout(tmp_path, monkeypatch):
+    input_dir = tmp_path / "fixtures"
+    output_dir = tmp_path / "live-output"
+    _fixture_exports(input_dir)
+    calls = []
+
+    def fake_audit(record, timeout, require_reachable):
+        calls.append((record, timeout, require_reachable))
+        return {
+            "publication_decision": "quarantine",
+            "integrity_status": "inconclusive",
+            "identifier_checks": {},
+            "link_check": {"status": "not_checked"},
+            "link_checks": [],
+            "verified_identifier_types": [],
+            "mismatched_identifier_types": [],
+        }
+
+    monkeypatch.setattr(BENCHMARK, "audit_record", fake_audit)
+    assert BENCHMARK.main([
+        "--input-dir", str(input_dir),
+        "--output-dir", str(output_dir),
+        "--live",
+        "--timeout", "3",
+    ]) == 0
+
+    assert len(calls) == 3
+    assert all(timeout == 3 and require_reachable is True for _, timeout, require_reachable in calls)
+
+
+def test_benchmark_fails_clearly_when_an_input_export_is_missing(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        BENCHMARK.main([
+            "--input-dir", str(tmp_path / "missing"),
+            "--output-dir", str(tmp_path / "output"),
+        ])
+    assert error.value.code == 2
