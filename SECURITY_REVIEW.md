@@ -262,3 +262,14 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 - Previous head `9d33287b0abcbb94c13e6cf1941b166a7deac404` passed Security Platform CI [#126](https://github.com/Gagan71-71/Project/actions/runs/46712182216) and Research Workspace CI [#242](https://github.com/Gagan71-71/Project/actions/runs/46712182255). All six Python 3.11/3.12/3.13 jobs reported **495 passed, 1 warning**; compileall and wheel builds succeeded in every job. The warning is the existing PyMuPDF/fitz deprecation warning.
 - The strict DNS-normalization changes and new adversarial tests are committed on `automation/security-platform`; their own GitHub Actions validation is pending. No pass is claimed until the new head's security and workspace workflow jobs are inspected.
 - This is a parser/validation hardening only. It does not pin application connections to validated DNS answers. The configured proxy must still enforce public-only destinations at connection time; actual proxy policy, live DNS rebinding and browser/provider network paths remain external validation items.
+
+
+
+## 2026-12-01 — DNS-to-request hostname identity
+
+- Follow-up review found that strict IDNA/DNS validation normalized the hostname for lookup, but the HTTP clients still received the original Unicode or differently-cased URL. Different IDNA implementations in the resolver and HTTP stack could therefore validate one ASCII hostname and request another.
+- Added a shared canonical HTTPS URL builder. Model POST, fixed-host provider GET and generic link/redirect requests now send the same lowercase ASCII/IDNA hostname that passed the DNS check. IPv6 literals are bracketed consistently; ambiguous root-dot forms remain rejected.
+- Redirect processing canonicalizes each hop before the next HTTP request. Automatic redirect following remains disabled, and every hop must independently pass the public-host policy before a request is sent.
+- Added request-capture regressions proving that the hostname passed to `getaddrinfo` is exactly the hostname placed in the outgoing model/provider/link URL. Existing mixed-public/private DNS and ambiguous-redirect tests remain in place.
+- This change is a code-level consistency improvement, not DNS connection pinning. A proxy may still resolve a hostname again at connection time; the configured proxy must independently reject private, loopback, link-local, reserved and metadata destinations. Real proxy policy enforcement and live rebinding tests remain external blockers.
+- The prior strict-host-validation implementation has been committed; this canonical-request refinement and its tests are committed on `automation/security-platform`. GitHub Actions validation for the current head is pending and no test pass is claimed yet.
