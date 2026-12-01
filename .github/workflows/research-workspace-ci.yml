@@ -7,9 +7,11 @@ on:
       - engineering/source-integrity-remediation
       - engineering/symlink-copy-hardening
       - engineering/cloud-autonomous-build-runner
+      - engineering/codex-backlog-handoff
   push:
     branches:
       - main
+      - "automation/**"
   workflow_dispatch:
 
 permissions:
