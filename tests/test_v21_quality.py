@@ -11,13 +11,13 @@ class V21QualityTests(unittest.TestCase):
     def test_public_link_policy_fails_closed_without_managed_egress_proxy(self):
         from unittest.mock import patch
         with patch.dict("os.environ", {}, clear=True), patch("sycophancy_search.link_validation._public_https_url", return_value=object()):
-            self.assertEqual(request_status("https://publisher.example/paper")["status"], "blocked_egress_proxy_unconfigured")
+            self.assertEqual(request_status("https://publisher.example.org/paper")["status"], "blocked_egress_proxy_unconfigured")
 
     def test_public_link_policy_rejects_non_https_credentials_and_nonstandard_ports(self):
         from sycophancy_search.link_validation import _public_https_url
-        self.assertIsNone(_public_https_url("http://publisher.example/paper"))
-        self.assertIsNone(_public_https_url("https://user:pass@publisher.example/paper"))
-        self.assertIsNone(_public_https_url("https://publisher.example:8443/paper"))
+        self.assertIsNone(_public_https_url("http://publisher.example.org/paper"))
+        self.assertIsNone(_public_https_url("https://user:pass@publisher.example.org/paper"))
+        self.assertIsNone(_public_https_url("https://publisher.example.org:8443/paper"))
         self.assertIsNone(_public_https_url("https://127.0.0.1/paper"))
         self.assertIsNone(_public_https_url("https://[::1]/paper"))
 
@@ -26,16 +26,16 @@ class V21QualityTests(unittest.TestCase):
         public=("AF_INET", "SOCK_STREAM", 6, "", ("93.184.216.34",443))
         private=("AF_INET", "SOCK_STREAM", 6, "", ("10.1.2.3",443))
         with patch("sycophancy_search.secure_egress.socket.getaddrinfo",return_value=[public,private]):
-            self.assertIsNone(_public_https_url("https://publisher.example/paper"))
+            self.assertIsNone(_public_https_url("https://publisher.example.org/paper"))
 
     @patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
     def test_public_link_policy_revalidates_redirect_destination(self):
         from urllib.parse import urlsplit
-        with patch("sycophancy_search.link_validation._public_https_url",side_effect=[urlsplit("https://publisher.example/"),urlsplit("https://publisher.example/"),None]), \
+        with patch("sycophancy_search.link_validation._public_https_url",side_effect=["https://publisher.example.org/","https://publisher.example.org/",None]), \
              patch("sycophancy_search.link_validation.EGRESS_SESSION.head") as head:
             response=MagicMock(status_code=302,headers={"Location":"http://127.0.0.1/private"},is_redirect=True)
             head.return_value=response
-            result=request_status("https://publisher.example/paper")
+            result=request_status("https://publisher.example.org/paper")
         self.assertEqual(result["status"],"blocked_unsafe_redirect")
         response.close.assert_called_once()
 
@@ -65,18 +65,18 @@ class V21QualityTests(unittest.TestCase):
 
     @patch("sycophancy_search.link_validation._metadata_json")
     def test_doi_verified_only_after_registry_title_match(self,get):
-        get.return_value=(200,{"message":{"title":["Sycophancy in large language models"],"URL":"https://publisher.example/paper","publisher":"Test"}})
+        get.return_value=(200,{"message":{"title":["Sycophancy in large language models"],"URL":"https://publisher.example.org/paper","publisher":"Test"}})
         out=verify_doi("10.1234/test","Sycophancy in large language models")
         self.assertEqual(out["doi_status"],"verified")
 
     @patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
-    @patch("sycophancy_search.link_validation._public_https_url", return_value=__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit("https://publisher.example/paper"))
+    @patch("sycophancy_search.link_validation._public_https_url", return_value="https://publisher.example.org/paper")
     @patch("sycophancy_search.link_validation.EGRESS_SESSION.head")
     def test_url_status_distinguishes_reachable(self,head,_validated):
-        resp=MagicMock(status_code=200,url="https://publisher.example/paper?access_token=temporary-secret")
+        resp=MagicMock(status_code=200,url="https://publisher.example.org/paper?access_token=temporary-secret")
         resp.is_redirect=False
         head.return_value=resp
-        result=request_status("https://publisher.example/paper?access_token=temporary-secret")
+        result=request_status("https://publisher.example.org/paper?access_token=temporary-secret")
         self.assertEqual(result["status"],"reachable")
         self.assertNotIn("temporary-secret",result["final_url"])
 
@@ -85,7 +85,7 @@ class V21QualityTests(unittest.TestCase):
     def test_candidate_requires_metadata_and_reachable_landing_link(self,audit):
         audit.return_value={"publication_decision":"publish","integrity_status":"verified",
                             "verified_identifier_types":["doi"],"link_check":{"status":"reachable"}}
-        paper={"title":"Sycophancy in LLMs","doi":"10.1234/test","url":"https://publisher.example/article"}
+        paper={"title":"Sycophancy in LLMs","doi":"10.1234/test","url":"https://publisher.example.org/article"}
         accepted=verify_live_candidate(paper)
         self.assertIsNotNone(accepted)
         self.assertEqual(accepted["verification_status"],"verified_identity_and_reachable_link")
