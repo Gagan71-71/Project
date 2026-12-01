@@ -156,7 +156,7 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     # substring also matches the download, preview and save controls,
                     # causing Playwright strict-mode failures.
                     extraction_result = page.get_by_text(
-                        re.compile(r"^Extracted \\d+ characters from \\d+ pages in [0-9.]+s\\.$")
+                        re.compile(r"^Extracted \d+ characters from \d+ pages in \d+(?:\.\d+)?s\.$")
                     )
                     extraction_result.wait_for(timeout=30_000)
 
