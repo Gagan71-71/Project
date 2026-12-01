@@ -152,3 +152,10 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Verified packaging:** In all three run #254 jobs, compileall, wheel build, wheel ZIP integrity, isolated target installation, installed import origin, both console entry points and SPDX 3.25.0 package-data validation (666 unique licenses) passed. JUnit/wheel/browser evidence artifacts uploaded for each Python version.
 - **CI privilege boundary:** Workflow retains contents: read; checkout credentials are not persisted; no secrets, write permissions, paid calls, deployment or auto-merge were introduced.
 - **External validation remains open:** Native macOS/Windows, live provider/model and policy-gateway behavior, DNS-rebinding enforcement, Docker/Podman runtime isolation, representative PDF/OCR accuracy and independent expert scientific validation are not established by Linux synthetic/offline CI.
+
+
+## Browser E2E integration — 2026-12-01
+
+- Integrated the Agent 3 Playwright harness and separate Chromium/WebKit GitHub Actions workflow. The real Streamlit application is exercised in isolated processes across all eight sections, document extraction/persistence, restarts, backup/restore, corrupted archives and upload boundaries.
+- The prior Agent 3 final head passed 24 tests per engine with one expected failure for research-map backup. The integration branch relocates research maps inside the workspace, adds them to the secure restore allowlist, and promotes the map-backup E2E scenario to a required test. New integration CI is the acceptance gate for this correction.
+- Native macOS/Windows, Firefox, live scholarly/model endpoints, OCR accuracy, large near-limit uploads and concurrent sessions remain external validation items.
