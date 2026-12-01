@@ -127,4 +127,51 @@ class BenchmarkTests(unittest.TestCase):
                     expected,
                 )
 
+
+    def test_non_doi_url_identity_preserves_semantic_query_scheme_and_port(self):
+        from sycophancy_search.benchmark import key
+
+        base = key({"url": "https://publisher.example/article?id=10"})
+        self.assertNotEqual(base, key({"url": "https://publisher.example/article?id=11"}))
+        self.assertNotEqual(base, key({"url": "http://publisher.example/article?id=10"}))
+        self.assertNotEqual(base, key({"url": "https://publisher.example:8443/article?id=10"}))
+
+    def test_non_doi_url_identity_removes_known_tracking_and_normalizes_default_port(self):
+        from sycophancy_search.benchmark import key
+
+        tracked = key({
+            "url": "https://publisher.example:443/papers/%7Eauthor?id=42&utm_source=mail#results"
+        })
+        clean = key({
+            "url": "https://publisher.example/papers/~author?id=42#results"
+        })
+        self.assertEqual(tracked, clean)
+
+    def test_non_doi_url_identity_preserves_reserved_path_escapes_and_fragments(self):
+        from sycophancy_search.benchmark import key
+
+        encoded_slash = key({"url": "https://publisher.example/papers/a%2Fb"})
+        path_slash = key({"url": "https://publisher.example/papers/a/b"})
+        self.assertNotEqual(encoded_slash, path_slash)
+        self.assertNotEqual(
+            key({"url": "https://publisher.example/papers/42#methods"}),
+            key({"url": "https://publisher.example/papers/42#results"}),
+        )
+
+    def test_non_doi_url_identity_rejects_userinfo_invalid_ports_and_non_http_schemes(self):
+        from sycophancy_search.benchmark import key
+
+        valid = key({"url": "https://publisher.example/article", "title": "Valid"})
+        invalid_urls = (
+            "https://user@publisher.example/article",
+            "https://publisher.example:invalid/article",
+            "ftp://publisher.example/article",
+        )
+        for index, url in enumerate(invalid_urls):
+            with self.subTest(url=url):
+                self.assertNotEqual(
+                    key({"url": url, "title": f"Invalid fallback {index}"}),
+                    valid,
+                )
+
 if __name__ == "__main__": unittest.main()
