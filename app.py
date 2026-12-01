@@ -23,6 +23,8 @@ from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
 from sycophancy_search.access_resolver import resolve_paper_access
 from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthesize_evidence_with_model
 from sycophancy_search.research_currency import check_paper_currency
+from sycophancy_search.research_map.store import ResearchMapStore
+from sycophancy_search.research_map.service import ResearchMapService
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -639,7 +641,7 @@ elif page=="Research Map":
     st.title("Research Map"); st.caption("All saved searches, papers and research directions for a project are gathered here.")
     pid=project_picker("Choose project")
     if pid:
-        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap"])
+        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph"])
         with tabs[0]:
             st.subheader(p["name"])
             st.metric("Saved searches",len(p.get("searches",[])))
@@ -687,26 +689,28 @@ elif page=="Research Map":
                     st.write("Graph edges:", graph.get("diagnostics", {}).get("citation_edges_in_corpus", len(graph.get("edges", []))))
                     st.write("Retraction/correction flags:", len(monitor.get("retraction_or_correction_flags", [])))
                     st.caption("A record disappearing from a search is not evidence of retraction. Flags are surfaced only when returned metadata explicitly contains a retraction/correction field.")
-                    st.markdown("#### Live publication-status checks")
-                    st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
-                    currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
-                    if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
-                        currency_rows=[]
-                        with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
-                            for item in currency_candidates:
-                                try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
-                                except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
-                        currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
-                        STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
-                        st.session_state["currency_result_"+str(pid)]=currency_payload
-                    currency_result=st.session_state.get("currency_result_"+str(pid))
-                    if currency_result:
-                        st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
-                        st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
                     st.session_state["last_citation_graph_artifact"] = graph_artifact["id"]
                     st.session_state["last_literature_monitor_artifact"] = monitor_artifact["id"]
                 except Exception as exc:
                     st.error(f"Citation graph refresh failed: {type(exc).__name__}: {exc}")
+            # Keep publication checks independent of the refresh button so they remain
+            # available on subsequent Streamlit reruns.
+            st.markdown("#### Live publication-status checks")
+            st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
+            currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
+            if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
+                currency_rows=[]
+                with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
+                    for item in currency_candidates:
+                        try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
+                        except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
+                currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
+                STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
+                st.session_state["currency_result_"+str(pid)]=currency_payload
+            currency_result=st.session_state.get("currency_result_"+str(pid))
+            if currency_result:
+                st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
+                st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
             st.markdown("#### Saved papers")
             for item in p.get("saved_items",[]):
                 st.write("• **"+item.get("title","Untitled")+"**")
@@ -751,6 +755,96 @@ elif page=="Research Map":
             st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json")
             st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown")
             st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf")
+        with tabs[2]:
+            st.subheader("Research graph")
+            st.caption("Build a persistent, editable map from a saved paper. Add PRI directions, nested questions and supporting papers; every change is saved locally with an event history.")
+            map_store = ResearchMapStore(Path(__file__).parent/"data"/"research_maps"/pid)
+            map_service = ResearchMapService(map_store)
+            saved_papers = p.get("saved_items", [])
+            if saved_papers:
+                paper_labels = [f"{x.get('title') or 'Untitled paper'} · {x.get('doi') or 'No DOI'}" for x in saved_papers]
+                selected_paper_label = st.selectbox("Start a map from a saved paper", paper_labels, key="research_map_seed_"+str(pid))
+                if st.button("Create research map", key="create_research_map_"+str(pid)):
+                    try:
+                        seed = saved_papers[paper_labels.index(selected_paper_label)]
+                        created_map = map_service.create_from_saved_paper(seed)
+                        st.session_state["active_research_map_id"] = created_map.id
+                        st.success("Research map created and saved.")
+                    except Exception as exc:
+                        st.error(f"Could not create research map: {type(exc).__name__}: {exc}")
+            else:
+                st.info("Save at least one paper to this project before creating a research map.")
+            maps = map_store.list_maps()
+            active_map_id = st.session_state.get("active_research_map_id")
+            if maps:
+                map_options = {f"{x['title']} · {x['node_count']} nodes · {x['id'][-6:]}": x["id"] for x in maps}
+                selected_map_label = st.selectbox("Open research map", list(map_options),
+                    index=next((i for i,v in enumerate(map_options.values()) if v == active_map_id), 0),
+                    key="research_map_open_"+str(pid))
+                active_map_id = map_options[selected_map_label]
+                st.session_state["active_research_map_id"] = active_map_id
+                research_map = map_store.get(active_map_id)
+                st.caption(f"Updated {research_map.updated_at} · {len(research_map.nodes)} nodes · {len(research_map.edges)} links")
+                with st.expander("Add a research direction or nested exploration", expanded=True):
+                    node_kind = st.radio("Node type", ["Research direction", "Nested exploration"], horizontal=True, key="research_map_node_kind")
+                    parent_options = {f"{n.title} · {n.node_type}": n.id for n in research_map.nodes.values()}
+                    parent_label = st.selectbox("Parent node", list(parent_options), key="research_map_parent")
+                    node_title = st.text_input("Title", key="research_map_new_title")
+                    node_description = st.text_area("Description / rationale", key="research_map_new_description")
+                    if st.button("Add node to map", key="research_map_add_node", disabled=not node_title.strip()):
+                        try:
+                            parent_id = parent_options[parent_label]
+                            if node_kind == "Research direction":
+                                map_service.add_direction(active_map_id, parent_id, node_title.strip(), node_description)
+                            else:
+                                map_service.add_nested_exploration(active_map_id, parent_id, node_title.strip(), node_description)
+                            st.success("Node saved to the research map."); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Could not add map node: {type(exc).__name__}: {exc}")
+                pri_searches = [x for x in p.get("searches", []) if x.get("pri")]
+                if pri_searches:
+                    with st.expander("Import saved PRI directions"):
+                        pri_labels = [x.get("query") or "Saved search" for x in pri_searches]
+                        chosen_pri = st.selectbox("Saved search", pri_labels, key="research_map_pri_search")
+                        if st.button("Add PRI directions to map", key="research_map_import_pri"):
+                            try:
+                                pri_payload = pri_searches[pri_labels.index(chosen_pri)].get("pri", {})
+                                made = map_service.add_pri_results(active_map_id, research_map.root_node_id, pri_payload)
+                                st.success(f"Added {len(made)} PRI direction(s)."); st.rerun()
+                            except Exception as exc:
+                                st.error(f"Could not import PRI directions: {type(exc).__name__}: {exc}")
+                if saved_papers:
+                    with st.expander("Attach another saved paper"):
+                        attach_label = st.selectbox("Paper to attach", paper_labels, key="research_map_attach_paper")
+                        attach_parent_label = st.selectbox("Attach under", list(parent_options), key="research_map_attach_parent")
+                        if st.button("Attach paper", key="research_map_attach_button"):
+                            try:
+                                paper = saved_papers[paper_labels.index(attach_label)]
+                                map_service.attach_saved_paper(active_map_id, parent_options[attach_parent_label], paper)
+                                st.success("Paper attached to the map."); st.rerun()
+                            except Exception as exc:
+                                st.error(f"Could not attach paper: {type(exc).__name__}: {exc}")
+                st.markdown("#### Map structure")
+                for node in research_map.nodes.values():
+                    incoming = next((e for e in research_map.edges if e.target_id == node.id), None)
+                    with st.container(border=True):
+                        st.markdown(("**Root paper** · " if node.id == research_map.root_node_id else "**"+node.node_type.replace("_"," ").title()+"** · ")+node.title)
+                        if node.description: st.write(node.description)
+                        if node.paper.get("doi"): st.caption("DOI: "+str(node.paper["doi"]))
+                        if node.id != research_map.root_node_id:
+                            st.caption("Parent: "+(research_map.nodes[incoming.source_id].title if incoming else "Unknown"))
+                            status = st.selectbox("Status", ["active","parked","completed","rejected"],
+                                index=["active","parked","completed","rejected"].index(node.status),
+                                key="research_map_status_"+node.id)
+                            if status != node.status and st.button("Save status", key="research_map_status_save_"+node.id):
+                                map_service.update_node(active_map_id,node.id,status=status)
+                                st.success("Status updated."); st.rerun()
+                st.download_button("Export research map JSON", json.dumps(map_service.export(active_map_id),ensure_ascii=False,indent=2),
+                    file_name="research-map.json", mime="application/json", key="research_map_json_export")
+                st.download_button("Export research map Mermaid", map_service.to_mermaid(active_map_id),
+                    file_name="research-map.mmd", mime="text/plain", key="research_map_mermaid_export")
+            else:
+                st.caption("No research maps exist yet. Create one from a saved paper above.")
 
 elif page=="Settings":
     st.title("Settings"); st.caption("Workspace configuration")

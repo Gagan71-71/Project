@@ -53,3 +53,45 @@
 - Browser link-audit request interception is now registered at Playwright browser-context scope rather than only on the initial page. This applies the same HTTPS/exact-host allowlist and redirect checks to the separate top-level navigation page as well as the synthetic-origin fetch page.
 - Added a pure request-policy helper and regression coverage for the synthetic origin, allowlisted HTTPS, disallowed hosts, scheme downgrade, credential-bearing URLs and non-standard ports.
 - **Residual risk remains open:** DNS is checked before the browser or HTTP client connects, but the eventual connection is not pinned to the checked address. This change closes a page-scope guard bypass; it does not close DNS rebinding/TOCTOU risk or replace an enforced egress proxy/firewall.
+
+## Issue #4 backlog security follow-up (2026-11-29)
+
+- Generic publisher-link requests now require `SYCO_PUBLIC_EGRESS_PROXY`, use a session that ignores implicit environment proxies, reject non-HTTPS URLs, credentials, nonstandard ports and non-public DNS answers, and manually revalidate redirect destinations. The named proxy must enforce public-only egress; the application still does not pin the final connection to a DNS answer. Browser and scholarly-provider traffic remain distinct egress paths.
+- Autonomous agent, test and benchmark subprocesses now require Docker/Podman. The command disables network, makes the container root read-only, drops Linux capabilities, sets no-new-privileges and resource limits, and mounts only the copied workspace writable. The host child environment is allowlisted; no credentials are passed. Missing container runtime/image blocks execution. Runtime daemon and image provenance must be reviewed by the operator.
+- The copy policy now explicitly retains `.env.example`; a regression test confirms `.env` and `.env.local` are absent from the copy.
+- Provider request diagnostics redact API key and contact query parameters. Model-client exceptions report the exception type without echoing raw URLs or server payloads.
+- Link-validation diagnostic URLs redact common credential-like query parameter values; the original outbound URL remains in memory for the check.
+- IASR/PRI model responses are untrusted: evidence IDs and exact quotes are checked against supplied passage units; PRI references are restricted to papers with a verified passage; unsupported IASR evidence status is downgraded to insufficient evidence, and overt unsupported novelty/field-gap claims are rejected. Quote correspondence does not prove entailment or scientific correctness.
+- Benchmark import rejects missing, malformed, fractional, out-of-scale and conflicting duplicate labels from relevance metrics; DOI URL/field variants normalize to a common key.
+- Remaining risks: generic link-check DNS pinning and proxy policy are unverified; direct provider APIs and browser clients are not container-egress restricted; workspace copy still assumes a quiescent source tree; no container runtime or browser binary was available for execution; expert and live-model validation remain outstanding. This is not a security sign-off.
+
+## 2026-11-30 — Evidence identity ambiguity
+
+- Claim assessment rejects blank and duplicate evidence IDs before invoking a verifier. Blank text passages are filtered from verification, and `top_k=0` produces no candidates.
+- Scientific page extraction rejects duplicate evidence IDs before calling a configured model, preventing the source-ID lookup from silently selecting the last page with that ID.
+- IASR and PRI reject duplicate paper identifiers before model calls, preventing per-paper evidence maps from silently overwriting records.
+- These guards protect citation attribution and provenance only; they do not establish that a cited passage entails a scientific claim. Regression evidence and local dependency limitations are recorded in `TEST_EVIDENCE.md`.
+- Backup restore now checks every member CRC before the first filesystem write, and rejects duplicate normalized entry names and backslash-based paths before restoring. Existing path, symlink, entry-count and expanded-size checks remain in force.
+
+
+## 2026-11-30 — Immutable autonomous execution inputs
+
+- Autonomous agent, test and benchmark container images must now be referenced by a lowercase SHA-256 digest; mutable tags are rejected to prevent image drift between review and execution.
+- Workspace paths are required to resolve to an existing directory and reject commas/newlines before insertion into Docker/Podman `--mount` syntax, preventing mount-option injection through a crafted path.
+- Regression tests were added for mutable-tag rejection, digest acceptance and comma-path rejection. The new GitHub Actions run is pending; these changes are not marked test-passed until it completes.
+
+## Independent PR #5 pre-merge audit (2026-11-30)
+
+- Model-assisted PRI and IASR now exclude evidence units with `title_only_no_passage_locator`; bibliographic metadata alone cannot ground a supported classification or novelty direction. This is a provenance control, not proof of scientific entailment or model accuracy.
+- Model boundary duplicate-paper checks now canonicalize common DOI resolver/prefix forms and OpenAlex URL IDs, preventing common aliases from bypassing duplicate rejection.
+- Backup creation fails closed if any workspace path is a symlink, avoiding archive inclusion of linked external files. Restore adds Unicode NFC plus casefold collision detection, Windows-reserved/non-portable component rejection, file/ancestor conflict detection and preflight of existing destination parents before the first write.
+- Regression tests cover each newly identified case. The resulting audited commit passed the full 411-test GitHub Actions suite on Python 3.11, 3.12 and 3.13; local environment limitations and remaining unverified risks are recorded in `TEST_EVIDENCE.md`.
+- Residual risk: preflight and subsequent writes are not an atomic filesystem transaction against an external process mutating paths concurrently. Native platform behavior is not established here. Existing P0/P1 gaps remain open: generic URL DNS connection pinning/proxy enforcement, prompt injection and live-model behavior, native/container runtime verification, external scientific validation, and hosted multi-tenant controls.
+
+### Phase 2 egress review (2026-11-30)
+
+Managed network clients now fail closed without `SYCO_PUBLIC_EGRESS_PROXY`; the proxy URL rejects embedded credentials and malformed forms. Sessions disable ambient proxy inheritance. Model endpoints require credential-free HTTPS/443 URLs and public DNS; provider and metadata clients use exact host sets; model/provider clients do not auto-follow redirects; citation/link/browser flows revalidate each redirect; streamed responses have byte caps. Provider error paths and diagnostics avoid embedding query secrets. Local TCP tests observed CONNECT requests at a controlled proxy and the proxy rejected them, confirming routing but not external gateway policy.
+
+**Not established:** no production policy proxy was configured, so actual proxy-side private/loopback/link-local/reserved/metadata rejection was not tested. Application DNS checks and adversarial resolver fixtures do not pin the proxy's connection; rebinding protection depends on gateway enforcement. No live model/provider request was made. Docker/Podman runtime isolation, full browser workflow, scientific quality and native platform remain unverified. The proxy is a trust boundary and must be operated to deny non-public destinations before release review.
+
+The implementation commit passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): 426 tests in each of Python 3.11, 3.12 and 3.13, plus compile/package and wheel build. The CI browser runtime smoke passed, but does not cover the full upload-to-export workflows or independently enforce network policy.

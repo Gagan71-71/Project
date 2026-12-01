@@ -1,14 +1,27 @@
 from __future__ import annotations
 from typing import Any
+from functools import wraps
+from filelock import FileLock
 from .models import ResearchMap, ResearchNode, ResearchEdge
 
-class ResearchMapService:
-    def __init__(self, store): self.store=store
 
+def _map_locked(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
+class ResearchMapService:
+    def __init__(self, store):
+        self.store=store
+        self._lock=FileLock(str(self.store.directory/".research-map.lock"), timeout=30)
+
+    @_map_locked
     def create_from_saved_paper(self, paper: dict[str,Any]) -> ResearchMap:
         m=ResearchMap.from_saved_paper(paper)
         self.store.save(m); return m
 
+    @_map_locked
     def add_direction(self, map_id: str, parent_id: str, title: str, description: str = "",
                       source: str = "user", pri_payload: dict | None = None,
                       relation: str = "explores", tags: list[str] | None = None) -> ResearchNode:
@@ -22,6 +35,7 @@ class ResearchMapService:
         m.record("direction_added",node.id,{"parent_id":parent_id,"source":source,"relation":relation})
         self.store.save(m); return node
 
+    @_map_locked
     def add_nested_exploration(self, map_id: str, parent_id: str, title: str,
                                description: str = "", source: str = "user",
                                pri_payload: dict | None = None) -> ResearchNode:
@@ -35,6 +49,7 @@ class ResearchMapService:
         m.record("nested_exploration_added",node.id,{"parent_id":parent_id,"source":source})
         self.store.save(m); return node
 
+    @_map_locked
     def attach_saved_paper(self, map_id: str, parent_id: str, paper: dict[str,Any]) -> ResearchNode:
         m=self.store.get(map_id)
         if parent_id not in m.nodes: raise KeyError(parent_id)
@@ -46,6 +61,7 @@ class ResearchMapService:
         m.record("saved_paper_attached",node.id,{"parent_id":parent_id})
         self.store.save(m); return node
 
+    @_map_locked
     def add_pri_results(self, map_id: str, parent_id: str, pri_result: dict[str,Any]) -> list[ResearchNode]:
         """Persist PRI directions as child branches; each direction can later contain nested explorations."""
         created=[]
@@ -58,6 +74,7 @@ class ResearchMapService:
                 relation="PRI_suggested"))
         return created
 
+    @_map_locked
     def update_node(self, map_id: str, node_id: str, *, title: str | None = None,
                     description: str | None = None, status: str | None = None,
                     tags: list[str] | None = None):
@@ -74,6 +91,7 @@ class ResearchMapService:
         m.record("node_updated",node_id,{"before":before,"after":{"title":n.title,"description":n.description,"status":n.status}})
         self.store.save(m); return n
 
+    @_map_locked
     def move_node(self, map_id: str, node_id: str, new_parent_id: str, relation: str = "explores"):
         m=self.store.get(map_id)
         if node_id==m.root_node_id: raise ValueError("Cannot move the root paper")

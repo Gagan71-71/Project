@@ -64,3 +64,48 @@
 - Gated the API-billed Codex GitHub Action behind the explicit repository variable `ENABLE_PAID_CODEX_AGENT=true`; it remains disabled by default.
 - Documented Pro-signed-in Codex Cloud as the no-API-key AI development path, with plan usage limits and manual task initiation.
 - No schedule, persistent VM, API key, paid service, or auto-merge was enabled.
+
+## 2026-11-29 — Issue #4 backlog engineering
+- Restricted generic landing-page checks to an explicitly configured egress proxy, required HTTPS/default port/no URL credentials, checked public DNS answers, and revalidated every redirect. The proxy must enforce public-only egress; DNS pinning is still open.
+- Changed autonomous agent, test and benchmark subprocesses to require Docker/Podman with no network, a read-only root, dropped capabilities, resource limits and only the isolated workspace writable; unavailable runtime/image now blocks without host fallback.
+- Fixed the workspace copy filter to preserve `.env.example` while excluding `.env` variants.
+- Added stable IASR evidence-unit IDs and source locators; model-assisted IASR validates paper/evidence IDs and verbatim excerpts and normalizes unsupported statuses to insufficient evidence.
+- Model-assisted PRI now requires supporting passages and rejects explicit unsupported novelty/field-wide-absence language.
+- Benchmark evaluation now requires explicit valid 0/1/2 labels, quarantines conflicting duplicate identities and normalizes DOI resolver URLs with DOI fields. Unjudged results are not treated as irrelevant; nDCG is withheld if top-k includes unjudged results.
+- Redacted API key and contact query values from provider diagnostics and removed raw exception strings from model-provider errors.
+- Redacted credential-like query parameters from link-validation diagnostic URLs; PRI now returns only paper IDs with exact verified passages.
+- Excluded only the active autonomous-run report folder from its nested workspace copy, preventing recursive self-copy while retaining prior reports.
+- Added synthetic adversarial tests and an offline Streamlit AppTest for all eight UI sections. Full evidence and blockers are in `TEST_EVIDENCE.md`.
+
+
+## 2026-11-30 — Engineering CI activation
+- Corrected the regression workflow's pull-request base-branch filter to include `engineering/cloud-autonomous-build-runner`, the target branch used by PR #5. This ensures the engineering PR receives the Python 3.11/3.12/3.13 regression matrix, compile check and wheel build instead of silently missing the CI workflow.
+
+## 2026-11-30 — Expanded runtime validation setup
+- Declared PyMuPDF as the optional `pdf` extra and Pillow/pytesseract as the optional `ocr` extra, so optional extraction capabilities are installable through project metadata rather than only the broad requirements file.
+- Expanded GitHub Actions installation to include PDF, OCR and browser extras, install Playwright-managed Chromium and Tesseract, and then execute the existing full regression suite. Follow-up PR #5 CI completed all tests on Python 3.11, 3.12 and 3.13.
+
+
+## 2026-11-30 — Autonomous container input hardening
+- Require content-addressed SHA-256 digests for autonomous agent/test/benchmark images; reject mutable image tags.
+- Validate the workspace is an existing directory and reject comma/newline path characters before building Docker/Podman mount arguments.
+- Added regression tests for immutable image references and mount-path parsing. CI passed on Python 3.11, 3.12 and 3.13 (405 tests each) on PR head `02ce38c`.
+
+## 2026-11-30 — Evidence identity validation
+- Reject duplicate or blank evidence IDs before claim verifier calls and duplicate page IDs before scientific extraction model calls.
+- Reject duplicate paper identifiers before IASR/PRI model calls so a later record cannot overwrite an earlier record's evidence map.
+- Filter blank evidence passages and honor a zero candidate limit without promoting a result; reject negative and non-integer candidate limits.
+- Added tests for duplicate source IDs, duplicate paper identities, empty passages and zero/invalid candidate limits.
+- Backup restore now verifies all ZIP member CRCs before writing any files, rejects duplicate normalized paths and disallows backslashes in archive paths; tests verify corrupt archives cannot partially restore.
+
+## 2026-11-30 — PR #5 independent pre-merge audit fixes
+
+- Prevented title-only bibliographic metadata from grounding model-assisted PRI/IASR results and canonicalized common DOI/OpenAlex aliases for duplicate detection.
+- Backup creation now rejects symlinks. Restore now rejects Unicode/case path collisions, Windows-reserved/non-portable names and archive file/ancestor conflicts, and preflights existing parent-file conflicts before writing.
+- Regression coverage added for the discovered cases. Local environment and pending audited-head CI evidence are recorded in `TEST_EVIDENCE.md`; this entry does not claim the full suite passed locally.
+
+## 2026-11-30 — Phase 2 egress and validation continuation
+
+- Routed model, scholarly-provider, access-resolution, publication-currency, metadata, citation-integrity, browser-audit, benchmark and autonomous metadata requests through explicit proxy-managed transports; disabled ambient proxy inheritance and automatic redirects where credentials or fixed API origins are involved; added response-size limits and sanitized provider errors.
+- Added egress configuration guidance and regression cases for no-proxy blocking, DNS resolution order, redirect behavior, response bounds, secret redaction and actual process-to-local-policy-proxy TCP routing.
+- This hardening is partial: the actual policy gateway, its DNS rebinding enforcement, real model/provider requests, container runtime, independent research evaluation, representative PDF corpus and complete browser/platform workflows were unavailable. See `TEST_EVIDENCE.md`.

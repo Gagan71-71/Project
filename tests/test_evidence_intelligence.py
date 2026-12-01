@@ -66,6 +66,81 @@ def test_verifier_cannot_cite_other_passages():
 def test_empty_claim_rejected():
     with pytest.raises(ValueError): EvidenceIntelligence().assess_claim(" ",[])
 
+def test_duplicate_evidence_ids_are_rejected_before_verifier_attribution():
+    calls=[]
+    def verifier(claim,item):
+        calls.append(item.evidence_id)
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"direct"}
+    with pytest.raises(ValueError,match="Evidence IDs must be unique"):
+        EvidenceIntelligence(verifier).assess_claim("Claim",[
+            {"evidence_id":"same","paper_id":"p1","page":1,"text":"First passage supports claim."},
+            {"evidence_id":"same","paper_id":"p2","page":9,"text":"Different passage contradicts claim."},
+        ])
+    assert calls==[]
+
+def test_zero_candidate_limit_returns_empty_without_promoting_a_passage():
+    out=EvidenceIntelligence().assess_claim("Claim",[
+        {"evidence_id":"e1","paper_id":"p1","text":"Passage about the claim."}
+    ],top_k=0)
+    assert out["candidates"]==[]
+    assert out["verdict"]=="insufficient_evidence"
+    with pytest.raises(ValueError,match="non-negative integer"):
+        EvidenceIntelligence().assess_claim("Claim",[],top_k=-1)
+
+def test_blank_passages_are_not_sent_to_verifier():
+    calls=[]
+    def verifier(claim,item):
+        calls.append(item.evidence_id)
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"direct"}
+    out=EvidenceIntelligence(verifier).assess_claim("Claim",[
+        {"evidence_id":"blank","paper_id":"p1","text":"  "}
+    ])
+    assert out["verdict"]=="insufficient_evidence"
+    assert calls==[]
+
 def test_counterclaim_diagnostic_does_not_claim_truth():
     out=EvidenceIntelligence().compare_claim_pair("A","not A",[])
     assert out["counterclaim_consistency"]=="not_evaluated_without_verifier"
+
+
+def test_multiple_passages_from_one_paper_count_as_one_independent_study():
+    def verifier(claim,item):
+        return {"relation":"supports","evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"direct passage support"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"p1-a","paper_id":"paper-1","text":"Treatment X improves outcome in cohort A."},
+        {"evidence_id":"p1-b","paper_id":"paper-1","text":"Treatment X improves outcome in cohort B."},
+    ])
+    assert out["verdict"]=="supported"
+    assert out["support_count"]==1
+    assert out["paper_count"]==1
+    assert out["passage_support_count"]==2
+
+
+def test_conflicting_passages_within_one_paper_do_not_create_false_mixed_studies():
+    def verifier(claim,item):
+        relation="supports" if item.evidence_id.endswith("support") else "contradicts"
+        return {"relation":relation,"evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"passage-level judgment"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"paper-support","paper_id":"paper-1","text":"Treatment X improves outcome."},
+        {"evidence_id":"paper-contradict","paper_id":"paper-1","text":"Treatment X does not improve outcome."},
+    ])
+    assert out["verdict"]=="insufficient_evidence"
+    assert out["abstained"] is True
+    assert out["support_count"]==0
+    assert out["contradiction_count"]==0
+    assert out["unresolved_count"]==1
+    assert out["paper_count"]==1
+
+
+def test_conflicting_independent_papers_produce_mixed_verdict():
+    def verifier(claim,item):
+        relation="supports" if item.paper_id=="paper-1" else "contradicts"
+        return {"relation":relation,"evidence_ids":[item.evidence_id],"confidence":.9,"rationale":"passage-level judgment"}
+    out=EvidenceIntelligence(verifier).assess_claim("Treatment X improves outcome",[
+        {"evidence_id":"e1","paper_id":"paper-1","text":"Treatment X improves outcome."},
+        {"evidence_id":"e2","paper_id":"paper-2","text":"Treatment X does not improve outcome."},
+    ])
+    assert out["verdict"]=="mixed"
+    assert out["support_count"]==1
+    assert out["contradiction_count"]==1
+    assert out["paper_count"]==2

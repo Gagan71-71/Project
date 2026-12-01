@@ -69,9 +69,51 @@ The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CUR
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
-| Autonomous secret handling | Remediated | Copy policy excludes `.env*`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
-| Agent command boundary | Remediated | Parsed argv and `shell=False`; OS-level file access remains available to the configured process, so only trusted executables are supported |
+| Autonomous secret handling | Remediated | Copy policy excludes local `.env` files and retains `.env.example`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
+| Agent command boundary | Remediated with container requirement | Parsed argv and `shell=False`; agent/test/benchmark execution requires a no-network container and isolated workspace mount, with no host fallback |
 | Ignore rules | Remediated | Environments, caches, build output, egg-info, logs and secret files ignored; `.env.example` and intentional research/test fixtures remain includable |
 | Application setup | Remediated | README and launchers install editable package and application dependencies; launcher execute bits corrected |
 | Generated build copy | Not authoritative | `build/lib/` differs from three `src/` modules; excluded from source handoff and source package authority remains under `src/` |
 | Verification | Targeted and static checks executed | This handoff's results and environment limitations are recorded in `TEST_EVIDENCE.md`; full pytest suite unavailable because pytest is not installed |
+
+## Issue #4 backlog execution — 2026-11-29
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Outbound publisher-link checks | Restricted by default | Requires `SYCO_PUBLIC_EGRESS_PROXY`; rejects unsafe URLs and revalidates redirects. Proxy enforcement and DNS pinning remain deployment concerns |
+| Autonomous agent isolation | Implemented fail closed | Agent, test and benchmark commands require Docker/Podman with no network, read-only root, capability drop, resource limits and one writable project mount. Runtime/image not present here; no autonomous agent was launched |
+| Secret-safe workspace copy | Corrected | `.env.example` is retained while `.env` variants and secret/config artifacts are excluded; tests assert behavior |
+| IASR evidence provenance | Improved | Deterministic evidence IDs and source locators; optional model path requires supplied unit IDs and exact quotes and assigns an explicit evidence status. Scientific validity remains unvalidated |
+| PRI evidence grounding | Improved | Model directions require a supporting paper and exact evidence passage; ungrounded novelty/field-wide-absence language is rejected. Deterministic PRI coverage remains corpus-only |
+| Benchmark validity | Improved | Metrics are withheld with no explicit valid labels; conflicting duplicate identities are quarantined; DOI resolver URLs normalize with DOI fields |
+| Real corpus benchmarking | Blocked for relevance metrics | Existing equal-top-50 review file has 131 unreviewed rows and no labels. Consensus/Scopus files contain prior screening labels, not independent expert ground truth |
+| Retrieval, persistence and UI | Existing capability retained | No evidence supports changing optional embedding/reranker defaults. Local persistence/concurrency tests run; Playwright Chromium binary is absent |
+
+## PR #5 evidence identity hardening — 2026-11-30
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Claim evidence identity | Implemented | Duplicate or blank IDs are rejected before verifier attribution; blank passages are not sent to a verifier |
+| Model extraction source identity | Implemented | Duplicate source evidence IDs are rejected before model calls, avoiding page-provenance overwrite |
+| IASR/PRI corpus identity | Implemented | Duplicate paper IDs are rejected before model calls, preventing per-paper evidence maps from overwriting records |
+| Candidate limit | Implemented | `top_k=0` yields no candidate passages and abstains; negative or non-integer limits are rejected |
+| Backup restore integrity | Implemented | ZIP CRCs are checked before writes; duplicate and non-portable paths are rejected before restore |
+| Regression evidence | Executed locally | Full locally executable suite: 400 passed, 1 skipped, 4 environment-dependent tests deselected; API tests separately 2 passed outside socket sandbox. PyMuPDF-dependent tests remain unavailable locally |
+
+
+## 2026-11-30 — Autonomous container input hardening
+- **Implemented:** Container image references are content-pinned by lowercase SHA-256 digest; mutable tags are rejected.
+- **Implemented:** Workspace path must resolve to an existing directory; comma/newline characters are rejected before forming Docker/Podman mount options.
+- **Added:** Regression tests for digest enforcement and mount-path injection rejection.
+- **Validation:** GitHub Actions for commit `e7f3f1d` is pending at the time of this update. Do not treat the new tests as passed until the workflow completes.
+
+## Independent PR #5 audit remediation (2026-11-30)
+
+The audit fixed two model-boundary integrity defects: title-only metadata is no longer accepted as passage evidence for model-assisted PRI/IASR, and DOI/OpenAlex aliases are canonicalized before duplicate-paper checks. Backup creation now refuses symlinks; restore rejects case/Unicode path collisions and additional portable-path conflicts and preflights destination parent conflicts before writing. See `SECURITY_REVIEW.md`, `GAP_REGISTER.md` and `TEST_EVIDENCE.md` for boundaries and actual run evidence. These changes do not close scientific validation, live-model, network egress, container runtime, browser or native-OS gaps.
+
+## Phase 2 independent validation and egress hardening (2026-11-30)
+
+- **Implemented, partially verified:** managed model, scholarly-provider, metadata, citation, browser-audit and benchmark network paths now require `SYCO_PUBLIC_EGRESS_PROXY`; sessions disable ambient proxy settings; model/provider redirects are rejected; manual redirects are allowlisted/revalidated; response bodies are bounded; errors/diagnostics redact request details. Local controlled-proxy TCP tests prove requests reach the configured proxy fixture. No production policy proxy was available, so proxy destination enforcement and DNS connection pinning are **unverified**.
+- **Executed:** focused managed-egress/provider/citation/model/access-currency set 113 passed, 2 skipped, 1 deselected; standalone controlled proxy test file 8 passed; after installing declared PyMuPDF, final full suite with loopback permission passed 425 tests with 1 skip. UI smoke rendered the local workspace and Access & Evidence resolver. Compileall and wheel build passed. See `TEST_EVIDENCE.md` for commands and warning/environment details.
+- **CI:** Phase 2 commit `bac5bb55f8c0e21668c70112bf47d4002f8872e4` passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): all tests (426 passed on Python 3.11, 3.12 and 3.13), compile/package and wheel build succeeded. The CI browser smoke ran; this local machine skips it because managed Chromium is absent. This does not complete full browser E2E or external policy/runtime/science validation.
+- **Not completed:** real scholarly API and model calls (no managed egress proxy configured; no paid calls authorized), autonomous Docker/Podman isolation (runtime absent), independent scientific metrics (no independently labelled corpus), representative lawful PDF accuracy (no corpus/Tesseract), full Chromium/WebKit workflows and Windows/macOS installer validation. These remain open; synthetic tests and local UI rendering are not real-world validation.

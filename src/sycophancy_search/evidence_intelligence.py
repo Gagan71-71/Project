@@ -43,6 +43,10 @@ def lexical_candidate_score(claim: str, evidence: str) -> float:
 def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int=10,
                         retriever: Any=None) -> list[dict[str, Any]]:
     """Use semantic retriever if provided; otherwise transparent lexical candidates."""
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+        raise ValueError("top_k must be a non-negative integer")
+    if top_k == 0:
+        return []
     items=list(evidence)
     if retriever is not None:
         # Caller may provide a fitted EvidenceRetriever; only matching evidence IDs survive.
@@ -58,7 +62,7 @@ def retrieve_candidates(claim: str, evidence: Iterable[EvidenceItem], top_k: int
     scored=[(lexical_candidate_score(claim,x.text),x) for x in items]
     scored.sort(key=lambda z:z[0],reverse=True)
     return [{**asdict(x),"candidate_score":round(s,6),"candidate_method":"lexical_fallback"}
-            for s,x in scored[:max(1,top_k)]]
+            for s,x in scored[:top_k]]
 
 def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str, Any]:
     if not isinstance(result,dict): raise ValueError("Verifier must return an object")
@@ -75,22 +79,51 @@ def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str,
     if not rationale: raise ValueError("Verifier rationale is required")
     return {"relation":relation,"evidence_ids":ids,"confidence":confidence,"rationale":rationale[:1000]}
 
-def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.65) -> dict[str,Any]:
-    usable=[r for r in relations if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
+def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.65,
+                        paper_by_evidence_id: dict[str,str] | None = None) -> dict[str,Any]:
+    """Aggregate passage judgments without treating passages from one paper as independent studies."""
+    evaluated = relations
+    if paper_by_evidence_id is not None:
+        by_paper: dict[str, list[dict[str,Any]]] = {}
+        for relation in relations:
+            ids = relation.get("evidence_ids", [])
+            paper_ids = {paper_by_evidence_id.get(eid) or f"evidence:{eid}" for eid in ids}
+            paper_id = next(iter(paper_ids)) if len(paper_ids) == 1 else "mixed_identity"
+            by_paper.setdefault(paper_id, []).append(relation)
+        evaluated = []
+        for paper_id, rows in by_paper.items():
+            confident = [r for r in rows if r["confidence"] >= min_confidence]
+            supports_here = [r for r in confident if r["relation"] == "supports"]
+            contradicts_here = [r for r in confident if r["relation"] == "contradicts"]
+            if supports_here and contradicts_here:
+                relation = "neutral"
+                confidence = min(max(r["confidence"] for r in supports_here), max(r["confidence"] for r in contradicts_here))
+            elif supports_here:
+                relation, confidence = "supports", max(r["confidence"] for r in supports_here)
+            elif contradicts_here:
+                relation, confidence = "contradicts", max(r["confidence"] for r in contradicts_here)
+            else:
+                relation = "neutral" if any(r["relation"] == "neutral" for r in rows) else "insufficient"
+                confidence = max((r["confidence"] for r in rows), default=0.0)
+            evaluated.append({"relation": relation, "confidence": confidence,
+                              "evidence_ids": list(dict.fromkeys(eid for r in rows for eid in r.get("evidence_ids", [])))})
+    usable=[r for r in evaluated if r["relation"] in {"supports","contradicts"} and r["confidence"]>=min_confidence]
     supports=[r for r in usable if r["relation"]=="supports"]
     contradicts=[r for r in usable if r["relation"]=="contradicts"]
     all_ids=list(dict.fromkeys(e for r in relations for e in r.get("evidence_ids",[])))
     if supports and contradicts: verdict="mixed"
     elif contradicts: verdict="contradicted"
     elif supports:
-        # Distinguish partial support when some evaluated passages are neutral/insufficient.
-        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in relations)
+        unresolved=any(r["relation"] in {"neutral","insufficient"} or r["confidence"]<min_confidence for r in evaluated)
         verdict="partially_supported" if unresolved else "supported"
     else: verdict="insufficient_evidence"
     confidence=(sum(r["confidence"] for r in usable)/len(usable)) if usable else 0.0
     return {"verdict":verdict,"confidence":round(confidence,4),"evidence_ids":all_ids,
             "support_count":len(supports),"contradiction_count":len(contradicts),
-            "unresolved_count":len(relations)-len(usable),
+            "unresolved_count":len(evaluated)-len(usable),
+            "passage_support_count":sum(r["relation"]=="supports" and r["confidence"]>=min_confidence for r in relations),
+            "passage_contradiction_count":sum(r["relation"]=="contradicts" and r["confidence"]>=min_confidence for r in relations),
+            "paper_count":len(evaluated) if paper_by_evidence_id is not None else None,
             "abstained":verdict=="insufficient_evidence"}
 
 class EvidenceIntelligence:
@@ -104,6 +137,12 @@ class EvidenceIntelligence:
                      top_k:int=10, retriever:Any=None) -> dict[str,Any]:
         if not claim or not claim.strip(): raise ValueError("Claim cannot be empty")
         items=[x if isinstance(x,EvidenceItem) else EvidenceItem.from_dict(x) for x in evidence]
+        ids=[x.evidence_id for x in items]
+        if any(not value.strip() for value in ids):
+            raise ValueError("Evidence IDs must be non-empty")
+        if len(ids)!=len(set(ids)):
+            raise ValueError("Evidence IDs must be unique within a claim assessment")
+        items=[x for x in items if x.text.strip()]
         candidates=retrieve_candidates(claim,items,top_k,retriever)
         if self.verifier is None:
             return {"claim":claim,"verdict":"insufficient_evidence","confidence":0.0,
@@ -120,7 +159,8 @@ class EvidenceIntelligence:
             if any(eid!=item.evidence_id for eid in relation["evidence_ids"]):
                 raise ValueError("Verifier may cite only the supplied passage for a passage-level decision")
             relations.append(relation)
-        aggregate=aggregate_relations(relations,self.min_confidence)
+        paper_by_evidence_id = {item.evidence_id: (item.paper_id if item.paper_id and item.paper_id != "unknown" else f"evidence:{item.evidence_id}") for item in items}
+        aggregate=aggregate_relations(relations,self.min_confidence,paper_by_evidence_id)
         return {"claim":claim,**aggregate,"relations":relations,"candidates":candidates,
                 "mode":"verifier_adapter","warning":"Automated verdict; calibrated human validation is required for research-grade claims."}
 
@@ -135,15 +175,18 @@ class OpenAICompatibleVerifier:
     """Optional structured passage-level NLI adapter. Requires explicit env config."""
     def __init__(self, endpoint:str|None=None, api_key:str|None=None, model:str|None=None, timeout:int=45):
         import os
+        from .secure_egress import validate_model_endpoint
         self.endpoint=(endpoint or os.getenv("RESEARCH_LLM_ENDPOINT","")).rstrip("/")
         self.api_key=api_key or os.getenv("RESEARCH_LLM_API_KEY","")
         self.model=model or os.getenv("RESEARCH_LLM_MODEL","")
         self.timeout=timeout
         if not (self.endpoint and self.api_key and self.model):
             raise ValueError("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL")
+        validate_model_endpoint(self.endpoint, resolve_public_dns=False)
 
     def __call__(self, claim:str, item:EvidenceItem)->dict[str,Any]:
-        import requests, json
+        import json
+        from .secure_egress import model_post
         payload={"model":self.model,"temperature":0,"response_format":{"type":"json_object"},
           "messages":[
             {"role":"system","content":(
@@ -156,7 +199,7 @@ class OpenAICompatibleVerifier:
             {"role":"user","content":json.dumps({"claim":claim,"passage":item.text,"paper_title":item.title,"paper_id":item.paper_id},ensure_ascii=False)}
           ]}
         url=self.endpoint if self.endpoint.endswith("/chat/completions") else self.endpoint+"/chat/completions"
-        r=requests.post(url,headers={"Authorization":"Bearer "+self.api_key,
+        r=model_post(url,headers={"Authorization":"Bearer "+self.api_key,
           "Content-Type":"application/json"},json=payload,timeout=self.timeout)
         r.raise_for_status()
         obj=json.loads(r.json()["choices"][0]["message"]["content"])

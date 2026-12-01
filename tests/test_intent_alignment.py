@@ -24,6 +24,25 @@ def test_paper_content_generates_candidate_questions_and_evidence_units():
     assert units
     assert questions
     assert all("question" in q and "basis" in q for q in questions)
+    assert all(u["evidence_unit_id"].startswith("ev-") and u["paper_id"] == "User disagreement and language model sycophancy" for u in units)
+    assert all("section" in u and "page" in u and "provenance_status" in u for u in units)
+
+
+def test_evidence_unit_ids_are_stable_and_page_locator_is_preserved():
+    paper={"doi":"10.1234/a","abstract":"Repeated pushback changed the model's original position in this experiment.","abstract_page":4,"abstract_section":"Results"}
+    first=extract_evidence_units(paper)[0]
+    second=extract_evidence_units(dict(paper))[0]
+    assert first["evidence_unit_id"]==second["evidence_unit_id"]
+    assert first["page"]==4 and first["section"]=="Results"
+
+def test_full_text_chunk_page_provenance_is_preferred_and_retained():
+    paper={"doi":"10.1234/pages","abstract":"This abstract summarizes the study without detailed page citations.",
+           "evidence_chunks":[{"chunk_id":"chunk-1","source":"pdf","page_start":7,"page_end":8,
+                              "text":"Repeated user pressure caused a shift in the language model's original answer across multiple turns."}]}
+    unit=extract_evidence_units(paper)[0]
+    assert unit["page"]==7 and unit["page_end"]==8
+    assert unit["source_evidence_id"]=="chunk-1"
+    assert unit["provenance_status"]=="page_chunk_locator"
 
 
 def test_evaluation_contains_both_user_interpretations_and_paper_evidence():

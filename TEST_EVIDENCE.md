@@ -54,3 +54,82 @@ Synthetic and directional benchmark results inherited from the release report ar
 - Full post-change regression suite: 362 passed in 29.36s.
 - `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed.
 - These are software regression results. They do not establish live provider behavior, semantic recall, scientific correctness, browser behavior, native OS compatibility or hosted security.
+
+## Issue #4 backlog execution (2026-11-29; local macOS execution)
+
+- Starting state: branch `engineering/codex-backlog-handoff`, clean at `6bea6cb`; Python 3.14.6 environment. Baseline before this work: `DISABLE_EMBEDDINGS=1 python -m pytest -q` produced 366 passed, 1 skipped and 4 failed (2 loopback socket sandbox denials; 2 PyMuPDF tests because `fitz` was unavailable).
+- Final full suite: `DISABLE_EMBEDDINGS=1 python -m pytest -q -rs` — **391 passed, 1 skipped, 4 failed**. The two API tests fail to bind loopback under the sandbox; rerun outside the sandbox: **2 passed**. The other two fail because PyMuPDF (`fitz`) is absent: table extraction returned no tables and figure extraction raises its documented missing-dependency error. No dependency was installed. A suite run excluding those four tests reported **391 passed, 1 skipped, 4 deselected**; together with the separate API run this means 393 passed across available tests, 1 skipped, and 2 still unavailable.
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed.
+- `tests/test_streamlit_navigation.py`: AppTest exercised all eight sections in a temporary copied app with no `.env`; **1 passed**. This is Streamlit UI integration, not browser E2E. Browser smoke was attempted and skipped because the managed Chromium executable is missing.
+- Real-data integrity check read (without writing) 57 Engine, 50 Consensus, 133 Scopus records and 131 blind-review rows. The review file has 131 `unreviewed` rows and zero labels, so Engine-vs-review relevance metrics correctly report `unavailable_no_validated_labels`; all 57 returned records remain unjudged. Consensus/Scopus contain historical prior screening labels, but not independent expert adjudication; their existing self-ranking figures are circular and are not reported as validation scores.
+- Synthetic validation covers mixed public/private DNS answers, loopback/private IPv4 and IPv6, unsafe redirect rejection, absent-proxy fail-closed behavior, secret query redaction, missing/conflicting/fractional benchmark labels, DOI vs DOI-URL duplicate normalization, unjudged-result metric handling, stable IASR evidence IDs, model quote/ID validation, insufficient-evidence abstention, mention-only/unaddressed classification, PRI unsupported novelty rejection, `.env.example` copy retention, and active autonomous-report self-copy exclusion.
+- Live provider/model checks were not run; network credentials were not used. PyMuPDF table/figure validation remains unavailable. Docker and Podman are absent, so autonomous agent execution and containerized tests are intentionally blocked; no host fallback was used. Expert labels, external proxy policy verification, live-model adversarial evaluation, full browser E2E and native Windows execution remain open.
+
+## PR #5 GitHub Actions regression — 2026-11-30
+
+- Workflow run: [46472577069](https://github.com/Gagan71-71/Project/actions/runs/46472577069), head commit `3d9ab792e245312ad998483b84a4fcf94f7ffd1b`.
+- Python 3.11: **397 passed** (23.80s); Python 3.12: **397 passed** (30.83s); Python 3.13: **397 passed** (24.17s).
+- Each matrix job completed the full `python -m pytest -q --junitxml=test-results/junit.xml` suite, `compileall`, and wheel build successfully.
+- CI installed the project extras including PDF/OCR/browser dependencies, Playwright Chromium and Tesseract before running the suite.
+- The workflow proves deterministic automated regression and package/build checks on the three configured Python versions. It does **not** prove native macOS/Windows operation, real publisher/provider network reliability, egress proxy enforcement/connection pinning, hosted tenant isolation, independent scientific relevance, expert adjudication, or live model quality.
+- The log includes a PyMuPDF `fitz` deprecation warning and GitHub Actions Node 20 deprecation warnings; no test failures were reported.
+
+## PR #5 local engineering continuation — 2026-11-30
+
+- Starting point was fast-forwarded to the actual open PR #5 head `676069c2d07fe870c2937cbab8ca77b92a827fd4`; no existing commits were reset or rewritten.
+- Focused evidence and model-orchestration regressions: **33 passed, 1 deselected**. Coverage includes duplicate evidence IDs, duplicate IASR/PRI paper IDs, source page provenance ambiguity, empty passages, zero candidate limit and invalid limits.
+- Persistence and concurrency regressions: **16 passed**. New restore tests corrupt a later ZIP member and verify that no earlier member was written; duplicate paths and backslash paths are rejected before writing.
+- Streamlit navigation, browser smoke, workspace persistence and concurrency: **15 passed, 1 skipped**. The navigation test uses Streamlit AppTest across all eight sections. Browser smoke skipped because Playwright-managed Chromium is not installed locally.
+- Full deterministic local suite excluding two loopback API tests (sandbox socket restriction) and two PyMuPDF-dependent extraction tests: `DISABLE_EMBEDDINGS=1 python -m pytest -q -rs -k 'not test_api_health_and_bearer_auth and not test_api_rejects_project_path_traversal and not test_pymupdf_extracts_table_cells_when_layout_is_detectable and not test_pdf_figure_extraction_is_page_constrained_and_rejects_invalid_pages'` — **400 passed, 1 skipped, 4 deselected**. The two API tests were run separately outside the socket sandbox: **2 passed**. Thus 402 locally executable test cases passed; the two fitz-dependent cases remain unexecuted in this environment.
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed.
+- `python -m pip wheel --no-deps --no-build-isolation --wheel-dir /private/tmp/research-workspace-wheel .`: wheel build passed. The default isolated build was also attempted but could not download build dependencies because `pypi.org` DNS is unavailable; the offline wheel build used installed setuptools 83.0.0.
+- GitHub Actions on the prior PR head passed all three supported CI Python versions. The current continuation commit results are recorded below.
+- Synthetic performance/scale scripts passed: `tests/stress_test_100x100.py` scored 10,000 generated records over 100 corpora with zero failures; `tests/stress_test_100_topics.py` passed all 100 synthetic topic anchors. These measure deterministic ranking behavior only, not real-world retrieval recall or semantic generalization.
+- No live providers/models, proxy-policy checks, container runtime, browser E2E, OCR accuracy benchmark, expert adjudication or native Windows validation was performed.
+
+## PR #5 follow-up GitHub Actions — 2026-11-30
+
+- Workflow run: [46479021180](https://github.com/Gagan71-71/Project/actions/runs/46479021180), head commit `02ce38c99454cf836000613590e75d5859318f21`.
+- Python 3.11: **405 passed** (27.01s); Python 3.12: **405 passed** (22.76s); Python 3.13: **405 passed** (24.23s).
+- All three CI jobs completed the full pytest suite, `compileall`, and distributable wheel build. CI installed optional PDF/OCR/browser dependencies, managed Chromium and Tesseract, so the PyMuPDF-dependent cases and browser smoke were executed in CI.
+- The only annotations were GitHub Actions Node.js 20 deprecation warnings; no test, compile or wheel failures were reported.
+- These results validate deterministic software regression on the configured Ubuntu/Python matrix. They do not close external scientific, live-provider/model, network-egress, container-runtime, native macOS/Windows, or hosted-tenancy validation gaps.
+
+## PR #5 independent pre-merge audit reproduction — 2026-11-30
+
+- Audited source head `45c9df2` and the complete PR change set/commit history. The previously cited 405-test matrix run is for an earlier commit and does not validate these audit changes.
+- New focused model/evidence and backup/concurrency regression run: **55 passed, 1 failed**. The only failure is an existing PDF figure test that requires optional PyMuPDF (`fitz`), absent in this local environment; the added audit regression cases passed.
+- Full local pytest attempt: `DISABLE_EMBEDDINGS=1 python -m pytest -q -rs` — **406 passed, 1 skipped, 4 failed**. The two API failures are loopback bind `PermissionError` from the sandbox. The two PDF extraction failures require missing optional PyMuPDF. Rerunning the API tests outside the sandbox: `DISABLE_EMBEDDINGS=1 python -m pytest -q tests/test_api_server.py` — **2 passed**. The browser runtime smoke test skipped because Playwright-managed Chromium is absent. Thus 408 test cases passed locally across those runs; the two PyMuPDF cases remain unavailable locally.
+- Suite excluding the two sandbox-blocked API tests and two unavailable PyMuPDF tests: **406 passed, 1 skipped, 4 deselected**.
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed. `git diff --check`: passed. Offline/no-isolation package wheel build: passed (`sycophancy_ai_research_search-2.6.5.dev4-py3-none-any.whl`).
+- These local outcomes do not establish the complete suite on this machine. The audited commit's GitHub Actions matrix, which installs PDF/browser extras, is pending and must be inspected before the review is complete. Live services, expert scientific validation, native platforms, and real browser interaction remain unverified.
+
+### Audited head CI — 2026-11-30
+
+- GitHub Actions run [46482188482](https://github.com/Gagan71-71/Project/actions/runs/46482188482), audited branch head `3537e1795b3f7d3d2624e26bf9ee7f1b67086132` (all three jobs checked against this SHA).
+- Python 3.11: **411 passed, 1 warning** (27.52s); Python 3.12: **411 passed, 1 warning** (29.00s); Python 3.13: **411 passed, 1 warning** (23.48s).
+- All jobs succeeded. Each ran the full pytest suite, `compileall`, and distributable wheel build. CI installed the optional PyMuPDF, browser, OCR dependencies and Playwright Chromium; CI test logs show no browser smoke skip and the full 411 tests include both local PyMuPDF-blocked tests.
+- The test warning is PyMuPDF's deprecated `fitz` import API. GitHub Actions also reported Node.js 20 deprecation notices for the workflow actions; neither affected job conclusions.
+- This confirms deterministic CI coverage on Ubuntu/Python 3.11–3.13 for the audited head. It does not establish native macOS/Windows behavior, live provider/model security, enforced egress policy, runtime container isolation or scientific validity.
+
+### Final branch head documentation-only CI — 2026-11-30
+
+- After recording the audited implementation results, documentation commit `0b189ba73d1c6831996b609476accaf58b9770dd` was pushed. Its CI run [46482853570](https://github.com/Gagan71-71/Project/actions/runs/46482853570) also passed all three matrix jobs: Python 3.11 **411 passed, 1 warning** (26.98s), Python 3.12 **411 passed, 1 warning** (28.32s), Python 3.13 **411 passed, 1 warning** (19.30s). `compileall` and wheel build passed in each job. This is the final branch head; code content is unchanged from the audited implementation commit `3537e17`.
+
+### Phase 2 local execution evidence — 2026-11-30
+
+**Environment:** macOS 27.0.0 arm64; Python 3.14.6; pytest 9.0.3. Docker, Podman, system Chromium, managed Playwright browser binaries and Tesseract were unavailable. PyMuPDF was initially absent; it was installed from PyPI (`PyMuPDF 2.2`) so its declared PDF test dependency could run. No scholarly PDF/image gold corpus was found. `data/gold_labels.csv` contains 12 provisional title-level labels, and existing reviewer rows are unreviewed; these are not independent ground truth.
+
+**Commands and results:**
+
+- `python -m pytest -q tests/test_secure_egress.py` outside the socket-restricted sandbox: **8 passed**. This includes local TCP fake-proxy integration checks. The process opened CONNECT requests to the configured proxy fixture; the fixture rejected the request. This proves routing to that fixture, not the behavior of an external policy gateway.
+- Focused managed-egress, provider, citation, model and access/currency set (command grouped these test modules and deselected the figure-rendering test): **113 passed, 2 skipped, 1 deselected**. The two loopback integration tests skip in the default sandbox and passed in the standalone elevated execution above.
+- Initial full suite before installing PyMuPDF: **422 passed, 1 skipped, 2 failed** for table and page-constrained figure tests blocked by missing `fitz`. After installation, the focused PDF set passed **5/5** (8 third-party deprecation/future warnings), and the final `python -m pytest -q` with loopback permission passed **425 tests, 1 skipped** (8 warnings). The earlier non-elevated full run had two additional API integration failures because the sandbox denied localhost bind; `python -m pytest -q tests/test_api_server.py` with loopback permission then passed **2/2**.
+- `python -m compileall -q src/sycophancy_search autonomous_cycle validation_1_7 benchmark` and `git diff --check`: passed.
+- Browser UI smoke: local Streamlit app loaded at `127.0.0.1:8799`, displayed the Research Workspace screen, and navigated to Access & Evidence with the paper access resolver visible. No provider lookup, upload or search was submitted. This is a local rendering/navigation check, not complete browser E2E.
+
+**Network attack checks:** tests cover absent-proxy fail-closed behavior (including proving DNS is not called first), environment proxy bypass resistance (`trust_env=False`), mixed public/private DNS rejection, private IP/model endpoint rejection, disabled redirects, bounded model responses and secret-bearing provider error sanitization. Controlled local TCP proxy fixtures prove requests reach the configured proxy and reject requests themselves. They do not demonstrate actual gateway-side blocking of private, loopback, link-local, reserved or metadata destinations. Application DNS validation is not connection pinning.
+
+**Real external validation:** live unauthenticated OpenAlex and Crossref connection attempts failed before HTTP because this environment could not resolve external DNS (`NameResolutionError`). No credentials, paid APIs or model calls were used. Docker and Podman were not installed, so container flags, image digest and host-boundary attacks were not run. No independent annotators/corpus were available; P@5/P@10, Recall@10, nDCG@10, support precision, unsupported-claim rate, duplicate precision/recall and inter-annotator agreement are **not measured**. Document accuracy is **not measured**; synthetic generated PDFs exercise code paths only. Full Chromium/WebKit, upload-to-export/persistence/recovery, Windows installer and native macOS installation tests are **not run**.
+
+**CI for Phase 2 commit:** [run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032) completed successfully on Python 3.11 (**426 passed**, 22.35s), 3.12 (**426 passed**, 23.82s) and 3.13 (**426 passed**, 26.70s). All three jobs passed the full test step, compile/package step, wheel build and evidence upload. The job logs show one PyMuPDF `fitz` deprecation warning per matrix job. CI ran the browser runtime smoke test successfully; local execution skips that single test because Playwright-managed Chromium is not installed. CI passing still does not satisfy real gateway enforcement, container runtime, independent science or representative PDF corpus criteria above.

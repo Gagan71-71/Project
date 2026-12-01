@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 import requests
+from .secure_egress import configured_public_egress_proxy
+from .link_validation import redact_url
 
 UA = "IndependentResearchWorkspace-LinkAudit/1.0 (+research citation validation)"
 
@@ -52,13 +54,16 @@ def _http_check(url: str, allow_hosts: set[str], timeout: float, max_redirects: 
     started = time.monotonic()
     current = url
     history = []
+    proxy = configured_public_egress_proxy()
     session = requests.Session()
+    session.trust_env = False
     session.headers.update({"User-Agent": UA, "Accept": "text/html,application/pdf,application/json,*/*"})
     try:
         for hop in range(max_redirects + 1):
             p = urlsplit(current)
             validate_host(p.hostname or "", allow_hosts)
-            response = session.get(current, allow_redirects=False, timeout=timeout, stream=True)
+            response = session.get(current, allow_redirects=False, timeout=timeout, stream=True,
+                                   proxies={"https": proxy})
             status = response.status_code
             ctype = response.headers.get("content-type", "")
             length = response.headers.get("content-length")
@@ -66,11 +71,11 @@ def _http_check(url: str, allow_hosts: set[str], timeout: float, max_redirects: 
                 location = response.headers.get("location")
                 response.close()
                 if not location:
-                    return {"http_status": status, "http_state": "redirect_without_location", "final_url": current,
+                    return {"http_status": status, "http_state": "redirect_without_location", "final_url": redact_url(current),
                             "redirects": history, "elapsed_ms": round((time.monotonic()-started)*1000)}
                 from urllib.parse import urljoin
                 nxt = normalize_url(urljoin(current, location))
-                history.append({"status": status, "from": current, "to": nxt})
+                history.append({"status": status, "from": redact_url(current), "to": redact_url(nxt)})
                 current = nxt
                 continue
             sample = b""
@@ -82,15 +87,15 @@ def _http_check(url: str, allow_hosts: set[str], timeout: float, max_redirects: 
             finally:
                 response.close()
             state = "reachable" if 200 <= status < 400 else ("blocked_or_rate_limited" if status in (401,403,429) else "http_error")
-            return {"http_status": status, "http_state": state, "final_url": current,
+            return {"http_status": status, "http_state": state, "final_url": redact_url(current),
                     "content_type": ctype, "declared_content_length": length,
                     "sample_bytes": len(sample), "redirects": history,
                     "elapsed_ms": round((time.monotonic()-started)*1000)}
         return {"http_status": None, "http_state": "redirect_limit_exceeded", "final_url": current,
                 "redirects": history, "elapsed_ms": round((time.monotonic()-started)*1000)}
-    except (requests.RequestException, ValueError) as exc:
-        return {"http_status": None, "http_state": "unknown_or_rejected", "error": str(exc),
-                "final_url": current, "redirects": history,
+    except (requests.RequestException, ValueError, RuntimeError) as exc:
+        return {"http_status": None, "http_state": "unknown_or_rejected", "error": type(exc).__name__,
+                "final_url": redact_url(current), "redirects": history,
                 "elapsed_ms": round((time.monotonic()-started)*1000)}
     finally:
         session.close()
@@ -131,6 +136,12 @@ def load_urls(path: Path, column: str) -> list[str]:
 
 def tier1(urls: list[str], allow_hosts: set[str], concurrency: int, timeout: float,
           max_redirects: int, max_bytes: int) -> list[dict]:
+    try:
+        configured_public_egress_proxy()
+    except RuntimeError:
+        return [{"url":redact_url(url),"http_status":None,
+                 "http_state":"blocked_egress_proxy_unconfigured","redirects":[]}
+                for url in sorted(urls)]
     results = []
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures = {pool.submit(_http_check, u, allow_hosts, timeout, max_redirects, max_bytes): u for u in urls}
@@ -138,7 +149,7 @@ def tier1(urls: list[str], allow_hosts: set[str], concurrency: int, timeout: flo
             url = futures[future]
             try: row = future.result()
             except Exception as exc: row = {"http_state": "internal_error", "error": type(exc).__name__}
-            results.append({"url": url, **row})
+            results.append({"url": redact_url(url), **row})
     return sorted(results, key=lambda r: r["url"])
 
 
@@ -147,10 +158,14 @@ async def browser_engine_check(engine_name: str, urls: list[str], allow_hosts: s
         from playwright.async_api import async_playwright
     except ImportError:
         return {"engine": engine_name, "availability": "playwright_not_installed", "results": []}
+    try:
+        proxy = configured_public_egress_proxy()
+    except RuntimeError:
+        return {"engine": engine_name, "availability": "egress_proxy_unconfigured", "results": []}
     async with async_playwright() as pw:
         browser_type = {"chromium": pw.chromium, "webkit": pw.webkit, "firefox": pw.firefox, "edge": pw.chromium}[engine_name]
         try:
-            launch_args = {"headless": True}
+            launch_args = {"headless": True, "proxy": {"server": proxy}}
             # Allow managed environments to supply preinstalled browser binaries.
             # Edge remains a distinct browser-brand launch target on Chromium.
             env_key = f"RESEARCH_BROWSER_{engine_name.upper()}_EXECUTABLE"
@@ -168,7 +183,7 @@ async def browser_engine_check(engine_name: str, urls: list[str], allow_hosts: s
                 context = await browser.new_context(ignore_https_errors=False)
                 page = await context.new_page()
                 page.set_default_timeout(timeout_ms)
-                result = {"url": url, "fetch": {"state": "not_run"}, "navigation": {"state": "not_run"}}
+                result = {"url": redact_url(url), "fetch": {"state": "not_run"}, "navigation": {"state": "not_run"}}
                 try:
                     # Synthetic origin is fulfilled locally. Only the requested HTTPS
                     # destination and explicitly allowlisted redirects can leave it.
@@ -191,17 +206,19 @@ async def browser_engine_check(engine_name: str, urls: list[str], allow_hosts: s
                     # allowlist, HTTPS, redirect and public-DNS request guard.
                     await context.route("**/*", guard)
                     await page.goto("http://research-validator.local/", wait_until="domcontentloaded")
-                    fetch = await page.evaluate("""async (url) => { try { const r = await fetch(url, {mode:'cors', credentials:'omit'}); return {state:'resolved', ok:r.ok, status:r.status, type:r.type, final_url:r.url}; } catch(e) { return {state:'rejected', error:String(e)}; } }""", url)
+                    fetch = await page.evaluate("""async (url) => { try { const r = await fetch(url, {mode:'cors', credentials:'omit'}); return {state:'resolved', ok:r.ok, status:r.status, type:r.type, final_url:r.url}; } catch(e) { return {state:'rejected', error:e.name}; } }""", url)
+                    if fetch.get("final_url"):
+                        fetch["final_url"] = redact_url(fetch["final_url"])
                     result["fetch"] = fetch
                 except Exception as exc:
-                    result["fetch"] = {"state": "execution_error", "error": str(exc).splitlines()[0]}
+                    result["fetch"] = {"state": "execution_error", "error": type(exc).__name__}
                 try:
                     nav_page = await context.new_page()
                     response = await nav_page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
                     result["navigation"] = {"state": "loaded", "status": response.status if response else None,
-                                             "final_url": nav_page.url, "title": await nav_page.title()}
+                                             "final_url": redact_url(nav_page.url), "title": await nav_page.title()}
                 except Exception as exc:
-                    result["navigation"] = {"state": "failed", "error": str(exc).splitlines()[0]}
+                    result["navigation"] = {"state": "failed", "error": type(exc).__name__}
                 await context.close()
                 return result
         results = await asyncio.gather(*(check(u) for u in urls))

@@ -21,9 +21,21 @@ def normalize_doi(value: str | None) -> str | None:
 
 
 def _get_json(url: str, *, params=None, timeout=15, session=requests) -> dict[str, Any]:
-    response = session.get(url, params=params, headers={"User-Agent": UA, "Accept": "application/json"}, timeout=timeout)
-    response.raise_for_status()
-    payload = response.json()
+    headers={"User-Agent": UA, "Accept": "application/json"}
+    if session is requests:
+        from .secure_egress import managed_get
+        response=managed_get(url,params=params,headers=headers,timeout=timeout,
+            allowed_hosts={"api.openalex.org","api.crossref.org","www.ebi.ac.uk","api.unpaywall.org"})
+        try:
+            response.raise_for_status()
+            payload=response.json()
+        finally:
+            response.close()
+    else:
+        # Explicit session injection is retained as a deterministic unit-test seam.
+        response = session.get(url, params=params, headers=headers, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
     if not isinstance(payload, dict):
         raise ValueError("Provider returned an unexpected response")
     return payload
@@ -93,7 +105,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 if key not in seen and (item["landing_page_url"] or item["pdf_url"]):
                     seen.add(key); locations.append(item)
     except Exception as exc:
-        errors.append({"provider": "OpenAlex", "error": f"{type(exc).__name__}: {exc}"})
+        errors.append({"provider": "OpenAlex", "error": type(exc).__name__})
 
     crossref = None
     if doi:
@@ -105,7 +117,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 metadata.setdefault("publisher", crossref.get("publisher"))
                 metadata["crossref_update_to"] = crossref.get("update-to", [])
         except Exception as exc:
-            errors.append({"provider": "Crossref", "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"provider": "Crossref", "error": type(exc).__name__})
 
     pmc_fulltext = False
     pmcid = None
@@ -124,7 +136,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                     sources.append("Europe PMC")
                     break
         except Exception as exc:
-            errors.append({"provider": "Europe PMC", "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"provider": "Europe PMC", "error": type(exc).__name__})
 
     unpaywall = None
     if doi and email:
@@ -138,7 +150,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                     "landing_page_url": best.get("url"), "pdf_url": best.get("url_for_pdf"),
                     "is_oa": True, "version": best.get("version"), "license": best.get("license")})
         except Exception as exc:
-            errors.append({"provider": "Unpaywall", "error": f"{type(exc).__name__}: {exc}"})
+            errors.append({"provider": "Unpaywall", "error": type(exc).__name__})
 
     # Deduplicate locations, prefer explicit OA locations, and never equate a URL with verified retrieval.
     unique, seen = [], set()

@@ -29,10 +29,11 @@ def test_isolated_copy_excludes_secrets_credentials_and_generated_builds():
            "service.pem", "private.key", "state.tfstate", "build", "dist", "package.egg-info",
            "run.log", "__pycache__", "data", "benchmark", "tests"}
     ignored=runner.workspace_copy_ignore("/workspace",names)
-    assert {".env", ".env.local", ".env.example", ".aws", ".ssh", ".azure", ".kube", ".config",
+    assert {".env", ".env.local", ".aws", ".ssh", ".azure", ".kube", ".config",
             ".netrc", ".npmrc", ".pypirc", ".git-credentials", "secrets.toml", "credentials.json",
             "service.pem", "private.key", "state.tfstate", "build", "dist",
             "package.egg-info", "run.log", "__pycache__"} <= ignored
+    assert ".env.example" not in ignored
     assert not ({"data", "benchmark", "tests"} & ignored)
 
 def test_child_environment_does_not_inherit_credentials_or_host_home():
@@ -57,6 +58,37 @@ def test_agent_command_is_argument_parsed_without_shell_semantics():
     else:
         raise AssertionError("empty agent command accepted")
 
+def test_agent_command_requires_no_network_container_and_only_workspace_mount(tmp_path):
+    command=runner.container_agent_command("/usr/bin/docker","research-agent@sha256:"+"a"*64,["agent","--safe"],tmp_path)
+    assert "--network=none" in command
+    assert "--read-only" in command
+    assert "--cap-drop=ALL" in command
+    assert "--security-opt=no-new-privileges" in command
+    assert any(str(tmp_path.resolve()) in part and "dst=/workspace,rw" in part for part in command)
+    assert command[-2:]==["agent","--safe"]
+
+
+def test_agent_image_must_be_content_pinned_and_mount_path_unambiguous(tmp_path):
+    valid="research-agent@sha256:"+"b"*64
+    assert runner.container_agent_command("docker",valid,["agent"],tmp_path)[-2] == valid
+    comma_path=tmp_path/"workspace,readonly"
+    comma_path.mkdir()
+    try:
+        runner.container_agent_command("docker",valid,["agent"],comma_path)
+    except ValueError as exc:
+        assert "mount syntax" in str(exc)
+    else:
+        raise AssertionError("comma in workspace path was accepted")
+
+def test_agent_command_rejects_unknown_runtime_or_image(tmp_path):
+    for runtime,image in (("sh", "img@sha256:"+"a"*64),("docker", ""),("podman", "bad image"),("docker", "research-agent:latest")):
+        try:
+            runner.container_agent_command(runtime,image,["agent"],tmp_path)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unsafe container configuration accepted")
+
 
 def test_copy_workspace_rejects_external_file_symlink(tmp_path):
     source = tmp_path / "source"
@@ -72,6 +104,29 @@ def test_copy_workspace_rejects_external_file_symlink(tmp_path):
     else:
         raise AssertionError("external file symlink was accepted")
     assert not destination.exists()
+
+def test_copy_workspace_retains_env_example_but_omits_local_environment(tmp_path):
+    source=tmp_path/"source"; source.mkdir()
+    (source/".env").write_text("TOKEN=secret")
+    (source/".env.local").write_text("TOKEN=secret")
+    (source/".env.example").write_text("TOKEN=replace-me")
+    destination=tmp_path/"isolated"
+    runner.copy_workspace_safely(source,destination)
+    assert not (destination/".env").exists()
+    assert not (destination/".env.local").exists()
+    assert (destination/".env.example").read_text()=="TOKEN=replace-me"
+
+def test_workspace_copy_excludes_only_the_active_nested_run_output(tmp_path):
+    reports=tmp_path/"autonomous_cycle"/"reports"; reports.mkdir(parents=True)
+    active=reports/"current-run"; active.mkdir()
+    previous=reports/"previous-run"; previous.mkdir()
+    runner._ACTIVE_RUN_OUTPUT=active
+    try:
+        ignored=runner.workspace_copy_ignore(str(reports),["current-run","previous-run"])
+        assert "current-run" in ignored
+        assert "previous-run" not in ignored
+    finally:
+        runner._ACTIVE_RUN_OUTPUT=None
 
 
 def test_copy_workspace_rejects_symlinked_directory_and_nested_link(tmp_path):

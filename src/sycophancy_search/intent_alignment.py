@@ -9,6 +9,7 @@ candidate questions, not claims about the authors' stated research questions.
 from __future__ import annotations
 
 import re
+import hashlib
 from collections import Counter
 from typing import Iterable
 
@@ -50,16 +51,43 @@ def _sentences(text: str) -> list[str]:
 def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
     """Create evidence units from abstract/full text while retaining source location."""
     units = []
+    paper_id = str(paper.get("doi") or paper.get("openalex_id") or paper.get("id") or paper.get("title") or "unknown")
+    chunks=paper.get("evidence_chunks",[]) if isinstance(paper.get("evidence_chunks",[]),list) else []
+    for chunk_index,chunk in enumerate(chunks):
+        if not isinstance(chunk,dict): continue
+        source_text=str(chunk.get("text") or "")
+        chunk_id=str(chunk.get("chunk_id") or chunk.get("evidence_id") or "")
+        for idx,sentence in enumerate(_sentences(source_text)):
+            material=f"{paper_id}\0chunk\0{chunk_id}\0{chunk_index}\0{idx}\0{sentence}"
+            units.append({"evidence_unit_id":"ev-"+hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+                          "source_evidence_id":chunk_id or None,"text":sentence,
+                          "source_field":str(chunk.get("source") or "full_text"),
+                          "section":str(chunk.get("section") or chunk.get("source") or "full_text"),
+                          "chunk_index":chunk_index,"sentence_index":idx,"page":chunk.get("page_start") or chunk.get("page"),
+                          "page_end":chunk.get("page_end") or chunk.get("page_start") or chunk.get("page"),
+                          "table":chunk.get("table"),"figure":chunk.get("figure"),"paper_id":paper_id,
+                          "provenance_status":"page_chunk_locator" if chunk.get("page_start") or chunk.get("page") else "chunk_locator"})
+            if len(units)>=max_units: return units
     for field, label in (("abstract", "abstract"), ("full_text", "full_text"), ("methods", "methods"), ("findings", "findings")):
         raw = paper.get(field) or ""
         if isinstance(raw, list):
             raw = " ".join(map(str, raw))
         for idx, sentence in enumerate(_sentences(str(raw))):
-            units.append({"text": sentence, "source_field": label, "sentence_index": idx})
+            material = f"{paper_id}\0{label}\0{idx}\0{sentence}"
+            unit = {"evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+                    "text": sentence, "source_field": label, "section": paper.get(f"{field}_section") or label,
+                    "sentence_index": idx, "page": paper.get(f"{field}_page"), "page_end": paper.get(f"{field}_page"),
+                    "table": paper.get(f"{field}_table"), "figure": paper.get(f"{field}_figure"),
+                    "paper_id": paper_id, "provenance_status": "source_field_sentence_locator"}
+            units.append(unit)
             if len(units) >= max_units:
                 return units
     if not units and paper.get("title"):
-        units.append({"text": str(paper["title"]), "source_field": "title", "sentence_index": 0})
+        material = f"{paper_id}\0title\0{0}\0{paper['title']}"
+        units.append({"evidence_unit_id": "ev-" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:16],
+                      "text": str(paper["title"]), "source_field": "title", "section": "title",
+                      "sentence_index": 0, "page": None, "page_end": None, "table": None, "figure": None,
+                      "paper_id": paper_id, "provenance_status": "title_only_no_passage_locator"})
     return units
 
 
@@ -72,7 +100,7 @@ def synthesize_candidate_questions(paper: dict, units: list[dict] | None = None)
     title = str(paper.get("title") or "").strip().rstrip("?.")
     questions = []
     if title:
-        questions.append({"question": f"What does the study investigate about {title.lower()}?", "basis": "title", "evidence_unit_ids": []})
+        questions.append({"question": f"What does the study investigate about {title.lower()}?", "basis": "title", "evidence_unit_ids": [], "evidence_unit_refs": []})
     for i, unit in enumerate(units[:8]):
         sentence = unit["text"].strip().rstrip(".?!")
         if len(sentence.split()) < 8:
@@ -81,6 +109,7 @@ def synthesize_candidate_questions(paper: dict, units: list[dict] | None = None)
         questions.append({
             "question": f"What evidence does the paper provide regarding the following claim: {sentence}?",
             "basis": unit["source_field"], "evidence_unit_ids": [i],
+            "evidence_unit_refs": [unit["evidence_unit_id"]],
         })
     # Deduplicate near-identical candidate strings.
     seen, unique = set(), []
