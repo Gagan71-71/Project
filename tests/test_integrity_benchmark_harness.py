@@ -203,4 +203,3 @@ def test_benchmark_csv_exports_are_byte_reproducible_across_runs(tmp_path, monke
         assert b"\r" not in first_bytes
 
     assert {path.name: path.read_bytes() for path in input_dir.iterdir()} == original_inputs
-\n
