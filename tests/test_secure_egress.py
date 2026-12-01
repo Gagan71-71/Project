@@ -220,3 +220,50 @@ def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
     result = model_post("https://model.example/v1/chat/completions", headers={}, json={}, timeout=1)
     assert response.closed
     assert result.json() == "payload"
+
+@pytest.mark.parametrize("url", [
+    "https://@api.openalex.org/works",
+    "https://api.openalex.org%2e.evil/works",
+    "https://api.openalex.org\\evil.example/works",
+    "https://api.openalex.org\n/works",
+])
+def test_managed_get_rejects_ambiguous_url_authority_before_dns(monkeypatch, url):
+    import sycophancy_search.secure_egress as egress
+
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    dns_calls = []
+    monkeypatch.setattr(egress, "validate_public_host", lambda *args: dns_calls.append(args))
+
+    with pytest.raises(SecureEgressError):
+        managed_get(url, allowed_hosts={"api.openalex.org"})
+
+    assert dns_calls == []
+
+
+@pytest.mark.parametrize("proxy", [
+    "http://@proxy.example:8080",
+    "http://proxy%2eexample:8080",
+    "http://proxy.example\ninternal:8080",
+])
+def test_proxy_rejects_ambiguous_authority_and_control_characters(monkeypatch, proxy):
+    import sycophancy_search.secure_egress as egress
+
+    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", proxy)
+    with pytest.raises(SecureEgressError):
+        egress.configured_public_egress_proxy()
+
+
+def test_public_host_normalizes_idna_before_dns(monkeypatch):
+    import sycophancy_search.secure_egress as egress
+
+    public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    queried = []
+    def fake_getaddrinfo(host, port, **kwargs):
+        queried.append(host)
+        return [public]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    egress.validate_public_host("exämple.org", 443)
+
+    assert queried == ["xn--exmple-cua.org"]
+
