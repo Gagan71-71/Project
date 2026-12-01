@@ -58,7 +58,12 @@ def reject_symlinks(root):
     A source tree containing symlinks is rejected; callers must replace them with
     regular files/directories before starting an autonomous cycle.
     """
-    root = Path(root).resolve(strict=True)
+    root = Path(root)
+    if root.is_symlink():
+        raise ValueError("Symlink is not allowed as autonomous workspace source root.")
+    root = root.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Autonomous workspace source must be an existing directory.")
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         for name in [*dirs, *files]:
             candidate = Path(current) / name
@@ -67,9 +72,11 @@ def reject_symlinks(root):
 
 def copy_workspace_safely(source, destination):
     """Copy a quiescent source tree without following symlinks."""
-    source = Path(source).resolve(strict=True)
-    destination = Path(destination)
+    source = Path(source)
+    # Inspect the caller-supplied root before resolve() can hide a root symlink.
     reject_symlinks(source)
+    source = source.resolve(strict=True)
+    destination = Path(destination)
     shutil.copytree(source, destination, ignore=workspace_copy_ignore, symlinks=True)
     try:
         reject_symlinks(destination)
