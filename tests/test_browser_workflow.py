@@ -56,6 +56,19 @@ def _wait_for_streamlit(process, health_url, log_path, timeout_seconds=90):
     pytest.fail(f"Streamlit did not become healthy within {timeout_seconds}s. Log:\n{detail}")
 
 
+def _stop_streamlit(process):
+    """Stop a Streamlit process and reap it before a recovery launch."""
+    if process is None:
+        return
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=10)
+
+
 def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
     if os.environ.get("SYCO_BROWSER_E2E") != "1":
         pytest.skip("Set SYCO_BROWSER_E2E=1 to run the full Streamlit browser workflow")
@@ -93,6 +106,7 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
+        recovery_log = None
         try:
             _wait_for_streamlit(process, health_url, log_path)
             with sync_playwright() as playwright:
@@ -197,9 +211,35 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                     text_download.save_as(extracted_text_path)
                     assert "deterministic evidence passage" in extracted_text_path.read_text(encoding="utf-8")
 
+                    # A browser reload is not a process-recovery test. Stop the
+                    # original Streamlit server, then launch a new process from the
+                    # same isolated working directory so only on-disk workspace data
+                    # can satisfy the checks below.
                     page.close()
+                    _stop_streamlit(process)
+                    process = None
+                    log_file.flush()
+                    log_file.close()
+
+                    recovery_port = _free_local_port()
+                    recovery_base_url = f"http://127.0.0.1:{recovery_port}"
+                    recovery_health_url = recovery_base_url + "/_stcore/health"
+                    recovery_command = [
+                        f"--server.port={recovery_port}" if argument == f"--server.port={port}" else argument
+                        for argument in command
+                    ]
+                    recovery_log = log_path.open("a", encoding="utf-8")
+                    process = subprocess.Popen(
+                        recovery_command,
+                        cwd=tmp_path,
+                        env=environment,
+                        stdout=recovery_log,
+                        stderr=subprocess.STDOUT,
+                    )
+                    _wait_for_streamlit(process, recovery_health_url, log_path)
+
                     page = browser.new_page()
-                    page.goto(base_url, wait_until="domcontentloaded", timeout=60_000)
+                    page.goto(recovery_base_url, wait_until="domcontentloaded", timeout=60_000)
                     page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
 
                     page.get_by_role("button", name="Projects", exact=True).click()
@@ -240,9 +280,6 @@ def test_streamlit_browser_navigation_project_persistence_and_export(tmp_path):
                 finally:
                     browser.close()
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+            _stop_streamlit(process)
+            if recovery_log is not None:
+                recovery_log.close()
