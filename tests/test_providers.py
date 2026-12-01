@@ -1,4 +1,4 @@
-import sys, unittest, json
+import os, sys, unittest, json, sqlite3, stat, tempfile
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -213,6 +213,121 @@ class ProviderTests(unittest.TestCase):
         session_factory.assert_not_called()
         proxy.assert_not_called()
         validate.assert_not_called()
+
+
+class ProviderCacheSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        os.chmod(self.root, 0o700)
+        self.cache_dir = self.root / "cache"
+        self.cache_dir.mkdir(mode=0o700)
+        self.cache_path = self.cache_dir / "http_cache.sqlite3"
+        self.cache_patch = patch("sycophancy_search.providers.CACHE_PATH", self.cache_path)
+        self.cache_patch.start()
+        self.addCleanup(self.cache_patch.stop)
+
+    def test_cache_creation_uses_private_directory_and_file_modes(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        _cache_put("safe-key", {"results": ["trusted-cache-path"]})
+
+        self.assertEqual(stat.S_IMODE(self.cache_dir.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.cache_path.stat().st_mode), 0o600)
+        self.assertEqual(_cache_get("safe-key"), {"results": ["trusted-cache-path"]})
+
+    def test_existing_cache_file_permissions_are_restricted(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        self.cache_path.write_bytes(b"")
+        os.chmod(self.cache_path, 0o644)
+        _cache_put("permission-key", {"ok": True})
+
+        self.assertEqual(stat.S_IMODE(self.cache_path.stat().st_mode), 0o600)
+        self.assertEqual(_cache_get("permission-key"), {"ok": True})
+
+    def test_cache_file_symlink_is_rejected_without_opening_target(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        target = self.root / "outside.sqlite3"
+        with sqlite3.connect(target) as db:
+            db.execute("CREATE TABLE responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)")
+            db.execute("INSERT INTO responses VALUES(?,?,?)", ("outside-key", 1.0, "{\"outside\":true}"))
+        self.cache_path.symlink_to(target)
+
+        with patch("sycophancy_search.providers.sqlite3.connect") as connect:
+            self.assertIsNone(_cache_get("outside-key"))
+            _cache_put("attacker-key", {"poisoned": True})
+            connect.assert_not_called()
+
+        with sqlite3.connect(target) as db:
+            rows = db.execute("SELECT cache_key, body FROM responses").fetchall()
+        self.assertEqual(rows, [("outside-key", "{\"outside\":true}")])
+
+    def test_hard_linked_cache_file_is_rejected_before_sqlite_open(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        self.cache_path.write_bytes(b"not-a-database")
+        os.link(self.cache_path, self.root / "second-name.sqlite3")
+
+        with patch("sycophancy_search.providers.sqlite3.connect") as connect:
+            self.assertIsNone(_cache_get("key"))
+            _cache_put("key", {"poisoned": True})
+            connect.assert_not_called()
+
+    def test_symlinked_cache_parent_is_rejected(self):
+        from sycophancy_search.providers import _cache_put
+
+        real_parent = self.root / "real-cache"
+        real_parent.mkdir(mode=0o700)
+        alias_parent = self.root / "alias-cache"
+        alias_parent.symlink_to(real_parent, target_is_directory=True)
+
+        with patch("sycophancy_search.providers.CACHE_PATH", alias_parent / "http_cache.sqlite3"):
+            _cache_put("key", {"poisoned": True})
+
+        self.assertFalse((real_parent / "http_cache.sqlite3").exists())
+
+    def test_group_accessible_cache_directory_is_rejected_without_chmod(self):
+        from sycophancy_search.providers import _cache_put
+
+        shared_parent = self.root / "shared-cache"
+        shared_parent.mkdir(mode=0o755)
+        os.chmod(shared_parent, 0o755)
+
+        with patch("sycophancy_search.providers.CACHE_PATH", shared_parent / "http_cache.sqlite3"):
+            _cache_put("key", {"poisoned": True})
+
+        self.assertFalse((shared_parent / "http_cache.sqlite3").exists())
+        self.assertEqual(stat.S_IMODE(shared_parent.stat().st_mode), 0o755)
+
+    def test_symlinked_sqlite_wal_sidecar_is_rejected_before_connect(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        _cache_put("seed", {"ok": True})
+        outside = self.root / "outside-wal"
+        outside.write_bytes(b"outside-sentinel")
+        Path(str(self.cache_path) + "-wal").symlink_to(outside)
+
+        with patch("sycophancy_search.providers.sqlite3.connect") as connect:
+            self.assertIsNone(_cache_get("seed"))
+            _cache_put("next", {"poisoned": True})
+            connect.assert_not_called()
+
+        self.assertEqual(outside.read_bytes(), b"outside-sentinel")
+
+    def test_new_cache_parent_is_created_private(self):
+        from sycophancy_search.providers import _cache_get, _cache_put
+
+        new_parent = self.root / "new-private-cache"
+        new_path = new_parent / "http_cache.sqlite3"
+        with patch("sycophancy_search.providers.CACHE_PATH", new_path):
+            _cache_put("new-key", {"ok": True})
+            self.assertEqual(_cache_get("new-key"), {"ok": True})
+
+        self.assertEqual(stat.S_IMODE(new_parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(new_path.stat().st_mode), 0o600)
 
 
 if __name__ == "__main__":
