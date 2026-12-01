@@ -454,11 +454,10 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
         cidfile = os.path.join(parent_absolute, control_name, "container.id")
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
-        cwd = run_kwargs.get("cwd")
         runtime_env = dict(run_kwargs.get("env") or {})
         # The agent can create files inside its writable workspace while the
-        # container is running. Never let subsequent host Docker/Podman CLI
-        # processes read configuration or credential helpers from that workspace.
+        # container is running. Never let host runtime CLI processes read
+        # configuration or credential helpers from that workspace.
         control_home = os.path.join(parent_absolute, control_name)
         runtime_env["HOME"] = control_home
         runtime_env["USERPROFILE"] = control_home
@@ -466,6 +465,10 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
             runtime_env.pop(key, None)
         run_kwargs = dict(run_kwargs)
         run_kwargs["env"] = runtime_env
+        # All generated mount sources are absolute. Run the host CLI from its
+        # private control directory, not from the untrusted writable workspace.
+        run_kwargs["cwd"] = control_home
+        cwd = control_home
         env = runtime_env
 
         try:
