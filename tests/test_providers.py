@@ -116,6 +116,55 @@ class ProviderTests(unittest.TestCase):
 
 
 
+    def test_provider_request_rejects_unapproved_headers_before_cache_or_network(self):
+        from sycophancy_search.providers import _request
+
+        rejected_headers = (
+            {"Host": "attacker.example.org"},
+            {"Authorization": "Bearer secret"},
+            {"Cookie": "session=secret"},
+            {"Proxy-Authorization": "Basic secret"},
+            {"X-API-Key": "first", "x-api-key": "second"},
+            {"x-api-key": "line1\\r\\nHost:attacker.example.org"},
+            {"x-api-key": ""},
+            {"x-api-key": "contains whitespace"},
+            {"x-api-key": 123},
+        )
+        with patch("sycophancy_search.providers._cache_get") as cache_get, \\
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \\
+             patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \\
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for headers in rejected_headers:
+                with self.subTest(headers=headers):
+                    with self.assertRaisesRegex(ValueError, "unsupported or unsafe header"):
+                        _request(
+                            "https://api.semanticscholar.org/graph/v1/paper/search",
+                            headers=headers,
+                            cache=True,
+                        )
+
+            cache_get.assert_not_called()
+            session_factory.assert_not_called()
+            proxy.assert_not_called()
+            validate.assert_not_called()
+
+    def test_provider_request_forwards_only_valid_semantic_scholar_api_key(self):
+        from sycophancy_search.providers import _request, UA
+
+        session = self._provider_session(FakeResponse({"data": []}))
+        _request(
+            "https://api.semanticscholar.org/graph/v1/paper/search",
+            headers={"X-API-Key": "safe-provider-key"},
+            cache=False,
+        )
+
+        sent_headers = session.get.call_args.kwargs["headers"]
+        self.assertEqual(
+            sent_headers,
+            {"User-Agent": UA, "x-api-key": "safe-provider-key"},
+        )
+
+
     def test_provider_request_sends_the_exact_prepared_url_that_was_validated(self):
         from sycophancy_search.providers import _request
 
