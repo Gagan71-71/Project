@@ -169,8 +169,6 @@ def test_corrupted_or_malicious_backups_are_rejected_without_any_write(page, con
     assert not (second_server.workspace / "secrets").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="Known defect QA-D7: research maps are stored in data/research_maps, "
-                                       "outside data/workspace, so workspace backups do not include them.")
 def test_workspace_backup_includes_research_maps(context, server, tmp_path):
     import sys
     from e2e_support import REPO_ROOT
