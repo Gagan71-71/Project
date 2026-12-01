@@ -100,11 +100,21 @@ def _validate_relation(result: dict[str, Any], valid_ids: set[str]) -> dict[str,
     if relation not in RELATIONS: raise ValueError(f"Invalid relation: {relation}")
     ids=result.get("evidence_ids")
     if not isinstance(ids,list) or not ids: raise ValueError("Every relation must cite evidence_ids")
-    ids=[str(x) for x in ids]
-    if any(x not in valid_ids for x in ids): raise ValueError("Verifier cited unknown evidence ID")
-    try: confidence=float(result.get("confidence"))
-    except (TypeError,ValueError): raise ValueError("Verifier confidence must be numeric")
-    if not 0<=confidence<=1: raise ValueError("Verifier confidence must be within [0,1]")
+    if any(not isinstance(x,str) or not x or x != x.strip() for x in ids):
+        raise ValueError("Verifier evidence IDs must be non-empty trimmed strings")
+    if len(ids) != len(set(ids)):
+        raise ValueError("Verifier must cite each evidence ID only once")
+    if any(x not in valid_ids for x in ids):
+        raise ValueError("Verifier cited unknown evidence ID")
+    raw_confidence=result.get("confidence")
+    if isinstance(raw_confidence,bool) or not isinstance(raw_confidence,Real):
+        raise ValueError("Verifier confidence must be a finite numeric value")
+    try:
+        confidence=float(raw_confidence)
+    except (TypeError,ValueError,OverflowError):
+        raise ValueError("Verifier confidence must be a finite numeric value")
+    if not math.isfinite(confidence) or not 0<=confidence<=1:
+        raise ValueError("Verifier confidence must be finite and within [0,1]")
     rationale=str(result.get("rationale") or "").strip()
     if not rationale: raise ValueError("Verifier rationale is required")
     return {"relation":relation,"evidence_ids":ids,"confidence":confidence,"rationale":rationale[:1000]}
