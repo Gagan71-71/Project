@@ -77,3 +77,17 @@ Phase 1.4.2 closes the local persistence gap in the multi-document evidence work
 - Run [#254](https://github.com/Gagan71-71/Project/actions/runs/46722177478) passed after the additional diagnostic-redaction regressions (460 passed per Python version, one existing PyMuPDF deprecation warning, zero skipped). Both browser gates and packaging checks passed on all three Python versions.
 - G-12/G-28 remain only partially verified for Linux synthetic/offline Chromium and WebKit workflows. Native macOS/Windows launch, browser and filesystem semantics remain external validation.
 - G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation. G-27 remains dependent on a representative lawful PDF/OCR ground-truth corpus.
+
+
+## Integrated research intelligence and QA gaps — 2026-12-01
+
+| ID | Gap | Area | Status | Evidence / remaining boundary |
+|---|---|---|---|---|
+| G-29 | Evidence export/import discarded source identity and passage provenance | Research reproducibility | Implemented; integration CI pending | Versioned SHA-256-bound evidence bundle preserves DOI/URL, document digest, page/character offsets, passage hash, evidence IDs, retrieval method/rank and score availability. |
+| G-30 | Ranking ties and duplicate evidence could depend on retriever/input order | Research reproducibility | Implemented; integration CI pending | Stable evidence-ID tie-breaks, duplicate collapse/rejection, finite score checks and explicit lexical fallback have regression coverage. |
+| G-31 | Evidence bundles are not cryptographically authenticated | Research provenance | Open | content_sha256 detects content changes only when the expected digest is trusted; signing and key management remain unimplemented. |
+| G-32 | Evidence bundle export/import was not exposed in the application | Product integration | Implemented; integration CI pending | Projects UI now exports saved document evidence and validates/imports bundles as separate project artefacts; E2E coverage added. |
+| G-33 | Research maps were omitted from workspace backup/restore | Local data recovery | Implemented; integration CI pending | Maps now live under data/workspace/research_maps and are included in the descriptor-relative backup/restore allowlist; strict-xfail removed and required E2E test added. |
+| G-34 | Duplicate project names could be created through non-UI callers | Data integrity | Implemented; integration CI pending | WorkspaceStore now enforces NFC-normalized, case-insensitive uniqueness under its workspace lock; regression test added. |
+
+The independent-gold and external-validation gaps remain open. The 12-row title-level fixture is not independent gold; no P@10, Recall@10, nDCG, scientific-accuracy or expert-agreement claim is made.
