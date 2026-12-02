@@ -704,15 +704,24 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
         control_home = os.path.join("/dev/fd", str(control_fd))
         try:
             descriptor_info = os.fstat(control_fd)
-            path_info = os.stat(control_home)
         except OSError as exc:
             raise ValueError("Descriptor-backed container control paths are unavailable.") from exc
-        if (
-            not stat.S_ISDIR(descriptor_info.st_mode)
-            or (descriptor_info.st_dev, descriptor_info.st_ino)
-            != (path_info.st_dev, path_info.st_ino)
-        ):
-            raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
+        if not stat.S_ISDIR(descriptor_info.st_mode):
+            raise ValueError("Descriptor-backed container control descriptor is not a directory.")
+        # macOS exposes inherited descriptors through its devfs /dev/fd namespace.
+        # stat(/dev/fd/N) does not reliably report the same inode tuple as fstat(N)
+        # on supported macOS runners, even though the descriptor itself remains
+        # pinned and is explicitly inherited by the child. Keep the stronger alias
+        # identity check on platforms where the namespace has stable stat identity.
+        if sys.platform != "darwin":
+            try:
+                path_info = os.stat(control_home)
+            except OSError as exc:
+                raise ValueError("Descriptor-backed container control paths are unavailable.") from exc
+            if (descriptor_info.st_dev, descriptor_info.st_ino) != (
+                path_info.st_dev, path_info.st_ino
+            ):
+                raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
         cidfile = os.path.join(control_home, "container.id")
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]

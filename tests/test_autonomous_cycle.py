@@ -685,10 +685,14 @@ def test_container_control_paths_remain_anchored_when_output_path_is_replaced(tm
         assert kwargs["env"]["HOME"] == control_home
         assert kwargs["env"]["USERPROFILE"] == control_home
         descriptor_info = runner.os.fstat(control_fd)
-        path_info = runner.os.stat(control_home)
-        assert (descriptor_info.st_dev, descriptor_info.st_ino) == (
-            path_info.st_dev, path_info.st_ino
-        )
+        assert runner.stat.S_ISDIR(descriptor_info.st_mode)
+        # macOS devfs does not guarantee stat(/dev/fd/N) has the same inode
+        # tuple as fstat(N); the inherited descriptor remains the security anchor.
+        if sys.platform != "darwin":
+            path_info = runner.os.stat(control_home)
+            assert (descriptor_info.st_dev, descriptor_info.st_ino) == (
+                path_info.st_dev, path_info.st_ino
+            )
 
         control_name = Path(runner.os.readlink(control_home)).name
         cidfile = Path(command[command.index("--cidfile") + 1])

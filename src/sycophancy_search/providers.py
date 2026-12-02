@@ -10,6 +10,7 @@ import random
 import re
 import sqlite3
 import stat
+import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -88,7 +89,15 @@ class _CacheSecurityError(OSError):
 
 def _cache_absolute_path():
     configured = Path(CACHE_PATH).expanduser()
-    return Path(os.path.abspath(str(configured)))
+    absolute = Path(os.path.abspath(str(configured)))
+    # On macOS, /var is a system-managed symlink to /private/var. Walking from
+    # / with O_NOFOLLOW therefore rejects ordinary tempfile paths such as
+    # /var/folders/... before reaching the user-owned private cache directory.
+    # Canonicalize only this documented OS alias; all user-configured path
+    # components remain subject to the no-follow checks in _open_cache_parent.
+    if sys.platform == "darwin" and absolute.parts[:2] == (os.path.sep, "var"):
+        absolute = Path("/private") / Path(*absolute.parts[1:])
+    return absolute
 
 
 def _validate_cache_directory_component(opened, *, final):
