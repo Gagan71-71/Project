@@ -34,12 +34,6 @@ jobs:
     env:
       RUNNER_TOOL_CACHE: ${{ github.workspace }}/.runner-toolcache
       AGENT_TOOLSDIRECTORY: ${{ github.workspace }}/.runner-toolcache
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, webkit]
-    env:
       SYCO_BROWSER_E2E: "1"
       SYCO_E2E_BROWSERS: ${{ matrix.browser }}
       SYCO_E2E_TRACE: always
