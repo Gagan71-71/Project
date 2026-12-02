@@ -448,8 +448,12 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
 
     def assert_host_cli_home(kwargs):
         host_home = Path(kwargs["env"]["HOME"])
-        assert control_file and host_home == control_file[0].parent
-        assert kwargs["cwd"] == str(control_file[0].parent)
+        assert control_file
+        assert kwargs["cwd"] == str(host_home)
+        assert host_home == Path("/dev/fd") / kwargs["cwd"].rsplit("/", 1)[1]
+        control_fd = int(kwargs["cwd"].rsplit("/", 1)[1])
+        assert control_fd in kwargs["pass_fds"]
+        assert runner.stat.S_ISDIR(runner.os.fstat(control_fd).st_mode)
         assert host_home != workspace
         assert workspace not in host_home.parents
         assert "DOCKER_CONFIG" not in kwargs["env"]
@@ -644,8 +648,10 @@ def test_timeout_does_not_kill_unlabelled_id_from_mutable_cidfile(tmp_path, monk
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         if command[1] == "run":
-            cidfile = Path(kwargs["cwd"]) / command[command.index("--cidfile") + 1]
-            cidfile.write_text(unrelated_id)
+            cidfile_name = command[command.index("--cidfile") + 1]
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile_name).write_text(unrelated_id)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
