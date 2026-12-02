@@ -48,8 +48,9 @@ jobs:
           prefix="$(brew --prefix "$formula")"
           mkdir -p "$RUNNER_TEMP/python-bin"
           ln -sf "$prefix/bin/python${PYTHON_VERSION}" "$RUNNER_TEMP/python-bin/python"
-          echo "$RUNNER_TEMP/python-bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/python-bin/python" --version
+          "$RUNNER_TEMP/python-bin/python" -m venv "$RUNNER_TEMP/python-venv"
+          echo "$RUNNER_TEMP/python-venv/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/python-venv/bin/python" --version
       - name: Install project and runtime dependencies
         run: |
           python -m pip install --upgrade pip
