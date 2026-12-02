@@ -166,3 +166,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added raw/prepared provider-authority equality validation before cache access and outbound requests.
 - Strengthened evidence ID, source location, document digest, passage hash and extra provenance validation; added deterministic ranking regression coverage.
 - Validation is pending. GitHub Actions reported failed jobs but exposed no steps, logs or artifacts for the combined head; no test result is claimed.
+
+
+## CI infrastructure correction — 2026-12-02
+
+- Restored Research Workspace and Security Platform full Python matrices to GitHub-hosted Ubuntu runners with managed Python setup and Linux Tesseract installation.
+- Added a dedicated GitHub-hosted macOS 14 regression job for the macOS descriptor and provider SQLite cache fixes, rather than running every full matrix on a self-hosted Mac runner.
+- CI results for this workflow correction are pending; no passing result is claimed.
