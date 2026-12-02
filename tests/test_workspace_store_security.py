@@ -324,3 +324,172 @@ def test_backup_and_restore_fail_closed_when_interrupted_restore_marker_exists(t
 
     assert marker.read_text(encoding="utf-8") == '{"state":"in_progress"}'
     assert not (store.projects / "new.json").exists()
+
+
+def _write_restore_recovery_journal(store, *, state, entries):
+    import json
+    import uuid
+
+    marker = store.root / (".workspace-restore-" + uuid.uuid4().hex + ".txn")
+    marker.write_text(
+        json.dumps({
+            "schema_version": 2,
+            "created_at": "2026-12-01T00:00:00+00:00",
+            "overwrite": True,
+            "members": ["/".join(entry["path"]) for entry in entries],
+            "state": state,
+            "entries": entries,
+        }),
+        encoding="utf-8",
+    )
+    os.chmod(marker, 0o600)
+    return marker
+
+
+def _restore_journal_entry(path, temporary, backup, new_identity, backup_identity):
+    return {
+        "path": path,
+        "temporary": temporary,
+        "backup": backup,
+        "new_identity": list(new_identity) if new_identity is not None else None,
+        "backup_identity": list(backup_identity) if backup_identity is not None else None,
+    }
+
+
+def test_workspace_startup_recovers_interrupted_overwrite_and_removes_staging(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "a" * 32
+    backup = store.projects / backup_name
+    original_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "b" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"uncommitted replacement")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, original_identity,
+        )],
+    )
+
+    reopened = WorkspaceStore(root)
+    assert (reopened.projects / "record.json").read_bytes() == b"original"
+    assert not backup.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_startup_rolls_back_new_file_after_interrupted_placement(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "new-record.json"
+    temporary_name = ".workspace-restore-stage-" + "c" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"not committed")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "new-record.json"], temporary_name, None, new_identity, None,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert not target.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_startup_finishes_committed_restore_cleanup_without_rollback(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"old")
+    backup_name = ".workspace-restore-backup-" + "d" * 32
+    backup = store.projects / backup_name
+    backup_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "e" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"committed replacement")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="committed",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, backup_identity,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert target.read_bytes() == b"committed replacement"
+    assert not backup.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_recovery_is_idempotent_after_original_was_relinked(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "f" * 32
+    backup = store.projects / backup_name
+    os.link(target, backup)
+    original_identity = workspace_store._restore_identity(target.stat())
+    temporary_name = ".workspace-restore-stage-" + "1" * 32
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            (original_identity[0], original_identity[1] + 100000, original_identity[2]),
+            original_identity,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert target.read_bytes() == b"original"
+    assert target.stat().st_nlink == 1
+    assert not backup.exists()
+    assert not marker.exists()
+
+
+def test_workspace_recovery_preserves_unexpected_replacement_and_marker(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "2" * 32
+    backup = store.projects / backup_name
+    backup_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "3" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"expected staged content")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    target.write_bytes(b"unexpected concurrent replacement")
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, backup_identity,
+        )],
+    )
+
+    with pytest.raises(ValueError, match="unexpected destination"):
+        WorkspaceStore(root)
+    assert target.read_bytes() == b"unexpected concurrent replacement"
+    assert backup.read_bytes() == b"original"
+    assert temporary.read_bytes() == b"expected staged content"
+    assert marker.exists()
