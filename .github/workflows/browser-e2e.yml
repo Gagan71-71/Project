@@ -29,29 +29,32 @@ jobs:
   browser-e2e:
     name: Browser E2E (${{ matrix.browser }})
     runs-on: [self-hosted, macOS, ARM64]
-    # Explicit writable tool cache: setup-python otherwise defaults to /Users/runner
-    # on this self-hosted Mac, where the logged-in account has no such home directory.
     env:
-      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.runner-toolcache
-      AGENT_TOOLSDIRECTORY: ${{ github.workspace }}/.runner-toolcache
       SYCO_BROWSER_E2E: "1"
       SYCO_E2E_BROWSERS: ${{ matrix.browser }}
       SYCO_E2E_TRACE: always
       SYCO_E2E_SCREENSHOTS: always
       SYCO_E2E_TIMEOUT_MS: "45000"
       DISABLE_EMBEDDINGS: "1"
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Prepare writable Python tool cache
-        run: mkdir -p "$RUNNER_TOOL_CACHE"
-
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
+      - name: Set up Python 3.12 with Homebrew
+        run: |
+          formula="python@3.12"
+          if ! brew list --versions "$formula" >/dev/null 2>&1; then
+            brew install "$formula"
+          fi
+          prefix="$(brew --prefix "$formula")"
+          mkdir -p "$RUNNER_TEMP/python-bin"
+          ln -sf "$prefix/bin/python3.12" "$RUNNER_TEMP/python-bin/python"
+          echo "$RUNNER_TEMP/python-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/python-bin/python" --version
 
       - name: Install project
         run: |
