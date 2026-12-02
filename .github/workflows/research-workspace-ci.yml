@@ -12,6 +12,7 @@ on:
       - "automation/**"
   push:
     branches:
+      - "automation/**"
       - main
       - "integration/**"
   workflow_dispatch:
