@@ -35,8 +35,8 @@ concurrency:
 jobs:
   regression:
     name: Security regression (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -53,9 +53,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
-          python -m playwright install --with-deps chromium
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr
+          python -m playwright install chromium
+          if ! command -v tesseract >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              brew install tesseract
+            else
+              echo "Tesseract is required but neither tesseract nor Homebrew is available."
+              exit 1
+            fi
+          fi
       - name: Run full regression suite
         env:
           DISABLE_EMBEDDINGS: "1"
