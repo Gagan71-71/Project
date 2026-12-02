@@ -493,3 +493,32 @@ def test_workspace_recovery_preserves_unexpected_replacement_and_marker(tmp_path
     assert backup.read_bytes() == b"original"
     assert temporary.read_bytes() == b"expected staged content"
     assert marker.exists()
+
+
+def test_restore_preserves_recovery_journal_when_commit_state_update_fails(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    existing = store.projects / "record.json"
+    existing.write_bytes(b"original")
+    archive = _restore_archive([("projects/record.json", b"replacement")])
+    original_write = workspace_store._write_restore_journal
+
+    def fail_commit_update(root_fd, marker, journal, *, create=False):
+        if journal["state"] == "committed":
+            raise OSError("simulated journal commit fsync failure")
+        return original_write(root_fd, marker, journal, create=create)
+
+    monkeypatch.setattr(workspace_store, "_write_restore_journal", fail_commit_update)
+    with pytest.raises(RuntimeError, match="commit journal update failed"):
+        store.restore_backup(archive, overwrite=True)
+
+    marker = next(store.root.glob(".workspace-restore-*.txn"))
+    assert existing.read_bytes() == b"replacement"
+    assert any(path.name.startswith(".workspace-restore-backup-") for path in store.projects.iterdir())
+
+    monkeypatch.setattr(workspace_store, "_write_restore_journal", original_write)
+    reopened = WorkspaceStore(root)
+
+    assert (reopened.projects / "record.json").read_bytes() == b"original"
+    assert not marker.exists()
+    assert not any(path.name.startswith(".workspace-restore-backup-") for path in reopened.projects.iterdir())
