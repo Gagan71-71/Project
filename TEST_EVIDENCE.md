@@ -230,3 +230,11 @@ The failed-job reruns were accepted by GitHub, but the same missing-log/empty-st
 ### Rerun completion addendum
 
 The Chromium retry for run 46756720950 subsequently completed as failed. All eight jobs across runs 46756720965 (Research Workspace), 46756720953 (Security Platform) and 46756720950 (Browser E2E) were then checked individually: every job-step endpoint returned an empty list. Representative log downloads from all three workflows returned `BlobNotFound`; the workflow artifact lists were empty. The failed conclusions therefore remain un-attributable to a test or code path. No automated pass is claimed for the follow-on integration head.
+
+
+## PR #15 CI infrastructure remediation — 2026-12-02
+
+- The failed Research Workspace CI and Security Platform CI workflows were inspected. Their job endpoints returned empty step arrays and log downloads returned `BlobNotFound`; therefore the exact failing command could not be established from GitHub's retained execution evidence.
+- Workflow source inspection found both full Python matrices had been moved from GitHub-hosted Ubuntu runners to a self-hosted macOS ARM64 runner and depended on Homebrew bootstrapping. This created a shared runner/dependency-bootstrap failure domain for all six Python matrix jobs. This is a strong infrastructure risk and the remediation target, not a proven root cause for the unavailable logs.
+- Remediation commit(s) restore the full Python 3.11/3.12/3.13 regression matrices to GitHub-hosted Ubuntu runners using setup-python and apt-managed Tesseract. The security workflow adds a separate GitHub-hosted macOS 14 job running the descriptor and provider-cache regression suites on Python 3.12, preserving explicit coverage for the macOS-specific fixes without making the entire release matrix depend on the self-hosted Mac runner.
+- These workflow changes have been committed to the PR #15 branch. At the time of this record, no completed run for the new workflow definitions has been retrieved. **This is a CI configuration remediation, not a test pass.** Await and inspect the new Research Workspace, Security Platform (including macOS job) and Browser E2E results before merge.
