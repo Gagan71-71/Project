@@ -104,3 +104,10 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - Evidence identity/provenance validation now includes strict document and passage digest formats, page/offset validation, numeric-zero identifier preservation and deterministic ranking regressions. CI verification is pending for the same reason.
 - The cache remains unauthenticated against a malicious process running as the same OS user. Proxy-side DNS/IP enforcement, production egress policy, native Windows/macOS validation and real container-runtime enforcement remain open.
 - No retrieval-quality, scientific-accuracy, P@10, Recall@10, nDCG or expert-agreement claim is supported by this integration delta. Independent expert-adjudicated ground truth is still required.
+
+
+## CI reliability remediation — 2026-12-02
+
+- The follow-on PR's Research Workspace and Security Platform full matrices were configured on a self-hosted macOS ARM64 runner. GitHub reported failed runs, but job step arrays were empty and log downloads returned BlobNotFound, so no failing test or command could be attributed.
+- Full Python matrices have been restored to GitHub-hosted Ubuntu runners to remove the shared self-hosted runner/Homebrew bootstrap dependency. Security Platform CI now includes a separate GitHub-hosted macOS 14 regression job for `tests/test_autonomous_cycle.py` and `tests/test_providers.py`, which directly exercises the descriptor and provider-cache platform changes.
+- CI reliability is improved by design, but closure is pending successful, inspectable reruns. Do not mark the PR release gate green until all Python matrix jobs and the macOS-specific regression job pass.
