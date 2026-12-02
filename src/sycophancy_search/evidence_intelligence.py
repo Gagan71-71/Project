@@ -22,7 +22,8 @@ _CORE_KEYS = frozenset({
     "evidence_id", "chunk_id", "paper_id", "text", "title", "source", "page",
     "page_start", "page_end", "entity", "doi", "url", "source_url", "canonical_url",
     "document_sha256", "file_sha256", "char_start", "char_end", "quote_start_char",
-    "quote_end_char", "start_char", "end_char", "offset_unit", "quote_offset_unit",
+    "quote_end_char", "start_char", "end_char", "page_char_start", "page_char_end",
+    "offset_unit", "quote_offset_unit",
     "passage_sha256", "extraction_method", "evidence_id_origin", "provenance",
     "retrieval_score", "retrieval_mode", "candidate_score", "candidate_method",
     "score_status", "rank",
@@ -143,11 +144,11 @@ class EvidenceItem:
             raise ValueError("page_end must not precede page")
 
         char_start = _optional_offset(
-            _first_present(d, "char_start", "quote_start_char", "start_char"),
+            _first_present(d, "char_start", "quote_start_char", "start_char", "page_char_start"),
             "char_start",
         )
         char_end = _optional_offset(
-            _first_present(d, "char_end", "quote_end_char", "end_char"),
+            _first_present(d, "char_end", "quote_end_char", "end_char", "page_char_end"),
             "char_end",
         )
         if char_start is not None and char_end is not None and char_end < char_start:
@@ -167,7 +168,10 @@ class EvidenceItem:
             _first_present(d, "document_sha256", "file_sha256") or ""
         ).strip().lower()
         if document_digest and not re.fullmatch(r"[0-9a-f]{64}", document_digest):
-            raise ValueError("document_sha256 must be a 64-character hexadecimal digest")
+            raise ValueError(
+                "document_sha256 must be a 64-character hexadecimal digest "
+                "(64 lowercase hex characters after normalization)"
+            )
 
         provenance: dict[str, Any] = {}
         nested = d.get("provenance")
@@ -416,7 +420,20 @@ def aggregate_relations(relations: list[dict[str,Any]], min_confidence: float=0.
         verdict="partially_supported" if unresolved_units else "supported"
     else: verdict="insufficient_evidence"
     confidence=(sum(r["confidence"] for r in usable)/len(usable)) if usable else 0.0
+    # Passage-level locators for each side, so conflicting evidence stays traceable
+    # even when the verdict withholds a directional conclusion.
+    support_ids=list(dict.fromkeys(e for r in relations if r["relation"]=="supports" and r["confidence"]>=min_confidence for e in r.get("evidence_ids",[])))
+    contradiction_ids=list(dict.fromkeys(e for r in relations if r["relation"]=="contradicts" and r["confidence"]>=min_confidence for e in r.get("evidence_ids",[])))
+    reasons=[]
+    if verdict=="insufficient_evidence": reasons.append("no_confident_directional_evidence")
+    if verdict=="mixed": reasons.append("contradictory_evidence")
+    if unresolved_units: reasons.append("unresolved_evidence")
+    directional={"supported":"supported","partially_supported":"supported_with_unresolved_evidence",
+                 "contradicted":"contradicted"}.get(verdict)
     return {"verdict":verdict,"confidence":round(confidence,4),"evidence_ids":all_ids,
+            "support_evidence_ids":support_ids,"contradiction_evidence_ids":contradiction_ids,
+            "directional_conclusion":directional,"conclusion_withheld":directional is None,
+            "abstention_reasons":reasons,
             "support_count":len(supports),"contradiction_count":len(contradicts),
             "unresolved_count":len(unresolved_units),
             "unresolved_passage_count":sum(
@@ -448,6 +465,9 @@ class EvidenceIntelligence:
                     "relations":[],"evidence_ids":[],"abstained":True,
                     "mode":"candidate_retrieval_only",
                     "warning":"No entailment verifier configured. Similarity is not evidence support.",
+                    "abstention_reasons":["no_verifier_configured"]+([] if candidates else ["no_passage_evidence"]),
+                    "support_evidence_ids":[],"contradiction_evidence_ids":[],
+                    "directional_conclusion":None,"conclusion_withheld":True,
                     "candidates":candidates,"excluded_evidence":excluded_evidence}
         by_id={x.evidence_id:x for x in items}; relations=[]
         for candidate in candidates:
@@ -460,6 +480,8 @@ class EvidenceIntelligence:
             relations.append(relation)
         paper_by_evidence_id = {item.evidence_id: (item.paper_id if item.paper_id and item.paper_id != "unknown" else f"evidence:{item.evidence_id}") for item in items}
         aggregate=aggregate_relations(relations,self.min_confidence,paper_by_evidence_id)
+        if not candidates:
+            aggregate["abstention_reasons"]=["no_passage_evidence"]+aggregate["abstention_reasons"]
         return {"claim":claim,**aggregate,"relations":relations,"candidates":candidates,
                 "excluded_evidence":excluded_evidence,
                 "mode":"verifier_adapter","warning":"Automated verdict; calibrated human validation is required for research-grade claims."}
