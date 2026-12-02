@@ -932,6 +932,7 @@ class WorkspaceStore:
                 }
                 _write_restore_journal(root_fd, marker_name, journal, create=True)
 
+                commit_started = False
                 try:
                     for member in members:
                         name = PurePosixPath(member.filename)
@@ -1115,9 +1116,15 @@ class WorkspaceStore:
                             os.close(parent_fd)
 
                     os.fsync(root_fd)
+                    commit_started = True
                     journal["state"] = "committed"
                     _write_restore_journal(root_fd, marker_name, journal)
                 except Exception as original_error:
+                    if commit_started:
+                        raise RuntimeError(
+                            "Workspace restore commit journal update failed; preserve recovery marker: "
+                            + str(marker_name)
+                        ) from original_error
                     rollback_errors = list(temporary_cleanup_errors)
 
                     # Remove only targets whose inode is the one staged by this restore.
