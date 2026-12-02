@@ -461,9 +461,11 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
         nonlocal ps_calls
         calls.append((command, kwargs))
         if command[1] == "run":
-            cidfile = Path(kwargs["cwd"]) / command[command.index("--cidfile") + 1]
+            cidfile = Path(command[command.index("--cidfile") + 1])
             assert cidfile == Path("container.id")
-            cidfile = Path(kwargs["cwd"]) / cidfile
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            cidfile = control_dirs[0] / cidfile
             control_file.append(cidfile)
             assert_host_cli_home(kwargs)
             assert command[command.index("--label") + 1].startswith("autonomous-cycle-")
@@ -553,8 +555,11 @@ def test_timed_out_container_cleanup_uncertainty_fails_closed_and_preserves_reco
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         if command[1] == "run":
-            cidfile = Path(kwargs["cwd"]) / command[command.index("--cidfile") + 1]
-            cidfile.write_text(container_id)
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            assert cidfile == Path("container.id")
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile).write_text(container_id)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
@@ -596,8 +601,11 @@ def test_timed_out_container_never_follows_replaced_cidfile_symlink(tmp_path, mo
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         if command[1] == "run":
-            cidfile = Path(kwargs["cwd"]) / command[command.index("--cidfile") + 1]
-            cidfile.symlink_to(outside)
+            cidfile = Path(command[command.index("--cidfile") + 1])
+            assert cidfile == Path("container.id")
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile).symlink_to(outside)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
@@ -696,13 +704,15 @@ def test_container_control_paths_remain_anchored_when_output_path_is_replaced(tm
                 path_info.st_dev, path_info.st_ino
             )
 
-        control_name = Path(runner.os.readlink(control_home)).name
-        cidfile = Path(kwargs["cwd"]) / command[command.index("--cidfile") + 1]
-        assert cidfile.parent == Path(control_home)
+        control_dirs = list(output.glob(".container-control-*"))
+        assert len(control_dirs) == 1
+        control_name = control_dirs[0].name
+        cidfile = Path(command[command.index("--cidfile") + 1])
+        assert cidfile == Path("container.id")
 
         output.rename(moved)
         output.symlink_to(outside, target_is_directory=True)
-        (Path(control_home) / cidfile).write_text("f" * 64)
+        (moved / control_name / cidfile).write_text("f" * 64)
 
         original_record = moved / control_name / "container.id"
         assert original_record.read_text() == "f" * 64
