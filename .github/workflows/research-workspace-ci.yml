@@ -27,11 +27,6 @@ jobs:
   python-tests:
     name: Python ${{ matrix.python-version }} regression
     runs-on: [self-hosted, macOS, ARM64]
-    # Explicit writable tool cache: setup-python otherwise defaults to /Users/runner
-    # on this self-hosted Mac, where the logged-in account has no such home directory.
-    env:
-      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.runner-toolcache
-      AGENT_TOOLSDIRECTORY: ${{ github.workspace }}/.runner-toolcache
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -42,14 +37,19 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Prepare writable Python tool cache
-        run: mkdir -p "$RUNNER_TOOL_CACHE"
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
+      - name: Set up Python with Homebrew
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          formula="python@${PYTHON_VERSION}"
+          if ! brew list --versions "$formula" >/dev/null 2>&1; then
+            brew install "$formula"
+          fi
+          prefix="$(brew --prefix "$formula")"
+          mkdir -p "$RUNNER_TEMP/python-bin"
+          ln -sf "$prefix/bin/python${PYTHON_VERSION}" "$RUNNER_TEMP/python-bin/python"
+          echo "$RUNNER_TEMP/python-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/python-bin/python" --version
       - name: Install project and runtime dependencies
         run: |
           python -m pip install --upgrade pip
