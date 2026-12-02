@@ -36,6 +36,11 @@ jobs:
   regression:
     name: Security regression (Python ${{ matrix.python-version }})
     runs-on: [self-hosted, macOS, ARM64]
+    # Explicit writable tool cache: setup-python otherwise defaults to /Users/runner
+    # on this self-hosted Mac, where the logged-in account has no such home directory.
+    env:
+      RUNNER_TOOL_CACHE: ${{ runner.temp }}/hostedtoolcache
+      AGENT_TOOLSDIRECTORY: ${{ runner.temp }}/hostedtoolcache
     timeout-minutes: 60
     strategy:
       fail-fast: false
