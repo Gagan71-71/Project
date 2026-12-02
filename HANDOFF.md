@@ -116,3 +116,11 @@ Managed egress enforcement is implemented across outbound application clients an
 - Workflow source inspection found the Research Workspace and Security Platform Python matrices had been moved to a self-hosted macOS ARM64 runner with Homebrew-based Python setup. The failed run APIs exposed empty job steps and log downloads returned BlobNotFound; the exact runtime failure could not be determined.
 - Both full Python matrices have been returned to GitHub-hosted Ubuntu runners. Security Platform CI now adds a dedicated GitHub-hosted macOS 14 Python 3.12 job for the descriptor and provider-cache regression files.
 - This separates reliable cross-version CI from focused macOS platform validation. New workflow results remain pending. Do not merge PR #15 until Research Workspace CI, Security Platform CI (including macOS), and Browser E2E complete with inspectable passing evidence.
+
+
+## Runner-path correction — 2026-12-02
+
+- The attempted GitHub-hosted Ubuntu matrix produced immediate failed jobs with no step records, no job logs (`BlobNotFound`) and no artifacts. The same pattern occurred on all three Python versions; the dedicated macOS-hosted job was cancelled. This did not execute a visible test step and therefore supplied no code-level diagnostic.
+- Browser E2E #118 on the same PR head completed successfully on the repository's self-hosted macOS ARM64 runner in both Chromium and WebKit. This is direct evidence that the self-hosted runner path is currently operational for browser jobs.
+- To restore an executable and platform-relevant diagnostic path, both full regression workflows now target the same known self-hosted macOS ARM64 runner used by Browser E2E. A first-step runner diagnostic records macOS version, architecture, Homebrew availability, disk capacity and memory pressure. Dependency installation has bounded pip timeouts/retries. The three-version matrix is retained, so the macOS-specific path fixes are exercised on the target OS.
+- This is a diagnostic correction, not a passing result. The next runs must expose the runner-diagnostic step and then test logs/artifacts. If they again fail before steps, the remaining blocker is runner registration/availability or Actions execution infrastructure and cannot be fixed by changing application tests alone.
