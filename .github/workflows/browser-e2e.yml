@@ -1,10 +1,8 @@
 name: Browser E2E
 
 # Real-browser end-to-end tests of the Streamlit Research Workspace.
-# Chromium and WebKit run as separate jobs with separate status checks:
-# a Chromium pass is never evidence of WebKit compatibility, and neither
-# establishes native macOS or Windows behaviour (these jobs run on Ubuntu).
-# The suite is offline: no scholarly provider, model endpoint or paid API is called.
+# Chromium and WebKit run as separate jobs with separate status checks.
+# This suite is offline: no scholarly provider, model endpoint or paid API is called.
 
 on:
   pull_request:
@@ -30,8 +28,8 @@ concurrency:
 jobs:
   browser-e2e:
     name: Browser E2E (${{ matrix.browser }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -58,12 +56,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
 
-      - name: Install Playwright ${{ matrix.browser }} and system dependencies
+      - name: Install Playwright ${{ matrix.browser }}
         run: |
           mkdir -p test-results/e2e/${{ matrix.browser }}
           set -o pipefail
           python -m playwright --version | tee test-results/e2e/${{ matrix.browser }}/playwright-version.txt
-          python -m playwright install --with-deps ${{ matrix.browser }} 2>&1 | tee test-results/e2e/${{ matrix.browser }}/browser-install.log
+          python -m playwright install ${{ matrix.browser }} 2>&1 | tee test-results/e2e/${{ matrix.browser }}/browser-install.log
 
       - name: Run end-to-end suite on ${{ matrix.browser }}
         run: |
