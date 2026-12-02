@@ -30,8 +30,8 @@ jobs:
     # Explicit writable tool cache: setup-python otherwise defaults to /Users/runner
     # on this self-hosted Mac, where the logged-in account has no such home directory.
     env:
-      RUNNER_TOOL_CACHE: ${{ runner.temp }}/hostedtoolcache
-      AGENT_TOOLSDIRECTORY: ${{ runner.temp }}/hostedtoolcache
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.runner-toolcache
+      AGENT_TOOLSDIRECTORY: ${{ github.workspace }}/.runner-toolcache
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -42,6 +42,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Prepare writable Python tool cache
+        run: mkdir -p "$RUNNER_TOOL_CACHE"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
