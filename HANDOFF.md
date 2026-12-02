@@ -109,3 +109,10 @@ Managed egress enforcement is implemented across outbound application clients an
 - Draft PRs #12 and #13 were closed as superseded after their distinct changes were carried into the integration branch. PR #14 was closed and replaced by PR #15.
 - Combined-head GitHub Actions runs #46756574094, #46756574101, #46756720950, #46756720953 and #46756720965 report failures, but job-step lists are empty, log downloads return BlobNotFound and artifacts are absent. Retrying did not restore logs. The integration delta is not verified; do not merge it until execution evidence becomes available and tests pass.
 - No merge to main, deployment or auto-merge occurred.
+
+
+## PR #15 CI remediation handoff — 2026-12-02
+
+- Workflow source inspection found the Research Workspace and Security Platform Python matrices had been moved to a self-hosted macOS ARM64 runner with Homebrew-based Python setup. The failed run APIs exposed empty job steps and log downloads returned BlobNotFound; the exact runtime failure could not be determined.
+- Both full Python matrices have been returned to GitHub-hosted Ubuntu runners. Security Platform CI now adds a dedicated GitHub-hosted macOS 14 Python 3.12 job for the descriptor and provider-cache regression files.
+- This separates reliable cross-version CI from focused macOS platform validation. New workflow results remain pending. Do not merge PR #15 until Research Workspace CI, Security Platform CI (including macOS), and Browser E2E complete with inspectable passing evidence.
