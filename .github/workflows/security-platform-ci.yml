@@ -3,6 +3,7 @@ name: Security Platform CI
 on:
   push:
     branches:
+      - "automation/**"
       - automation/security-platform
       - "integration/**"
   pull_request:
