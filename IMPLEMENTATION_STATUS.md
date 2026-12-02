@@ -182,3 +182,11 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - New combined-head workflows #46756574094 (Browser E2E) and #46756574101 (Research Workspace CI), followed by #46756720950 (Browser E2E), #46756720953 (Security Platform CI), and #46756720965 (Research Workspace CI), are reported failed by GitHub. For every inspected job, the step endpoint returned an empty list, log download returned `BlobNotFound`, and the run exposed no artifacts. Retrying failed jobs reproduced the same evidence-availability failure.
 - These runs do not establish a code/test failure or a passing test result. The added integration delta remains unverified until CI exposes job steps/logs or equivalent execution evidence.
 - External validation remains open: policy-enforcing public-only proxy and DNS rebinding controls, Docker/Podman runtime isolation, native macOS/Windows, representative OCR corpus, live provider/model integrations and independent expert-adjudicated gold data.
+
+
+## CI infrastructure correction — 2026-12-02
+
+- Inspected the PR #15 workflow source after the red Research Workspace CI and Security Platform CI runs. Both full matrices were configured on `[self-hosted, macOS, ARM64]` and installed Python through Homebrew. GitHub's job APIs exposed no steps or logs, so the exact failure could not be attributed.
+- Changed the full Research Workspace and Security Platform matrices back to GitHub-hosted Ubuntu runners using `actions/setup-python`, preserving Python 3.11/3.12/3.13 coverage.
+- Added a dedicated GitHub-hosted `macos-14` job to Security Platform CI to run `tests/test_autonomous_cycle.py` and `tests/test_providers.py` on Python 3.12. This preserves direct macOS regression coverage for the fixes.
+- New CI execution is pending; implementation of the workflow correction is complete, but the PR release gate is not yet verified.
