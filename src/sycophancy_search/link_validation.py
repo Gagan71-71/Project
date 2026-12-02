@@ -5,7 +5,7 @@ metadata is checked independently; landing-page reachability uses only an
 explicitly configured public egress proxy. Network failures are unknown.
 """
 from __future__ import annotations
-import os, re, time, ipaddress, socket, requests
+import os, re, time, requests
 from difflib import SequenceMatcher
 from urllib.parse import quote, urlparse, urlsplit, urlunsplit, parse_qsl, urlencode
 
@@ -37,25 +37,17 @@ def redact_url(url):
         return "[URL REDACTED]"
 
 def _public_https_url(url):
-    """Validate a URL before handing it to an explicitly managed egress proxy."""
-    from urllib.parse import urlsplit
-    try:
-        parts=urlsplit(str(url))
-        if parts.scheme.lower()!="https" or not parts.hostname or parts.username or parts.password:
-            return None
-        if parts.port not in (None,443): return None
-        host=parts.hostname.rstrip(".").lower()
-        try:
-            ip=ipaddress.ip_address(host)
-            if not ip.is_global: return None
-        except ValueError:
-            answers=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
-            addresses={ipaddress.ip_address(item[4][0]) for item in answers}
-            if not addresses or any(not address.is_global for address in addresses): return None
-        return parts
-    except (ValueError, OSError, UnicodeError):
-        return None
+    """Validate and canonicalize URLs before every initial request and redirect hop.
 
+    The exact ASCII hostname used for DNS validation is also placed in the URL
+    passed to Requests, avoiding differences between the stdlib IDNA codec and
+    the HTTP client's hostname preparation.
+    """
+    from .secure_egress import SecureEgressError, canonicalize_public_https_url
+    try:
+        return canonicalize_public_https_url(str(url))
+    except (SecureEgressError, ValueError, OSError, UnicodeError):
+        return None
 def clean_doi(value):
     s=str(value or "").strip()
     s=re.sub(r"^https?://(dx\.)?doi\.org/","",s,flags=re.I)
@@ -123,8 +115,10 @@ def request_status(url, timeout=12, retries=2):
         try:
             current=str(url); r=None
             for hop in range(6):
-                if not _public_https_url(current):
+                validated_current = _public_https_url(current)
+                if not validated_current:
                     return {"status":"blocked_unsafe_redirect","http_status":None,"final_url":"","attempts":attempt+1}
+                current = validated_current
                 r=EGRESS_SESSION.head(current,allow_redirects=False,timeout=timeout,proxies=proxies)
                 if r.status_code in (403,405,429) or r.status_code >= 500:
                     r.close()

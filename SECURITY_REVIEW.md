@@ -95,3 +95,291 @@ Managed network clients now fail closed without `SYCO_PUBLIC_EGRESS_PROXY`; the 
 **Not established:** no production policy proxy was configured, so actual proxy-side private/loopback/link-local/reserved/metadata rejection was not tested. Application DNS checks and adversarial resolver fixtures do not pin the proxy's connection; rebinding protection depends on gateway enforcement. No live model/provider request was made. Docker/Podman runtime isolation, full browser workflow, scientific quality and native platform remain unverified. The proxy is a trust boundary and must be operated to deny non-public destinations before release review.
 
 The implementation commit passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): 426 tests in each of Python 3.11, 3.12 and 3.13, plus compile/package and wheel build. The CI browser runtime smoke passed, but does not cover the full upload-to-export workflows or independently enforce network policy.
+## Security platform continuation — strict outbound URL parsing
+
+- Added a shared strict URL parser for managed outbound requests, model endpoints and the configured egress proxy. It rejects raw whitespace/control characters, ambiguous backslashes, percent-encoded authority syntax and user-info delimiters (including empty user-info) before DNS resolution or request construction.
+- DNS hostnames are normalized through IDNA before resolution; managed provider host allowlists are normalized the same way before exact comparison.
+- Added adversarial regression cases for empty user-info, encoded authority characters, backslash authority syntax, raw control characters, malformed proxy authority and IDNA normalization. These tests have been committed but are not yet claimed as passed.
+- Repaired tests/test_providers.py collection: the unittest.main() guard previously appeared before two indented test methods, producing IndentationError at line 103 on all three Python matrix jobs. The guard is now after the test class.
+- The first PR CI attempt [46585524688](https://github.com/Gagan71-71/Project/actions/runs/46585524688) failed during test collection on that indentation error; pytest did not execute. After the repair and strict-parser changes, Research Workspace CI run [46587184078](https://github.com/Gagan71-71/Project/actions/runs/46587184078) and Security Platform CI run [46587183535](https://github.com/Gagan71-71/Project/actions/runs/46587183535) were observed in progress. Their conclusions must be inspected before marking validation complete.
+- **Residual risks remain open:** application-side DNS checks are not connection pinning; the configured proxy must independently block private, loopback, link-local, reserved and metadata destinations. No production egress gateway or live provider/model request was tested. Docker/Podman runtime isolation and native macOS/Windows execution remain external validation items.
+
+## 2026-12-01 — Autonomous workspace source-root symlink rejection
+
+- The autonomous workspace copier previously resolved the caller-supplied source path before checking for symlinks. A symlink supplied as the workspace root was therefore followed and its target directory could be copied, despite the existing rejection of symlinks found inside a workspace.
+- The source-root check now runs on the original path before canonicalization, rejects a symlinked root, and requires the resolved source to be an existing directory. The CLI no longer resolves `--workspace` before calling that guard.
+- Added a deterministic regression test using a workspace-root symlink to an external directory. The test requires rejection before destination creation and verifies the external file remains untouched.
+- **Scope limitation:** this closes a symlink at the final source-path component. It does not establish safety against symlinked ancestor components, concurrent source-tree mutation between inspection and copy, or filesystem races. The source tree must remain quiescent; native macOS/Windows and container-runtime behavior remain unverified.
+- GitHub Actions validation is pending for the new commit; no test pass is claimed for this change.
+
+
+## 2026-12-01 — Descriptor-anchored autonomous workspace copy
+
+- Replaced path-based shutil.copytree traversal with POSIX directory-descriptor traversal using dir_fd, O_DIRECTORY and O_NOFOLLOW. Every source ancestor and nested entry is opened relative to an already-open directory, so symlinked ancestors and final components fail closed.
+- Copying now uses opened file descriptors, verifies device/inode identity after opening, rejects hard-linked files and special filesystem entries, and compares file/directory metadata before and after copying. A source entry swapped to a symlink between stat and open, or a file modified while it is copied, causes rejection and removes the partial destination.
+- Destination-parent components are also opened without following symlinks. A destination nested beneath the source is accepted only inside the current active run-output directory, preventing accidental recursive self-copy.
+- The Docker/Podman command builder now validates the workspace path through the same no-follow directory traversal instead of calling Path.resolve() and silently accepting a symlink target.
+- **Platform boundary:** the secure copier intentionally refuses platforms without POSIX dir_fd and O_NOFOLLOW support. Native Windows execution therefore remains blocked until an equivalent handle-based implementation is provided and tested.
+- **Residual runtime boundary:** Docker/Podman resolves the bind-mount source after command construction. This code validates the path without following links, but does not prove that a hostile concurrent host process cannot replace a parent between validation and runtime mount. Container runtime/image isolation and native macOS/Windows behavior remain unverified.
+- The descriptor-copy changes were subsequently validated by Security Platform CI #39 and Research Workspace CI #139, with 458 tests passing in each Python version and compile/package/wheel checks succeeding.
+
+
+## 2026-12-01 — Symlink-swap regression harness correction
+
+- The first CI execution of descriptor-anchored workspace copying exposed one test-fixture failure on Python 3.11, 3.12 and 3.13 (457 passed, 1 failed in each matrix job). The symlink-swap test replaced `os.open` with a delegating wrapper but did not register that wrapper in `os.supports_dir_fd`; the production capability guard therefore correctly failed closed before the race scenario ran.
+- The test fixture now marks the delegating wrapper as dir-fd-capable while retaining the original operating-system `os.open` for the actual open. The production filesystem capability guard and security behavior are unchanged; the adversarial swap assertion is still required.
+- Follow-up Security Platform CI [#39](https://github.com/Gagan71-71/Project/actions/runs/46613079021) and Research Workspace CI [#139](https://github.com/Gagan71-71/Project/actions/runs/46613079089) completed successfully: all six Python matrix jobs reported 458 passed and one existing fitz deprecation warning; compile/package, wheel build and evidence upload succeeded.
+
+
+## 2026-12-01 — Docker credential and daemon-pull isolation
+
+- The isolated workspace is also used as `HOME` for the host Docker/Podman CLI. The workspace-copy denylist did not exclude repository-provided `.docker` configuration; a copied `.docker/config.json` could select a host `credsStore` or `credHelpers` executable during image startup. The copy policy now excludes `.docker` recursively, with a regression test proving that the config is omitted while ordinary project files are retained.
+- `--network=none` constrains the container network namespace but does not stop the host container daemon from pulling a missing image before container start. The Docker/Podman command now includes `--pull=never`. The digest-pinned image must be preloaded by a trusted operator; a missing image fails rather than causing autonomous registry access or credential-helper use.
+- These changes strengthen the host credential and daemon-network boundary. GitHub CI validates command construction and workspace-copy behavior only; actual Docker/Podman daemon behavior, image provenance and runtime isolation remain external validation items. No registry credentials or live runtime were used.
+
+
+## 2026-12-01 — Descriptor-relative cleanup after failed workspace copies
+
+- Partial-copy cleanup no longer calls shutil.rmtree with the absolute destination path. It uses the already-open destination-parent directory descriptor and a single validated child name, so replacing the parent path after creation cannot redirect cleanup into a different directory.
+- Cleanup requires Python's symlink-attack-resistant shutil.rmtree implementation and passes dir_fd; there is no path-based fallback. If the safe primitive is unavailable or cleanup fails, the operation fails closed and reports that the partial destination needs inspection.
+- Added an adversarial regression that renames the original destination parent after partial destination creation, replaces the original parent pathname with a symlink to an outside directory containing a same-named decoy, and verifies cleanup removes only the partial workspace under the original opened parent while preserving the outside sentinel.
+- This closes the path-parent replacement gap in failure cleanup. It does not establish protection against a hostile same-UID process mutating contents of the original destination inode, nor does it validate native macOS/Windows or Docker/Podman runtime behavior. CI validation for the new regression is pending.
+
+
+## 2026-12-01 — Strict URL parsing for generic publisher-link audits
+
+- The generic landing-page checker used a separate raw `urllib.parse.urlsplit` path instead of the strict parser used by managed provider/model clients. In particular, an empty user-info delimiter such as `https://@publisher.example/path` could pass the old truthiness checks, and parser-ambiguous whitespace/control characters, backslashes and percent-encoded authority syntax were not rejected consistently before DNS.
+- `link_validation._public_https_url` now delegates parsing to `secure_egress._strict_urlsplit` and destination checks to `validate_public_host`. The same guard is applied before the initial request and at every redirect hop. IDNA normalization and the all-DNS-answers-must-be-public rule now come from one shared implementation.
+- Added deterministic regressions for empty user-info, percent-encoded authority, backslash and raw control-character authorities, IDNA lookup normalization, mixed public/private DNS answers, and an ambiguous redirect that must be blocked before a second HTTP request.
+- Expanded the least-privilege Security Platform CI pull-request path filter to include `link_validation.py`, the new focused regression module and this security evidence file. Workflow permissions remain `contents: read`; no secrets are required.
+- The descriptor-relative workspace cleanup at the preceding head was validated by Security Platform CI #45 and Research Workspace CI #145: all six Python 3.11/3.12/3.13 jobs reported 461 passed and one existing PyMuPDF deprecation warning; compile/package, wheel-build and evidence-upload steps succeeded.
+- Validation for this strict-URL-parser change is pending its new GitHub Actions runs. This remains defense in depth: the configured egress proxy must still enforce public-only destinations at connection time. Application DNS validation is not connection pinning, and no production gateway, live provider request, Docker/Podman runtime or native macOS/Windows execution was performed.
+
+
+## 2026-12-01 — Shared DNS regression fixture correction
+
+- Security Platform CI #47 and Research Workspace CI #157 both reached the full regression suite after strict publisher-link parsing was unified. All three Python versions in each workflow reported **468 passed, 1 failed**. The sole failure was the existing mixed-public/private DNS test in `tests/test_v21_quality.py`: it patched `link_validation.socket.getaddrinfo`, but DNS resolution now correctly resides in `secure_egress.socket.getaddrinfo`. The mock failed while resolving its target before the security assertion executed.
+- Corrected the test to patch `sycophancy_search.secure_egress.socket.getaddrinfo`, the actual DNS lookup site. Added `tests/test_v21_quality.py` to the Security Platform CI pull-request path filter so changes to this security regression trigger the dedicated workflow. Workflow permissions remain `contents: read`.
+- This is a test-fixture and CI-trigger correction only; no production validation was weakened. Mixed public/private DNS answers must still be rejected. Corrected head `0b9d87c840317efb3a8e69794b7bc4484e38fa3a` passed Security Platform CI [#53](https://github.com/Gagan71-71/Project/actions/runs/46642330275) and Research Workspace CI [#162](https://github.com/Gagan71-71/Project/actions/runs/46642330265): all six Python 3.11/3.12/3.13 jobs reported **469 passed, 1 warning**. Compile/package, wheel build and evidence upload succeeded in every job. The warning is the existing PyMuPDF/fitz deprecation warning.
+- The focused `tests/test_link_validation_security.py` cases continue to cover ambiguous URL authorities, IDNA normalization, mixed public/private DNS answers and redirect rejection. Application DNS checks remain defense in depth, not connection pinning; independently enforced proxy-side destination policy is still required.
+
+
+## 2026-12-01 — Fail-closed cleanup for timed-out autonomous containers
+
+- The autonomous agent, isolated regression suite and benchmark subprocesses used a two-hour `subprocess.run(timeout=...)`. When the CLI process timed out, the Docker/Podman daemon could retain the container even though the host-side process had been killed. A later run could therefore overlap with a still-running agent or benchmark.
+- Added `run_container_process` for all three container execution paths. Each invocation receives a unique runtime label and a host-side `--cidfile` stored in a descriptor-anchored control directory outside the writable agent workspace. On timeout, the host queries the runtime by that exact label, sends `kill` only to IDs returned by that query, and re-queries to confirm that no matching container remains.
+- The cidfile is read relative to its open directory descriptor with `O_NOFOLLOW`, regular-file and single-link checks. Its contents are diagnostic only: an ID found only in a mutable cidfile is never treated as authority to kill a container. A replaced cidfile symlink therefore cannot redirect reads or cause an unrelated container to be terminated.
+- If runtime inspection or post-kill verification is unavailable, the helper returns a distinct failure code (`125`) and preserves the control record for operator inspection. A confirmed timeout returns failure code `124`; normal command results are unchanged. The existing no-network, read-only-root, capability-drop, no-new-privileges, non-root and digest-pinned runtime flags remain intact.
+- Added deterministic mocked-runtime regressions for successful timeout termination and verification, label-based recovery when the cidfile is absent, fail-closed behavior when a container remains, symlinked cidfile rejection, and refusal to kill an unlabelled ID supplied only by the cidfile.
+- The preceding corrected DNS-test head `0b9d87c840317efb3a8e69794b7bc4484e38fa3a` passed Security Platform CI #53 and Research Workspace CI #162: all six Python matrix jobs reported 469 passed and one existing PyMuPDF/fitz warning; compile/package, wheel build and evidence upload succeeded. The timeout-cleanup change is newer and its CI validation is pending.
+- **Runtime validation blocker:** these tests mock Docker/Podman CLI responses. No actual container daemon, preloaded digest-pinned agent image, timeout/kill behavior, or daemon-side cleanup was exercised in this run. A trusted Docker/Podman runtime and preloaded image are required to verify the CLI/daemon lifecycle end to end. Native macOS/Windows and enforced proxy-side DNS policy remain unverified.
+
+
+## 2026-12-01 — Host runtime CLI configuration isolation
+
+- The first timeout-cleanup helper reused `safe_subprocess_env(workspace)` for host Docker/Podman run, ps and kill commands. The agent can write inside that workspace; it could create `.docker/config.json` or XDG container configuration after startup, and a later host runtime CLI invocation could read agent-controlled configuration. This would undermine the earlier exclusion of repository-supplied `.docker` files.
+- The helper now sets host CLI `HOME`, `USERPROFILE` and current working directory to the private descriptor-anchored control directory outside the bind-mounted workspace. All generated mount sources are absolute, so the host CLI does not need to run from the untrusted workspace. It removes `DOCKER_CONFIG`, `XDG_CONFIG_HOME`, `CONTAINERS_AUTH_FILE` and `REGISTRY_AUTH_FILE` from the runtime environment. The host environment is not forwarded into the container, so the container's own `HOME` remains image-defined.
+- The regression fixture creates an untrusted workspace `.docker/config.json` with a credential-helper setting and passes workspace config paths in the caller environment. It verifies that the host run, ps and kill commands use the private control directory and do not inherit those config-path variables.
+- Timeout cleanup now performs a second exact-label query even when the first query returns no IDs. A mutable cidfile value alone is never used as authority to kill a container. If runtime inspection or post-kill verification is unavailable, the helper fails closed and preserves the control record.
+- The first timeout-cleanup head `941be07d8b208154e8e09b0ce241c48d3637941c` triggered Security Platform CI #69 and Research Workspace CI #171, but those runs were superseded by the subsequent host-configuration and working-directory isolation changes. The current implementation and regression tests are committed through `855bf2b3bbe54f3102073cb6434f0f67d5ecdeef`; final-head validation is pending and no pass is claimed for the timeout-cleanup work.
+- **Runtime validation blocker:** CI uses mocked Docker/Podman CLI behavior. No actual container daemon, preloaded digest-pinned agent image, credential-helper invocation, timeout/kill lifecycle or daemon-side cleanup was exercised. End-to-end validation still requires a trusted Docker/Podman runtime and preloaded image. Native macOS/Windows and enforced proxy-side DNS policy remain unverified.
+
+
+## 2026-12-01 — Descriptor-anchored autonomous report outputs and release packaging
+
+- Autonomous run creation no longer uses recursive path-based `mkdir` for `reports/<run-id>`. The runner opens the code root and reports directory component-by-component with `O_NOFOLLOW`, rejects a symlink/non-directory reports path, enforces owner and non-group/world-writable reports permissions, and creates a unique mode-0700 run directory relative to its open parent descriptor.
+- JSON artifacts and agent/test/benchmark logs are written through the held run-directory descriptor using temporary regular files and descriptor-relative replacement. If the reports pathname is renamed and replaced by a symlink after creation, writes remain anchored to the originally opened run directory rather than following the replacement.
+- Release manifest and ZIP generation now stream files from descriptor-opened workspace entries. Symlinks, hard-linked files, special filesystem entries, non-portable path components, and source mutation during reads are rejected. The archive itself is created relative to the held run-output descriptor; the prior path-based `rglob`/hash/`make_archive` sequence is removed.
+- Added deterministic adversarial tests for a symlinked reports root, a pre-existing symlink run directory, replacement of the reports pathname after output creation, output filename traversal, an agent-created symlink targeting an outside file, and manifest/archive content integrity.
+- The preceding head `5ebc92ffd6d37c492c9a4f6ab64c6092acef77b6` passed Security Platform CI [#77](https://github.com/Gagan71-71/Project/actions/runs/46644120642) and Research Workspace CI [#175](https://github.com/Gagan71-71/Project/actions/runs/46644120724). All six Python 3.11/3.12/3.13 jobs completed successfully with **474 passed, 1 warning** each; compile/package, wheel build, and evidence upload steps also succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- Validation for this new report-output and release-packaging change is pending its own GitHub Actions runs. No pass is claimed for the new tests until the final-head job logs are inspected. The existing POSIX descriptor requirement remains fail-closed; native Windows support and native macOS execution remain unverified. Actual Docker/Podman daemon isolation and proxy-side DNS policy remain external validation items.
+
+
+## 2026-12-01 — Descriptor-backed host container control paths
+
+- The host Docker/Podman subprocess previously received an absolute pathname for its private control directory. Although the parent directory was opened without following symlinks, a concurrent rename/replacement of that pathname could cause the child process working directory, HOME, or cidfile path to resolve through the replacement.
+- The runner now uses `/dev/fd/<control-fd>` for host CLI `cwd`, `HOME`, `USERPROFILE`, and the runtime cidfile. It verifies that the descriptor path and the held directory descriptor identify the same device/inode before launch, and passes the descriptor through `subprocess.run(pass_fds=...)` while preserving any caller-supplied descriptors.
+- The unique runtime label remains the only authority for container termination. The cidfile is diagnostic only; an ID found only in that file cannot authorize a kill. Existing isolated host CLI environment and credential-config exclusions remain unchanged.
+- Added an adversarial regression that renames the opened output directory and replaces its former pathname with a symlink during launch. It verifies the child receives the directory descriptor, caller-supplied `pass_fds` are preserved, and the cidfile is created in the original opened directory rather than the outside symlink target.
+- The preceding Security Platform CI [#82](https://github.com/Gagan71-71/Project/actions/runs/46652260835) completed successfully on Python 3.11, 3.12 and 3.13; each full regression suite reported **480 passed, 1 warning**, and compile/package, wheel build and evidence upload succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- Research Workspace CI [#181](https://github.com/Gagan71-71/Project/actions/runs/46652260175) initially had a transient Python 3.12 dependency-install failure before pytest: Playwright's `--with-deps` installation timed out fetching Ubuntu package `fonts-ipafont-gothic`. Python 3.11 and 3.13 passed; a targeted retry was initiated and Python 3.12 regression testing was in progress at the latest inspection. This is an external package-mirror failure, not a test failure.
+- Validation for the descriptor-backed control-path change is pending its own final-head Actions runs. Native macOS/Windows behavior, actual Docker/Podman daemon timeout cleanup, and enforced proxy-side DNS rebinding protection remain unverified.
+
+
+## 2026-12-01 — Descriptor-anchored workspace backup creation
+
+- Replaced the workspace backup's two path-based `rglob` passes and `ZipFile.write(path)` calls with descriptor-relative traversal from an opened workspace-root descriptor. Every path component is opened with `O_DIRECTORY|O_NOFOLLOW`; file and directory identities are checked before and after traversal.
+- Backup creation rejects symlinks, hard-linked regular files, special filesystem entries, cross-device mount points, non-portable/invalid UTF-8 names, NFC/case-fold path collisions, and files/directories mutated or replaced during the read. Archive data is streamed from already-open file descriptors; a failed consistency check prevents returning a partial backup.
+- Added deterministic adversarial tests for a symlink substitution between metadata inspection and open, mutation of an opened file during streaming, hard-link rejection, and cross-platform case-fold collisions. Existing backup/restore round-trip and symlink rejection tests remain unchanged.
+- The backup operation now enforces the same 5,000-entry and 500 MB limits as restore. It requires POSIX `dir_fd`, `O_NOFOLLOW`, `O_DIRECTORY`, and descriptor-based `listdir`; unsupported platforms fail closed rather than reverting to path-based reads.
+- Remaining boundary: restore still performs path-based preflight followed by path-based writes and requires a separate descriptor-relative implementation. Native Windows/macOS behavior is not validated here. A trusted POSIX runtime is required for the new race harness; GitHub Ubuntu Actions can validate the deterministic tests but do not establish behavior on native platforms.
+
+
+## 2026-12-01 — Descriptor-relative workspace backup restoration
+
+- Replaced path-resolving restore preflight and path-based directory creation, temporary-file creation and replacement with a POSIX descriptor-relative restore path. The workspace root is opened component-by-component without following symlinks; every destination parent is opened with O_DIRECTORY and O_NOFOLLOW, checked against its pre-open and post-open identity, and revalidated against the workspace root before atomic file placement.
+- Existing destination entries are inspected with follow_symlinks=False. Restore rejects symlinked/non-directory parents, symlink or special-file targets, hard-linked targets, cross-device directory components, and archive entries encoded as symlinks or special filesystem types. Archive path portability, duplicate/case-fold collision, ancestor conflict, root allowlist, 5,000-entry and 500 MB checks remain enforced.
+- Every archive file is streamed in a complete preflight pass before workspace mutation so CRC, declared-size and expansion errors are detected before restore writes begin. The write pass streams each member to an exclusive no-follow temporary file opened relative to the already-open parent descriptor, fsyncs it, revalidates that the parent remains attached to the workspace, and atomically replaces the target relative to that descriptor.
+- Added five adversarial regressions for a pre-existing symlinked parent, a symlink inserted between parent stat and open, parent replacement immediately after open, an existing symlink target even with overwrite enabled, and a ZIP member encoded as a FIFO. These tests are committed but await final-head GitHub Actions validation.
+- Previous Research Workspace CI #194 completed successfully: Python 3.11, 3.12 and 3.13 each reported 485 passed, 1 warning; compile/package, wheel build and evidence uploads succeeded. Security Platform CI #94 passed Python 3.11 and 3.12 with the same 485-test result; Python 3.13 failed before pytest during Playwright system dependency installation because Ubuntu security/archive mirrors timed out downloading fonts-ipafont-gothic, fonts-freefont-ttf, fonts-unifont and fonts-wqy-zenhei. This was an infrastructure/package-mirror failure, not a test failure. The new restore implementation is not covered by those earlier runs.
+- Platform boundary: descriptor-relative restore intentionally requires POSIX dir_fd, O_NOFOLLOW, O_DIRECTORY, descriptor-based listing, and descriptor-relative replace/unlink. Native Windows needs a separate handle-based implementation. Native macOS, Docker/Podman daemon isolation, and independently enforced proxy-side DNS rebinding protection remain unverified.
+
+
+- Final implementation refinement after head e80aaa5: ZIP member names are required to be canonical (no collapsed dot/repeated-separator aliases), destination file entries must remain on the workspace device, and descriptor-relative placement uses POSIX dir_fd rename/unlink capabilities. Added a positive nested restore/overwrite-policy regression to verify normal restores, skip-existing behavior, overwrite behavior, and temporary-file cleanup. These final refinements are awaiting GitHub Actions validation.
+
+
+## 2026-12-01 — Workspace restore error normalization and parent-conflict classification
+
+- Inspected Security Platform CI run [#104](https://github.com/Gagan71-71/Project/actions/runs/46687806177) and Research Workspace CI run [#212](https://github.com/Gagan71-71/Project/actions/runs/46687805349) for head `87d6cd4fe3871b8c3689630573c7940f48f2b794`. All three Python matrix jobs failed in each workflow after reaching pytest; the same two restore regressions were reported: raw `zipfile.BadZipFile` escaped on CRC mismatch, and an existing regular file used as a restore parent was reported as a generic path conflict rather than a parent conflict. The representative Python 3.12 logs were inspected in both workflows.
+- Added a verified ZIP-member streaming reader that converts CRC failures to `ValueError` with an explicit CRC-check message and normalizes corrupt, truncated, encrypted and unsupported-compression member failures. Both archive preflight and restore-write passes use the same reader; all members remain completely verified before any workspace mutation.
+- Encrypted entries and unsupported compression methods are rejected during metadata preflight. No filesystem security guard, archive size/entry bound, descriptor-relative operation or no-partial-write preflight was removed or relaxed.
+- Refined descriptor-relative parent traversal to distinguish symlinks, existing non-directory parent conflicts, mount boundaries and paths changed during open. Race cases continue to fail closed.
+- Added security-specific regressions for CRC normalization/no partial writes and existing parent-file conflict/no partial writes. The original failing tests remain unchanged.
+- The changes in this section are committed on `automation/security-platform`; their GitHub Actions validation is pending. No test pass is claimed for this head until the new workflow jobs are inspected.
+- Residual limitation: preflight prevents archive-validation failures from writing any file, but a genuine I/O failure after the restore write phase begins (for example, disk exhaustion) can still leave files restored earlier in that phase. Transactional rollback/crash recovery remains open. Native macOS/Windows, actual Docker/Podman runtime isolation and independently enforced proxy-side DNS rebinding protection also remain external validation items.
+
+
+## 2026-12-01 — Workspace restore rollback and interrupted-transaction guard
+
+- The restore path now stages each archive member in an exclusive, no-follow sibling file and uses descriptor-relative link() for atomic no-clobber placement. This prevents a destination created after the final existence check from being silently overwritten.
+- When overwrite=True, an existing single-link regular file is moved to a unique same-directory recovery name before placement. Its device/inode/type identity is retained. The recovery copy is not deleted until every archive member has been placed and destination directories have been fsynced.
+- If a catchable write, link, verification or fsync error occurs during the placement phase, rollback proceeds in reverse order. It removes only targets whose device/inode/type match the staged file, restores only recovery files whose identity matches the pre-restore target using atomic no-clobber link placement, and removes only empty directories created by this restore whose identity still matches.
+- A mode-0600 .workspace-restore-<id>.txn marker is fsynced in the workspace root before any destination mutation. If rollback cannot be completed, the marker and recovery files are preserved. Subsequent backup and restore operations fail closed while a marker or nested restore artifact remains, rather than silently packaging or overwriting unresolved recovery data.
+- Added adversarial regressions that inject an ENOSPC-like failure on the second atomic placement after an overwrite and a new-file placement, then verify the original file is restored, the new file is absent and transaction artifacts are removed. A separate regression verifies backup and restore refuse an interrupted-transaction marker.
+- The preceding restore-error-normalization head 34d359e53b9e10946808a1d40e70b56edf94ad29 passed Security Platform CI #108 (https://github.com/Gagan71-71/Project/actions/runs/46697780701) and Research Workspace CI #213 (https://github.com/Gagan71-71/Project/actions/runs/46697780539). All six Python 3.11/3.12/3.13 matrix jobs reported 493 passed, 1 warning; compile/package, wheel build and evidence upload steps succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- The rollback implementation and its two new regressions are committed on automation/security-platform; their own GitHub Actions validation is pending. No pass is claimed for the new head until all three Python matrix jobs in both workflows are inspected.
+- Crash-recovery boundary: the marker detects an interrupted process or host restart and blocks later backup/restore operations, but automatic journal replay/recovery is not implemented. An operator must inspect and resolve the marker and any same-directory .workspace-restore-* recovery files before continuing. This change provides rollback for catchable runtime failures; it is not a claim of power-loss atomicity.
+- Native Windows/macOS execution, actual Docker/Podman daemon isolation, and independently enforced proxy-side DNS rebinding protection remain external validation items.
+
+
+
+## 2026-12-01 — Strict public DNS hostname canonicalization
+
+- Reviewed the current egress gap: managed model/provider requests validate current DNS answers, but Python's IDNA conversion alone did not enforce DNS label grammar. Root-dot aliases, empty labels, underscores, oversized labels, single-label names, special-use suffixes and legacy numeric IPv4 spellings could therefore reach resolver/parser layers with inconsistent interpretations.
+- Added one shared strict DNS-name normalizer for model endpoints, fixed-host provider requests and DNS validation. It converts IDNs to lowercase ASCII before validation, enforces DNS label and total-name limits, rejects root-dot and empty-label aliases, rejects reserved/special-use suffixes and numeric final labels, and blocks legacy integer/octal/hex IPv4 forms before DNS lookup.
+- Explicit IPv4-mapped IPv6 literals and DNS answers are now rejected even when the embedded IPv4 address is globally routable, avoiding address-family interpretation differences between application and proxy layers.
+- Added adversarial tests for malformed and oversized DNS labels, single-label/special-use domains, root-dot aliases, underscore and hyphen placement, numeric IPv4 shorthand, mapped IPv6 literals and mapped DNS answers. Tests also verify malformed names are rejected before DNS or HTTP request construction.
+- Previous head `9d33287b0abcbb94c13e6cf1941b166a7deac404` passed Security Platform CI [#126](https://github.com/Gagan71-71/Project/actions/runs/46712182216) and Research Workspace CI [#242](https://github.com/Gagan71-71/Project/actions/runs/46712182255). All six Python 3.11/3.12/3.13 jobs reported **495 passed, 1 warning**; compileall and wheel builds succeeded in every job. The warning is the existing PyMuPDF/fitz deprecation warning.
+- The strict DNS-normalization changes and new adversarial tests are committed on `automation/security-platform`; their own GitHub Actions validation is pending. No pass is claimed until the new head's security and workspace workflow jobs are inspected.
+- This is a parser/validation hardening only. It does not pin application connections to validated DNS answers. The configured proxy must still enforce public-only destinations at connection time; actual proxy policy, live DNS rebinding and browser/provider network paths remain external validation items.
+
+
+
+## 2026-12-01 — DNS-to-request hostname identity
+
+- Follow-up review found that strict IDNA/DNS validation normalized the hostname for lookup, but the HTTP clients still received the original Unicode or differently-cased URL. Different IDNA implementations in the resolver and HTTP stack could therefore validate one ASCII hostname and request another.
+- Added a shared canonical HTTPS URL builder. Model POST, fixed-host provider GET and generic link/redirect requests now send the same lowercase ASCII/IDNA hostname that passed the DNS check. IPv6 literals are bracketed consistently; ambiguous root-dot forms remain rejected.
+- Redirect processing canonicalizes each hop before the next HTTP request. Automatic redirect following remains disabled, and every hop must independently pass the public-host policy before a request is sent.
+- Added request-capture regressions proving that the hostname passed to `getaddrinfo` is exactly the hostname placed in the outgoing model/provider/link URL. Existing mixed-public/private DNS and ambiguous-redirect tests remain in place.
+- This change is a code-level consistency improvement, not DNS connection pinning. A proxy may still resolve a hostname again at connection time; the configured proxy must independently reject private, loopback, link-local, reserved and metadata destinations. Real proxy policy enforcement and live rebinding tests remain external blockers.
+- The prior strict-host-validation implementation has been committed; this canonical-request refinement and its tests are committed on `automation/security-platform`. GitHub Actions validation for the current head is pending and no test pass is claimed yet.
+
+
+
+## 2026-12-01 — Strict DNS test-fixture alignment
+
+- Updated public-destination test fixtures from reserved `.example`/ `.test` hostnames to `.example.org` names where the test must exercise DNS resolution and request routing. Those reserved suffixes are now intentionally rejected before DNS.
+- The local test proxy remains configured with a `.test` hostname because the proxy authority is an explicit operator-supplied test endpoint, not an outbound destination subject to the public-host allowlist. No real network or external service is required by these fixtures.
+- Updated mocked link-validator returns from parsed URL objects to canonical URL strings, matching the new private helper contract and ensuring request-capture assertions exercise the actual URL sent to Requests.
+
+
+
+## 2026-12-01 — Provider URL preparation parity
+
+- A follow-up audit found that the scholarly provider client prepared a Requests URL for allowlist/DNS validation and cache identity, but then sent the original URL plus the separate `params` mapping. It also stripped trailing dots from the checked hostname. This left a parser/normalization gap between the URL checked and the URL actually sent.
+- The provider client now rejects trailing-root-dot aliases through exact allowlist matching and sends the same Requests-prepared URL whose hostname was validated. Query parameters are prepared once and are not re-applied to a different URL at request time.
+- Added regressions that capture the exact outbound provider URL and assert it matches the allowlisted/DNS-validated hostname, and that a root-dot provider alias is rejected before DNS or session creation.
+- This closes the application-level provider URL mismatch; it does not pin the proxy's final TCP connection. Proxy-side public-only destination enforcement remains required.
+- The provider change and tests are committed on `automation/security-platform`. The current head's Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this provider refinement yet.
+
+
+
+## 2026-12-01 — Strict-DNS fixture correction after CI
+
+- Inspected Security Platform CI #147 and Research Workspace CI #252. All three Security Platform Python jobs and the completed Research Workspace Python 3.12/3.13 jobs reached pytest and reported the same three failures: two model-orchestration tests configured the reserved `.example` TLD, and the mixed-public/private DNS regression also used a `.example` host. The new public-egress policy correctly rejected those special-use names before DNS resolution; the mixed-address test therefore did not reach its intended assertion. Security jobs reported **521 passed, 3 failed, 1 warning** per Python version. Research Python 3.12/3.13 reported the same result; its Python 3.11 job was cancelled by the workflow concurrency group when newer commits arrived.
+- Updated the model-orchestration fixtures to `provider.example.org` and the mixed-DNS fixture to `model.example.org`. The special-use `.example` namespace remains blocked; no security control was relaxed.
+- The provider request URL parity fix is also included: the Requests-prepared URL used for allowlist/DNS validation is now the exact URL passed to the HTTP session, and trailing root dots are no longer stripped before allowlist comparison.
+- Corrected fixture/provider changes are committed on `automation/security-platform`. New-head GitHub Actions validation is pending; no pass is claimed until all Python matrix jobs finish.
+
+
+
+## 2026-12-01 — Provider raw-authority rejection
+
+- The provider path now runs the shared strict URL parser against the caller-supplied URL before Requests preparation. Empty user-info, encoded authority delimiters, backslashes, non-HTTPS schemes and non-standard ports fail before DNS lookup or session creation.
+- The prepared URL is then checked against the fixed provider allowlist, its exact hostname is validated, and that same prepared URL is sent to the session. Empty user-info is also rejected after preparation if it remains present.
+- Added adversarial provider tests for empty user-info, percent-encoded authority delimiters and backslash authority confusion. These complement the root-dot alias and exact-prepared-URL tests.
+- No redirect following, credential forwarding, proxy bypass or relaxed allowlist was introduced. Current-head CI validation is pending.
+
+## 2026-12-01 — Provider cache origin enforcement
+
+- A security review of `providers._request` found that the SQLite cache was queried before the fixed provider-host allowlist. A request to a non-provider origin could therefore return a matching pre-existing cache entry without reaching the network allowlist check. Although this did not create a network request, it bypassed the source-origin policy and could cause untrusted cached content to be presented as a scholarly-provider result.
+- Moved strict parsing, HTTPS/port/credential checks, IDNA/IP host normalization and exact fixed-host allowlist enforcement ahead of cache-key construction and cache reads.
+- The canonical ASCII hostname is now used consistently for cache identity and the eventual outbound request. Non-allowlisted hosts and lookalike suffixes fail before cache access, DNS resolution, proxy configuration or HTTP session creation.
+- Allowlisted cache hits remain usable offline: because no connection is made, they do not require proxy configuration or a fresh DNS lookup. Cache misses continue through the existing mandatory managed-proxy and public-DNS checks before a request.
+- Added adversarial regressions for an arbitrary attacker host, provider-name suffix lookalikes, and a positive allowlisted cache-hit path that asserts no network setup occurs.
+- This is an application source-policy fix. It does not authenticate the SQLite cache file or establish that cached records are scientifically correct; cache-file ownership/tamper protection and provider-content provenance remain separate controls.
+- Final-head GitHub Actions validation is triggered by the security branch update. Earlier successful workflow runs validate earlier commits only; no pass is claimed for this change until the latest Security Platform and Research Workspace jobs are inspected.
+
+
+## 2026-12-01 — Provider SQLite cache filesystem hardening
+
+- Replaced the cache's path-existence check and direct SQLite path open with descriptor-relative traversal from the filesystem root. Every cache-path component is opened without following symlinks. Ancestors must be root- or current-user-owned and not group/world writable, except a sticky world-writable temporary ancestor such as `/tmp`; the final cache directory must be current-user-owned and private.
+- Newly created cache directories use mode 0700. The database must be a current-user-owned, single-link regular file; it is opened with `O_NOFOLLOW`, restricted to mode 0600, and its device/inode identity is checked before and after SQLite opens it. SQLite uses `mode=rw` so a concurrent deletion cannot silently create a replacement database.
+- Existing `-journal`, `-wal` and `-shm` sidecars are checked without following links and rejected if they are symlinks, hard links, special files, foreign-owned or group/world accessible. Read connections set `trusted_schema=OFF` and `query_only=ON`.
+- Cache path/permission/SQLite failures remain non-fatal to provider discovery: unsafe cache reads become misses and writes are skipped. The fixed provider-host allowlist, managed proxy and DNS checks remain unchanged. This hardens the local cache file boundary; it does not cryptographically authenticate cache contents or protect against a malicious process running as the same user.
+- Added nine adversarial regressions covering private directory/file modes, existing file permission tightening, cache-file symlink and hard-link rejection, symlinked parent rejection, broadly accessible directory rejection, symlinked WAL sidecar rejection, writable non-sticky ancestor rejection, and secure creation of a missing cache directory.
+- Previous head `1b496660e68d9a38392d5cc7982730f281f0f920` passed Security Platform CI [#172](https://github.com/Gagan71-71/Project/actions/runs/46733654059) and Research Workspace CI [#272](https://github.com/Gagan71-71/Project/actions/runs/46733654270). All six Python 3.11/3.12/3.13 jobs reported **529 passed, 1 warning, 6 subtests passed**; compile/package, wheel build and evidence upload succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- A follow-up review fixed descriptor cleanup: rejected child directory descriptors are closed, and the SQLite connection plus held file/directory descriptors are released even if connection close raises.
+- Current implementation head `607c617f5361c26c9dedce8c3cac564072f5869c` contains the cache hardening, nine adversarial tests and cleanup refinement. Its Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this head until all jobs complete and are inspected.
+- The cache guard requires POSIX `O_NOFOLLOW`, `O_DIRECTORY`, descriptor-relative filesystem operations and effective-user ownership checks. On platforms without those primitives (notably native Windows), the optional cache fails closed while provider requests continue through the managed outbound policy. Native macOS/Windows behavior and same-UID concurrent tampering remain unverified.
+
+
+## 2026-12-01 — Provider cache payload integrity and bounded reads
+
+- Cache reads now enforce the same 8 MB serialized-body ceiling as live provider responses before returning the body to Python for JSON decoding. Oversized or non-text SQLite values are treated as cache misses.
+- Cache timestamps must be finite, non-negative and no more than 60 seconds in the future; stale or malformed rows are ignored.
+- JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
+- Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
+- These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
+
+
+## 2026-12-01 — Provider outbound header and credential boundary
+
+- A review of the fixed-host provider client found that its optional `headers` mapping was merged directly into the outbound request. Although current call sites only use Semantic Scholar's `x-api-key`, the helper also accepted caller-supplied `Host`, `Authorization`, `Cookie`, `Proxy-Authorization` and other routing or credential headers.
+- Provider requests now accept only one optional header: a non-empty, bounded, printable-ASCII `x-api-key`, and that credential is accepted only for the exact `api.semanticscholar.org` origin. Header names are case-insensitive, duplicate case variants are rejected, and the client-controlled `User-Agent` cannot be overridden. Invalid mappings, values or cross-provider credential use fail before cache access, proxy lookup, DNS resolution or HTTP session creation.
+- Added adversarial tests for Host/Authorization/Cookie/Proxy-Authorization injection, case-variant duplicate API-key headers, CRLF injection, empty/whitespace/non-string values, cross-provider API-key reuse, and the positive Semantic Scholar API-key path. The positive test asserts that the exact outbound header set contains only the fixed User-Agent and validated API key.
+- The previous cache-payload head `89bd12f89f3a7c6327645bdfd3ca05453a12c701` was retried through Security Platform CI attempt 3. All three matrix jobs failed within approximately three seconds with `runner_id=0`, empty `runner_name`, and no steps; GitHub's job-log endpoint returned `BlobNotFound`. This is a runner-provisioning failure before any workflow step, not an observed pytest failure. The current head requires a fresh GitHub Actions run; no pass is claimed.
+- Research Workspace CI is configured on the base branch to include `engineering/codex-backlog-handoff`; its prior attempt had the same no-runner/no-steps symptom. Docker/Podman, live proxy-side DNS rebinding, and native macOS/Windows validation remain external.
+
+
+## 2026-12-01 — Provider header allowlist and current CI runner outage
+
+- Current implementation head: `d7477ccae7752e33914ab6760e6f9c9a49e1ea04`.
+- Provider request construction now accepts only a single optional `x-api-key` header for the Semantic Scholar integration. It rejects Host/routing overrides, Authorization, Cookie, Proxy-Authorization, case-variant duplicate API-key names, CRLF/control characters, whitespace, non-ASCII, non-string, empty and oversized values before cache access or network setup. The fixed User-Agent remains client-owned.
+- Two focused regressions cover the rejection boundary and the positive API-key path. The CRLF fixture uses actual Python escape sequences that produce carriage-return/line-feed characters at test runtime.
+- Security Platform CI [#257](https://github.com/Gagan71-71/Project/actions/runs/46765727986) and Research Workspace CI [#361](https://github.com/Gagan71-71/Project/actions/runs/46765727957) were triggered for this head. All six matrix jobs failed within approximately two to three seconds of starting, each with `runner_id=0`, empty `runner_name`, and an empty step list. The job-log endpoints return `BlobNotFound`; no checkout, setup, dependency installation, pytest or build step is recorded. The same runner-allocation symptom affected Security Platform CI [#243](https://github.com/Gagan71-71/Project/actions/runs/46755127030) through attempt 3 and Research Workspace CI [#349](https://github.com/Gagan71-71/Project/actions/runs/46755127012) attempt 2.
+- This is an observed GitHub-hosted runner provisioning failure before workflow execution, not an observed source/test failure. No test pass is claimed for the current head. Further blind retries are not useful until GitHub assigns runners and exposes job steps/logs.
+- The base-branch Research Workspace workflow includes `engineering/codex-backlog-handoff` in its pull-request trigger, and both workflows did trigger on the current PR head. No shared workflow or `GAP_REGISTER.md` was modified.
+
+
+## 2026-12-01 — Durable workspace restore journal and automatic crash recovery
+
+- Replaced the marker-only restore record with a versioned schema-2 journal. Before each file is staged, the journal records its workspace-relative target, unique staging name, optional backup name and original-file identity. After the staged file is fsynced, its device/inode/type identity is durably recorded before any overwrite rename or destination placement.
+- Journal updates use a private same-directory temporary, fsync, descriptor-relative atomic rename and workspace-root fsync. The restore commit point is a durable state=committed journal update after every destination file and containing directory has been fsynced.
+- WorkspaceStore startup, backup creation and restore now inspect a single descriptor-anchored recovery marker. An in_progress journal is rolled back idempotently: only a destination matching the recorded staged inode can be removed, and only a backup matching the recorded original inode can be restored. A committed journal preserves the installed targets and finishes deleting recorded staging/backup files.
+- Recovery validates marker ownership, mode, link count, device, strict schema, duplicate JSON keys, bounded size, normalized paths and generated internal names. Unexpected identities, malformed/legacy markers, multiple markers, missing original data or unsafe filesystem entries fail closed and preserve the marker for operator inspection.
+- Added five adversarial regressions for interrupted overwrite recovery, interrupted new-file placement, committed cleanup, recovery interrupted after relinking the original inode, and preservation of unexpected concurrent replacements.
+- Crash recovery removes transaction files and restores original file contents, but it intentionally does not remove empty directories created before a crash. Same-UID hostile mutation, real power-loss/filesystem-specific durability semantics, native macOS/Windows behavior and actual runtime isolation still require external validation. Existing schema-1 marker-only transactions cannot be safely reconstructed because they contain no inode/backup manifest; they remain fail-closed for manual recovery.
+- The prior provider-header implementation head c5fd55761867ab61e536db47ec06ccf7d1753ab0 did not reach a runner: Security Platform CI #264 and Research Workspace CI #364 each failed all three matrix jobs before runner allocation; their job payloads had no steps or log URLs, and log retrieval returned BlobNotFound. No checkout, dependency installation or pytest result is recorded. This revision awaits a fresh executable CI run; no test pass is claimed.
+
+
+- Commit-boundary failure handling was tightened: once the committed-journal update begins, a journal-write/fsync error no longer enters the in-memory rollback path. The marker is preserved so startup recovery can safely interpret whichever complete journal version survived the atomic replacement. Added a regression that injects a commit-state journal failure, verifies the marker and backup remain, then verifies restart rolls back the in-progress transaction.
+
+
+## 2026-12-02 — Final workspace recovery validation and security handoff
+
+- Latest implementation head: 38d795c382db2e5f4a272ba7f5840bb6bf3a1957. It includes the version-2 durable restore journal, startup/backup/restore recovery, five crash-state regressions and an additional commit-boundary failure regression. The commit-boundary guard preserves the recovery marker if the committed-state journal update fails, allowing startup to interpret the last complete journal version rather than performing an unsafe in-memory rollback.
+- Security Platform CI pull-request run #273, Research Workspace CI pull-request run #371, and Security Platform CI push run #271 all failed before runner allocation. All nine Python 3.11/3.12/3.13 matrix jobs reported runner_id=0, an empty runner_name and zero steps. The job-log endpoint for Security Platform job 143102911881 returned HTTP 404 BlobNotFound. No checkout, dependency installation, pytest, compilation or wheel build ran. No pass is claimed for this head.
+- The workflows were triggered: Security Platform CI has push and pull_request triggers for this branch/base, and the base Research Workspace workflow includes engineering/codex-backlog-handoff. This is not a missing-path or missing-trigger condition; the blocker is GitHub-hosted runner provisioning before the first step.
+- The current GAP_REGISTER still leaves G-08/G-24 open pending enforced proxy-side public-destination and connection-time DNS pinning; G-13/G-18/G-23/G-28 require native Windows/macOS validation; G-17/G-25 require actual Docker/Podman runtime evidence; G-15 requires live model/prompt-injection evaluation. G-16's local copy and child-process credential boundaries are improved, with the remaining host-source race requiring a quiescent source and review. G-20 is closed.
+- No additional safe bounded source-only security change was justified by the current register without the missing proxy, container, native-platform or live-model infrastructure. The remaining work is external validation and the GitHub runner outage. The security automation is paused pending access to those validation environments and functioning hosted runners.
