@@ -722,7 +722,11 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
                 path_info.st_dev, path_info.st_ino
             ):
                 raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
-        cidfile = os.path.join(control_home, "container.id")
+        # Resolve the cidfile relative to the inherited directory descriptor.
+        # On macOS /dev/fd/N works as cwd but is not reliably traversable as
+        # /dev/fd/N/container.id. Relative resolution stays anchored to the open
+        # directory and never reopens the mutable output pathname.
+        cidfile = "container.id"
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
         runtime_env = dict(run_kwargs.get("env") or {})
