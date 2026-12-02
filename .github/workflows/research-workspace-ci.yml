@@ -19,10 +19,6 @@ on:
 permissions:
   contents: read
 
-# Automation branches are validated by pull_request events rather than a second
-# push-triggered matrix. This avoids duplicate three-version browser runs for each
-# PR update. Direct pushes to main remain covered by the push trigger.
-# Include the head repository to avoid collisions with same-named fork branches.
 concurrency:
   group: research-workspace-ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
@@ -30,8 +26,8 @@ concurrency:
 jobs:
   python-tests:
     name: Python ${{ matrix.python-version }} regression
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -50,8 +46,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr
+          if ! command -v tesseract >/dev/null 2>&1; then
+            if command -v brew >/dev/null 2>&1; then
+              brew install tesseract
+            else
+              echo "Tesseract is required but neither tesseract nor Homebrew is available."
+              exit 1
+            fi
+          fi
       - name: Run full regression suite
         env:
           DISABLE_EMBEDDINGS: "1"
