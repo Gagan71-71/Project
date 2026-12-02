@@ -44,6 +44,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Keep the self-hosted Mac awake for this job
+        # Run 46931738296 (f0e98c3): the Chromium job ran second on runner "MacBookAir";
+        # "Install project" stalled for 10m18s (20s in the WebKit job) and GitHub
+        # dropped the job with "The self-hosted runner lost communication with the
+        # server" before any test ran, so no log or artifact was ever uploaded.
+        # caffeinate holds idle/system/disk sleep assertions until the job ends; the
+        # runner reaps it with the job's other processes. (-s requires AC power.)
+        run: |
+          mkdir -p "test-results/e2e/${SYCO_E2E_BROWSERS}"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$RUNNER_TEMP/job-start-utc"
+          if command -v caffeinate >/dev/null 2>&1; then
+            nohup caffeinate -i -m -s -t 5400 >/dev/null 2>&1 &
+            echo "$!" > "$RUNNER_TEMP/caffeinate.pid"
+            echo "caffeinate pid $(cat "$RUNNER_TEMP/caffeinate.pid")"
+          else
+            echo "caffeinate not available; host sleep is not prevented"
+          fi
+          pmset -g batt 2>/dev/null | tee "test-results/e2e/${SYCO_E2E_BROWSERS}/power-at-start.txt" || true
       - name: Set up Python 3.12 with Homebrew
         run: |
           formula="python@3.12"
@@ -58,9 +76,12 @@ jobs:
           "$RUNNER_TEMP/python-venv/bin/python" --version
 
       - name: Install project
+        # Bounded network waits: a stalled index connection now fails this step with
+        # a readable pip error instead of hanging silently.
+        timeout-minutes: 15
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+          python -m pip install --timeout 60 --retries 5 --upgrade pip
+          python -m pip install --timeout 60 --retries 5 -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
 
       - name: Install Playwright ${{ matrix.browser }}
         run: |
@@ -98,6 +119,20 @@ jobs:
                     f"**time** {suite.get('time')}s")
           PY
 
+      - name: Record host sleep/wake and power events during the job
+        if: always()
+        run: |
+          out="test-results/e2e/${SYCO_E2E_BROWSERS}/host-power-events.txt"
+          start="$(cat "$RUNNER_TEMP/job-start-utc" 2>/dev/null || true)"
+          {
+            echo "job start (UTC): ${start:-unknown}"
+            echo "--- pmset -g batt"; pmset -g batt 2>&1 || true
+            echo "--- pmset -g assertions (caffeinate should be listed)"; pmset -g assertions 2>&1 | grep -iE "caffeinate|PreventUserIdle|PreventSystemSleep" || true
+            echo "--- pmset -g log: Sleep/Wake/DarkWake entries (last 40)"
+            pmset -g log 2>/dev/null | grep -E " (Sleep|Wake|DarkWake|Assertions) " | tail -40 || true
+          } > "$out" 2>&1
+          cat "$out"
+
       - name: Upload screenshots, traces, diagnostics and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -106,3 +141,10 @@ jobs:
           path: test-results/e2e/${{ matrix.browser }}/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Release keep-awake assertion
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/caffeinate.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/caffeinate.pid")" 2>/dev/null || true
+          fi
