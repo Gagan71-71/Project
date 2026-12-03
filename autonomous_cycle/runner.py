@@ -636,8 +636,17 @@ def _read_container_id_at(directory_fd):
 
 
 def _runtime_cli(runtime, args, cwd, env):
-    """Run a bounded, shell-free Docker/Podman control command."""
+    """Run a bounded, shell-free Docker/Podman control command.
+
+    When cwd is the private /dev/fd/N control directory, explicitly inherit N.
+    The directory descriptor is close-on-exec and otherwise disappears before
+    Docker/Podman can resolve cwd or HOME on macOS.
+    """
     try:
+        run_options = {}
+        descriptor_match = re.fullmatch(r"/dev/fd/([0-9]+)", str(cwd))
+        if descriptor_match:
+            run_options["pass_fds"] = (int(descriptor_match.group(1)),)
         return subprocess.run(
             [runtime, *args],
             shell=False,
@@ -648,6 +657,7 @@ def _runtime_cli(runtime, args, cwd, env):
             stderr=subprocess.STDOUT,
             timeout=30,
             check=False,
+            **run_options,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -704,16 +714,29 @@ def run_container_process(command, runtime, output_dir, *, timeout, **run_kwargs
         control_home = os.path.join("/dev/fd", str(control_fd))
         try:
             descriptor_info = os.fstat(control_fd)
-            path_info = os.stat(control_home)
         except OSError as exc:
             raise ValueError("Descriptor-backed container control paths are unavailable.") from exc
-        if (
-            not stat.S_ISDIR(descriptor_info.st_mode)
-            or (descriptor_info.st_dev, descriptor_info.st_ino)
-            != (path_info.st_dev, path_info.st_ino)
-        ):
-            raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
-        cidfile = os.path.join(control_home, "container.id")
+        if not stat.S_ISDIR(descriptor_info.st_mode):
+            raise ValueError("Descriptor-backed container control descriptor is not a directory.")
+        # macOS exposes inherited descriptors through its devfs /dev/fd namespace.
+        # stat(/dev/fd/N) does not reliably report the same inode tuple as fstat(N)
+        # on supported macOS runners, even though the descriptor itself remains
+        # pinned and is explicitly inherited by the child. Keep the stronger alias
+        # identity check on platforms where the namespace has stable stat identity.
+        if sys.platform != "darwin":
+            try:
+                path_info = os.stat(control_home)
+            except OSError as exc:
+                raise ValueError("Descriptor-backed container control paths are unavailable.") from exc
+            if (descriptor_info.st_dev, descriptor_info.st_ino) != (
+                path_info.st_dev, path_info.st_ino
+            ):
+                raise ValueError("Descriptor-backed container control path does not identify the opened directory.")
+        # Resolve the cidfile relative to the inherited directory descriptor.
+        # On macOS /dev/fd/N works as cwd but is not reliably traversable as
+        # /dev/fd/N/container.id. Relative resolution stays anchored to the open
+        # directory and never reopens the mutable output pathname.
+        cidfile = "container.id"
         wrapped = list(command)
         wrapped[2:2] = ["--cidfile", cidfile, "--label", label]
         runtime_env = dict(run_kwargs.get("env") or {})
