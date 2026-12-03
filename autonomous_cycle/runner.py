@@ -636,8 +636,17 @@ def _read_container_id_at(directory_fd):
 
 
 def _runtime_cli(runtime, args, cwd, env):
-    """Run a bounded, shell-free Docker/Podman control command."""
+    """Run a bounded, shell-free Docker/Podman control command.
+
+    When cwd is the private /dev/fd/N control directory, explicitly inherit N.
+    The directory descriptor is close-on-exec and otherwise disappears before
+    Docker/Podman can resolve cwd or HOME on macOS.
+    """
     try:
+        run_options = {}
+        descriptor_match = re.fullmatch(r"/dev/fd/([0-9]+)", str(cwd))
+        if descriptor_match:
+            run_options["pass_fds"] = (int(descriptor_match.group(1)),)
         return subprocess.run(
             [runtime, *args],
             shell=False,
@@ -648,6 +657,7 @@ def _runtime_cli(runtime, args, cwd, env):
             stderr=subprocess.STDOUT,
             timeout=30,
             check=False,
+            **run_options,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
