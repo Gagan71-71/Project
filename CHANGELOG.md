@@ -216,3 +216,8 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
 - Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
 - Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## 2026-12-03 — Descriptor inheritance for timeout cleanup
+- Fixed runtime cleanup subprocesses to inherit the private `/dev/fd/N` directory descriptor via `pass_fds`, preserving descriptor-backed cwd/HOME access on macOS.
+- Validated the defect from Security Platform CI logs across Python 3.11, 3.12 and 3.13; fresh post-fix CI is pending.
