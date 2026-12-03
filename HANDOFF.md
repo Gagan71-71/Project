@@ -159,3 +159,10 @@ Managed egress enforcement is implemented across outbound application clients an
 - Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
 - Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
 - Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## CI recovery update — 2026-12-03
+- Latest examined PR head `60b07426d49d99af7db457ea6db9df315d469bca` had Security Platform CI run `47027845273` fail on Python 3.11/3.12/3.13: 767 passed, 1 failed, 27 skipped, 33 subtests passed per environment.
+- Failure: `test_timed_out_container_is_killed_and_cleanup_is_verified` detected that timeout cleanup subprocess calls omitted `pass_fds` while using `/dev/fd/N` as cwd. The private directory descriptor was opened close-on-exec and was not inherited by cleanup commands.
+- Fix: `_runtime_cli` now explicitly inherits the numeric descriptor for an exact `/dev/fd/N` cwd. Existing regression assertions cover the run/inspect/kill subprocess path.
+- Research Workspace CI on this head was cancelled/queued during concurrency replacement; Browser E2E remained queued. No complete green validation exists. Re-run all required checks on the corrected head before release.
