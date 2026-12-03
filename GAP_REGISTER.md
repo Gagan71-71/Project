@@ -154,3 +154,7 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
 - Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
 - Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## CI follow-up — 2026-12-03
+- G-XX: Runtime cleanup subprocesses must inherit the private descriptor used as `/dev/fd/N` cwd. The Security Platform Python 3.11/3.12/3.13 runs exposed missing `pass_fds` propagation. Corrected `_runtime_cli`; regression coverage is the existing timeout cleanup test. Closure awaits fresh CI on the corrected commit.
