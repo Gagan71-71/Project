@@ -233,3 +233,9 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
 - Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
 - Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## CI follow-up — 2026-12-03
+- Security Platform CI exposed missing descriptor inheritance in `_runtime_cli` during timeout cleanup on all three supported Python versions.
+- `_runtime_cli` now passes the descriptor encoded by an exact `/dev/fd/N` cwd. Existing regression coverage verifies descriptor availability in the fake runtime subprocess calls.
+- The correction is committed separately; do not mark this issue closed until the new commit passes the full required matrix.
