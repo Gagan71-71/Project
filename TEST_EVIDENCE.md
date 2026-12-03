@@ -281,3 +281,10 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
 - Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
 - Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## CI regression follow-up — 2026-12-03
+- Security Platform CI run `47027845273` failed on Python 3.11, 3.12 and 3.13 at `test_timed_out_container_is_killed_and_cleanup_is_verified` (`KeyError: 'pass_fds'`); each environment reported 767 passed, 1 failed, 27 skipped and 33 subtests passed.
+- Root cause: timeout cleanup invokes the runtime CLI with `/dev/fd/N` as its working directory, but `_runtime_cli` did not pass the close-on-exec directory descriptor to the child process. This both contradicted the regression assertion and prevented reliable descriptor-backed cleanup on macOS.
+- Correction: `_runtime_cli` now recognizes the exact `/dev/fd/N` cwd form and explicitly supplies that descriptor through `pass_fds`; ordinary cwd values retain the prior subprocess options.
+- The existing timeout/cleanup regression asserts descriptor inheritance for run, inspect and kill subprocess calls. Fresh full-matrix validation is pending; no pass is claimed for this correction yet.
