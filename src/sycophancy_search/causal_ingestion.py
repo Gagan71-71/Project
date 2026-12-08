@@ -187,3 +187,11 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
             "No claim is considered causal proof solely because an extractor assigned direct_causal.",
         ],
     }
+
+
+def ingest_pdf_causal_evidence(client: Any, pdf_path: str, paper_id: str,
+                               *, model_name: str | None = None) -> dict[str, Any]:
+    """Extract PDF pages locally, then run the quote-validated causal ingestion pass."""
+    from .evidence_pipeline import extract_pdf_pages
+    pages = extract_pdf_pages(pdf_path)
+    return extract_causal_propositions(client, pages, paper_id, model_name=model_name)
