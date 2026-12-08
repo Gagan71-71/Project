@@ -25,6 +25,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  causal-slice-tests:
+    name: Causal retrieval focused tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: Run causal retrieval focused regression
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          python -m pytest -q tests/test_causal_propositions.py tests/test_causal_ingestion.py tests/test_ranker.py tests/test_engine.py
+      - name: Compile causal modules
+        run: python -m compileall -q src/sycophancy_search/causal_propositions.py src/sycophancy_search/causal_ingestion.py src/sycophancy_search/ranker.py src/sycophancy_search/engine.py
+
   python-tests:
     name: Python ${{ matrix.python-version }} regression
     runs-on: [self-hosted, macOS, ARM64]
