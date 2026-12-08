@@ -30,3 +30,13 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(result["engine_version"], "2.6.4-dev")
 
 if __name__ == "__main__": unittest.main()
+
+
+def test_candidate_search_text_includes_validated_causal_propositions():
+    from sycophancy_search.engine import _candidate_search_text
+    text = _candidate_search_text({
+        "title": "Paper title",
+        "abstract": "Abstract about sleep.",
+        "causal_propositions": [{"normalized_text": "Caffeine intake disrupts sleep cycles."}],
+    })
+    assert "Caffeine intake disrupts sleep cycles." in text
