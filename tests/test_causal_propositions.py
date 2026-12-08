@@ -1,0 +1,113 @@
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from sycophancy_search.causal_propositions import (
+    CausalProposition, EvidenceTier, RelationshipType, SourceSpan, StudyProfile,
+    causal_query_alignment, classify_relationship_text, compare_study_context,
+    gatekeeper_payload, study_profile_features, validate_gatekeeper_assessment,
+    validate_proposition, validate_source_span,
+)
+
+
+def proposition(cause="caffeine", effect="insomnia", quote="Caffeine intake directly disrupts sleep cycles.",
+                relationship="disrupts", kind=RelationshipType.DIRECT_CAUSAL):
+    source = SourceSpan("doi:10.1000/example", "results", quote)
+    return CausalProposition("cp-1", cause, relationship, effect,
+        f"{cause} {relationship} {effect}", kind, EvidenceTier.STRONG_EMPIRICAL, source)
+
+
+def test_exact_quote_and_provenance_are_verified():
+    text = "Background. Caffeine intake directly disrupts sleep cycles. Limitations follow."
+    p = proposition()
+    result = validate_proposition(p, text)
+    assert result["valid"] is True
+    assert result["source_validation"]["char_start"] == text.index(p.source.quote)
+
+
+def test_hallucinated_or_mismatched_quote_is_rejected():
+    p = proposition(quote="Caffeine cures insomnia.")
+    assert validate_proposition(p, "Caffeine intake directly disrupts sleep cycles.")["valid"] is False
+
+
+def test_offset_mismatch_is_rejected():
+    text = "A causes B."
+    span = SourceSpan("paper-1", "results", "A causes B.", char_start=1, char_end=12)
+    assert validate_source_span(span, text)["reason"] == "char_start_mismatch"
+
+
+def test_source_hash_mismatch_is_rejected():
+    text = "A causes B."
+    span = SourceSpan("paper-1", "results", text, source_sha256="0" * 64)
+    p = CausalProposition("p1", "A", "causes", "B", "A causes B",
+        RelationshipType.DIRECT_CAUSAL, EvidenceTier.STRONG_EMPIRICAL, span)
+    assert "source_sha256_mismatch" in validate_proposition(p, text)["errors"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Caffeine intake causes insomnia.", "direct_causal"),
+    ("Caffeine intake was associated with insomnia.", "association_correlation"),
+    ("Caffeine did not cause insomnia.", "null_no_effect"),
+    ("Caffeine may potentially contribute to insomnia.", "hypothesis_speculation"),
+    ("Reverse causation cannot be ruled out.", "reverse_direction"),
+    ("The paper discusses sleep and caffeine.", "insufficient_or_ambiguous"),
+])
+def test_relationship_lexical_triage_is_conservative(text, expected):
+    result = classify_relationship_text(text)
+    assert result["relationship_type"] == expected
+    assert result["requires_gatekeeper"] is True
+
+
+def test_directional_alignment_catches_reverse_causality():
+    forward = proposition()
+    reverse = proposition(cause="insomnia", effect="caffeine",
+                          quote="Insomnia triggers increased caffeine consumption.",
+                          relationship="triggers", kind=RelationshipType.REVERSE_DIRECTION)
+    assert causal_query_alignment("caffeine", "insomnia", forward)["stance"] == "direction_aligned"
+    assert causal_query_alignment("caffeine", "insomnia", reverse)["stance"] == "reverse_direction"
+
+
+def test_study_profile_preserves_unknowns_instead_of_inventing():
+    features = study_profile_features(StudyProfile(sample_size=2400, study_design="RCT"))
+    assert features["sample_size"] == 2400
+    assert features["geographic_scope"] == "unknown"
+    assert features["external_validation"] == "unknown"
+    assert "not_a_validated_quality_score" in features["assessment_status"]
+
+
+def test_study_context_comparison_marks_missing_fields_unknown():
+    a = StudyProfile(study_design="RCT", population="adults", outcome="insomnia")
+    b = StudyProfile(study_design="RCT", population="adults", outcome="sleep duration")
+    result = compare_study_context(a, b)
+    assert result["status"] == "context_differs"
+    assert any(x["dimension"] == "outcome" for x in result["differences"])
+    assert "comparator" in result["unknown_dimensions"]
+
+
+def test_gatekeeper_packet_includes_global_context_and_no_overrejection_policy():
+    p = proposition()
+    packet = gatekeeper_payload(p, StudyProfile(sample_size=2400, study_design="RCT"),
+        "Local results paragraph", "Abstract and limitations anchor",
+        "Assess clinical meaning of sleep outcomes in context.")
+    assert packet["global_anchor"] == "Abstract and limitations anchor"
+    assert any("percentage has no universal" in x for x in packet["policy"])
+    assert "confounding_and_alternative_explanations" in packet["required_checks"]
+
+
+def test_gatekeeper_output_schema_is_strict():
+    good = {
+        "relationship_type": "association_correlation",
+        "evidence_tier": "tier_3_correlational_exploratory",
+        "hedging_detected": True, "negation_detected": False,
+        "reverse_direction_detected": False, "statistical_anchors": ["p=0.02"],
+        "caveats": ["observational design"], "reasoning": "Association only."
+    }
+    parsed = validate_gatekeeper_assessment(good)
+    assert parsed.relationship_type == RelationshipType.ASSOCIATION
+    with pytest.raises(ValueError, match="missing required"):
+        validate_gatekeeper_assessment({"relationship_type": "direct_causal"})
+    with pytest.raises(ValueError, match="must be boolean"):
+        validate_gatekeeper_assessment({**good, "hedging_detected": "false"})
