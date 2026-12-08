@@ -1,0 +1,112 @@
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from sycophancy_search.causal_ingestion import extract_causal_propositions
+
+
+class FakeClient:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def complete_json(self, system, payload):
+        self.calls.append((system, payload))
+        return self.response
+
+
+def base_response():
+    return {
+        "global_anchor": {
+            "study_design": {"value": "Randomized controlled trial", "evidence": [
+                {"evidence_id": "page-1", "quote": "We conducted a randomized controlled trial."}]},
+            "sample_size": {"value": 2400, "evidence": [
+                {"evidence_id": "page-1", "quote": "The trial enrolled 2,400 adults."}]},
+            "geographic_scope": {"value": None, "evidence": []},
+            "external_validation": {"value": None, "evidence": []},
+            "population": {"value": "Adults aged 18-45", "evidence": [
+                {"evidence_id": "page-1", "quote": "Participants were adults aged 18-45."}]},
+            "main_conclusion": {"value": "Caffeine intake disrupted sleep cycles.", "evidence": [
+                {"evidence_id": "page-1", "quote": "Caffeine intake directly disrupted sleep cycles."}]},
+            "limitations": {"value": "Older adults were not studied.", "evidence": [
+                {"evidence_id": "page-1", "quote": "Adults over 45 were not included."}]}
+        },
+        "causal_propositions": [{
+            "cause": "Caffeine intake", "relationship": "disrupts", "effect": "sleep cycles",
+            "proposition": "Caffeine intake disrupts sleep cycles.",
+            "relationship_type": "direct_causal", "evidence_tier": "tier_2_strong_empirical",
+            "evidence_id": "page-1", "exact_quote": "Caffeine intake directly disrupted sleep cycles.",
+            "caveats": ["Adults aged 18-45 only"]
+        }]
+    }
+
+
+def test_ingestion_accepts_only_exactly_grounded_propositions_and_anchor():
+    client = FakeClient(base_response())
+    page = {"evidence_id": "page-1", "page": 4, "section": "Results",
+            "text": ("We conducted a randomized controlled trial. The trial enrolled 2,400 adults. "
+                     "Participants were adults aged 18-45. Caffeine intake directly disrupted sleep cycles. "
+                     "Adults over 45 were not included.")}
+    result = extract_causal_propositions(client, [page], "doi:10.1000/test", model_name="test-model")
+    assert len(result["causal_propositions"]) == 1
+    claim = result["causal_propositions"][0]
+    assert claim["page"] == 4 and claim["section"] == "Results"
+    assert page["text"][claim["char_start"]:claim["char_end"]] == claim["exact_quote"]
+    assert result["global_anchor"]["sample_size"]["value"] == 2400
+    assert result["global_anchor"]["external_validation"] is None
+    assert client.calls[0][1]["pages"][0]["evidence_id"] == "page-1"
+
+
+def test_ingestion_rejects_hallucinated_quote_and_unknown_evidence_id():
+    response = base_response()
+    response["causal_propositions"].append({
+        **response["causal_propositions"][0],
+        "evidence_id": "not-a-source",
+        "exact_quote": "Caffeine cures every sleep disorder."
+    })
+    client = FakeClient(response)
+    page = {"evidence_id": "page-1", "page": 1, "section": "Results",
+            "text": "Caffeine intake directly disrupted sleep cycles."}
+    result = extract_causal_propositions(client, [page], "paper-1")
+    assert len(result["causal_propositions"]) == 1
+    assert len(result["rejected_claims"]) == 1
+    assert result["rejected_claims"][0]["reason"] == "missing_or_unknown_evidence"
+
+
+def test_ingestion_rejects_nonverbatim_claim_even_when_id_is_valid():
+    response = base_response()
+    response["causal_propositions"][0]["exact_quote"] = "Caffeine completely cures insomnia."
+    client = FakeClient(response)
+    page = {"evidence_id": "page-1", "page": 1, "section": "Results",
+            "text": "Caffeine intake directly disrupted sleep cycles."}
+    result = extract_causal_propositions(client, [page], "paper-1")
+    assert result["causal_propositions"] == []
+    assert result["rejected_claims"][0]["reason"] == "exact_quote_not_found"
+
+
+def test_ingestion_rejects_global_anchor_without_matching_source_quote():
+    response = base_response()
+    response["global_anchor"]["sample_size"]["evidence"] = [
+        {"evidence_id": "page-1", "quote": "The trial enrolled 99,999 adults."}]
+    client = FakeClient(response)
+    page = {"evidence_id": "page-1", "page": 1, "section": "Methods",
+            "text": "The trial enrolled 2,400 adults."}
+    result = extract_causal_propositions(client, [page], "paper-1")
+    assert result["global_anchor"]["sample_size"] is None
+    assert "sample_size" in result["rejected_global_anchor_fields"]
+
+
+def test_duplicate_evidence_ids_and_empty_pages_fail_closed():
+    client = FakeClient(base_response())
+    page = {"evidence_id": "dup", "page": 1, "section": "Results", "text": "Some source text."}
+    try:
+        extract_causal_propositions(client, [page, page], "paper-1")
+        assert False, "duplicate IDs should fail"
+    except ValueError as exc:
+        assert "unique" in str(exc)
+    try:
+        extract_causal_propositions(client, [], "paper-1")
+        assert False, "empty page list should fail"
+    except ValueError as exc:
+        assert "No source page text" in str(exc)
