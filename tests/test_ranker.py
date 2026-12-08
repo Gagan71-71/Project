@@ -91,3 +91,11 @@ def test_no_directional_boost_from_shared_keywords_without_claims():
     scored = score_papers([base], "Does caffeine cause insomnia?")
     assert scored[0]["causal_alignment_status"] == "no_structured_directional_match"
     assert scored[0]["causal_alignment_score"] == 0
+
+
+def test_propositions_are_included_in_bm25_search_text():
+    from sycophancy_search.ranker import bm25_scores
+    paper = {"title": "A study", "abstract": "An unrelated abstract about nutrition.",
+             "causal_propositions": [{"normalized_text": "Caffeine intake disrupts sleep cycles."}]}
+    scores = bm25_scores("caffeine disrupts sleep", [paper])
+    assert len(scores) == 1 and scores[0] > 0
