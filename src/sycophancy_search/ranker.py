@@ -10,6 +10,7 @@ import re
 from collections import Counter
 from .text import tokenize, normalize, phrases_in, domain_signals, CORE_TERMS, STRONG_AI_TERMS
 from .strict_screen import screen_paper
+from .causal_propositions import causal_claim_alignment_score
 
 def _paper_text(p):
     return " ".join(str(x or "") for x in (
@@ -78,6 +79,11 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         score = lexical + min(12, title_match * 2.0) + (20 if exact_syc else 0)
         score += min(12, ai_count * 1.5) + min(8, core_count * 0.8)
         score += min(5, len(phrase_hits)) + semantic + rerank + _quality(p)
+        # Directional causal relevance is a separate signal. It only activates
+        # when structured propositions have passed ingestion validation.
+        causal_alignment = causal_claim_alignment_score(query, p.get("causal_propositions") or [])
+        causal_component = 8.0 * causal_alignment["score"]
+        score += causal_component
         if off_count and not strong_ai:
             score -= min(30, off_count * 6)
         score = max(0.0, min(100.0, score))
@@ -93,6 +99,10 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         if phrase_hits: reasons.append("phrase matches: " + ", ".join(phrase_hits[:4]))
         if semantic_scores[i]: reasons.append("semantic similarity signal")
         if rerank_scores[i]: reasons.append("cross-encoder relevance signal")
+        if causal_alignment["status"] == "direction_aligned":
+            reasons.append("validated causal proposition matches requested direction")
+        elif causal_alignment["status"] == "reverse_direction_only":
+            reasons.append("structured causal propositions describe reverse direction")
         if off_terms: reasons.append("off-domain signals: " + ", ".join(off_terms[:5]))
         strict = screen_paper(p, query)
         if "sycoph" in str(query).lower():
@@ -124,6 +134,10 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
                  screen_evidence=strict["screen_evidence"], has_abstract=strict["has_abstract"],
                  bm25_score=round(bm[i], 4), semantic_score=round(float(semantic_scores[i]), 4),
                  reranker_score=round(float(rerank_scores[i]), 4),
+                 causal_alignment_score=round(causal_component, 4),
+                 causal_alignment_status=causal_alignment["status"],
+                 causal_alignment_claim_ids=causal_alignment["matched_claim_ids"],
+                 reverse_direction_claim_ids=causal_alignment["reverse_claim_ids"],
                  explanation="; ".join(reasons) or "limited lexical/domain evidence",
                  content_words=" ".join(dict.fromkeys(tokenize(title + " " + abstract)))[:500],
                  ai_signals=";".join(ai_terms), off_topic_signals=";".join(off_terms))
