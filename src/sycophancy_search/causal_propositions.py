@@ -299,3 +299,60 @@ def validate_gatekeeper_assessment(data: dict[str, Any]) -> GatekeeperAssessment
         data["negation_detected"], data["reverse_direction_detected"],
         tuple(data["statistical_anchors"]), tuple(data["caveats"]), data["reasoning"],
         data.get("model_name"))
+
+
+def parse_causal_query(query: str) -> dict[str, str] | None:
+    """Parse a deliberately narrow, explicit directional query form.
+
+    Ambiguous natural-language questions return None and receive no deterministic
+    directional boost; the cross-encoder/LLM path remains responsible for them.
+    """
+    value = re.sub(r"\\s+", " ", str(query or "")).strip().rstrip("? .!")
+    pattern = re.compile(
+        r"^(?:does|do|did|can|could|will|would)\\s+(.+?)\\s+"
+        r"(cause|causes|caused|induce|induces|trigger|triggers|lead to|leads to|"
+        r"result in|results in|increase|increases|reduce|reduces|prevent|prevents)\\s+(.+)$",
+        re.IGNORECASE,
+    )
+    match = pattern.match(value)
+    if not match:
+        return None
+    cause, predicate, effect = (x.strip(" \\t,;:") for x in match.groups())
+    if not cause or not effect:
+        return None
+    return {"cause": cause, "relationship": predicate.lower(), "effect": effect}
+
+
+def causal_claim_alignment_score(query: str, claims: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Score only explicit structured claims; never infer a causal edge from keywords."""
+    parsed = parse_causal_query(query)
+    if not parsed:
+        return {"score": 0.0, "status": "query_not_explicitly_directional",
+                "matched_claim_ids": [], "reverse_claim_ids": []}
+    q_cause = re.sub(r"[^a-z0-9]+", " ", parsed["cause"].casefold()).strip()
+    q_effect = re.sub(r"[^a-z0-9]+", " ", parsed["effect"].casefold()).strip()
+    matched, reversed_ids = [], []
+    for index, claim in enumerate(claims or []):
+        if not isinstance(claim, dict):
+            continue
+        cause = re.sub(r"[^a-z0-9]+", " ", str(claim.get("cause") or "").casefold()).strip()
+        effect = re.sub(r"[^a-z0-9]+", " ", str(claim.get("effect") or "").casefold()).strip()
+        if not cause or not effect:
+            continue
+        forward = (cause == q_cause or cause in q_cause or q_cause in cause) and (
+            effect == q_effect or effect in q_effect or q_effect in effect)
+        reverse = (effect == q_cause or effect in q_cause or q_cause in effect) and (
+            cause == q_effect or cause in q_effect or q_effect in cause)
+        claim_id = str(claim.get("proposition_id") or claim.get("claim_id") or index)
+        if forward and not reverse:
+            matched.append(claim_id)
+        elif reverse and not forward:
+            reversed_ids.append(claim_id)
+    if matched:
+        return {"score": 1.0, "status": "direction_aligned",
+                "matched_claim_ids": matched, "reverse_claim_ids": reversed_ids}
+    if reversed_ids:
+        return {"score": -1.0, "status": "reverse_direction_only",
+                "matched_claim_ids": [], "reverse_claim_ids": reversed_ids}
+    return {"score": 0.0, "status": "no_structured_directional_match",
+            "matched_claim_ids": [], "reverse_claim_ids": []}
