@@ -111,7 +111,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         else:
             # Generic topics must not inherit sycophancy/AI-specific score boosts.
             generic_score = min(100.0, lexical * 2.0 + min(25.0, title_match * 8.0)
-                                + semantic + rerank + min(5.0, _quality(p)))
+                                + semantic + rerank + causal_component + min(5.0, _quality(p)))
             calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
         band = strict["strict_relevance_label"]
         # A discovery dimension or citation count cannot promote a paper into
