@@ -111,3 +111,22 @@ def test_gatekeeper_output_schema_is_strict():
         validate_gatekeeper_assessment({"relationship_type": "direct_causal"})
     with pytest.raises(ValueError, match="must be boolean"):
         validate_gatekeeper_assessment({**good, "hedging_detected": "false"})
+
+
+def test_explicit_causal_query_parser_is_narrow_and_directional():
+    from sycophancy_search.causal_propositions import parse_causal_query
+    parsed = parse_causal_query("Does caffeine cause insomnia?")
+    assert parsed == {"cause": "caffeine", "relationship": "cause", "effect": "insomnia"}
+    assert parse_causal_query("What is the relationship between caffeine and insomnia?") is None
+
+
+def test_structured_claim_alignment_never_uses_keyword_cooccurrence():
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+    aligned = causal_claim_alignment_score("Does caffeine cause insomnia?", [
+        {"proposition_id": "a", "cause": "caffeine", "effect": "insomnia"}])
+    reverse = causal_claim_alignment_score("Does caffeine cause insomnia?", [
+        {"proposition_id": "b", "cause": "insomnia", "effect": "caffeine"}])
+    absent = causal_claim_alignment_score("Does caffeine cause insomnia?", [])
+    assert aligned["status"] == "direction_aligned"
+    assert reverse["status"] == "reverse_direction_only"
+    assert absent["score"] == 0
