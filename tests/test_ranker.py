@@ -64,3 +64,30 @@ class RankerTests(unittest.TestCase):
         self.assertTrue(any(t in terms for t in ["rlhf", "preference", "optimization", "truthfulness"]))
 
 if __name__ == "__main__": unittest.main()
+
+
+def test_structured_causal_proposition_boosts_matching_direction():
+    base = {"title": "Caffeine and sleep outcomes", "abstract": "A study of caffeine and sleep.",
+            "causal_propositions": [{"proposition_id": "p-forward", "cause": "caffeine",
+                                     "effect": "insomnia", "relationship": "causes"}]}
+    scored = score_papers([base], "Does caffeine cause insomnia?")
+    assert scored[0]["causal_alignment_status"] == "direction_aligned"
+    assert scored[0]["causal_alignment_claim_ids"] == ["p-forward"]
+    assert scored[0]["causal_alignment_score"] > 0
+
+
+def test_reverse_direction_is_penalized_not_mistaken_for_support():
+    base = {"title": "Caffeine and sleep outcomes", "abstract": "A study of caffeine and sleep.",
+            "causal_propositions": [{"proposition_id": "p-reverse", "cause": "insomnia",
+                                     "effect": "caffeine consumption", "relationship": "triggers"}]}
+    scored = score_papers([base], "Does caffeine cause insomnia?")
+    assert scored[0]["causal_alignment_status"] == "reverse_direction_only"
+    assert scored[0]["reverse_direction_claim_ids"] == ["p-reverse"]
+    assert scored[0]["causal_alignment_score"] < 0
+
+
+def test_no_directional_boost_from_shared_keywords_without_claims():
+    base = {"title": "Caffeine and insomnia", "abstract": "Caffeine and insomnia are discussed."}
+    scored = score_papers([base], "Does caffeine cause insomnia?")
+    assert scored[0]["causal_alignment_status"] == "no_structured_directional_match"
+    assert scored[0]["causal_alignment_score"] == 0
