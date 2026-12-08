@@ -307,17 +307,17 @@ def parse_causal_query(query: str) -> dict[str, str] | None:
     Ambiguous natural-language questions return None and receive no deterministic
     directional boost; the cross-encoder/LLM path remains responsible for them.
     """
-    value = re.sub(r"\\s+", " ", str(query or "")).strip().rstrip("? .!")
+    value = re.sub(r"\s+", " ", str(query or "")).strip().rstrip("? .!")
     pattern = re.compile(
-        r"^(?:does|do|did|can|could|will|would)\\s+(.+?)\\s+"
+        r"^(?:does|do|did|can|could|will|would)\s+(.+?)\s+"
         r"(cause|causes|caused|induce|induces|trigger|triggers|lead to|leads to|"
-        r"result in|results in|increase|increases|reduce|reduces|prevent|prevents)\\s+(.+)$",
+        r"result in|results in|increase|increases|reduce|reduces|prevent|prevents)\s+(.+)$",
         re.IGNORECASE,
     )
     match = pattern.match(value)
     if not match:
         return None
-    cause, predicate, effect = (x.strip(" \\t,;:") for x in match.groups())
+    cause, predicate, effect = (x.strip(" \t,;:") for x in match.groups())
     if not cause or not effect:
         return None
     return {"cause": cause, "relationship": predicate.lower(), "effect": effect}
