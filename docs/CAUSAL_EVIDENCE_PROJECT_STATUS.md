@@ -48,3 +48,12 @@ No new code, test fixtures, benchmark runs, model calls or scientific validation
 - No forced winner when evidence is mixed or insufficient.
 - No counting multiple passages or overlapping cohorts as independent studies.
 - Preserve papers; qualify individual claims rather than deleting entire sources.
+
+
+## Ollama and continuous engineering loop setup
+
+- Inspected autonomous_cycle and local_research_ops. Existing autonomous cycle supports a configurable isolated coding-agent command and local reports; local_research_ops provides scheduled QA.
+- Confirmed no Ollama-specific client, test-completion event consumer, durable event queue or bounded automatic repair/retest/push loop is established in this branch.
+- Added docs/OLLAMA_CONTINUOUS_ENGINEERING_LOOP.md describing the target event-driven architecture, Ollama integration boundary, scheduler modes, isolation, retry limits and acceptance tests.
+- Runtime implementation, Ollama model selection/health checks, event consumer, repair controller and end-to-end validation remain outstanding.
+- The existing no-network container policy must not be weakened to connect to host Ollama. An explicit, restricted and tested model endpoint path is required.
