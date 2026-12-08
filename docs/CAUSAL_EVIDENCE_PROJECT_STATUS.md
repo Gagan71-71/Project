@@ -1,0 +1,50 @@
+# Causal Evidence Intelligence — Project Status
+
+**As of:** 2026-12-08  
+**GitHub issue:** #17  
+**Implementation branch:** `feature/causal-evidence-intelligence-2026-12-08`  
+**Baseline commit:** `879e6faa4ec05c9c7a5b8f3f57f743b03c583de5` (PR #15 head)  
+**Status:** Specification and benchmark protocol established; implementation not yet started.
+
+## Completed setup
+- Inspected existing evidence pipeline, evidence-intelligence implementation, architecture, test plan, gap register, implementation status, security review and relevant tests.
+- Confirmed existing reusable foundations: source-aware PDF/page chunking, optional local semantic retrieval with TF-IDF fallback, evidence identity/provenance validation, passage-level support/contradiction/neutral/insufficient classification, abstention and independent-paper aggregation safeguards.
+- Created `docs/CAUSAL_EVIDENCE_INTELLIGENCE_SPEC.md`.
+- Created `docs/CAUSAL_EVIDENCE_BENCHMARK_PROTOCOL.md`.
+- Opened GitHub issue #17 to track implementation and acceptance.
+- Created a dedicated feature branch from the current PR #15 head. No existing branch or PR was merged or modified.
+
+## Current verified boundary
+The current code has evidence-classification and contradiction-analysis primitives. It does not yet establish a complete, calibrated causal-analysis workflow with contextual packets, design-specific appraisal, aligned estimands, cohort-overlap handling and independently validated study-level causal synthesis.
+
+No new code, test fixtures, benchmark runs, model calls or scientific validation were performed as part of this setup commit. Historical validation reports are not evidence for the new capability.
+
+## Implementation sequence
+1. Contract and test audit; compatibility map.
+2. Versioned schemas for causal question, study profile, relationship claim, evidence span, assessment and synthesis.
+3. Deterministic validation for direction, exact source spans, evidence IDs and unknown fields.
+4. Context packet assembly across abstract, methods, results and limitations.
+5. Conservative verifier and explicit abstention policy.
+6. Design-specific study appraisal and claim comparability.
+7. Cross-study contradiction versus heterogeneity synthesis.
+8. UI integration and report export.
+9. Synthetic counterfactual/adversarial tests, full regression, security and performance checks.
+10. DOI-held-out expert-adjudicated real-paper evaluation and release review.
+
+## Release boundary
+- Software implementation: not started.
+- Automated tests for the new capability: not run.
+- Existing project regression status: historical only; must be rerun on the feature branch.
+- Synthetic causal benchmark: not run.
+- Real-world scientific validation: not run.
+- External expert validation: not run.
+- Production readiness: not established.
+
+## Non-negotiable scientific guardrails
+- No causal proof from an LLM verdict alone.
+- No universal 19-point study score or arbitrary 5% threshold.
+- No equating p-value, sample size, geography, recency or study label with causal validity.
+- No abstract-only claim that full-text limitations were reviewed.
+- No forced winner when evidence is mixed or insufficient.
+- No counting multiple passages or overlapping cohorts as independent studies.
+- Preserve papers; qualify individual claims rather than deleting entire sources.
