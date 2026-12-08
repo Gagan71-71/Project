@@ -10,6 +10,7 @@ on:
       - engineering/codex-backlog-handoff
       - "integration/**"
       - "automation/**"
+      - "feature/**"
   push:
     branches:
       - "automation/**"
