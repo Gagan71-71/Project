@@ -13,9 +13,16 @@ from .strict_screen import screen_paper
 from .causal_propositions import causal_claim_alignment_score
 
 def _paper_text(p):
+    # Validated propositions are a first-class searchable representation while
+    # original abstract/full text remain in the lexical corpus.
+    propositions = p.get("causal_propositions") or []
+    proposition_text = " ".join(
+        str(item.get("normalized_text") or item.get("proposition") or "")
+        for item in propositions if isinstance(item, dict)
+    )
     return " ".join(str(x or "") for x in (
         p.get("title"), p.get("abstract"), " ".join(p.get("keywords") or []),
-        p.get("full_text"), p.get("venue"), p.get("publication_type")
+        p.get("full_text"), p.get("venue"), p.get("publication_type"), proposition_text
     ))
 
 def bm25_scores(query, papers, k1=1.5, b=0.75):
