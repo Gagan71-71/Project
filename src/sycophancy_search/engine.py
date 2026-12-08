@@ -114,6 +114,17 @@ def _openalex_record(x, source):
             "referenced_works":x.get("referenced_works", []),
             "keywords":[k.get("display_name","") for k in x.get("keywords",[])]}
 
+def _candidate_search_text(paper):
+    """Include validated causal propositions alongside bibliographic text."""
+    propositions = paper.get("causal_propositions") or []
+    proposition_text = " ".join(
+        str(item.get("normalized_text") or item.get("proposition") or "")
+        for item in propositions if isinstance(item, dict)
+    )
+    return (str(paper.get("title") or "") + " " + str(paper.get("abstract") or "") +
+            " " + proposition_text)[:5000]
+
+
 def _semantic_scores(query, papers):
     """Optional local sentence-transformers semantic retrieval; graceful fallback."""
     if os.getenv("DISABLE_EMBEDDINGS","").lower() in ("1","true","yes"): return [0.0]*len(papers)
@@ -122,7 +133,7 @@ def _semantic_scores(query, papers):
         import numpy as np
         model_name = os.getenv("EMBEDDING_MODEL","sentence-transformers/all-MiniLM-L6-v2")
         model = SentenceTransformer(model_name)
-        texts = [(p.get("title","") + " " + p.get("abstract",""))[:5000] for p in papers]
+        texts = [_candidate_search_text(p) for p in papers]
         qv = model.encode([query], normalize_embeddings=True)[0]
         dv = model.encode(texts, normalize_embeddings=True)
         return [max(0.0,float(np.dot(qv,v))) for v in dv]
@@ -136,7 +147,7 @@ def _cross_encoder_scores(query, papers, top_indices=None):
         from sentence_transformers import CrossEncoder
         model = CrossEncoder(os.getenv("RERANKER_MODEL","cross-encoder/ms-marco-MiniLM-L-6-v2"))
         indices = top_indices if top_indices is not None else range(min(30,len(papers)))
-        pairs = [(query, (papers[i].get("title","")+" "+papers[i].get("abstract",""))[:4000]) for i in indices]
+        pairs = [(query, _candidate_search_text(papers[i])[:4000]) for i in indices]
         vals = model.predict(pairs)
         import math
         for i,v in zip(indices, vals):
