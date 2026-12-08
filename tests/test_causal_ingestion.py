@@ -110,3 +110,17 @@ def test_duplicate_evidence_ids_and_empty_pages_fail_closed():
         assert False, "empty page list should fail"
     except ValueError as exc:
         assert "No source page text" in str(exc)
+
+
+def test_pdf_ingestion_entry_point_uses_existing_page_extractor(monkeypatch):
+    import sycophancy_search.evidence_pipeline as evidence_pipeline
+    from sycophancy_search.causal_ingestion import ingest_pdf_causal_evidence
+    monkeypatch.setattr(evidence_pipeline, "extract_pdf_pages", lambda path: [
+        {"page": 2, "section": "Results", "text": "Caffeine intake directly disrupted sleep cycles."}
+    ])
+    response = base_response()
+    response["global_anchor"] = {}
+    client = FakeClient(response)
+    result = ingest_pdf_causal_evidence(client, "/tmp/paper.pdf", "paper-1")
+    assert result["source_page_count"] == 1
+    assert result["causal_propositions"][0]["page"] == 2
