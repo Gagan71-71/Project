@@ -45,6 +45,22 @@ finding should be retained with caveats, not discarded merely for cautious wordi
 """
 
 
+def _derived_evidence_id(paper_id: str, page_number: Any, text: str,
+                         existing: dict[str, Any]) -> str:
+    """Deterministic ID for a page that arrived without one (e.g. raw PDF extraction).
+
+    A positive integer page number yields the short, citable ID ``page-N`` that the
+    model is shown and must echo back. If that ID is already taken (several chunks
+    from one page) or the page number is missing, fall back to a content hash so IDs
+    stay unique and stable across runs.
+    """
+    if isinstance(page_number, int) and not isinstance(page_number, bool) and page_number > 0:
+        candidate = f"page-{page_number}"
+        if candidate not in existing:
+            return candidate
+    return hashlib.sha256(f"{paper_id}|{page_number}|{text}".encode()).hexdigest()[:20]
+
+
 def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
                                 paper_id: str, *, model_name: str | None = None) -> dict[str, Any]:
     """Call a configured model client and validate every returned source quotation.
@@ -63,8 +79,11 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
         text = page.get("text")
         if not isinstance(text, str) or not text.strip():
             continue
-        evidence_id = str(page.get("evidence_id") or page.get("chunk_id") or
-                          hashlib.sha256(f"{paper_id}|{page.get('page')}|{text}".encode()).hexdigest()[:20])
+        explicit_id = page.get("evidence_id") or page.get("chunk_id")
+        if explicit_id:
+            evidence_id = str(explicit_id)
+        else:
+            evidence_id = _derived_evidence_id(paper_id, page.get("page"), text, page_lookup)
         if evidence_id in page_lookup:
             raise ValueError("evidence IDs must be unique within a paper")
         source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
