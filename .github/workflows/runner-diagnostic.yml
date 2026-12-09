@@ -1,0 +1,30 @@
+name: Runner Diagnostic
+
+# Minimal proof that a GitHub-hosted runner is allocated and a shell command runs.
+# Costs well under a minute. Run it before any heavier suite after a billing or
+# policy change.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "ci/**"
+    paths:
+      - ".github/workflows/runner-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  hello:
+    name: Hosted runner executes a shell command
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Print runner identity
+        run: |
+          echo "runner_name=${RUNNER_NAME}"
+          echo "runner_os=${RUNNER_OS} arch=${RUNNER_ARCH}"
+          echo "event=${GITHUB_EVENT_NAME} ref=${GITHUB_REF} sha=${GITHUB_SHA}"
+          uname -a
+          python3 --version
+          echo "RUNNER_DIAGNOSTIC_OK"
