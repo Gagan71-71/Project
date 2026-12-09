@@ -288,3 +288,11 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Root cause: timeout cleanup invokes the runtime CLI with `/dev/fd/N` as its working directory, but `_runtime_cli` did not pass the close-on-exec directory descriptor to the child process. This both contradicted the regression assertion and prevented reliable descriptor-backed cleanup on macOS.
 - Correction: `_runtime_cli` now recognizes the exact `/dev/fd/N` cwd form and explicitly supplies that descriptor through `pass_fds`; ordinary cwd values retain the prior subprocess options.
 - The existing timeout/cleanup regression asserts descriptor inheritance for run, inspect and kill subprocess calls. Fresh full-matrix validation is pending; no pass is claimed for this correction yet.
+
+
+## Causal study-level synthesis — 2026-12-09
+
+- Added `tests/test_causal_study_synthesis.py` with six deterministic tests covering duplicate-report collapse, shared-cohort dependence, unknown-cohort abstention, within-study directional disagreement, missing identity and outcome mismatch.
+- Added `synthesize_study_findings` to `src/sycophancy_search/disagreement_engine.py`.
+- **Execution status:** not yet run in this environment. GitHub Actions validation is requested through the feature PR; no test pass is claimed here.
+- These synthetic contract tests do not validate cohort linkage accuracy or scientific contradiction accuracy on real papers.
