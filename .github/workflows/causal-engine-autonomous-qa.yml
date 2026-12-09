@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - "feature/causal-retrieval-first-slice-2026-12-08"
       - "feature/causal-evidence-intelligence-2026-12-08"
   pull_request:
