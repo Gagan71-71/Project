@@ -166,3 +166,11 @@ Managed egress enforcement is implemented across outbound application clients an
 - Failure: `test_timed_out_container_is_killed_and_cleanup_is_verified` detected that timeout cleanup subprocess calls omitted `pass_fds` while using `/dev/fd/N` as cwd. The private directory descriptor was opened close-on-exec and was not inherited by cleanup commands.
 - Fix: `_runtime_cli` now explicitly inherits the numeric descriptor for an exact `/dev/fd/N` cwd. Existing regression assertions cover the run/inspect/kill subprocess path.
 - Research Workspace CI on this head was cancelled/queued during concurrency replacement; Browser E2E remained queued. No complete green validation exists. Re-run all required checks on the corrected head before release.
+
+
+## Causal study-level synthesis continuation — 2026-12-09
+
+- Feature branch: `feature/causal-study-level-synthesis` (based on the causal retrieval first-slice branch, including merged PDF integration PR #24).
+- Added `synthesize_study_findings` and six deterministic tests. The implementation collapses repeated records within a study, preserves within-study directional disagreement as mixed, excludes shared known cohorts from independent comparisons, and abstains from confirmed independence when cohort IDs are missing.
+- CI and integration validation are pending. The API is not yet wired into the user-facing study-comparison/report flow. No real-paper scientific validation is claimed.
+- Next bounded work: integrate this API into the existing study-disagreement workflow, then implement design-specific appraisal and DOI-held-out adjudicated benchmark harness.
