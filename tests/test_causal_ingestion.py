@@ -52,6 +52,8 @@ def test_ingestion_accepts_only_exactly_grounded_propositions_and_anchor():
     assert len(result["causal_propositions"]) == 1
     claim = result["causal_propositions"][0]
     assert claim["page"] == 4 and claim["section"] == "Results"
+    import hashlib
+    assert claim["source_sha256"] == hashlib.sha256(page["text"].encode("utf-8")).hexdigest()
     assert page["text"][claim["char_start"]:claim["char_end"]] == claim["exact_quote"]
     assert result["global_anchor"]["sample_size"]["value"] == 2400
     assert result["global_anchor"]["external_validation"] is None
@@ -124,3 +126,26 @@ def test_pdf_ingestion_entry_point_uses_existing_page_extractor(monkeypatch):
     result = ingest_pdf_causal_evidence(client, "/tmp/paper.pdf", "paper-1")
     assert result["source_page_count"] == 1
     assert result["causal_propositions"][0]["page"] == 2
+
+
+
+def test_ingestion_rejects_non_list_caveats_instead_of_iterating_characters():
+    response = base_response()
+    response["causal_propositions"][0]["caveats"] = "not a list"
+    client = FakeClient(response)
+    page = {"evidence_id": "page-1", "page": 1, "section": "Results",
+            "text": "Caffeine intake directly disrupted sleep cycles."}
+    result = extract_causal_propositions(client, [page], "paper-1")
+    assert result["causal_propositions"] == []
+    assert result["rejected_claims"][0]["reason"] == "invalid_caveats_schema"
+
+
+def test_ingestion_rejects_string_sample_size_even_when_quote_is_valid():
+    response = base_response()
+    response["global_anchor"]["sample_size"]["value"] = "2400"
+    client = FakeClient(response)
+    page = {"evidence_id": "page-1", "page": 1, "section": "Methods",
+            "text": "The trial enrolled 2,400 adults."}
+    result = extract_causal_propositions(client, [page], "paper-1")
+    assert result["global_anchor"]["sample_size"] is None
+    assert "sample_size" in result["rejected_global_anchor_fields"]
