@@ -22,6 +22,8 @@ class StudyFinding:
     measurement: str = "unknown"
     source: str = ""
     evidence_text: str = ""
+    cohort_id: str = "unknown"  # shared cohort identifier; unknown is never assumed independent
+    report_id: str = ""  # publication/report identity, distinct from underlying study_id
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "StudyFinding":
@@ -177,3 +179,114 @@ def benjamini_hochberg(p_values: list[float]) -> list[float]:
         running = min(running, p * n / rank)
         adjusted[original_index] = min(1.0, running)
     return adjusted
+
+
+
+def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> dict[str, Any]:
+    """Summarize aligned findings without counting passages/reports as independent studies.
+
+    Rows sharing a study_id are collapsed into one study-level record. Distinct
+    study IDs with the same known cohort_id are treated as dependent and are not
+    compared as independent evidence. If cohort identity is unknown, pairwise
+    results remain candidates with independence_status='unknown'.
+    """
+    studies: dict[str, list[StudyFinding]] = {}
+    rejected: list[dict[str, str]] = []
+    for index, item in enumerate(findings):
+        try:
+            finding = item if isinstance(item, StudyFinding) else StudyFinding.from_dict(item)
+        except (TypeError, ValueError) as exc:
+            rejected.append({"index": str(index), "reason": str(exc)})
+            continue
+        if not finding.study_id or finding.study_id == "unknown":
+            rejected.append({"index": str(index), "reason": "study_id_missing"})
+            continue
+        if not finding.finding.strip():
+            rejected.append({"index": str(index), "reason": "finding_text_missing"})
+            continue
+        studies.setdefault(finding.study_id, []).append(finding)
+
+    representatives: list[StudyFinding] = []
+    within_study: list[dict[str, Any]] = []
+    for study_id, rows in sorted(studies.items()):
+        directions = {row.direction for row in rows if row.direction != "unknown"}
+        cohorts = {row.cohort_id for row in rows if row.cohort_id not in ("", "unknown")}
+        if len(cohorts) > 1:
+            within_study.append({
+                "study_id": study_id,
+                "classification": "conflicting_cohort_identifiers",
+                "reason": "Records for one study contain different cohort identifiers; study identity requires review.",
+                "record_count": len(rows),
+            })
+            continue
+        if len(directions) > 1:
+            # Do not select one passage and hide the within-study disagreement.
+            first = rows[0]
+            representatives.append(StudyFinding(
+                study_id=study_id, finding="; ".join(dict.fromkeys(r.finding for r in rows)),
+                direction="mixed", effect_magnitude="unknown",
+                population=first.population, intervention=first.intervention,
+                comparator=first.comparator, outcome=first.outcome,
+                timeframe=first.timeframe, design=first.design,
+                measurement=first.measurement, source=first.source,
+                evidence_text=" | ".join(r.evidence_text for r in rows if r.evidence_text),
+                cohort_id=next(iter(cohorts), "unknown"),
+            ))
+            within_study.append({
+                "study_id": study_id, "classification": "within_study_directional_disagreement",
+                "reason": "Multiple records from this study report different directions; retained as mixed, not counted as multiple studies.",
+                "record_count": len(rows),
+            })
+        else:
+            # Same-study duplicate passages/reports collapse to one record.
+            representatives.append(rows[0])
+
+    comparisons: list[dict[str, Any]] = []
+    for i, left in enumerate(representatives):
+        for right in representatives[i + 1:]:
+            if left.cohort_id != "unknown" and left.cohort_id == right.cohort_id:
+                comparisons.append({
+                    "study_a": left.study_id, "study_b": right.study_id,
+                    "independence_status": "dependent_shared_cohort",
+                    "classification": "not_independent",
+                    "reason": "The records share a cohort identifier and are not counted as independent studies.",
+                })
+                continue
+            result = compare_findings(left, right)
+            known_independent = left.cohort_id != "unknown" and right.cohort_id != "unknown"
+            comparisons.append({
+                "study_a": left.study_id, "study_b": right.study_id,
+                "independence_status": "cohort_ids_distinct" if known_independent else "unknown",
+                "classification": result["classification"] if known_independent else "independence_unverified_candidate",
+                "pairwise_classification": result["classification"],
+                "reason": result["reason"],
+                "comparability": result["comparability"],
+                "differences": result["differences"],
+                "limitations": result["limitations"],
+            })
+
+    counts: dict[str, int] = {}
+    for pair in comparisons:
+        label = pair["classification"]
+        counts[label] = counts.get(label, 0) + 1
+    return {
+        "schema_version": "study-level-synthesis-v1",
+        "study_count": len(representatives),
+        "input_record_count": len(findings),
+        "collapsed_record_count": sum(max(0, len(rows) - 1) for rows in studies.values()),
+        "studies": [
+            {"study_id": row.study_id, "cohort_id": row.cohort_id,
+             "direction": row.direction, "finding": row.finding}
+            for row in representatives
+        ],
+        "within_study_assessments": within_study,
+        "pairwise_comparisons": comparisons,
+        "classification_counts": counts,
+        "rejected_records": rejected,
+        "limitations": [
+            "Distinct cohort identifiers are a recorded independence signal, not proof of no sample overlap.",
+            "Unknown cohort identity is never assumed independent.",
+            "Pairwise comparison is deterministic triage, not meta-analysis or a scientific verdict.",
+            "No overall winner or causal-strength score is produced.",
+        ],
+    }
