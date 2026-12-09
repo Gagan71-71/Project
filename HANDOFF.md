@@ -174,3 +174,11 @@ Managed egress enforcement is implemented across outbound application clients an
 - Added `synthesize_study_findings` and six deterministic tests. The implementation collapses repeated records within a study, preserves within-study directional disagreement as mixed, excludes shared known cohorts from independent comparisons, and abstains from confirmed independence when cohort IDs are missing.
 - CI and integration validation are pending. The API is not yet wired into the user-facing study-comparison/report flow. No real-paper scientific validation is claimed.
 - Next bounded work: integrate this API into the existing study-disagreement workflow, then implement design-specific appraisal and DOI-held-out adjudicated benchmark harness.
+
+
+## Study-level synthesis CI evidence — 2026-12-09
+
+- PR #25 head `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb` passed [Research Workspace CI run 48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835).
+- Focused causal suite: 43 passed. Full regression: 807 passed, 27 skipped, 1 warning on each of Python 3.11, 3.12 and 3.13. Compile/package checks, wheel build and isolated wheel-install smoke passed on all three versions.
+- Three version-specific evidence artifacts were uploaded; expiration is 2026-12-16.
+- Continue with user-facing study-comparison integration and design-specific appraisal. Do not describe cohort IDs as proof of non-overlap; unknown identity remains non-independent/unverified. Real-world causal accuracy remains unvalidated pending DOI-held-out independent expert adjudication.
