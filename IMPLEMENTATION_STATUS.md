@@ -239,3 +239,13 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Security Platform CI exposed missing descriptor inheritance in `_runtime_cli` during timeout cleanup on all three supported Python versions.
 - `_runtime_cli` now passes the descriptor encoded by an exact `/dev/fd/N` cwd. Existing regression coverage verifies descriptor availability in the fake runtime subprocess calls.
 - The correction is committed separately; do not mark this issue closed until the new commit passes the full required matrix.
+
+
+## Causal Evidence Intelligence continuation — 2026-12-09
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Study-level aggregation | Implemented on feature branch | `synthesize_study_findings` collapses repeated records per study and preserves within-study disagreement; six synthetic regression tests added; CI pending |
+| Cohort-overlap safeguards | Implemented conservatively | Shared known cohort IDs are treated as dependent; unknown cohort identity is not assumed independent; automated cohort discovery and real overlap validation remain open |
+| Cross-study contradiction accuracy | Not scientifically validated | Pairwise deterministic triage is not meta-analysis; independent expert-labelled DOI-held-out evaluation remains required |
+| User-facing synthesis integration | Not yet completed | New deterministic API is available in disagreement engine; app workflow/report rendering still needs wiring and end-to-end testing |
