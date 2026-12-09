@@ -1,0 +1,79 @@
+name: Causal Engine Failure Responder
+
+on:
+  workflow_run:
+    workflows:
+      - "Causal Engine Autonomous QA"
+      - "Research Workspace CI"
+    types:
+      - completed
+
+permissions:
+  actions: write
+  issues: write
+  contents: read
+
+concurrency:
+  group: causal-failure-responder-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  diagnose-and-retry:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Inspect failed jobs and retry infrastructure/transient failures once
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const response = await github.rest.actions.listJobsForWorkflowRun({
+              owner, repo, run_id: run.id, per_page: 100
+            });
+            const failed = response.data.jobs.filter(job =>
+              job.conclusion === "failure" || job.conclusion === "timed_out"
+            );
+            const details = failed.map(job => {
+              const failedSteps = (job.steps || [])
+                .filter(step => step.conclusion === "failure")
+                .map(step => step.name);
+              return {
+                name: job.name,
+                conclusion: job.conclusion,
+                runner: job.runner_name || "runner not assigned",
+                failed_steps: failedSteps
+              };
+            });
+            let retry = "not attempted";
+            if (Number(run.run_attempt || 1) === 1 && failed.length > 0) {
+              await github.rest.actions.reRunWorkflowFailedJobs({
+                owner, repo, run_id: run.id
+              });
+              retry = "A single automatic retry of failed jobs was requested. The retry is bounded to one attempt.";
+            } else if (Number(run.run_attempt || 1) > 1) {
+              retry = "Retry limit reached. No further automatic retries will be started.";
+            }
+            const body = [
+              "## Automated causal-engine CI failure report",
+              "",
+              `Workflow: **${run.name}**`,
+              `Commit: \`${run.head_sha}\``,
+              `Run attempt: **${run.run_attempt || 1}**`,
+              `Conclusion: **${run.conclusion}**`,
+              `Run: ${run.html_url}`,
+              "",
+              "### Failed jobs",
+              ...(details.length ? details.map(item =>
+                `- **${item.name}** — ${item.conclusion}; runner: ${item.runner}; failed steps: ${item.failed_steps.join(", ") || "no step-level failure recorded"}`
+              ) : ["- No failed job details were returned by GitHub. Inspect the run-level infrastructure status."]),
+              "",
+              `### Automatic action
+${retry}`,
+              "",
+              "This workflow collects evidence and performs at most one retry. It does not modify source code, weaken tests, merge or deploy. A code repair requires an available coding agent; no paid API is configured."
+            ].join("\n");
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: 17, body
+            });
