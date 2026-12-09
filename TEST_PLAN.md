@@ -138,3 +138,13 @@
 - Store-level project-name uniqueness: regression test passes.
 
 External acceptance remains open for native macOS/Windows, Firefox, live scholarly providers and model endpoints, OCR accuracy on a representative scanned corpus, near-200 MB upload testing, concurrent sessions, Docker/Podman runtime isolation, proxy-side DNS/IP pinning and independent expert-adjudicated scientific gold. No scientific-quality or retrieval-quality metric is certified by the provisional label fixture.
+
+
+## Causal study-level synthesis regression cases — 2026-12-09
+
+- Repeated passages/reports with one `study_id` collapse to one study.
+- Distinct study IDs with a shared known cohort ID are not counted as independent.
+- Missing cohort identity yields an independence-unverified candidate, never a confirmed independent conflict.
+- Opposing passages within one study are retained as a mixed within-study assessment.
+- Missing study identity is rejected; empty input remains safe.
+- Different outcome definitions are classified as not comparable, not as a direct contradiction.
