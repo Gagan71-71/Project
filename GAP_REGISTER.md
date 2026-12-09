@@ -166,3 +166,9 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - **Conservative independence rule:** distinct known cohort identifiers permit a pairwise independent-study *candidate* comparison; missing cohort identifiers remain `independence_unverified_candidate`. Distinct IDs are not proof of zero sample overlap.
 - **Still open:** cohort identity resolution/overlap detection from bibliographic and methods data; full UI workflow integration; design-specific risk-of-bias appraisal; statistical synthesis/heterogeneity models; real-paper adjudication.
 - **Validation:** six new deterministic tests were added. CI execution is pending; no pass is claimed until the branch workflow completes.
+
+
+## Causal study-level synthesis — validation update — 2026-12-09
+
+- **Software regression closure for this bounded branch change:** PR CI run [48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835) passed: focused causal tests 43 passed; full suite 807 passed, 27 skipped, 1 warning on each Python 3.11/3.12/3.13 job; compile/package, wheel build and isolated install smoke passed.
+- **Still open:** automatic cohort overlap/linkage, full user-facing study-comparison/report integration, design-specific appraisal, formal heterogeneity/meta-analysis methods and real-paper independent expert validation. Passing synthetic/software tests does not close scientific validation.
