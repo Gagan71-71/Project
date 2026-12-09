@@ -296,3 +296,12 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Added `synthesize_study_findings` to `src/sycophancy_search/disagreement_engine.py`.
 - **Execution status:** not yet run in this environment. GitHub Actions validation is requested through the feature PR; no test pass is claimed here.
 - These synthetic contract tests do not validate cohort linkage accuracy or scientific contradiction accuracy on real papers.
+
+
+## Causal study-level synthesis CI validation — 2026-12-09
+
+- GitHub Actions PR validation: [Research Workspace CI run 48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835), head `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb` (`feature/causal-study-level-synthesis`).
+- Focused causal retrieval job: **43 passed**. The full pytest regression ran on Python 3.11, 3.12 and 3.13: **807 passed, 27 skipped, 1 warning per version**.
+- All four jobs completed successfully: focused tests, Python 3.11 regression, Python 3.12 regression and Python 3.13 regression. Each full-regression job also completed compile/package checks, wheel build and isolated wheel-install smoke.
+- Three evidence artifacts were uploaded: `research-workspace-python-3.11-evidence`, `research-workspace-python-3.12-evidence`, and `research-workspace-python-3.13-evidence`; retained until 2026-12-16 per artifact metadata.
+- The six `test_causal_study_synthesis.py` cases are included in the full pytest run (the focused workflow selects a narrower file list). This validates the deterministic software contract only; it does not validate automatic cohort linkage or real-world causal accuracy.
