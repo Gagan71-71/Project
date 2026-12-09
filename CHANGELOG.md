@@ -221,3 +221,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 ## 2026-12-03 — Descriptor inheritance for timeout cleanup
 - Fixed runtime cleanup subprocesses to inherit the private `/dev/fd/N` directory descriptor via `pass_fds`, preserving descriptor-backed cwd/HOME access on macOS.
 - Validated the defect from Security Platform CI logs across Python 3.11, 3.12 and 3.13; fresh post-fix CI is pending.
+
+
+## 2026-12-09 — Conservative study-level synthesis
+
+- Added study-level aggregation that collapses repeated passages/reports by study identity and retains conflicting passages within one study as mixed.
+- Added cohort-ID safeguards: shared cohorts are treated as dependent; unknown cohort identity prevents a confirmed independence claim.
+- Added deterministic regression coverage for duplicate records, cohort dependence, unknown identity, within-study disagreement, missing identity and outcome mismatch.
