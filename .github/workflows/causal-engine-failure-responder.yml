@@ -9,71 +9,108 @@ on:
       - completed
 
 permissions:
-  actions: write
-  issues: write
+  actions: read
   contents: read
+  issues: write
 
 concurrency:
-  group: causal-failure-responder-${{ github.event.workflow_run.id }}
+  group: causal-failure-responder-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
   cancel-in-progress: false
 
 jobs:
-  diagnose-and-retry:
-    if: github.event.workflow_run.conclusion == 'failure'
+  diagnose:
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Inspect failed jobs and retry infrastructure/transient failures once
+      - name: Collect failure evidence and create incident
         uses: actions/github-script@v7
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           script: |
             const run = context.payload.workflow_run;
             const { owner, repo } = context.repo;
-            const response = await github.rest.actions.listJobsForWorkflowRun({
+            const jobsResponse = await github.rest.actions.listJobsForWorkflowRun({
               owner, repo, run_id: run.id, per_page: 100
             });
-            const failed = response.data.jobs.filter(job =>
-              job.conclusion === "failure" || job.conclusion === "timed_out"
-            );
-            const details = failed.map(job => {
-              const failedSteps = (job.steps || [])
-                .filter(step => step.conclusion === "failure")
-                .map(step => step.name);
-              return {
+            const jobs = jobsResponse.data.jobs || [];
+            const failed = jobs.filter(j => ["failure", "timed_out", "cancelled"].includes(j.conclusion));
+            const evidence = [];
+            for (const job of failed) {
+              let logState = "unavailable";
+              let logExcerpt = "";
+              try {
+                const response = await github.rest.actions.downloadJobLogsForWorkflowRun({
+                  owner, repo, job_id: job.id
+                });
+                const raw = typeof response.data === "string" ? response.data : JSON.stringify(response.data);
+                logState = "retrieved";
+                logExcerpt = raw.slice(-12000);
+              } catch (error) {
+                logState = `download failed: ${error.status || "unknown"} ${error.message}`;
+              }
+              evidence.push({
+                id: job.id,
                 name: job.name,
                 conclusion: job.conclusion,
-                runner: job.runner_name || "runner not assigned",
-                failed_steps: failedSteps
-              };
-            });
-            let retry = "not attempted";
-            if (Number(run.run_attempt || 1) === 1 && failed.length > 0) {
-              await github.rest.actions.reRunWorkflowFailedJobs({
-                owner, repo, run_id: run.id
+                runner_name: job.runner_name || null,
+                runner_group: job.runner_group_name || null,
+                labels: job.labels || [],
+                started_at: job.started_at,
+                completed_at: job.completed_at,
+                steps: (job.steps || []).map(s => ({
+                  name: s.name, status: s.status, conclusion: s.conclusion
+                })),
+                log_state: logState,
+                log_excerpt: logExcerpt
               });
-              retry = "A single automatic retry of failed jobs was requested. The retry is bounded to one attempt.";
-            } else if (Number(run.run_attempt || 1) > 1) {
-              retry = "Retry limit reached. No further automatic retries will be started.";
             }
+            const noRunner = failed.some(j => !j.runner_name && !(j.steps || []).length);
+            const codeFailure = failed.some(j => (j.steps || []).some(s =>
+              s.conclusion === "failure" && !/checkout|setup.*python|download/i.test(s.name)
+            ));
+            const classification = noRunner ? "runner_or_workflow_provisioning" :
+              codeFailure ? "executed_step_failure_requires_diagnosis" :
+              "infrastructure_or_setup_failure_requires_diagnosis";
+            const marker = `<!-- causal-incident:${run.id}:${run.run_attempt || 1} -->`;
             const body = [
-              "## Automated causal-engine CI failure report",
+              marker,
+              "## Causal Engine CI incident",
               "",
-              `Workflow: **${run.name}**`,
-              `Commit: \`${run.head_sha}\``,
-              `Run attempt: **${run.run_attempt || 1}**`,
-              `Conclusion: **${run.conclusion}**`,
-              `Run: ${run.html_url}`,
+              `- Workflow: **${run.name}**`,
+              `- Run: ${run.html_url}`,
+              `- Run ID / attempt: ${run.id} / ${run.run_attempt || 1}`,
+              `- Commit: \`${run.head_sha}\``,
+              `- Conclusion: **${run.conclusion}**`,
+              `- Classification: **${classification}**`,
               "",
-              "### Failed jobs",
-              ...(details.length ? details.map(item =>
-                `- **${item.name}** — ${item.conclusion}; runner: ${item.runner}; failed steps: ${item.failed_steps.join(", ") || "no step-level failure recorded"}`
-              ) : ["- No failed job details were returned by GitHub. Inspect the run-level infrastructure status."]),
+              "### Failed job evidence",
+              ...(evidence.length ? evidence.map(j => [
+                `#### ${j.name} (job ${j.id})`,
+                `- Conclusion: ${j.conclusion}`,
+                `- Runner: ${j.runner_name || "not assigned"}`,
+                `- Runner group: ${j.runner_group || "unknown"}`,
+                `- Labels: ${j.labels.join(", ") || "not reported"}`,
+                `- Steps: ${j.steps.length ? j.steps.map(s => `${s.name}: ${s.conclusion || s.status}`).join("; ") : "no steps started"}`,
+                `- Logs: ${j.log_state}`,
+                j.log_excerpt ? "<details><summary>Log excerpt</summary>\n\n\`\`\`text\n" + j.log_excerpt.replace(/\`\`\`/g, "'") + "\n\`\`\`\n</details>" : ""
+              ].filter(Boolean).join("\n")) : ["GitHub returned no job records. Inspect workflow-level provisioning and check-run details." ]),
               "",
-              `### Automatic action
-${retry}`,
+              "### Automated action",
+              noRunner
+                ? "No retry was started: no runner/steps indicates provisioning failure, and retrying blindly does not repair it."
+                : "No automatic retry was started. Inspect the recorded failed step and apply a targeted correction before rerunning.",
               "",
-              "This workflow collects evidence and performs at most one retry. It does not modify source code, weaken tests, merge or deploy. A code repair requires an available coding agent; no paid API is configured."
+              "This handler collects evidence only. It does not claim a coding agent is connected, modify source, weaken tests, merge or deploy."
             ].join("\n");
-            await github.rest.issues.createComment({
-              owner, repo, issue_number: 17, body
+            const existing = await github.rest.issues.listComments({
+              owner, repo, issue_number: 21, per_page: 100
             });
+            if (existing.data.some(c => c.body.includes(marker))) {
+              core.info("Incident already recorded; skipping duplicate comment.");
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: 21, body
+              });
+            }
