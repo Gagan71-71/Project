@@ -67,9 +67,12 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
                           hashlib.sha256(f"{paper_id}|{page.get('page')}|{text}".encode()).hexdigest()[:20])
         if evidence_id in page_lookup:
             raise ValueError("evidence IDs must be unique within a paper")
+        source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         record = {"evidence_id": evidence_id, "page": page.get("page"),
-                  "section": page.get("section"), "text": text[:12000]}
-        page_lookup[evidence_id] = {"page": page.get("page"), "section": page.get("section"), "text": text}
+                  "section": page.get("section"), "text": text[:12000],
+                  "source_sha256": source_hash}
+        page_lookup[evidence_id] = {"page": page.get("page"), "section": page.get("section"),
+                                    "text": text, "source_sha256": source_hash}
         source_pages.append(record)
     if not source_pages:
         raise ValueError("No source page text supplied")
@@ -97,11 +100,16 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
         if start < 0:
             rejected_claims.append({"index": index, "reason": "exact_quote_not_found"})
             continue
+        caveats = raw.get("caveats", [])
+        if not isinstance(caveats, list) or any(not isinstance(item, str) for item in caveats):
+            rejected_claims.append({"index": index, "reason": "invalid_caveats_schema"})
+            continue
         try:
             relationship_type = RelationshipType(raw.get("relationship_type"))
             evidence_tier = EvidenceTier(raw.get("evidence_tier"))
             source = SourceSpan(str(paper_id), str(page["section"] or "unknown"),
-                                quote, page["page"], page["page"], start, start + len(quote))
+                                quote, page["page"], page["page"], start, start + len(quote),
+                                page["source_sha256"])
             proposition_id = hashlib.sha256(
                 f"{paper_id}|{evidence_id}|{start}|{quote}".encode("utf-8")
             ).hexdigest()[:20]
@@ -114,7 +122,7 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
                 relationship_type=relationship_type,
                 evidence_tier=evidence_tier,
                 source=source,
-                caveats=tuple(str(x) for x in raw.get("caveats", []) if isinstance(x, str)),
+                caveats=tuple(caveats),
                 extraction_model=model_name,
             )
         except (TypeError, ValueError) as exc:
@@ -136,6 +144,7 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
                 "section": page["section"],
                 "char_start": proposition.source.char_start,
                 "char_end": proposition.source.char_end,
+                "source_sha256": proposition.source.source_sha256,
                 "caveats": list(proposition.caveats),
                 "extraction_model": model_name,
             })
@@ -154,6 +163,15 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
             anchor[field] = None
             continue
         value = item.get("value")
+        if field == "sample_size":
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                anchor[field] = None
+                rejected_anchor_fields.append(field)
+                continue
+        elif not isinstance(value, str) or not value.strip():
+            anchor[field] = None
+            rejected_anchor_fields.append(field)
+            continue
         evidence = item.get("evidence", [])
         valid_refs = []
         if isinstance(evidence, list):
