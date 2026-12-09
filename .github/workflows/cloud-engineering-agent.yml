@@ -23,7 +23,7 @@ jobs:
       - name: Checkout trusted engineering branch
         uses: actions/checkout@v4
         with:
-          ref: engineering/cloud-autonomous-build-runner
+          ref: feature/causal-retrieval-first-slice-2026-12-08
           fetch-depth: 0
           persist-credentials: false
 
@@ -32,7 +32,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,browser]" -r requirements.txt
 
-      - name: Run baseline regression suite
+      - name: Run baseline regression suite (diagnostic; allow agent to remediate)
+        continue-on-error: true
         env:
           DISABLE_EMBEDDINGS: "1"
         run: python -m pytest -q
@@ -110,7 +111,7 @@ jobs:
             echo "Patch produced no changes."
             exit 0
           fi
-          BRANCH="cloud-agent/run-${RUN_ID}"
+          BRANCH="codex/causal-engineering-run-${RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
@@ -122,4 +123,4 @@ jobs:
             --base engineering/cloud-autonomous-build-runner \
             --head "$BRANCH" \
             --title "Cloud engineering: roadmap milestone (run ${RUN_ID})" \
-            --body "Automated engineering proposal from GitHub-hosted Codex run ${RUN_ID}. The isolated agent job ran the repository regression suite before and after changes, plus compile and diff checks. Review implementation, test evidence, scope and security implications before merging. No automatic merge is performed."
+            --body "Automated causal-engineering proposal from GitHub-hosted Codex run ${RUN_ID}. The isolated agent job ran the repository regression suite before and after changes, plus compile and diff checks. Review implementation, test evidence, scope and security implications before merging. No automatic merge is performed."
