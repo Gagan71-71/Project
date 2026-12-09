@@ -242,12 +242,19 @@ if page=="New Research":
                 # upgrades a paper to causal proof and persists only accepted, quoted claims.
                 if st.button("Extract causal propositions with AI", key="extract_causal_propositions"):
                     try:
+                        import tempfile
                         causal_client = OpenAICompatibleClient()
-                        causal_result = ingest_pdf_causal_evidence(
-                            causal_client, temp_path if "temp_path" in locals() else _causal_pdf_path,
-                            str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
-                            model_name=getattr(causal_client, "model", None),
-                        )
+                        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as causal_tmp:
+                            causal_tmp.write(uploaded_pdf.getvalue())
+                            causal_pdf_path = causal_tmp.name
+                        try:
+                            causal_result = ingest_pdf_causal_evidence(
+                                causal_client, causal_pdf_path,
+                                str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
+                                model_name=getattr(causal_client, "model", None),
+                            )
+                        finally:
+                            Path(causal_pdf_path).unlink(missing_ok=True)
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
                     except Exception as exc:
