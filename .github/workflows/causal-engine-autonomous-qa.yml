@@ -1,0 +1,154 @@
+name: Causal Engine Autonomous QA
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - "feature/causal-retrieval-first-slice-2026-12-08"
+      - "feature/causal-evidence-intelligence-2026-12-08"
+  pull_request:
+    branches:
+      - "feature/causal-evidence-intelligence-2026-12-08"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: causal-engine-qa-${{ github.event.pull_request.head.ref || github.ref_name || 'scheduled' }}
+  cancel-in-progress: false
+
+env:
+  DISABLE_EMBEDDINGS: "1"
+  TARGET_BRANCH: feature/causal-retrieval-first-slice-2026-12-08
+
+jobs:
+  focused-tests:
+    name: Focused causal tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: Run focused causal suite
+        run: python -m pytest -q tests/test_causal_propositions.py tests/test_causal_ingestion.py tests/test_ranker.py tests/test_engine.py
+
+  full-regression:
+    name: Full regression suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install full test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+      - name: Run complete regression suite
+        run: |
+          mkdir -p test-results
+          python -m pytest -q --junitxml=test-results/junit.xml
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: causal-full-regression-${{ github.run_id }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  static-and-security:
+    name: Static checks and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install audit tool
+        run: python -m pip install --upgrade pip pip-audit
+      - name: Compile project
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Check patch integrity
+        run: git diff --check
+      - name: Audit declared dependencies
+        run: pip-audit -r requirements.txt --strict
+
+  package-build:
+    name: Build and inspect wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Verify wheel archive
+        run: |
+          wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m zipfile -t "$wheel"
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: causal-wheel-${{ github.run_id }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  result:
+    name: QA result
+    if: always()
+    needs: [focused-tests, full-regression, static-and-security, package-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write machine-readable result
+        env:
+          FOCUSED: ${{ needs.focused-tests.result }}
+          REGRESSION: ${{ needs.full-regression.result }}
+          STATIC: ${{ needs.static-and-security.result }}
+          PACKAGE: ${{ needs.package-build.result }}
+        run: |
+          {
+            echo "## Causal engine QA"
+            echo "| Pipeline | Result |"
+            echo "|---|---|"
+            echo "| Focused tests | $FOCUSED |"
+            echo "| Full regression | $REGRESSION |"
+            echo "| Static/security | $STATIC |"
+            echo "| Package build | $PACKAGE |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$FOCUSED" = success
+          test "$REGRESSION" = success
+          test "$STATIC" = success
+          test "$PACKAGE" = success
