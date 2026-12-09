@@ -17,6 +17,7 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
+from sycophancy_search.causal_ingestion import extract_causal_propositions
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
@@ -236,6 +237,72 @@ if page=="New Research":
                             st.caption(f"Page {page_number} · {table.get('row_count')} rows · {table.get('column_count')} columns")
                             st.dataframe(table.get("rows", []), use_container_width=True, hide_index=True)
                 st.caption("Page-level evidence chunks are prepared for scientific evidence analysis.")
+
+                # Causal extraction is a separate, provenance-checked pass. It never
+                # upgrades a paper to causal proof and persists only accepted, quoted claims.
+                if st.button("Extract causal propositions with AI", key="extract_causal_propositions"):
+                    try:
+                        causal_client = OpenAICompatibleClient()
+                        causal_result = extract_causal_propositions(
+                            causal_client, extracted.get("pages", []),
+                            str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
+                            model_name=getattr(causal_client, "model", None),
+                        )
+                        st.session_state["causal_ingestion_result"] = causal_result
+                        st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
+                    except Exception as exc:
+                        st.error(f"Causal proposition extraction unavailable: {type(exc).__name__}: {exc}")
+                causal_result = st.session_state.get("causal_ingestion_result")
+                if causal_result and st.session_state.get("causal_ingestion_source_sha256") == extracted.get("file_sha256"):
+                    st.markdown("#### Causal proposition extraction")
+                    st.caption("Exact-quote validation establishes provenance to the extracted page text; it does not establish that the causal interpretation is scientifically correct.")
+                    a, b, d = st.columns(3)
+                    a.metric("Accepted propositions", len(causal_result.get("causal_propositions", [])))
+                    b.metric("Rejected propositions", len(causal_result.get("rejected_claims", [])))
+                    d.metric("Pages supplied", causal_result.get("source_page_count", 0))
+                    if causal_result.get("causal_propositions"):
+                        for proposition in causal_result["causal_propositions"]:
+                            with st.expander(proposition.get("normalized_text") or "Validated proposition"):
+                                st.write("Relationship:", proposition.get("relationship_type"))
+                                st.write("Evidence tier (extractor label; not a quality score):", proposition.get("evidence_tier"))
+                                st.write(f"Source: page {proposition.get('page')} · {proposition.get('section')}")
+                                st.info(proposition.get("exact_quote", ""))
+                                if proposition.get("caveats"):
+                                    st.write("Caveats:", proposition["caveats"])
+                    if causal_result.get("rejected_claims"):
+                        with st.expander("Rejected claims and reasons"):
+                            st.json(causal_result["rejected_claims"])
+                    st.caption("Unknown Global Anchor fields remain unknown. Abstract-only input does not establish that methods or limitations were reviewed.")
+                    causal_pid = project_picker("Save causal propositions to project")
+                    if st.button("Save causal extraction", key="save_causal_extraction", disabled=not causal_pid):
+                        try:
+                            project = STORE.get_project(causal_pid)
+                            digest = extracted.get("file_sha256")
+                            source_document = next((a for a in project.get("artifacts", [])
+                                if a.get("type") == "source_document"
+                                and (a.get("payload") or {}).get("sha256") == digest), None)
+                            duplicate = next((a for a in project.get("artifacts", [])
+                                if a.get("type") == "causal_evidence_extraction"
+                                and (a.get("payload") or {}).get("source_sha256") == digest
+                                and (a.get("payload") or {}).get("extraction_version") == "causal-proposition-v1"), None)
+                            payload = {
+                                **causal_result,
+                                "source_sha256": digest,
+                                "source_document_artifact_id": source_document.get("id") if source_document else None,
+                                "extraction_version": "causal-proposition-v1",
+                                "review_status": "not_reviewed",
+                                "scientific_validation_status": "not_independently_validated",
+                            }
+                            if duplicate:
+                                STORE.update_artifact(causal_pid, duplicate["id"], payload,
+                                    event_type="causal_extraction_refreshed")
+                                st.success("Existing causal extraction updated with a preserved prior revision.")
+                            else:
+                                STORE.add_artifact(causal_pid, "causal_evidence_extraction",
+                                    uploaded_pdf.name, payload, source_refs=[digest] if digest else [])
+                                st.success("Causal propositions and provenance saved to the project.")
+                        except Exception as exc:
+                            st.error(f"Could not save causal extraction: {type(exc).__name__}: {exc}")
                 with st.expander("Save source PDF and extraction to a project"):
                     document_pid = project_picker("Save source document to project")
                     if st.button("Save PDF, extracted text and evidence chunks", key="persist_source_document", disabled=not document_pid):

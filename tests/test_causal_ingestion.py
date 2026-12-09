@@ -122,8 +122,12 @@ def test_pdf_ingestion_entry_point_uses_existing_page_extractor(monkeypatch):
     ])
     response = base_response()
     response["global_anchor"] = {}
+    # The extracted page is PDF page 2, so the ID the model is shown (and must cite) is
+    # "page-2". The original fixture cited "page-1", an ID no supplied page carried.
+    response["causal_propositions"][0]["evidence_id"] = "page-2"
     client = FakeClient(response)
     result = ingest_pdf_causal_evidence(client, "/tmp/paper.pdf", "paper-1")
+    assert client.calls[0][1]["pages"][0]["evidence_id"] == "page-2"
     assert result["source_page_count"] == 1
     assert result["causal_propositions"][0]["page"] == 2
 
@@ -149,3 +153,36 @@ def test_ingestion_rejects_string_sample_size_even_when_quote_is_valid():
     result = extract_causal_propositions(client, [page], "paper-1")
     assert result["global_anchor"]["sample_size"] is None
     assert "sample_size" in result["rejected_global_anchor_fields"]
+
+
+def test_pages_without_ids_get_citable_page_ids_shown_to_model():
+    """Regression: raw PDF pages carry no evidence_id; the model must see `page-N`."""
+    client = FakeClient(base_response())
+    pages = [{"page": 1, "section": "Results",
+              "text": "Caffeine intake directly disrupted sleep cycles."}]
+    result = extract_causal_propositions(client, pages, "paper-1")
+    assert client.calls[0][1]["pages"][0]["evidence_id"] == "page-1"
+    assert result["causal_propositions"][0]["evidence_id"] == "page-1"
+
+
+def test_derived_page_ids_stay_unique_when_a_page_has_several_chunks():
+    client = FakeClient({"global_anchor": {}, "causal_propositions": []})
+    pages = [{"page": 3, "text": "First chunk of page three."},
+             {"page": 3, "text": "Second chunk of page three."},
+             {"text": "Chunk with no page number."}]
+    extract_causal_propositions(client, pages, "paper-1")
+    ids = [p["evidence_id"] for p in client.calls[0][1]["pages"]]
+    assert ids[0] == "page-3"
+    assert len(set(ids)) == 3 and all(ids)
+
+
+def test_derived_page_ids_do_not_let_a_quote_from_another_page_validate():
+    """A claim citing page-2 must be checked against page 2's text only."""
+    response = base_response()
+    response["causal_propositions"][0]["evidence_id"] = "page-2"
+    client = FakeClient(response)
+    pages = [{"page": 1, "text": "Caffeine intake directly disrupted sleep cycles."},
+             {"page": 2, "text": "No relevant finding is reported on this page."}]
+    result = extract_causal_propositions(client, pages, "paper-1")
+    assert result["causal_propositions"] == []
+    assert result["rejected_claims"][0]["reason"] == "exact_quote_not_found"
