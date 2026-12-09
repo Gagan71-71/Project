@@ -1,0 +1,46 @@
+name: Mac Runner Smoke Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac-runner-smoke:
+    name: Verify Mac runner and local tools
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify runner environment
+        run: |
+          set -euo pipefail
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $(uname -a)"
+          echo "Architecture: $(uname -m)"
+          echo "Python: $(python3 --version)"
+          echo "Git: $(git --version)"
+          test "$(uname -m)" = "arm64"
+
+      - name: Check local Ollama availability
+        shell: bash
+        run: |
+          set +e
+          if command -v ollama >/dev/null 2>&1; then
+            echo "OLLAMA_CLI=$(command -v ollama)"
+            ollama list
+          else
+            echo "OLLAMA_CLI_NOT_ON_RUNNER_PATH"
+          fi
+          if curl --silent --show-error --max-time 5 http://127.0.0.1:11434/api/tags; then
+            echo
+            echo "OLLAMA_HTTP_API_REACHABLE"
+          else
+            echo
+            echo "OLLAMA_HTTP_API_NOT_REACHABLE"
+          fi
