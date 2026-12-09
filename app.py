@@ -17,7 +17,7 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
-from sycophancy_search.causal_ingestion import ingest_pdf_causal_evidence
+from sycophancy_search.causal_ingestion import extract_causal_propositions
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
@@ -242,19 +242,12 @@ if page=="New Research":
                 # upgrades a paper to causal proof and persists only accepted, quoted claims.
                 if st.button("Extract causal propositions with AI", key="extract_causal_propositions"):
                     try:
-                        import tempfile
                         causal_client = OpenAICompatibleClient()
-                        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as causal_tmp:
-                            causal_tmp.write(uploaded_pdf.getvalue())
-                            causal_pdf_path = causal_tmp.name
-                        try:
-                            causal_result = ingest_pdf_causal_evidence(
-                                causal_client, causal_pdf_path,
-                                str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
-                                model_name=getattr(causal_client, "model", None),
-                            )
-                        finally:
-                            Path(causal_pdf_path).unlink(missing_ok=True)
+                        causal_result = extract_causal_propositions(
+                            causal_client, extracted.get("pages", []),
+                            str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
+                            model_name=getattr(causal_client, "model", None),
+                        )
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
                     except Exception as exc:
