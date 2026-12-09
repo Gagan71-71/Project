@@ -158,3 +158,11 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 ## CI follow-up — 2026-12-03
 - G-XX: Runtime cleanup subprocesses must inherit the private descriptor used as `/dev/fd/N` cwd. The Security Platform Python 3.11/3.12/3.13 runs exposed missing `pass_fds` propagation. Corrected `_runtime_cli`; regression coverage is the existing timeout cleanup test. Closure awaits fresh CI on the corrected commit.
+
+
+## Causal study-level synthesis milestone — 2026-12-09
+
+- **Implemented on feature branch:** deterministic study-level aggregation now collapses repeated passages/reports sharing one `study_id`, retains within-study directional disagreement as `mixed`, rejects missing study identity, and prevents records with a shared known `cohort_id` from being counted as independent studies.
+- **Conservative independence rule:** distinct known cohort identifiers permit a pairwise independent-study *candidate* comparison; missing cohort identifiers remain `independence_unverified_candidate`. Distinct IDs are not proof of zero sample overlap.
+- **Still open:** cohort identity resolution/overlap detection from bibliographic and methods data; full UI workflow integration; design-specific risk-of-bias appraisal; statistical synthesis/heterogeneity models; real-paper adjudication.
+- **Validation:** six new deterministic tests were added. CI execution is pending; no pass is claimed until the branch workflow completes.
