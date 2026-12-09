@@ -129,10 +129,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  wheel-install-smoke:
+    name: Install and smoke-test built wheel
+    needs: [package-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download wheel from package-build
+        uses: actions/download-artifact@v4
+        with:
+          name: causal-wheel-${{ github.run_id }}
+          path: dist
+      - name: Install wheel into isolated target
+        run: |
+          wheel="$(find dist -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m pip install --no-deps --target "$RUNNER_TEMP/wheel-smoke" "$wheel"
+          PYTHONPATH="$RUNNER_TEMP/wheel-smoke" python -c "import sycophancy_search; print(sycophancy_search.__file__)"
   result:
     name: QA result
     if: always()
-    needs: [focused-tests, full-regression, static-and-security, package-build]
+    needs: [focused-tests, full-regression, static-and-security, package-build, wheel-install-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Write machine-readable result
@@ -141,6 +161,7 @@ jobs:
           REGRESSION: ${{ needs.full-regression.result }}
           STATIC: ${{ needs.static-and-security.result }}
           PACKAGE: ${{ needs.package-build.result }}
+          WHEEL_SMOKE: ${{ needs.wheel-install-smoke.result }}
         run: |
           {
             echo "## Causal engine QA"
@@ -150,8 +171,10 @@ jobs:
             echo "| Full regression | $REGRESSION |"
             echo "| Static/security | $STATIC |"
             echo "| Package build | $PACKAGE |"
+            echo "| Wheel install smoke | $WHEEL_SMOKE |"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$FOCUSED" = success
           test "$REGRESSION" = success
           test "$STATIC" = success
           test "$PACKAGE" = success
+          test "$WHEEL_SMOKE" = success
