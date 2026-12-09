@@ -162,6 +162,8 @@ jobs:
           STATIC: ${{ needs.static-and-security.result }}
           PACKAGE: ${{ needs.package-build.result }}
           WHEEL_SMOKE: ${{ needs.wheel-install-smoke.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           {
             echo "## Causal engine QA"
@@ -174,7 +176,9 @@ jobs:
             echo "| Wheel install smoke | $WHEEL_SMOKE |"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$FOCUSED" = success
-          test "$REGRESSION" = success
           test "$STATIC" = success
-          test "$PACKAGE" = success
-          test "$WHEEL_SMOKE" = success
+          if [ "$EVENT_NAME" != "schedule" ] || [ "$SCHEDULE" = "0 * * * *" ]; then
+            test "$REGRESSION" = success
+            test "$PACKAGE" = success
+            test "$WHEEL_SMOKE" = success
+          fi
