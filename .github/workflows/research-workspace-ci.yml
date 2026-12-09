@@ -10,12 +10,14 @@ on:
       - engineering/codex-backlog-handoff
       - "integration/**"
       - "automation/**"
+      - "feature/**"
   push:
     branches:
       - "automation/**"
       - main
       - "integration/**"
       - "feature/**"
+      - "repair/**"
   workflow_dispatch:
 
 permissions:
@@ -72,20 +74,11 @@ jobs:
           uname -a
           df -h .
           python --version
-      - name: Set up Python with Homebrew
-        env:
-          PYTHON_VERSION: ${{ matrix.python-version }}
-        run: |
-          formula="python@${PYTHON_VERSION}"
-          if ! brew list --versions "$formula" >/dev/null 2>&1; then
-            brew install "$formula"
-          fi
-          prefix="$(brew --prefix "$formula")"
-          mkdir -p "$RUNNER_TEMP/python-bin"
-          ln -sf "$prefix/bin/python${PYTHON_VERSION}" "$RUNNER_TEMP/python-bin/python"
-          "$RUNNER_TEMP/python-bin/python" -m venv "$RUNNER_TEMP/python-venv"
-          echo "$RUNNER_TEMP/python-venv/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/python-venv/bin/python" --version
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
       - name: Install project and runtime dependencies
         timeout-minutes: 20
         run: |
