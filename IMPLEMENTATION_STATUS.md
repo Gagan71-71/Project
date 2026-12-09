@@ -249,3 +249,11 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 | Cohort-overlap safeguards | Implemented conservatively | Shared known cohort IDs are treated as dependent; unknown cohort identity is not assumed independent; automated cohort discovery and real overlap validation remain open |
 | Cross-study contradiction accuracy | Not scientifically validated | Pairwise deterministic triage is not meta-analysis; independent expert-labelled DOI-held-out evaluation remains required |
 | User-facing synthesis integration | Not yet completed | New deterministic API is available in disagreement engine; app workflow/report rendering still needs wiring and end-to-end testing |
+
+
+## Causal study-level synthesis — CI verification update — 2026-12-09
+
+- **Verified:** PR validation run [48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835) completed successfully on commit `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb`.
+- **Verified:** focused causal suite 43 passed; full regression 807 passed, 27 skipped and 1 warning on each of Python 3.11, 3.12 and 3.13. Compile/package checks, wheel build and isolated wheel-install smoke completed in all three matrix jobs.
+- **Artifacts:** three Python-version evidence artifacts uploaded and available through 2026-12-16.
+- **Scope limitation:** these are software regression results. User-facing workflow integration, automated cohort-overlap resolution, design-specific appraisal, statistical heterogeneity synthesis and DOI-held-out independent expert adjudication remain open.
