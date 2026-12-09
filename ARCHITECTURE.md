@@ -52,3 +52,8 @@ Research maps now live beneath the workspace root so the existing descriptor-rel
 On startup, WorkspaceStore migrates the legacy sibling data/research_maps directory into data/workspace/research_maps using an atomic directory rename when the destination is absent or empty. Symlinks and conflicting non-empty destination data are rejected without overwriting either location. ResearchMapStore defaults to the workspace-backed path. Workspace backups now include maps and restore permits only the dedicated research_maps root under the same path validation and descriptor-relative safeguards.
 
 Imported evidence bundles are stored as separate project artefacts. Evidence Lab reconstructs and checks the canonical content digest before loading imported passages for claim assessment.
+
+
+### Causal study-level synthesis — 2026-12-09
+
+`disagreement_engine.synthesize_study_findings` is a deterministic aggregation layer over `StudyFinding` records. It first groups rows by stable `study_id`, collapses repeated passage/report rows, and marks divergent directions within one study as mixed rather than counting them as independent studies. Pairwise comparisons are blocked when two study records share a known `cohort_id`. When cohort identity is unknown, the pairwise result is explicitly marked `independence_unverified_candidate`; distinct known cohort identifiers are recorded as a provisional independence signal, not proof of no participant overlap. The layer emits pairwise comparability results and classification counts, but no overall winner, calibrated probability or meta-analytic estimate.
