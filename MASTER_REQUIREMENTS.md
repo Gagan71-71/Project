@@ -83,3 +83,11 @@ A feature is implemented only when connected to the application or documented in
 ## Final acceptance status — 2026-12-01
 
 The integrated release candidate satisfies the automated engineering acceptance criteria for the local single-user evaluation build: research/security CI passes on Python 3.11/3.12/3.13; Chromium and WebKit each pass 26 real-app browser scenarios; project-name uniqueness, research-map backup/migration and evidence-bundle provenance/import are covered. Independent scientific validation, live provider/model services, native desktop platforms, OCR corpus accuracy, production network egress controls and container-runtime isolation remain external requirements and are not marked complete.
+
+
+## Causal Evidence Intelligence — study-level independence requirement — 2026-12-09
+
+- Repeated passages and reports for the same `study_id` must be aggregated as one study, not counted as independent evidence.
+- Records sharing a known cohort identifier must not be treated as independent studies. Unknown cohort identity must remain explicitly unverified; different identifiers alone do not prove participant non-overlap.
+- Conflicting results within one study must remain visible as within-study disagreement. Comparisons must preserve outcome/measurement mismatch and other comparability limitations rather than forcing a contradiction label.
+- Engineering verification: PR #25 CI run 48417363835 passed focused causal tests (43) and full regression (807 passed, 27 skipped, 1 warning on each of Python 3.11/3.12/3.13). Automated cohort resolution and DOI-held-out independent expert scientific adjudication remain outstanding.
