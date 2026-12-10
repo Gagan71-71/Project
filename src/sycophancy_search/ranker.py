@@ -110,6 +110,8 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
             reasons.append("validated causal proposition matches requested direction")
         elif causal_alignment["status"] == "reverse_direction_only":
             reasons.append("structured causal propositions describe reverse direction")
+        elif causal_alignment["status"] == "mixed_directional_evidence":
+            reasons.append("validated propositions include forward and reverse directions; no directional preference applied")
         if off_terms: reasons.append("off-domain signals: " + ", ".join(off_terms[:5]))
         strict = screen_paper(p, query)
         if "sycoph" in str(query).lower():
