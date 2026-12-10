@@ -39,6 +39,7 @@ CATEGORIES = (
     "dependency_environment",
     "infrastructure_transient",
     "configuration_permission",
+    "synthetic_test_failure",
     "unclassified",
 )
 REPAIRABLE = {"product_code_defect", "test_defect"}
@@ -139,6 +140,14 @@ def classify(jobs: list[dict], logs: dict[str, str]) -> Classification:
             "no runner was assigned and no step executed (billing, quota, policy or workflow configuration)"
         return Classification("configuration_permission", why, "high" if hit else "medium", tests)
 
+    # Test-owned fault-injection fixtures can deliberately raise network-shaped errors.
+    # They are not evidence of an external outage and must never consume the transient retry.
+    synthetic_fixture = re.search(r"synthetic (?:persistent|transient) failure for CI self-test", text, re.I)
+    if synthetic_fixture:
+        return Classification("synthetic_test_failure",
+                              "explicit CI self-test fixture raised a synthetic network-shaped exception; no retry or code repair",
+                              "high", tests)
+
     hit = _any(_INFRA, text)
     if hit or (failed_steps and all(_SETUP_STEP.match(s) for s in failed_steps)):
         why = f"matched transient infrastructure signature: {hit!r}" if hit else \
@@ -176,7 +185,7 @@ def classify(jobs: list[dict], logs: dict[str, str]) -> Classification:
 # signature in one job never masks a deterministic defect in another job, so a retry
 # happens only when EVERY failed job looks transient.
 _PRIORITY = ["configuration_permission", "product_code_defect", "test_defect",
-             "dependency_environment", "infrastructure_transient", "unclassified"]
+             "dependency_environment", "synthetic_test_failure", "infrastructure_transient", "unclassified"]
 
 
 def classify_run(jobs: list[dict], logs: dict[str, str]) -> Classification:
