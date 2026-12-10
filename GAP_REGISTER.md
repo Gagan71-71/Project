@@ -212,3 +212,11 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Causal query-time integration — 2026-12-09
+
+- Implemented on the release-candidate branch: optional bounded extraction of causal propositions from retrieved abstracts is now connected to the New Research search path; the separate Gatekeeper pass is wired before causal directional ranking; claims and provenance are shown and saved with results.
+- Integrity rule: only Gatekeeper-reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence directional ranking. Association, null, hypothesis, insufficient and pending claims do not receive a causal boost.
+- Validation pending: new tests have been added, but fresh CI on the current release-candidate head has not yet completed. Previous 821-pass evidence applies to an earlier head only.
+- Still open: DOI-held-out independent expert adjudication; real-paper accuracy and calibration; automated cohort overlap resolution; complete design-specific appraisal instruments; formal multi-study statistical heterogeneity/meta-analysis; native Chromium/WebKit E2E and native macOS/Windows validation. Abstract-only extraction does not close full-text evidence coverage.
