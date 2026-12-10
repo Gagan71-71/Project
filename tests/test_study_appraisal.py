@@ -40,3 +40,8 @@ def test_unrecognized_design_does_not_fall_back_to_a_generic_score():
     result = recommend_risk_of_bias_framework("qualitative phenomenology")
     assert result["status"] == "framework_not_routed"
     assert result["framework"] is None
+
+
+def test_nonrandomized_label_is_not_misclassified_as_randomized():
+    result = recommend_risk_of_bias_framework("non-randomized cohort study")
+    assert result["framework"] == "ROBINS-I"
