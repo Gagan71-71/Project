@@ -374,9 +374,17 @@ def adjudicate_causal_propositions(
             row["gatekeeper_error"] = type(exc).__name__
             failed += 1
         adjudicated.append(row)
+    # Build a provenance-preserving graph projection only after Gatekeeper review.
+    # The graph is derived data; the proposition extraction remains canonical.
+    from .causal_graph import build_causal_graph
+    graph = build_causal_graph(
+        adjudicated, paper_id=str(paper_id),
+        source_sha256=extraction.get("source_sha256"),
+    )
     return {
         **extraction,
         "causal_propositions": adjudicated,
+        "causal_graph": graph,
         "gatekeeper_summary": {
             "requested": True,
             "processed": processed,
