@@ -151,3 +151,28 @@ def test_association_and_hypothesis_claims_do_not_satisfy_causal_direction_queri
     assert association["score"] == 0
     assert hypothesis["status"] == "no_structured_directional_match"
     assert hypothesis["score"] == 0
+
+
+def test_gatekeeper_hedged_negated_or_reverse_ambiguous_claims_do_not_rank_causally():
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    base = {
+        "proposition_id": "reviewed-claim",
+        "cause": "caffeine",
+        "effect": "insomnia",
+        "relationship_type": "direct_causal",
+        "gatekeeper_status": "model_adjudicated_not_expert_validated",
+    }
+    for flag in ("hedging_detected", "negation_detected", "reverse_direction_detected"):
+        claim = {
+            **base,
+            "gatekeeper_assessment": {
+                "hedging_detected": False,
+                "negation_detected": False,
+                "reverse_direction_detected": False,
+                flag: True,
+            },
+        }
+        result = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
+        assert result["score"] == 0
+        assert result["status"] == "no_structured_directional_match"
