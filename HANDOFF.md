@@ -236,3 +236,6 @@ The workflow is abstract-only. It does not assess full-text methods, results tab
 
 
 For uploaded PDFs, the causal extraction action runs both exact-quote extraction and the separate Gatekeeper pass. Inspect the Gatekeeper status and reasoning for each claim. The UI separates quote-validated claims from Gatekeeper-reviewed claims; neither status substitutes for independent expert validation.
+
+
+If a paper contains both forward and reverse Gatekeeper-reviewed claims, the result is marked mixed-directional evidence and receives no directional boost or penalty. Review both source quotations rather than treating the paper as support for one direction.
