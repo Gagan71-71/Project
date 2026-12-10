@@ -233,3 +233,6 @@ Managed egress enforcement is implemented across outbound application clients an
 6. Save individual papers or the full search to a project to preserve the causal fields and provenance.
 
 The workflow is abstract-only. It does not assess full-text methods, results tables or limitations unless those sources are separately supplied through Evidence Lab. Model Gatekeeper review is not independent expert validation.
+
+
+For uploaded PDFs, the causal extraction action runs both exact-quote extraction and the separate Gatekeeper pass. Inspect the Gatekeeper status and reasoning for each claim. The UI separates quote-validated claims from Gatekeeper-reviewed claims; neither status substitutes for independent expert validation.
