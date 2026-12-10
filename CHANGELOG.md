@@ -265,3 +265,13 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## 2026-12-09 — Query-time causal intelligence integration
+
+- Added an opt-in bounded causal extraction pass to New Research over retrieved abstracts.
+- Added separate contextual Gatekeeper review with strict output validation and explicit model-adjudication status.
+- Connected reviewed propositions to the existing search ranking pipeline.
+- Prevented association-only, null, speculative, hedged, negated, reverse-ambiguous and unreviewed claims from receiving a causal-direction boost.
+- Added researcher-facing claim, quotation, caveat and Gatekeeper explanations; preserved causal provenance in saved results.
+- Abstract-only and non-expert-validation limitations are explicit in the interface and records.
