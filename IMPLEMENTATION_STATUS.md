@@ -321,3 +321,6 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 
 
 - Mixed within-paper forward and reverse propositions now produce a neutral mixed-direction status with no directional boost or penalty. The ranker explains that it abstained rather than choosing a winner.
+
+
+- Added native Playwright browser coverage for the actual Streamlit researcher UI: causal extraction control in New Research and multi-PDF upload control in Evidence Lab. Execution is pending in the new Formidable Build CI workflow.
