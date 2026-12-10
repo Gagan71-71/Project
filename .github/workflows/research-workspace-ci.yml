@@ -162,6 +162,7 @@ jobs:
         env:
           DISABLE_EMBEDDINGS: "1"
           RUN_NATIVE_BROWSER_E2E: "1"
+          SYCO_BROWSER_E2E: "1"   # without this the e2e conftest skips the module (false green)
         run: |
           mkdir -p test-results
           python -m pytest -q tests/e2e/test_causal_research_browser.py --junitxml=test-results/browser.xml
