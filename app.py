@@ -91,13 +91,35 @@ if page=="New Research":
             verify=st.checkbox("Verify DOI/title against Crossref",True)
             dimensions=st.checkbox("Search across research dimensions",True)
             exact=st.checkbox("Exact query baseline",False)
+            causal_analysis=st.checkbox(
+                "Extract causal relationships from retrieved abstracts",
+                value=False,
+                help="Uses the configured model on a bounded number of abstracts. Exact quotations are checked against each abstract; methods and limitations remain unassessed."
+            )
+            causal_limit=st.slider(
+                "Maximum papers for causal extraction", 1, 20, 8,
+                disabled=not causal_analysis
+            )
         submitted=st.form_submit_button("Search literature",type="primary")
     if submitted and not query.strip():
         st.warning("Enter a research question before searching.")
     if submitted and query.strip():
-        with st.spinner("Searching scholarly providers and ranking retrieved records…"):
+        with st.spinner("Searching scholarly providers, extracting selected causal claims and ranking retrieved records…"):
             try:
-                result=run_search(query.strip(),iterations,per_provider,citations,use_embeddings=embeddings,use_reranker=reranker,use_llm_verifier=False,verify_records=verify,exact_query_only=exact,use_research_dimensions=dimensions,top_k=top_k)
+                causal_client = None
+                if causal_analysis:
+                    try:
+                        causal_client = OpenAICompatibleClient()
+                    except Exception as exc:
+                        st.warning(f"Causal extraction was not started because the configured model is unavailable: {type(exc).__name__}. Standard scholarly search will continue.")
+                result=run_search(
+                    query.strip(),iterations,per_provider,citations,
+                    use_embeddings=embeddings,use_reranker=reranker,
+                    use_llm_verifier=False,verify_records=verify,
+                    exact_query_only=exact,use_research_dimensions=dimensions,
+                    top_k=top_k,causal_extraction_client=causal_client,
+                    causal_extraction_limit=causal_limit if causal_client else 0
+                )
                 st.session_state.last_result=result; st.session_state.last_query=query.strip()
                 st.session_state.last_pri=generate_recommendations(query.strip(),result.get("papers",[]),max_recommendations=8)
                 st.session_state.last_iasr=None
@@ -108,6 +130,12 @@ if page=="New Research":
         st.divider(); st.subheader("Search results")
         x,y,z=st.columns(3); x.metric("Unique papers",len(papers)); y.metric("Direct matches",sum(p.get("relevance_band")=="direct" for p in papers)); z.metric("Adjacent matches",sum(p.get("relevance_band")=="adjacent" for p in papers))
         st.caption(result.get("convergence_note","Results are ordered by the configured relevance policy."))
+        causal_status=result.get("capability_status",{})
+        if causal_status.get("causal_extraction_requested"):
+            st.info(
+                f"Causal extraction processed {causal_status.get('causal_extraction_processed',0)} paper abstracts. "
+                "Directional ranking uses only quote-validated structured propositions. Abstract-only analysis does not assess methods, results tables or full-text limitations; it is not independent scientific validation."
+            )
         with st.expander("IASR — compare interpretations",expanded=False):
             standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
             i1=st.text_area("Interpretation 1",placeholder="Describe the first meaning or research angle",key="iasr_1")
@@ -159,12 +187,29 @@ if page=="New Research":
                 st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
                 st.caption(f"Content access: {p.get('access_level','UNKNOWN')} · Methodological assessment: {p.get('methodological_assessment_status','NOT_ASSESSED')}")
                 st.write(p.get("explanation",""))
+                causal_claims=p.get("causal_propositions") or []
+                if causal_claims:
+                    st.markdown("**Causal relationship evidence (abstract-only)**")
+                    st.caption("Each displayed quotation is traceable to the supplied abstract. Relationship labels remain model-assisted interpretations and require researcher review.")
+                    for claim in causal_claims:
+                        with st.expander(
+                            f"{claim.get('relationship_type','unclassified')}: "
+                            f"{claim.get('cause','?')} → {claim.get('effect','?')}"
+                        ):
+                            st.write(claim.get("normalized_text") or claim.get("proposition") or "")
+                            st.write("Exact source quotation:", claim.get("exact_quote",""))
+                            st.write("Evidence tier (extractor label, not a quality score):", claim.get("evidence_tier","unassessed"))
+                            st.write("Directional query alignment:", p.get("causal_alignment_status","not_assessed"))
+                            if claim.get("caveats"):
+                                st.write("Caveats:", claim["caveats"])
+                elif p.get("causal_extraction_context") == "ABSTRACT_ONLY":
+                    st.caption("No quote-validated structured causal proposition was extracted from this abstract; no causal-direction boost was applied.")
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
                 if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90]):
                     pid=st.session_state.active_project
                     if not pid: st.warning("Select or create a project in the left menu first.")
-                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence"]}); st.success("Saved to project Research Map.")
+                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}); st.success("Saved to project Research Map.")
         with st.expander("Save this search and its IASR / PRI context",expanded=True):
             pid=project_picker()
             if st.button("Save search to project",type="primary",disabled=not pid):
