@@ -92,3 +92,9 @@ def test_missing_source_lineage_is_rejected():
     graph = build_causal_graph([claim(evidence_id="", exact_quote="")], paper_id="paper-1")
     assert graph["edges"] == []
     assert graph["rejected_claims"][0]["reason"] == "missing_entity_or_source_provenance"
+
+
+def test_missing_source_hash_is_rejected_even_when_quote_and_evidence_id_exist():
+    graph = build_causal_graph([claim(source_sha256="")], paper_id="paper-1")
+    assert graph["edges"] == []
+    assert graph["rejected_claims"][0]["reason"] == "missing_entity_or_source_provenance"
