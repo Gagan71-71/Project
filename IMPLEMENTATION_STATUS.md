@@ -324,3 +324,6 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 
 
 - Added native Playwright browser coverage for the actual Streamlit researcher UI: causal extraction control in New Research and multi-PDF upload control in Evidence Lab. Execution is pending in the new Formidable Build CI workflow.
+
+
+- The existing Research Workspace CI now also runs the native Chromium researcher workflow smoke as an independent job in parallel with the focused causal and Python regression jobs.
