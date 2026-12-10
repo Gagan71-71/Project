@@ -186,3 +186,152 @@ def test_derived_page_ids_do_not_let_a_quote_from_another_page_validate():
     result = extract_causal_propositions(client, pages, "paper-1")
     assert result["causal_propositions"] == []
     assert result["rejected_claims"][0]["reason"] == "exact_quote_not_found"
+
+
+def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    abstract = "Caffeine intake was associated with shorter sleep duration in adults."
+    extraction_response = base_response()
+    extraction_response["global_anchor"] = {}
+    extraction_response["causal_propositions"][0].update({
+        "cause": "caffeine intake",
+        "relationship": "was associated with",
+        "effect": "shorter sleep duration",
+        "proposition": "Caffeine intake was associated with shorter sleep duration.",
+        "relationship_type": "association_correlation",
+        "evidence_tier": "tier_3_correlational_exploratory",
+        "exact_quote": abstract,
+    })
+
+    class SequencedClient:
+        def __init__(self):
+            self.responses = [
+                extraction_response,
+                {
+                    "relationship_type": "association_correlation",
+                    "evidence_tier": "tier_3_correlational_exploratory",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": ["The supplied abstract describes association, not an established causal effect."],
+                    "reasoning": "The abstract wording does not justify a causal interpretation.",
+                },
+            ]
+            self.calls = []
+
+        def complete_json(self, system, payload):
+            self.calls.append((system, payload))
+            response = self.responses.pop(0)
+            if "pages" in payload:
+                response = {
+                    **response,
+                    "causal_propositions": [
+                        {**response["causal_propositions"][0],
+                         "evidence_id": payload["pages"][0]["evidence_id"]}
+                    ],
+                }
+            return response
+
+    client = SequencedClient()
+    extraction = extract_causal_propositions(
+        client,
+        [{"page": None, "section": "abstract", "text": abstract}],
+        "doi:10.1000/abstract-only",
+    )
+    reviewed = adjudicate_causal_propositions(
+        client, extraction, abstract, paper_id="doi:10.1000/abstract-only"
+    )
+    claim = reviewed["causal_propositions"][0]
+
+    assert len(client.calls) == 2
+    assert client.calls[1][1]["task"] == "evaluate_claim_without_overstating_causality"
+    assert claim["relationship_type"] == "association_correlation"
+    assert claim["gatekeeper_status"] == "model_adjudicated_not_expert_validated"
+    assert reviewed["gatekeeper_summary"]["processed"] == 1
+    alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
+    assert alignment["status"] == "no_structured_directional_match"
+    assert alignment["score"] == 0
+
+
+def test_failed_gatekeeper_verdict_remains_pending_and_cannot_affect_ranking():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    abstract = "Caffeine intake directly disrupted sleep cycles."
+    response = base_response()
+    response["global_anchor"] = {}
+    response["causal_propositions"][0]["exact_quote"] = abstract
+
+    class InvalidGatekeeperClient:
+        def __init__(self):
+            self.calls = 0
+
+        def complete_json(self, system, payload):
+            self.calls += 1
+            if self.calls == 1:
+                return {
+                    **response,
+                    "causal_propositions": [
+                        {**response["causal_propositions"][0],
+                         "evidence_id": payload["pages"][0]["evidence_id"]}
+                    ],
+                }
+            return {"relationship_type": "direct_causal"}
+
+    client = InvalidGatekeeperClient()
+    extraction = extract_causal_propositions(
+        client, [{"page": None, "section": "abstract", "text": abstract}], "paper-2"
+    )
+    reviewed = adjudicate_causal_propositions(client, extraction, abstract, paper_id="paper-2")
+    claim = reviewed["causal_propositions"][0]
+    assert claim["gatekeeper_status"] == "pending_or_failed"
+    assert reviewed["gatekeeper_summary"]["failed_or_pending"] == 1
+    alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
+    assert alignment["score"] == 0
+
+
+def test_gatekeeper_receives_the_exact_source_page_for_each_pdf_claim():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+
+    page_one = "Introduction: this page describes the background."
+    page_two = "Caffeine intake directly disrupted sleep cycles."
+
+    class PageAwareClient:
+        def __init__(self):
+            self.gatekeeper_payload = None
+
+        def complete_json(self, system, payload):
+            if payload.get("task") == "evaluate_claim_without_overstating_causality":
+                self.gatekeeper_payload = payload
+                return {
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": [],
+                    "reasoning": "The quoted result is directly present in the cited results page.",
+                }
+            response = base_response()
+            response["global_anchor"] = {}
+            response["causal_propositions"][0]["evidence_id"] = "page-2"
+            response["causal_propositions"][0]["exact_quote"] = page_two
+            return response
+
+    pages = [
+        {"page": 1, "section": "Introduction", "text": page_one},
+        {"page": 2, "section": "Results", "text": page_two},
+    ]
+    client = PageAwareClient()
+    extraction = extract_causal_propositions(client, pages, "paper-page-local")
+    reviewed = adjudicate_causal_propositions(
+        client, extraction, pages, paper_id="paper-page-local"
+    )
+
+    assert reviewed["gatekeeper_summary"]["processed"] == 1
+    assert client.gatekeeper_payload["local_context"] == page_two
+    assert page_one not in client.gatekeeper_payload["local_context"]

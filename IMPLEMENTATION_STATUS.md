@@ -239,3 +239,91 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Security Platform CI exposed missing descriptor inheritance in `_runtime_cli` during timeout cleanup on all three supported Python versions.
 - `_runtime_cli` now passes the descriptor encoded by an exact `/dev/fd/N` cwd. Existing regression coverage verifies descriptor availability in the fake runtime subprocess calls.
 - The correction is committed separately; do not mark this issue closed until the new commit passes the full required matrix.
+
+
+## Causal Evidence Intelligence continuation — 2026-12-09
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Study-level aggregation | Implemented on feature branch | `synthesize_study_findings` collapses repeated records per study and preserves within-study disagreement; six synthetic regression tests added; CI pending |
+| Cohort-overlap safeguards | Implemented conservatively | Shared known cohort IDs are treated as dependent; unknown cohort identity is not assumed independent; automated cohort discovery and real overlap validation remain open |
+| Cross-study contradiction accuracy | Not scientifically validated | Pairwise deterministic triage is not meta-analysis; independent expert-labelled DOI-held-out evaluation remains required |
+| User-facing synthesis integration | Not yet completed | New deterministic API is available in disagreement engine; app workflow/report rendering still needs wiring and end-to-end testing |
+
+
+## Causal study-level synthesis — CI verification update — 2026-12-09
+
+- **Verified:** PR validation run [48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835) completed successfully on commit `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb`.
+- **Verified:** focused causal suite 43 passed; full regression 807 passed, 27 skipped and 1 warning on each of Python 3.11, 3.12 and 3.13. Compile/package checks, wheel build and isolated wheel-install smoke completed in all three matrix jobs.
+- **Artifacts:** three Python-version evidence artifacts uploaded and available through 2026-12-16.
+- **Scope limitation:** these are software regression results. User-facing workflow integration, automated cohort-overlap resolution, design-specific appraisal, statistical heterogeneity synthesis and DOI-held-out independent expert adjudication remain open.
+
+## Causal Evidence Intelligence — study synthesis and appraisal routing (2026-12-09)
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Study-level aggregation | Implemented on PR #25 | Duplicate records collapse; within-study directional conflict remains mixed; invalid direction and conflicting cohort identity handled explicitly |
+| Cohort independence safeguards | Implemented conservatively | Shared IDs block independent comparison; unknown IDs remain unverified; distinct IDs do not prove no overlap |
+| Evidence Lab integration | Implemented on PR #25 | Human-confirmed direction/cohort inputs, synthesis display, JSON export and project persistence; current-head CI pending |
+| Risk-of-bias framework routing | Implemented on PR #25 | RoB 2 / ROBINS-I guidance selected only for supported intervention designs; no risk judgments are generated |
+| Complete appraisal instruments | Not implemented | Signalling questions, result-level judgments, reviewer adjudication and other design-specific instruments remain open |
+| Statistical synthesis | Not implemented | No pooled estimate, heterogeneity model or meta-analysis is claimed |
+| Scientific validation | Open | Requires DOI-held-out real-paper corpus, independent expert labels and adjudication |
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
+
+
+## Current-head CI validation — 2026-12-10
+
+- PR #26 branch head before this documentation-only update: ec6f1966d83c301ea7976491830d1e50fc6bf5ba.
+- GitHub Actions run [48439516212](https://github.com/Gagan71-71/Project/actions/runs/48439516212) completed successfully. Python 3.11, 3.12 and 3.13 each: **821 passed, 27 skipped, 33 subtests passed**, with one existing PyMuPDF/fitz deprecation warning.
+- Focused causal retrieval tests: **43 passed**.
+- Compile/package checks, wheel build, isolated wheel installation and import/entry-point smoke checks succeeded in all three Python jobs.
+- The new Streamlit AppTest exercises the Evidence Lab workflow with synthetic, explicitly supplied study records: reviewer direction/cohort inputs, synthesis action and pairwise result assertion. This is UI integration testing with synthetic records, not a real-PDF scientific validation.
+- Evidence artifacts uploaded: research-workspace-python-3.11-evidence, research-workspace-python-3.12-evidence and research-workspace-python-3.13-evidence.
+- No live scholarly API or model calls were made. Real-paper accuracy, cohort overlap resolution, human appraisal judgments, native macOS/Windows and browser-engine E2E remain open.
+
+
+## Multi-study corpus UI continuation — 2026-12-10
+
+- Evidence Lab now accepts two or more PDFs in one corpus upload, extracts each document separately, preserves each file digest and page/evidence records, and presents reviewer inputs for every study.
+- Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
+- AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
+- The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Integrated causal query-time search — 2026-12-09
+
+- Added an opt-in bounded causal extraction path to New Research. It extracts propositions from the highest-ranked available abstracts within the configured paper budget.
+- The extraction pass reuses the existing configured model client and deterministic exact-quote, evidence-ID and source-hash validation.
+- Added a separate contextual Gatekeeper pass using the existing structured payload and strict schema validator. Each claim records model adjudication status, reasoning, caveats, hedging, negation and reverse-direction signals.
+- The validated propositions are attached to actual search result records before final corpus ranking. The existing ranker can use them in lexical candidate text and directional alignment.
+- Directional ranking now requires a Gatekeeper-reviewed claim classified as direct causal or empirical effect, with no hedging, negation or reverse-direction ambiguity. Association, null, hypothesis and insufficient claims do not receive a causal boost.
+- Search result cards expose the exact abstract quotation, relationship label, evidence tier, Gatekeeper status/reasoning and directional alignment. Saving an individual paper preserves causal fields; saving a search retains the full result.
+- Query-time evidence is explicitly ABSTRACT_ONLY; methods, results tables and full-text limitations remain unassessed. Model Gatekeeper review is not expert adjudication or proof of scientific causality.
+- New deterministic fake-client tests cover forward alignment, reverse-direction penalty, separate Gatekeeper review and association-only abstention. Fresh CI on this release-candidate head is pending; no pass is claimed here.
+
+
+### Uploaded-PDF Gatekeeper completion — 2026-12-09
+
+- The existing PDF causal extraction action now invokes the same separate contextual Gatekeeper after exact quote validation.
+- For PDF claims, Gatekeeper receives only the exact cited source page/chunk, not an unrelated concatenation of all pages. Evidence IDs are reconstructed with the same deterministic page-ID algorithm used by extraction.
+- The researcher sees quote-validated claim counts separately from Gatekeeper-reviewed and pending/failed counts. This prevents extraction provenance from being presented as scientific acceptance.
+
+
+- Mixed within-paper forward and reverse propositions now produce a neutral mixed-direction status with no directional boost or penalty. The ranker explains that it abstained rather than choosing a winner.
+
+
+- Added native Playwright browser coverage for the actual Streamlit researcher UI: causal extraction control in New Research and multi-PDF upload control in Evidence Lab. Execution is pending in the new Formidable Build CI workflow.
+
+
+- The existing Research Workspace CI now also runs the native Chromium researcher workflow smoke as an independent job in parallel with the focused causal and Python regression jobs.
