@@ -290,3 +290,49 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
             "No overall winner or causal-strength score is produced.",
         ],
     }
+
+
+def study_finding_from_extraction(
+    extraction: dict[str, Any], *, study_id: str, direction: str,
+    finding: str | None = None, cohort_id: str = "unknown",
+) -> StudyFinding:
+    """Map quote-validated scientific extraction into the comparison contract.
+
+    Direction is deliberately supplied by a human reviewer: the extraction
+    schema contains claims but does not classify effect direction or nullness.
+    """
+    if not isinstance(extraction, dict):
+        raise TypeError("extraction must be a dictionary")
+    study = extraction.get("study") if isinstance(extraction.get("study"), dict) else {}
+    claims = extraction.get("claims") if isinstance(extraction.get("claims"), list) else []
+    statement = str(finding or " | ".join(
+        str(row.get("statement", "")).strip() for row in claims
+        if isinstance(row, dict) and str(row.get("statement", "")).strip()
+    )).strip()
+    if not statement:
+        raise ValueError("A finding statement is required; no validated claims were extracted.")
+    allowed_directions = {"positive", "negative", "null", "mixed", "unknown"}
+    normalized_direction = str(direction or "unknown").strip().casefold()
+    if normalized_direction not in allowed_directions:
+        raise ValueError("direction must be positive, negative, null, mixed, or unknown")
+    evidence_text = []
+    for claim in claims:
+        if not isinstance(claim, dict):
+            continue
+        for ev in claim.get("evidence", []) if isinstance(claim.get("evidence"), list) else []:
+            if isinstance(ev, dict) and str(ev.get("quote", "")).strip():
+                evidence_text.append(str(ev["quote"]).strip())
+    return StudyFinding(
+        study_id=str(study_id).strip(),
+        finding=statement,
+        direction=normalized_direction,
+        population=str(study.get("population") or "unknown"),
+        intervention=str(study.get("intervention") or "unknown"),
+        comparator=str(study.get("comparator") or "unknown"),
+        outcome=str(study.get("outcomes") or "unknown"),
+        timeframe=str(study.get("timeframe") or "unknown"),
+        design=str(study.get("design") or "unknown"),
+        measurement=str(study.get("measurement") or "unknown"),
+        cohort_id=str(cohort_id or "unknown").strip() or "unknown",
+        evidence_text=" | ".join(dict.fromkeys(evidence_text)),
+    )
