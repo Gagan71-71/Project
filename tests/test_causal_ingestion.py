@@ -291,3 +291,47 @@ def test_failed_gatekeeper_verdict_remains_pending_and_cannot_affect_ranking():
     assert reviewed["gatekeeper_summary"]["failed_or_pending"] == 1
     alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
     assert alignment["score"] == 0
+
+
+def test_gatekeeper_receives_the_exact_source_page_for_each_pdf_claim():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+
+    page_one = "Introduction: this page describes the background."
+    page_two = "Caffeine intake directly disrupted sleep cycles."
+
+    class PageAwareClient:
+        def __init__(self):
+            self.gatekeeper_payload = None
+
+        def complete_json(self, system, payload):
+            if payload.get("task") == "evaluate_claim_without_overstating_causality":
+                self.gatekeeper_payload = payload
+                return {
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": [],
+                    "reasoning": "The quoted result is directly present in the cited results page.",
+                }
+            response = base_response()
+            response["global_anchor"] = {}
+            response["causal_propositions"][0]["evidence_id"] = "page-2"
+            response["causal_propositions"][0]["exact_quote"] = page_two
+            return response
+
+    pages = [
+        {"page": 1, "section": "Introduction", "text": page_one},
+        {"page": 2, "section": "Results", "text": page_two},
+    ]
+    client = PageAwareClient()
+    extraction = extract_causal_propositions(client, pages, "paper-page-local")
+    reviewed = adjudicate_causal_propositions(
+        client, extraction, pages, paper_id="paper-page-local"
+    )
+
+    assert reviewed["gatekeeper_summary"]["processed"] == 1
+    assert client.gatekeeper_payload["local_context"] == page_two
+    assert page_one not in client.gatekeeper_payload["local_context"]
