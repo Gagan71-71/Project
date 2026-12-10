@@ -373,3 +373,6 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 
 
 - Added a native Playwright Chromium smoke test for the New Research causal-analysis control and Evidence Lab multi-PDF upload UI. The Formidable Build CI app-integration job installs Chromium and executes it. This browser test has not yet run on the final branch head.
+
+
+- The native Playwright smoke is explicitly gated by RUN_NATIVE_BROWSER_E2E=1 so the existing full regression matrix does not fail due to a missing browser binary. The dedicated Formidable Build CI app-integration job installs Chromium and sets this flag.
