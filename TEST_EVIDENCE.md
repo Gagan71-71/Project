@@ -370,3 +370,6 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Python 3.11 failed during environment setup, before test execution. The exact log shows Python package installation succeeded, then the Ubuntu runner's apt sources could not locate package tesseract-ocr. The job ran on the moving ubuntu-latest image and apt output exposed only the Microsoft package feed.
 - This is a runner-image/package-source setup failure, not a Python 3.11 application test failure. No 3.11 regression result is claimed from this job.
 - Remediation: pin Research Workspace CI and Formidable Build CI to ubuntu-24.04; the main-branch QA and failure-debugger workflows are pinned likewise. A fresh exact-head run is required to verify the fix.
+
+
+- Added a native Playwright Chromium smoke test for the New Research causal-analysis control and Evidence Lab multi-PDF upload UI. The Formidable Build CI app-integration job installs Chromium and executes it. This browser test has not yet run on the final branch head.
