@@ -25,3 +25,6 @@ The graph has a schema version, deterministic serialization and structural valid
 
 ## Acceptance evidence
 Unit tests cover deterministic IDs, provenance retention, fail-closed eligibility, association separation, directed multi-hop retrieval, serialization and invalid bounds. The GitHub QA workflow must execute the tests on the integrated branch before this milestone is marked CI-verified.
+
+## Live research integration
+Query-time abstract extraction attaches a per-paper graph to the paper result. The research engine merges graph projections across deduplicated retrieved papers while retaining edge-level paper IDs and source hashes. New Research exposes bounded multi-hop evidence-path search across the merged graph. Uploaded-PDF extraction uses the same graph projection and path-search functions.
