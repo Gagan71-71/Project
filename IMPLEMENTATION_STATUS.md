@@ -299,3 +299,15 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Integrated causal query-time search — 2026-12-09
+
+- Added an opt-in bounded causal extraction path to New Research. It extracts propositions from the highest-ranked available abstracts within the configured paper budget.
+- The extraction pass reuses the existing configured model client and deterministic exact-quote, evidence-ID and source-hash validation.
+- Added a separate contextual Gatekeeper pass using the existing structured payload and strict schema validator. Each claim records model adjudication status, reasoning, caveats, hedging, negation and reverse-direction signals.
+- The validated propositions are attached to actual search result records before final corpus ranking. The existing ranker can use them in lexical candidate text and directional alignment.
+- Directional ranking now requires a Gatekeeper-reviewed claim classified as direct causal or empirical effect, with no hedging, negation or reverse-direction ambiguity. Association, null, hypothesis and insufficient claims do not receive a causal boost.
+- Search result cards expose the exact abstract quotation, relationship label, evidence tier, Gatekeeper status/reasoning and directional alignment. Saving an individual paper preserves causal fields; saving a search retains the full result.
+- Query-time evidence is explicitly ABSTRACT_ONLY; methods, results tables and full-text limitations remain unassessed. Model Gatekeeper review is not expert adjudication or proof of scientific causality.
+- New deterministic fake-client tests cover forward alignment, reverse-direction penalty, separate Gatekeeper review and association-only abstention. Fresh CI on this release-candidate head is pending; no pass is claimed here.
