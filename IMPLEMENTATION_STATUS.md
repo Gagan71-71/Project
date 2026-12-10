@@ -311,3 +311,10 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Search result cards expose the exact abstract quotation, relationship label, evidence tier, Gatekeeper status/reasoning and directional alignment. Saving an individual paper preserves causal fields; saving a search retains the full result.
 - Query-time evidence is explicitly ABSTRACT_ONLY; methods, results tables and full-text limitations remain unassessed. Model Gatekeeper review is not expert adjudication or proof of scientific causality.
 - New deterministic fake-client tests cover forward alignment, reverse-direction penalty, separate Gatekeeper review and association-only abstention. Fresh CI on this release-candidate head is pending; no pass is claimed here.
+
+
+### Uploaded-PDF Gatekeeper completion — 2026-12-09
+
+- The existing PDF causal extraction action now invokes the same separate contextual Gatekeeper after exact quote validation.
+- For PDF claims, Gatekeeper receives only the exact cited source page/chunk, not an unrelated concatenation of all pages. Evidence IDs are reconstructed with the same deterministic page-ID algorithm used by extraction.
+- The researcher sees quote-validated claim counts separately from Gatekeeper-reviewed and pending/failed counts. This prevents extraction provenance from being presented as scientific acceptance.
