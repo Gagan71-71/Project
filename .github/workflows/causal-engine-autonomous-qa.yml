@@ -1,0 +1,363 @@
+name: Causal Engine Autonomous QA
+run-name: >-
+  QA ${{ github.event_name }}
+  ${{ github.event.pull_request.head.ref || inputs.target_ref || github.ref_name }}
+
+# Single QA gate for the integrated causal research application.
+#
+# Triggers
+#   push          feature/** and repair/** branches (file must exist on the pushed branch)
+#   pull_request  into feature/** (the application integration branch and its feature PRs)
+#   schedule      every 30 minutes -- runs from the DEFAULT branch only and tests the
+#                 application target branch (vars.QA_TARGET_BRANCH), never main's own commit
+#   workflow_dispatch  manual, optional target_ref; also used by the repair agent to
+#                 validate a repair branch (downstream validation after repair completes)
+#
+# Every job checks out the one exact SHA chosen by `resolve`, so a schedule that fires
+# while the branch moves still tests a single consistent revision.
+# Independent jobs have no `needs` between them and run concurrently; only
+# `summary` waits for all of them. Failures are handled by causal-engine-failure-responder.yml.
+#
+# Keep this file byte-identical on main and on the application integration branch.
+
+on:
+  push:
+    branches: ["feature/**", "repair/**"]
+  pull_request:
+    branches: ["feature/**"]
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Branch or full 40-char SHA to test (empty = QA target branch)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pushes and PR updates supersede older runs of the same ref; scheduled and manual
+  # runs never cancel each other (a pending scheduled run waits for the running one).
+  group: >-
+    causal-qa-${{ github.event_name }}-${{
+      github.event.pull_request.number
+      || (github.event_name == 'workflow_dispatch' && github.run_id)
+      || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
+env:
+  DISABLE_EMBEDDINGS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+  ARTIFACT_RETENTION_DAYS: "14"
+
+jobs:
+  resolve:
+    name: Resolve target revision
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      ref: ${{ steps.pick.outputs.ref }}
+    steps:
+      - id: pick
+        name: Choose the exact SHA under test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_REF: ${{ github.event.pull_request.head.ref }}
+          INPUT_REF: ${{ inputs.target_ref }}
+          DEFAULT_TARGET: ${{ vars.QA_TARGET_BRANCH || 'feature/causal-evidence-intelligence-2026-12-08' }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) ref="$PR_REF"; sha="$PR_SHA" ;;
+            push)         ref="$GITHUB_REF_NAME"; sha="$GITHUB_SHA" ;;
+            *)            ref="${INPUT_REF:-$DEFAULT_TARGET}"; sha="" ;;
+          esac
+          [[ "$ref" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::invalid ref"; exit 1; }
+          if [[ -z "$sha" ]]; then
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then sha="$ref"
+            else sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)"; fi
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not resolve $ref"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          { echo "### Target revision"; echo "- Event: \`$EVENT\`"; echo "- Ref: \`$ref\`"; echo "- SHA: \`$sha\`"; } >> "$GITHUB_STEP_SUMMARY"
+
+  focused:
+    name: Focused causal and Gatekeeper tests
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - name: Install test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Run causal proposition, Gatekeeper, ranking and synthesis tests
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          files=()
+          for f in tests/test_causal_propositions.py tests/test_causal_ingestion.py \
+                   tests/test_causal_study_synthesis.py tests/test_study_appraisal.py \
+                   tests/test_ranker.py tests/test_engine.py; do
+            [[ -f "$f" ]] && files+=("$f") || echo "::warning::$f not present at this revision"
+          done
+          (( ${#files[@]} >= 4 )) || { echo "::error::focused causal suite is missing at this revision"; exit 1; }
+          python -m pytest -q -rfE --junitxml=test-results/focused.xml "${files[@]}"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-focused-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  regression:
+    name: Full regression (Python ${{ matrix.python }})
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}", cache: pip }
+      - name: Install OS and Python dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q tesseract-ocr
+          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+      - name: Run full regression suite
+        run: |
+          mkdir -p test-results
+          python -m pytest -q -rfE --durations=15 --junitxml="test-results/regression-${{ matrix.python }}.xml"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-regression-py${{ matrix.python }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  app-integration:
+    name: Application integration (Streamlit AppTest)
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - name: Install application dependencies
+        run: python -m pip install -e ".[app,test,pdf]" -r requirements.txt
+      - name: Import the app, API and MCP entry points
+        run: |
+          python -c "import app"
+          python -c "import api_server"
+          python -c "import mcp_server"
+      - name: Run Streamlit AppTest and integration tests
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          files=()
+          for f in tests/test_streamlit_navigation.py tests/test_integrated_research_workspace.py \
+                   tests/test_phase14_app_integration.py tests/test_causal_study_synthesis.py \
+                   tests/test_evidence_provenance_retention.py tests/test_api_server.py; do
+            [[ -f "$f" ]] && files+=("$f")
+          done
+          (( ${#files[@]} >= 1 )) || { echo "::error::no application integration tests at this revision"; exit 1; }
+          python -m pytest -q -rfE --junitxml=test-results/app-integration.xml "${files[@]}"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-app-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  browser-e2e:
+    name: Native browser E2E (Playwright Chromium)
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SYCO_BROWSER_E2E: "1"
+      RUN_NATIVE_BROWSER_E2E: "1"
+      SYCO_E2E_BROWSERS: chromium
+      SYCO_E2E_ARTIFACTS: ${{ github.workspace }}/test-results/e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - name: Install application and Playwright
+        run: |
+          python -m pip install -e ".[app,test,pdf,browser]" -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Run browser end-to-end suite
+        run: |
+          mkdir -p test-results
+          python -m pytest tests/e2e -q -rfEs -p no:cacheprovider --junitxml=test-results/browser-e2e.xml
+      - name: Fail if no browser test actually ran
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          r = ET.parse("test-results/browser-e2e.xml").getroot()
+          s = r if r.tag == "testsuite" else r.find("testsuite")
+          ran = int(s.get("tests", 0)) - int(s.get("skipped", 0))
+          print(f"browser tests executed: {ran} (skipped {s.get('skipped')})")
+          raise SystemExit(0 if ran > 0 else "no browser test executed")
+          PY
+      - name: Upload screenshots, traces and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-browser-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  static-security:
+    name: Static analysis, dependency and security checks
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Install analysis tools
+        run: python -m pip install pip-audit bandit
+      - name: Compile all Python sources
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Reject conflict markers
+        run: |
+          if git grep -n -E '^(<<<<<<<|>>>>>>>)( |$)' -- '*.py' '*.yml' '*.yaml' '*.toml' '*.md'; then
+            echo "::error::conflict markers found"; exit 1; fi
+      - name: Scan tracked files for committed credentials
+        run: |
+          if git grep -n -I -E '(sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' -- . ':!*.lock'; then
+            echo "::error::possible committed credential"; exit 1; fi
+      - name: Bandit (high severity, high confidence)
+        run: bandit -q -r src app.py api_server.py mcp_server.py -lll -iii
+      - name: Audit declared dependencies
+        run: pip-audit -r requirements.txt --strict --desc
+
+  package:
+    name: Package build, wheel validation and isolated install
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build twine
+          python -m build
+          twine check dist/*
+          python -m zipfile -t dist/*.whl
+      - name: Install the wheel into a clean virtualenv outside the source tree
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/iso"
+          "$RUNNER_TEMP/iso/bin/python" -m pip install -q dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/iso/bin/python" - <<'PY'
+          import importlib, sycophancy_search, pathlib
+          p = pathlib.Path(sycophancy_search.__file__)
+          assert "site-packages" in str(p), f"imported from source tree: {p}"
+          for m in ("causal_propositions", "ranker", "engine"):
+              importlib.import_module(f"sycophancy_search.{m}")
+          print("isolated import OK:", p)
+          PY
+          "$RUNNER_TEMP/iso/bin/sycophancy-search" --help > /dev/null
+      - name: Upload distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+
+  ci-selfcheck:
+    name: Debugger classifier unit tests
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Test the revision under test if it carries the debugger, else the default-branch copy that runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ needs.resolve.outputs.sha }}", persist-credentials: false, sparse-checkout: .github/ci }
+      - if: hashFiles('.github/ci/test_failure_debugger.py') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.repository.default_branch }}", persist-credentials: false, sparse-checkout: .github/ci }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: Run classifier unit tests
+        run: |
+          if [[ -f .github/ci/test_failure_debugger.py ]]; then
+            python -m pip install pytest && python -m pytest -q .github/ci
+          else
+            echo "::warning::debugger tests not found on the revision or the default branch"
+          fi
+
+  summary:
+    name: QA summary
+    if: always()
+    needs: [resolve, focused, regression, app-integration, browser-e2e, static-security, package, ci-selfcheck]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read     # read this run's job timings for the concurrency evidence
+      contents: read
+    steps:
+      - name: Report every job's actual outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          REF: ${{ needs.resolve.outputs.ref }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
+          python3 - <<'PY'
+          import json, os
+          jobs = [j for j in json.load(open("jobs.json"))["jobs"] if j["name"] != "QA summary"]
+          needs = json.loads(os.environ["NEEDS"])
+          lines = ["## Causal Engine QA", f"Target `{os.environ['REF']}` @ `{os.environ['SHA']}`", "",
+                   "| Job | Result | Started | Completed |", "|---|---|---|---|"]
+          for j in sorted(jobs, key=lambda j: j["name"]):
+              lines.append(f"| {j['name']} | {j['conclusion'] or j['status']} | {j['started_at']} | {j['completed_at']} |")
+          starts = sorted(j["started_at"] for j in jobs if j["started_at"] and j["name"] != "Resolve target revision")
+          ends = [j["completed_at"] for j in jobs if j["completed_at"] and j["name"] != "Resolve target revision"]
+          if starts and ends:
+              overlap = sum(1 for j in jobs if j["name"] != "Resolve target revision" and j["started_at"] and j["completed_at"]
+                            and j["started_at"] <= starts[-1] <= j["completed_at"])
+              lines += ["", f"Concurrency evidence: {overlap} test jobs were running at {starts[-1]} "
+                        "(the moment the last one started)."]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n".join(lines) + "\n")
+          bad = {k: v["result"] for k, v in needs.items() if v["result"] != "success"}
+          print("needs:", {k: v["result"] for k, v in needs.items()})
+          raise SystemExit(f"QA failed: {bad}" if bad else 0)
+          PY

@@ -10,14 +10,13 @@ on:
       - engineering/codex-backlog-handoff
       - "integration/**"
       - "automation/**"
-      - "feature/**"
+      # feature/** is covered by Causal Engine Autonomous QA (single gate; no duplicate runs)
   push:
     branches:
       - "automation/**"
       - main
       - "integration/**"
-      - "feature/**"
-      - "repair/**"
+      # feature/** and repair/** are covered by Causal Engine Autonomous QA
   workflow_dispatch:
 
 permissions:
