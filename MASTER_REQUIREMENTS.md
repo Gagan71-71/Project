@@ -83,3 +83,33 @@ A feature is implemented only when connected to the application or documented in
 ## Final acceptance status — 2026-12-01
 
 The integrated release candidate satisfies the automated engineering acceptance criteria for the local single-user evaluation build: research/security CI passes on Python 3.11/3.12/3.13; Chromium and WebKit each pass 26 real-app browser scenarios; project-name uniqueness, research-map backup/migration and evidence-bundle provenance/import are covered. Independent scientific validation, live provider/model services, native desktop platforms, OCR corpus accuracy, production network egress controls and container-runtime isolation remain external requirements and are not marked complete.
+
+
+## Causal Evidence Intelligence — study-level independence requirement — 2026-12-09
+
+- Repeated passages and reports for the same `study_id` must be aggregated as one study, not counted as independent evidence.
+- Records sharing a known cohort identifier must not be treated as independent studies. Unknown cohort identity must remain explicitly unverified; different identifiers alone do not prove participant non-overlap.
+- Conflicting results within one study must remain visible as within-study disagreement. Comparisons must preserve outcome/measurement mismatch and other comparability limitations rather than forcing a contradiction label.
+- Engineering verification: PR #25 CI run 48417363835 passed focused causal tests (43) and full regression (807 passed, 27 skipped, 1 warning on each of Python 3.11/3.12/3.13). Automated cohort resolution and DOI-held-out independent expert scientific adjudication remain outstanding.
+
+
+## Causal relationship intelligence — integrated search requirements
+
+- FR-CAUSAL-SEARCH-01: New Research can optionally extract structured causal propositions from a bounded set of retrieved paper abstracts using the configured model client.
+- FR-CAUSAL-SEARCH-02: Every accepted proposition retains exact quotation, paper identity, evidence ID, source hash, source field and extraction metadata.
+- FR-CAUSAL-SEARCH-03: A separate contextual Gatekeeper pass must assess causal-vs-associational wording, direction, negation, hedging, uncertainty, confounding and scope before a proposition can influence causal-direction ranking.
+- FR-CAUSAL-SEARCH-04: Association, null, hypothesis, insufficient, hedged, negated, reverse-ambiguous or Gatekeeper-pending claims must not receive a positive causal-direction boost.
+- FR-CAUSAL-SEARCH-05: Query-time abstract extraction must be visibly labelled ABSTRACT_ONLY. Missing methods, results tables and full-text limitations remain NOT_ASSESSED.
+- FR-CAUSAL-SEARCH-06: Search results display the relationship, Gatekeeper reasoning, caveats and exact source quotation. Saved papers and searches retain causal provenance.
+- FR-CAUSAL-SEARCH-07: Model adjudication is not independent expert validation. Scientific accuracy requires a DOI-held-out, independently adjudicated evaluation set.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+- QA-1 One QA gate (`Causal Engine Autonomous QA`) runs on push to `feature/**` and `repair/**`, on pull requests into `feature/**`, on manual dispatch (optional `target_ref`) and every 30 minutes on schedule.
+- QA-2 Scheduled runs test the application branch (`vars.QA_TARGET_BRANCH`, default `feature/formidable-integrated-release-2026-12-09`) at one resolved SHA, never main's own commit.
+- QA-3 Independent jobs run concurrently: focused causal/Gatekeeper; full regression on Python 3.11, 3.12 and 3.13; Streamlit AppTest integration; native Playwright Chromium E2E; static analysis, dependency and security; package build, wheel validation and isolated install. Only `summary` waits for all of them and reports every outcome.
+- QA-4 A browser job that executes zero browser tests fails (no silent skips).
+- DBG-1 Every failed QA run produces exactly one durable `ci-incident` issue keyed by run ID, linked to the run and source commit, with failed jobs/steps, failing tests, sanitized log excerpts and a reproduce block. Classes: product_code_defect, test_defect, dependency_environment, infrastructure_transient, configuration_permission.
+- DBG-2 Transient failures are re-run at most once (attempt 1 only). A passing re-run is recorded on the incident and never closes it.
+- REP-1 Autonomous repair is disabled unless `vars.ENABLE_CLAUDE_REPAIR == 'true'` and an Anthropic credential secret exists. It reproduces first, must add a regression test, runs focused + full regression + audit + build, opens a draft PR and never merges or deploys. One attempt per failed run, daily cap, never on `repair/**` or forks.
+- Software validation is separate from scientific validation; synthetic tests do not establish scientific accuracy.

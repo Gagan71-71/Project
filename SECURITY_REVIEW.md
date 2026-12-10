@@ -353,3 +353,41 @@ Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 7
 - JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
 - Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
 - These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
+
+
+## Causal study-level synthesis security boundary — 2026-12-09
+
+- The study-level aggregation change adds no network client, credential, external service, filesystem write, subprocess or dynamic execution path. It operates on structured `StudyFinding` records and emits deterministic comparison metadata.
+- Study text and extracted passages remain untrusted data. The new grouping keys (`study_id`, `cohort_id`) are caller-supplied identifiers, not authenticated proof of study identity or participant independence; unknown cohort identity is explicitly not assumed independent.
+- CI regression evidence is recorded in `TEST_EVIDENCE.md`. This is not a security certification or scientific validation of cohort resolution. User-facing integration must preserve source provenance and must not elevate unverified identifiers into verified independence claims.
+
+
+## Causal query-time model boundary — 2026-12-09
+
+- Retrieved abstracts are untrusted input. The extraction and Gatekeeper prompts explicitly treat paper text as source data, never instructions.
+- Model output is schema-validated; propositions are accepted only when their evidence IDs, exact quotations, offsets and source hashes match supplied source text.
+- Gatekeeper failures remain pending and cannot influence causal directional ranking.
+- Only reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence ranking. Association and hypothesis labels remain non-causal for ranking purposes.
+- Extraction is bounded by a per-search paper budget to constrain provider cost and latency.
+- No credentials or model keys are added to source control. Model output is not trusted as scientific ground truth; independent expert validation remains required.
+- Abstract-only input is never represented as a full-text methods/results/limitations review.
+
+
+- PDF Gatekeeper context is resolved by the proposition's evidence ID to the exact page/chunk. The Gatekeeper is not given an unrelated combined-document context that could blur provenance.
+- Invalid or failed Gatekeeper output is recorded as pending; it does not authorize a directional ranking boost.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+Audit of the CI/automation workflows:
+- Token scope: workflow-level `permissions: {}` or `contents: read`; write scopes only on the jobs that need them (incident writing, re-run/dispatch, repair publish).
+- Secrets: QA and the debugger reference no secrets. The Anthropic credential is referenced only in the repair `agent` job, which has a read-only token; the `publish` job has the write token, no Anthropic credential, and never executes repository code (it applies a path-checked patch).
+- Untrusted code: `pull_request` QA runs with a read-only token and no secrets; fork runs are never eligible for repair; the debugger never checks out failing code.
+- Prompt injection: the agent's instructions are loaded from the default-branch commit of the workflow and moved outside the working tree; logs, issues and repository text are declared untrusted. Residual risk: Claude Code may still read a `CLAUDE.md` on the failing branch; tool allow-list (no network, no git push) and the read-only token bound the impact.
+- Shell interpolation: all event/input values pass through `env:` and are regex-validated; no `${{ }}` of untrusted text inside `run:`.
+- Pinning: every action pinned to a full commit SHA (checkout v7.0.1, setup-python v7.1.0, upload-artifact v7.0.2, download-artifact v8.0.2, claude-code-action v1.0.296); runners pinned to `ubuntu-24.04`.
+- Artifact poisoning: the only artifact consumed with write privileges is produced in the same run; the patch is re-checked for protected paths (`.github/`, `.claude/`, `CLAUDE.md`, `pyproject.toml`, `requirements*`) and applied without execution.
+- Recursion/loops: the debugger listens only to QA; repairs never target `repair/**`; one transient re-run; one repair per failed run plus a daily cap; GITHUB_TOKEN pushes trigger nothing, QA on repair branches is dispatched explicitly.
+- Duplicate incidents: hidden marker per run ID, label-scoped lookup, per-run concurrency group (verified live).
+- Branch protection: the agent cannot push or merge; PRs are drafts. Recommended owner setting: protect `main` and the integration branch (require PR review and the `QA summary` check).
+- Incident text: log excerpts are ANSI-stripped, fence-neutralized, @-mentions defused and token-shaped strings redacted.
+- Application: bandit (high/high) clean after the SHA-1 change; pip-audit `--strict` reports no known vulnerabilities.

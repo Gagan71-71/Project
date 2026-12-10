@@ -57,3 +57,32 @@ No new code, test fixtures, benchmark runs, model calls or scientific validation
 - Added docs/OLLAMA_CONTINUOUS_ENGINEERING_LOOP.md describing the target event-driven architecture, Ollama integration boundary, scheduler modes, isolation, retry limits and acceptance tests.
 - Runtime implementation, Ollama model selection/health checks, event consumer, repair controller and end-to-end validation remain outstanding.
 - The existing no-network container policy must not be weakened to connect to host Ollama. An explicit, restricted and tested model endpoint path is required.
+
+
+## First implementation slice — 2026-12-08
+
+**Branch:** `feature/causal-retrieval-first-slice-2026-12-08`
+
+### Implemented in repository (not yet execution-verified)
+- Added `src/sycophancy_search/causal_propositions.py` with versioned dataclasses/enums for source spans, causal propositions, study profiles and gatekeeper assessments.
+- Added deterministic exact-quote, offset and optional source-hash validation.
+- Added conservative lexical relationship triage. It explicitly marks itself as requiring semantic gatekeeper review and does not claim to establish causality.
+- Added structured Gatekeeper packet construction using both local context and Global Anchor, including the user's no-over-rejection/domain-calibration guardrails.
+- Added transparent study-profile descriptors and context-comparability screening. No universal study-quality score is calculated.
+- Added narrow explicit directional query parsing and structured-claim alignment.
+- Integrated the structured causal alignment signal into `ranker.score_papers`. A validated forward-direction proposition adds a separately exposed ranking component; a reverse-direction-only proposition receives a negative component. Shared keywords without structured claims receive no directional boost.
+- Added tests covering quote integrity, source offsets/hash, hedging/association/null/reverse direction, context unknowns, Gatekeeper schema validation and ranker directionality.
+
+### Not yet implemented
+- A production extractor/gatekeeper model adapter wired into the ingestion workflow.
+- Automated Global Anchor extraction from paper sections.
+- Persisting and indexing propositions from actual PDF/provider ingestion.
+- Query-time cross-encoder input augmentation with validated proposition passages.
+- Full contradiction cluster synthesis and study-level adjudication.
+- Independent gold-set benchmark and real-paper evaluation.
+
+### Verification status
+- Code and tests have been committed to the feature branch.
+- Tests have **not** been executed in this chat environment.
+- A pull request against the repository's configured engineering CI base is required to trigger the self-hosted macOS regression workflow. CI results will be recorded separately from code presence.
+- No synthetic accuracy, real-world accuracy, or production-readiness claim is made.

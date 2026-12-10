@@ -78,7 +78,7 @@ def chunk_pages(pages: list[dict[str, Any]], paper_id: str, title: str,
             if len(body.split()) < 8:
                 continue
             raw_id = f"{paper_id}|{page.get('page')}|{cstart}|{cend}|{body[:64]}"
-            cid = hashlib.sha1(raw_id.encode("utf-8")).hexdigest()[:16]
+            cid = hashlib.sha1(raw_id.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
             chunks.append(EvidenceChunk(cid, paper_id, title, body, "pdf", int(page.get("page", 0)) or None,
                                         int(page.get("page", 0)) or None, cstart, cend))
             if end == len(words):
@@ -108,7 +108,7 @@ def paper_to_chunks(paper: dict[str, Any], max_words: int = 500, overlap_words: 
             a, b = words[start].start(), words[end - 1].end()
             body = text[a:b]
             if len(body.split()) >= 8:
-                cid = hashlib.sha1(f"{paper_id}|{field}|{a}|{b}|{body[:64]}".encode()).hexdigest()[:16]
+                cid = hashlib.sha1(f"{paper_id}|{field}|{a}|{b}|{body[:64]}".encode(), usedforsecurity=False).hexdigest()[:16]
                 chunks.append(EvidenceChunk(cid, paper_id, title, body, field, None, None, a, b))
             if end == len(words):
                 break
