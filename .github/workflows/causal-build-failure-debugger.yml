@@ -1,0 +1,99 @@
+name: Causal Build Failure Debugger
+
+on:
+  workflow_run:
+    workflows:
+      - "Causal Engine Autonomous QA"
+      - "Research Workspace CI"
+      - "Formidable Build CI"
+    types:
+      - completed
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+
+jobs:
+  triage:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Inspect failed jobs and open incident
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data } = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100
+            });
+            const failedJobs = data.jobs.filter(job => job.conclusion === "failure");
+            const cancelledJobs = data.jobs.filter(job => job.conclusion === "cancelled");
+            const rows = failedJobs.map(job => {
+              const failedSteps = (job.steps || [])
+                .filter(step => step.conclusion === "failure")
+                .map(step => step.name);
+              return {
+                name: job.name,
+                url: job.html_url,
+                runner: job.runner_name || "not assigned",
+                labels: job.labels || [],
+                failed_steps: failedSteps
+              };
+            });
+            const title = "[Build incident] " + run.name + " failed — run " + run.id;
+            const search = await github.rest.search.issuesAndPullRequests({
+              q: "repo:" + context.repo.owner + "/" + context.repo.repo + " is:issue in:title \"" + run.id + "\""
+            });
+            if (search.data.items.length > 0) {
+              core.info("Incident already exists for run " + run.id);
+              return;
+            }
+            const infra = failedJobs.some(job =>
+              !job.runner_name ||
+              (job.steps || []).some(step =>
+                step.conclusion === "failure" &&
+                /set up job|checkout|set up python|install.*dependenc/i.test(step.name)
+              )
+            );
+            const body = [
+              "## Event-triggered CI debugger incident",
+              "",
+              "A completed workflow failure triggered this debugger automatically.",
+              "",
+              "- Workflow: " + run.name,
+              "- Run: " + run.html_url,
+              "- Source SHA: `" + run.head_sha + "`",
+              "- Branch: `" + run.head_branch + "`",
+              "- Event: `" + run.event + "`",
+              "- Conclusion: `" + run.conclusion + "`",
+              "",
+              "### Failed job evidence",
+              rows.length ? rows.map(job =>
+                "- **" + job.name + "** — runner: " + job.runner +
+                "; failed steps: " + (job.failed_steps.join(", ") || "not reported") +
+                "; [job logs](" + job.url + ")"
+              ).join("\n") : "GitHub reported workflow failure but no failed job was returned.",
+              "",
+              "### Initial classification",
+              infra
+                ? "- Provisioning/toolchain/dependency setup is implicated. Inspect runner identity and setup logs before treating this as an application defect."
+                : "- One or more workflow jobs failed after execution began. Inspect failed step logs to distinguish code/test, security, packaging or external-service causes.",
+              "- Cancelled jobs: " + (cancelledJobs.map(job => job.name).join(", ") || "none"),
+              "- Do not blindly retry deterministic test, code or security failures.",
+              "- Retry at most once only when logs establish a transient infrastructure failure.",
+              "- A repair must use a separate branch, add regression coverage, run focused tests and then full regression.",
+              "- Human approval remains required for merge and deployment.",
+              "",
+              "This incident is machine-generated from GitHub job metadata; it is not a root-cause conclusion until logs are reviewed."
+            ].join("\n");
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body
+            });
