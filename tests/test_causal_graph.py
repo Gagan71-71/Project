@@ -119,3 +119,22 @@ def test_path_result_limit_is_validated_and_enforced():
             pass
         else:
             raise AssertionError(f"invalid max_paths accepted: {value}")
+
+
+
+def test_multi_paper_graph_merge_preserves_each_edge_provenance_and_paths():
+    from sycophancy_search.causal_graph import merge_causal_graphs
+
+    first = build_causal_graph([claim(
+        proposition_id="paper-a-claim", cause="caffeine", effect="adenosine receptor activity",
+        evidence_id="page-a", source_sha256="a" * 64,
+    )], paper_id="doi:10.1000/a")
+    second = build_causal_graph([claim(
+        proposition_id="paper-b-claim", cause="adenosine receptor activity", effect="sleep disruption",
+        evidence_id="page-b", source_sha256="b" * 64,
+    )], paper_id="doi:10.1000/b")
+    merged = merge_causal_graphs([first, second])
+    paths = find_causal_paths(merged, "caffeine", "sleep disruption", max_hops=2)
+    assert len(paths) == 1
+    assert {edge["paper_id"] for edge in paths[0]["edges"]} == {"doi:10.1000/a", "doi:10.1000/b"}
+    assert {edge["source_sha256"] for edge in paths[0]["edges"]} == {"a" * 64, "b" * 64}
