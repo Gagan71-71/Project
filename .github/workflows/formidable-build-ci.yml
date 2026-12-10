@@ -22,6 +22,7 @@ concurrency:
 env:
   DISABLE_EMBEDDINGS: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  TARGET_BRANCH: feature/causal-retrieval-first-slice-2026-12-08
 
 jobs:
   focused_causal:
@@ -31,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -64,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -109,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -145,7 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -171,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
