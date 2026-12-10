@@ -320,6 +320,7 @@ def gh(*args: str, data: dict | None = None, raw: bool = False, check: bool = Tr
     if p.returncode != 0:
         if check:
             raise RuntimeError(f"gh api {' '.join(args[:2])} failed: {p.stderr.strip()[:500]}")
+        print(f"::warning::gh api {args[0]} failed: {p.stderr.strip()[:300]}", file=sys.stderr)
         return None
     if raw:
         return p.stdout
@@ -346,15 +347,26 @@ def find_incident(repo: str, run_id: int) -> dict | None:
     return None
 
 
+SUMMARY_JOBS = {"QA summary"}  # aggregate jobs: their failure only mirrors other jobs
+
+
+def download_log(repo: str, job_id: int) -> str:
+    p = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs"], capture_output=True, text=True)
+    if p.returncode == 0 and p.stdout:
+        return p.stdout
+    return f"(log download failed: {p.stderr.strip()[:200]})"
+
+
 def collect(repo: str, run_id: int, attempt: int) -> tuple[list[dict], dict[str, str]]:
     jobs = gh(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")["jobs"]
     failed = [j for j in jobs if j.get("conclusion") in ("failure", "timed_out")]
+    if any(j["name"] not in SUMMARY_JOBS for j in failed):
+        failed = [j for j in failed if j["name"] not in SUMMARY_JOBS]
     logs: dict[str, str] = {}
     for j in failed:
         ann = gh(f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=50", check=False) or []
         j["annotations"] = [a.get("message", "") for a in ann if a.get("annotation_level") in ("failure", "warning")]
-        logs[j["name"]] = (gh(f"repos/{repo}/actions/jobs/{j['id']}/logs", raw=True, check=False) or "") \
-            if j.get("steps") else ""
+        logs[j["name"]] = download_log(repo, j["id"]) if j.get("steps") else ""
     return failed, logs
 
 
@@ -387,6 +399,7 @@ def main() -> int:
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     run_id = int(os.environ["TARGET_RUN_ID"])
     run = gh(f"repos/{repo}/actions/runs/{run_id}")
+    run["name"] = (gh(f"repos/{repo}/actions/workflows/{run['workflow_id']}", check=False) or {}).get("name") or run["name"]
     attempt = int(run.get("run_attempt") or 1)
     summary = open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8")
     labels = {INCIDENT_LABEL: "b60205", "retry-requested": "fbca04", "retry-passed": "0e8a16",
