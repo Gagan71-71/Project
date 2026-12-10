@@ -2,6 +2,7 @@ import csv, json, os, re, time
 from pathlib import Path
 from .providers import search_all, _get
 from .ranker import score_papers
+from .causal_ingestion import extract_causal_propositions
 from .text import content_words, normalize, tokenize, CORE_TERMS, AI_TERMS
 from .link_validation import verify_live_candidate, norm_title
 from .research_dimensions import build_dimension_query_plan, dimension_coverage
@@ -159,8 +160,12 @@ def _cross_encoder_scores(query, papers, top_indices=None):
 def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_citations=True,
                providers=None, output_dir=None, max_queries_per_iteration=4,
                use_embeddings=True, use_reranker=True, use_llm_verifier=True, verify_records=True,
-               exact_query_only=False, use_research_dimensions=True, top_k=100):
+               exact_query_only=False, use_research_dimensions=True, top_k=100,
+               causal_extraction_client=None, causal_extraction_limit=0):
     all_records, ledger, errors, seen_queries = [], [], [], set()
+    causal_extraction_processed = 0
+    causal_extraction_requested = causal_extraction_client is not None and int(causal_extraction_limit or 0) > 0
+    causal_extraction_remaining = max(0, int(causal_extraction_limit or 0))
     verification_audit=[]; provider_diagnostics=[]; retrieval_diagnostics=[]; merged_unique_total=0
     frontier = [query]; expansion_history=[]; iteration_counts=[]
     dimension_plan = build_dimension_query_plan(query) if use_research_dimensions and not exact_query_only else []
@@ -244,6 +249,43 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
             if not frontier:
                 break
             continue
+        # Optional query-time causal extraction is bounded across the entire search run.
+        # Abstract-only evidence is labelled explicitly; missing methods/limitations remain unknown.
+        if causal_extraction_requested and causal_extraction_remaining > 0:
+            first_pass = score_papers(new, query)
+            causal_order = sorted(
+                range(len(first_pass)),
+                key=lambda i: (first_pass[i].get("rank_tier", 3), -first_pass[i].get("relevance_score", 0.0)),
+            )
+            for index in causal_order[:causal_extraction_remaining]:
+                paper = new[index]
+                abstract = str(paper.get("abstract") or "").strip()
+                if len(abstract) < 40:
+                    continue
+                try:
+                    extraction = extract_causal_propositions(
+                        causal_extraction_client,
+                        [{"page": None, "section": "abstract", "text": abstract}],
+                        identity(paper),
+                        model_name=getattr(causal_extraction_client, "model", None),
+                    )
+                    paper["causal_propositions"] = extraction.get("causal_propositions", [])
+                    paper["causal_global_anchor"] = extraction.get("global_anchor", {})
+                    paper["causal_extraction_status"] = extraction.get("status", "unknown")
+                    paper["causal_extraction_context"] = "ABSTRACT_ONLY"
+                    paper["causal_extraction_rejected_count"] = len(extraction.get("rejected_claims", []))
+                    paper["causal_scientific_validation_status"] = "NOT_INDEPENDENTLY_VALIDATED"
+                    causal_extraction_processed += 1
+                    causal_extraction_remaining -= 1
+                except Exception as exc:
+                    # A single provider/model failure must not discard the scholarly search.
+                    errors.append(
+                        f"Causal extraction failed for {str(paper.get('title') or identity(paper))[:120]}: "
+                        f"{type(exc).__name__}"
+                    )
+                    causal_extraction_remaining -= 1
+                if causal_extraction_remaining <= 0:
+                    break
         semantic = _semantic_scores(query, new) if use_embeddings else [0.0]*len(new)
         # First-pass ranking; cross-encoder focuses on the top 30 candidates.
         scored=score_papers(new, query, semantic_scores=semantic)
@@ -323,6 +365,10 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
         "research_dimension_coverage":dimension_coverage(deduped),
         "iteration_new_records":iteration_counts,
         "capability_status":{"embeddings_requested":use_embeddings,"reranker_requested":use_reranker,
+          "causal_extraction_requested":causal_extraction_requested,
+          "causal_extraction_processed":causal_extraction_processed,
+          "causal_extraction_remaining_budget":causal_extraction_remaining,
+          "causal_extraction_source_basis":"ABSTRACT_ONLY" if causal_extraction_requested else "NOT_REQUESTED",
           "semantic_model_loaded":any(p.get("semantic_score",0)>0 for p in deduped),
           "cross_encoder_loaded":any(p.get("reranker_score",0)>0 for p in deduped),
           "research_dimensions_enabled":use_research_dimensions,"citation_expansion_requested":use_citations,"llm_verifier":verifier_status,"live_record_verification":verify_records,
