@@ -228,3 +228,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added study-level aggregation that collapses repeated passages/reports by study identity and retains conflicting passages within one study as mixed.
 - Added cohort-ID safeguards: shared cohorts are treated as dependent; unknown cohort identity prevents a confirmed independence claim.
 - Added deterministic regression coverage for duplicate records, cohort dependence, unknown identity, within-study disagreement, missing identity and outcome mismatch.
+
+## 2026-12-09 — Study-level synthesis and appraisal guidance
+
+- Added duplicate-study collapse, within-study mixed-direction retention, cohort dependence safeguards, invalid-direction rejection and conservative independence status.
+- Mapped quote-validated scientific extraction into the comparison contract without inferring missing fields or effect direction.
+- Added Evidence Lab reviewer controls for direction/cohort confirmation, study-level synthesis, JSON export and project artifact persistence.
+- Added limited design-aware routing to RoB 2 / ROBINS-I guidance. The feature does not issue appraisal judgments.

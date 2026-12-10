@@ -182,3 +182,12 @@ Managed egress enforcement is implemented across outbound application clients an
 - Focused causal suite: 43 passed. Full regression: 807 passed, 27 skipped, 1 warning on each of Python 3.11, 3.12 and 3.13. Compile/package checks, wheel build and isolated wheel-install smoke passed on all three versions.
 - Three version-specific evidence artifacts were uploaded; expiration is 2026-12-16.
 - Continue with user-facing study-comparison integration and design-specific appraisal. Do not describe cohort IDs as proof of non-overlap; unknown identity remains non-independent/unverified. Real-world causal accuracy remains unvalidated pending DOI-held-out independent expert adjudication.
+
+## PR #25 continuation — Evidence Lab integration and appraisal routing (2026-12-09)
+
+- Branch: feature/causal-study-level-synthesis; PR #25 remains draft/open and is not merged.
+- Integrated reviewer-confirmed study-level synthesis into Evidence Lab, including PDF-digest-derived default study identity, editable cohort ID and finding direction, JSON export and project artifact persistence.
+- Added extraction mapping and input validation. Unknown fields remain unknown; effect direction is not model-inferred.
+- Added framework routing to RoB 2 / ROBINS-I only for supported intervention-effect designs. This is guidance selection, not an automated appraisal.
+- Current-head CI must pass before treating these latest changes as validated. The earlier 807-test/43-focused-test green run belongs to the prior PR head.
+- Remaining: cohort overlap resolution, complete human appraisal workflows, broader design coverage, effect-size/heterogeneity synthesis, user-facing multi-study corpus workflow and expert-adjudicated real-paper validation.

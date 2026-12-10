@@ -257,3 +257,15 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - **Verified:** focused causal suite 43 passed; full regression 807 passed, 27 skipped and 1 warning on each of Python 3.11, 3.12 and 3.13. Compile/package checks, wheel build and isolated wheel-install smoke completed in all three matrix jobs.
 - **Artifacts:** three Python-version evidence artifacts uploaded and available through 2026-12-16.
 - **Scope limitation:** these are software regression results. User-facing workflow integration, automated cohort-overlap resolution, design-specific appraisal, statistical heterogeneity synthesis and DOI-held-out independent expert adjudication remain open.
+
+## Causal Evidence Intelligence — study synthesis and appraisal routing (2026-12-09)
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Study-level aggregation | Implemented on PR #25 | Duplicate records collapse; within-study directional conflict remains mixed; invalid direction and conflicting cohort identity handled explicitly |
+| Cohort independence safeguards | Implemented conservatively | Shared IDs block independent comparison; unknown IDs remain unverified; distinct IDs do not prove no overlap |
+| Evidence Lab integration | Implemented on PR #25 | Human-confirmed direction/cohort inputs, synthesis display, JSON export and project persistence; current-head CI pending |
+| Risk-of-bias framework routing | Implemented on PR #25 | RoB 2 / ROBINS-I guidance selected only for supported intervention designs; no risk judgments are generated |
+| Complete appraisal instruments | Not implemented | Signalling questions, result-level judgments, reviewer adjudication and other design-specific instruments remain open |
+| Statistical synthesis | Not implemented | No pooled estimate, heterogeneity model or meta-analysis is claimed |
+| Scientific validation | Open | Requires DOI-held-out real-paper corpus, independent expert labels and adjudication |

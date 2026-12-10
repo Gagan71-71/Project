@@ -172,3 +172,13 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 - **Software regression closure for this bounded branch change:** PR CI run [48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835) passed: focused causal tests 43 passed; full suite 807 passed, 27 skipped, 1 warning on each Python 3.11/3.12/3.13 job; compile/package, wheel build and isolated install smoke passed.
 - **Still open:** automatic cohort overlap/linkage, full user-facing study-comparison/report integration, design-specific appraisal, formal heterogeneity/meta-analysis methods and real-paper independent expert validation. Passing synthetic/software tests does not close scientific validation.
+
+## Causal study-level synthesis and appraisal routing — 2026-12-09
+
+- Implemented on PR #25: repeated records with the same study ID collapse; within-study opposing directions remain mixed; invalid directions are rejected; contradictory cohort IDs within one study exclude that study pending identity review.
+- Shared known cohort IDs are treated as dependent; unknown cohort IDs are not assumed independent. Distinct IDs remain only a provisional independence signal, not proof of non-overlap.
+- Evidence Lab UI now requires reviewer-confirmed direction and cohort identity; comparison is exportable and can be saved to a project artifact.
+- Narrow framework routing selects RoB 2 for randomized intervention studies and ROBINS-I for non-randomized intervention studies. It selects guidance only; it does not perform appraisal or issue judgments.
+- Still open: automated cohort resolution/overlap detection; complete signalling-question instruments and human adjudication; appraisal coverage for other designs/questions; multi-study effect synthesis/heterogeneity; DOI-held-out expert gold validation.
+- Earlier PR head passed 807 tests / 27 skips / 33 subtests on Python 3.11–3.13 and 43 focused causal tests. New UI, mapping, validation and framework-routing changes require fresh CI on the current head.
+- Guidance: Cochrane RoB 2 https://www.cochrane.org/learn/courses-and-resources/cochrane-methodology/risk-bias/about-risk-bias-2-rob-2 ; Cochrane ROBINS-I https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-25 .

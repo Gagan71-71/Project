@@ -148,3 +148,14 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 - Opposing passages within one study are retained as a mixed within-study assessment.
 - Missing study identity is rejected; empty input remains safe.
 - Different outcome definitions are classified as not comparable, not as a direct contradiction.
+
+## Causal study-level synthesis and appraisal routing — 2026-12-09
+
+- Same-study repeated reports collapse to one study-level record.
+- Within-study opposing directions are retained as mixed; no duplicate independent-study count.
+- Shared known cohorts are treated as dependent; unknown cohort identity blocks confirmed independence.
+- Conflicting cohort IDs for one study exclude it from synthesis and are surfaced for identity review.
+- Invalid direction values are rejected.
+- Quote-validated extraction maps to the study comparison contract; absent descriptors remain unknown and missing finding text abstains.
+- Evidence Lab requires reviewer confirmation of direction and cohort identity, then supports JSON export and project persistence.
+- RoB 2 / ROBINS-I routing is design- and question-aware; unsupported designs and non-intervention questions abstain. No automated appraisal judgments are produced.

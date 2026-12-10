@@ -305,3 +305,11 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - All four jobs completed successfully: focused tests, Python 3.11 regression, Python 3.12 regression and Python 3.13 regression. Each full-regression job also completed compile/package checks, wheel build and isolated wheel-install smoke.
 - Three evidence artifacts were uploaded: `research-workspace-python-3.11-evidence`, `research-workspace-python-3.12-evidence`, and `research-workspace-python-3.13-evidence`; retained until 2026-12-16 per artifact metadata.
 - The six `test_causal_study_synthesis.py` cases are included in the full pytest run (the focused workflow selects a narrower file list). This validates the deterministic software contract only; it does not validate automatic cohort linkage or real-world causal accuracy.
+
+## Causal study-level synthesis / Evidence Lab integration — 2026-12-09
+
+- Earlier PR head 3169132501985d9ce5b54826b799095d427ff21e: GitHub Actions passed 807 tests, 27 skipped, 33 subtests on Python 3.11, 3.12 and 3.13; focused causal tests passed 43; compile and wheel build/install smoke passed.
+- Since that passing head, added extraction-to-study mapping, validation for invalid directions and conflicting cohort identifiers, a reviewer-confirmed Evidence Lab UI, and narrow design-aware appraisal framework routing.
+- Added corresponding regression tests, including six study-synthesis cases, two extraction-mapping cases, two invalid-input/cohort-conflict cases, and six appraisal-routing cases.
+- Current-head result: pending at time of documentation. Do not transfer the earlier pass to later code. Inspect PR #25 checks before treating current implementation as validated.
+- Real-paper scientific validity, cohort overlap accuracy and human risk-of-bias judgments are not established by synthetic tests.
