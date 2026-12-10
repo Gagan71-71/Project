@@ -270,9 +270,12 @@ def adjudicate_causal_propositions(
     if not isinstance(source_text, str):
         raise TypeError("source_text must be a string")
     anchor = extraction.get("global_anchor") if isinstance(extraction.get("global_anchor"), dict) else {}
+    sample_size = _anchor_value(anchor, "sample_size")
+    if isinstance(sample_size, bool) or not isinstance(sample_size, int) or sample_size < 0:
+        sample_size = None
     profile = StudyProfile(
         study_design=str(_anchor_value(anchor, "study_design") or "unknown"),
-        sample_size=_anchor_value(anchor, "sample_size"),
+        sample_size=sample_size,
         geographic_scope=str(_anchor_value(anchor, "geographic_scope") or "unknown"),
         external_validation=str(_anchor_value(anchor, "external_validation") or "unknown"),
         population=str(_anchor_value(anchor, "population") or "unknown"),
