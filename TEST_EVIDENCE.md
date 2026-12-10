@@ -422,3 +422,11 @@ Debugger unit tests: 24 passed locally and in the `Debugger classifier unit test
 Regression on supported Pythons: 3.11/3.12/3.13 success in runs 1 and 9a attempt 2.
 Browser E2E: 27 Chromium tests executed and passed (run 48453292461). The causal browser test had previously been skipped in Research Workspace CI (run 48444598384: "1 skipped") — a false green, now fixed.
 Scientific accuracy is not established by these tests.
+
+## 2026-12-10 evidence entry — graph integration
+- New tests: `tests/test_causal_graph.py`, expanded `tests/test_causal_propositions.py`, and expanded `tests/test_causal_ingestion.py`.
+- New focused workflow inclusion: `tests/test_causal_graph.py`.
+- PR #45: https://github.com/Gagan71-71/Project/pull/45
+- Latest code commit at time of this update: `7650b267a1e1243e5d4ad2785c9576d1be210174`.
+- CI execution is pending/queued for the latest code head; no graph test pass count is claimed here.
+- Local container clone could not be obtained because outbound DNS/network access to github.com is unavailable. GitHub-hosted Actions is the execution environment for this branch.

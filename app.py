@@ -138,6 +138,35 @@ if page=="New Research":
                 f"({causal_status.get('causal_gatekeeper_failed_or_pending',0)} pending/failed). "
                 "Directional ranking uses only quote-validated claims that pass the Gatekeeper policy. Abstract-only analysis does not assess methods, results tables or full-text limitations; it is not independent scientific validation."
             )
+        search_graph = result.get("causal_graph") or {}
+        if search_graph.get("edges"):
+            from sycophancy_search.causal_graph import find_causal_paths
+            st.markdown("#### Causal evidence graph across retrieved papers")
+            sg1, sg2, sg3 = st.columns(3)
+            sg1.metric("Entities", len(search_graph.get("nodes", [])))
+            sg2.metric("Evidence edges", len(search_graph.get("edges", [])))
+            sg3.metric("Papers represented", len({edge.get("paper_id") for edge in search_graph.get("edges", [])}))
+            with st.expander("Explore multi-paper causal paths", expanded=False):
+                sp1, sp2, sp3 = st.columns([2, 2, 1])
+                search_graph_start = sp1.text_input("Starting entity", key="search_causal_graph_start")
+                search_graph_end = sp2.text_input("Target entity", key="search_causal_graph_end")
+                search_graph_hops = sp3.number_input("Maximum hops", min_value=1, max_value=8, value=3, step=1, key="search_causal_graph_hops")
+                if st.button("Trace causal evidence path", key="search_trace_causal_path", disabled=not (search_graph_start.strip() and search_graph_end.strip())):
+                    try:
+                        st.session_state["search_causal_graph_paths"] = find_causal_paths(
+                            search_graph, search_graph_start, search_graph_end,
+                            max_hops=int(search_graph_hops),
+                        )
+                    except Exception as graph_exc:
+                        st.error(f"Graph path retrieval failed: {type(graph_exc).__name__}: {graph_exc}")
+                if st.session_state.get("search_causal_graph_paths") is not None:
+                    paths = st.session_state["search_causal_graph_paths"]
+                    st.write(f"Evidence paths found: {len(paths)}")
+                    for path_index, path in enumerate(paths, 1):
+                        with st.expander(f"Path {path_index} · {path['hop_count']} hops"):
+                            for edge in path["edges"]:
+                                st.caption(f"{edge['paper_id']} · {edge['evidence_id']} · {edge['relationship_type']}")
+                                st.info(edge["exact_quote"])
         with st.expander("IASR — compare interpretations",expanded=False):
             standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
             i1=st.text_area("Interpretation 1",placeholder="Describe the first meaning or research angle",key="iasr_1")
@@ -322,6 +351,45 @@ if page=="New Research":
                     d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
                     e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
                     st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
+                    causal_graph = causal_result.get("causal_graph") or {}
+                    if causal_graph:
+                        graph_nodes = causal_graph.get("nodes", [])
+                        graph_edges = causal_graph.get("edges", [])
+                        causal_edges = [edge for edge in graph_edges if edge.get("edge_class") == "causal"]
+                        non_causal_edges = [edge for edge in graph_edges if edge.get("edge_class") == "non_causal"]
+                        st.markdown("#### Evidence-linked causal graph")
+                        gm1, gm2, gm3, gm4 = st.columns(4)
+                        gm1.metric("Entities", len(graph_nodes))
+                        gm2.metric("Causal edges", len(causal_edges))
+                        gm3.metric("Non-causal edges", len(non_causal_edges))
+                        gm4.metric("Rejected claims", len(causal_graph.get("rejected_claims", [])))
+                        st.caption("Graph is a provenance-preserving projection of reviewed propositions, not causal discovery. Association/null/hypothesis edges are kept separate and excluded from default causal traversal.")
+                        if graph_edges:
+                            st.dataframe([{
+                                "Cause": next((n.get("label") for n in graph_nodes if n.get("id") == edge.get("source")), ""),
+                                "Relationship": edge.get("relationship_type"),
+                                "Effect": next((n.get("label") for n in graph_nodes if n.get("id") == edge.get("target")), ""),
+                                "Paper": edge.get("paper_id"), "Evidence ID": edge.get("evidence_id"),
+                                "Page": edge.get("page"), "Exact quote": edge.get("exact_quote"),
+                            } for edge in graph_edges], use_container_width=True, hide_index=True)
+                        from sycophancy_search.causal_graph import find_causal_paths
+                        gp1, gp2, gp3 = st.columns([2, 2, 1])
+                        graph_start = gp1.text_input("Graph path: starting entity", key="causal_graph_start")
+                        graph_end = gp2.text_input("Target entity", key="causal_graph_end")
+                        graph_hops = gp3.number_input("Max hops", min_value=1, max_value=8, value=3, step=1, key="causal_graph_hops")
+                        if st.button("Find evidence paths", key="find_causal_graph_paths", disabled=not (graph_start.strip() and graph_end.strip())):
+                            try:
+                                paths = find_causal_paths(causal_graph, graph_start, graph_end, max_hops=int(graph_hops))
+                                st.session_state["causal_graph_paths"] = paths
+                            except Exception as graph_exc:
+                                st.error(f"Causal graph query failed: {type(graph_exc).__name__}: {graph_exc}")
+                        if st.session_state.get("causal_graph_paths") is not None:
+                            st.write(f"Evidence paths found: {len(st.session_state['causal_graph_paths'])}")
+                            for path_index, path in enumerate(st.session_state["causal_graph_paths"], 1):
+                                with st.expander(f"Path {path_index} · {path['hop_count']} hops"):
+                                    for edge in path["edges"]:
+                                        st.write(f"{edge['paper_id']} · {edge['evidence_id']} · {edge['relationship_type']}")
+                                        st.info(edge["exact_quote"])
                     if causal_result.get("causal_propositions"):
                         for proposition in causal_result["causal_propositions"]:
                             with st.expander(proposition.get("normalized_text") or "Validated proposition"):

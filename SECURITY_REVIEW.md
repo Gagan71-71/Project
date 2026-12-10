@@ -391,3 +391,11 @@ Audit of the CI/automation workflows:
 - Branch protection: the agent cannot push or merge; PRs are drafts. Recommended owner setting: protect `main` and the integration branch (require PR review and the `QA summary` check).
 - Incident text: log excerpts are ANSI-stripped, fence-neutralized, @-mentions defused and token-shaped strings redacted.
 - Application: bandit (high/high) clean after the SHA-1 change; pip-audit `--strict` reports no known vulnerabilities.
+
+## 2026-12-10 causal graph review
+- Graph edges are derived only from reviewed proposition records; source papers and model outputs remain untrusted data.
+- Exact quote, evidence ID, paper ID and source hash are mandatory for accepted edges.
+- No external graph service, new credential, network endpoint or arbitrary code execution was introduced.
+- Serialization validates schema and edge endpoints before accepting graph JSON.
+- Traversal is bounded to 1–8 hops and defaults to causal relationship classes only.
+- Remaining review: inspect exact-head CI/security scan and validate untrusted graph payload limits and large-graph resource bounds before production.

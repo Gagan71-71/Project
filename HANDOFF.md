@@ -250,3 +250,12 @@ Activation (owner):
 4. Optional repair agent: add secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions) and variable `ENABLE_CLAUDE_REPAIR=true`. Optional `CLAUDE_REPAIR_DAILY_CAP` (default 3). Without these, everything except repair runs.
 5. Close superseded PR #29 and the self-test PR #37; delete `feature/qa-selftest-*` branches.
 6. Confirm the first `schedule` QA run and that a failure opens a `ci-incident` issue automatically.
+
+## 2026-12-10 handoff — causal graph V1
+- Review PR #45: https://github.com/Gagan71-71/Project/pull/45
+- Branch: `feature/causal-graph-v1-2026-12-10`.
+- Main implementation: `src/sycophancy_search/causal_graph.py`.
+- Integration: `src/sycophancy_search/causal_ingestion.py` and uploaded-PDF section of `app.py`.
+- Validation: inspect latest PR #45 head checks and resolve any failures before marking software acceptance complete.
+- Do not merge or deploy without explicit authorization.
+- Scientific validation, formal meta-analysis, full appraisal instruments, cohort resolution and production readiness remain open.

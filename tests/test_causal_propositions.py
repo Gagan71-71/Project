@@ -208,3 +208,25 @@ def test_mixed_forward_and_reverse_causal_claims_abstain_from_directional_rankin
     assert result["score"] == 0
     assert result["matched_claim_ids"] == ["forward"]
     assert result["reverse_claim_ids"] == ["reverse"]
+
+
+@pytest.mark.parametrize("text", [
+    "Caffeine does not cause insomnia.",
+    "Caffeine do not cause insomnia.",
+    "Caffeine did not cause insomnia.",
+    "Caffeine doesn't cause insomnia.",
+    "Caffeine cannot cause insomnia.",
+    "Caffeine does not increase insomnia risk.",
+    "Caffeine was not associated with insomnia.",
+    "Caffeine has no causal effect on insomnia.",
+])
+def test_negated_causal_and_null_statements_never_triage_as_positive_causal(text):
+    result = classify_relationship_text(text)
+    assert result["relationship_type"] in {"null_no_effect", "association_correlation"}
+    assert result["relationship_type"] != "direct_causal"
+
+
+def test_negated_claim_remains_gatekeeper_required():
+    result = classify_relationship_text("Caffeine does not reduce insomnia.")
+    assert result["relationship_type"] == "null_no_effect"
+    assert result["requires_gatekeeper"] is True

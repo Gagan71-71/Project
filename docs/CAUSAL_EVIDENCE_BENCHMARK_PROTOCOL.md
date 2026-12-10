@@ -156,3 +156,25 @@ A green software gate does not imply a green scientific gate. A synthetic benchm
 ## 9. Evidence status
 
 At document creation, this protocol is specified but no new causal benchmark has been executed. Existing evidence-intelligence fixtures and historical validation results are not relabelled as causal-engine validation.
+
+
+## 8. Causal graph and linguistic adversarial evaluation (V1)
+
+The graph projection must be evaluated separately from scientific correctness.
+
+### Graph integrity metrics
+- Provenance completeness: proportion of accepted edges with paper ID, evidence ID, exact quotation and source hash.
+- Unsupported-edge rate: accepted edges without an exact source span (target: 0).
+- Ineligible-edge rate: pending, failed, unreviewed, hedged, negated or reverse-ambiguous claims entering the causal edge set (target: 0).
+- Relationship leakage: association/null/hypothesis edges traversed as causal by default (target: 0).
+- Determinism: identical source claims and schema version produce byte-identical canonical graph JSON.
+- Path evidence completeness: every returned path edge resolves to a retained claim and source passage.
+
+### Linguistic adversarial slices
+Freeze a human-reviewed set covering positive causation, negation, double negation, litotes, association, null findings, hypothesis, reverse causality, bidirectionality, subgroup-only claims, mediation, moderation, conditional effects and causal language in limitations. Report per-class precision/recall and confusion matrix. Do not use synthetic pass rates as estimates of real-world scientific accuracy.
+
+### Retrieval evaluation
+Compare baseline lexical/semantic retrieval against hybrid retrieval with graph expansion using frozen questions and DOI-held-out papers. Report Recall@10, Precision@10, nDCG@10, MRR, evidence-span precision, unsupported path rate and direction accuracy. Use blinded relevance and proposition annotations; keep unjudged records distinct from irrelevant records.
+
+### Scientific review
+At least two independent domain reviewers should adjudicate the real-paper subset, with disagreements resolved by a third reviewer. Report inter-rater agreement and confidence intervals. Freeze thresholds before evaluating the final build.

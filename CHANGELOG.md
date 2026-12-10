@@ -293,3 +293,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Fixed `tests/e2e/test_causal_research_browser.py`: open the "Search controls" expander before asserting the causal toggle; also assert the toggle is opt-in. The test had never executed in CI before (skipped → false green).
 - `evidence_pipeline.py`: SHA-1 used for evidence IDs marked `usedforsecurity=False` (identical output; clears bandit high-severity findings).
 - Default scheduled QA target: the integrated release-candidate branch (override with `QA_TARGET_BRANCH`).
+
+## 2026-12-10 — Causal evidence graph V1
+- Added provenance-preserving causal graph projection, deterministic IDs, schema validation, JSON serialization and bounded multi-hop traversal.
+- Integrated graph output into Gatekeeper adjudication and uploaded-PDF evidence UI.
+- Added graph edge/path display and graph-specific test coverage.
+- Added conservative lexical handling for common negated causal statements.
+- Updated causal graph benchmark protocol and project status records.

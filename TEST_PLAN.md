@@ -237,3 +237,14 @@ Automation self-test (branches `feature/qa-selftest-*`, never merged; deliberate
 14. Artifacts uploaded with 14-day retention (30 for repair evidence).
 15. Secrets: QA and debugger reference no secrets; the Anthropic credential appears only in the repair `agent` job.
 Debugger unit tests: `python -m pytest -q .github/ci` (24 tests; also run in CI).
+
+## 2026-12-10 causal graph test additions
+- Deterministic graph construction and stable entity/edge IDs.
+- Provenance completeness and source-hash requirement.
+- Fail-closed rejection of pending, failed, unreviewed, hedged, negated, reverse-ambiguous and unprovenanced claims.
+- Association/null/hypothesis edges excluded from default causal traversal.
+- Directed multi-hop path retrieval preserves every supporting evidence span.
+- Graph schema validation and deterministic JSON round-trip.
+- Negated causal language adversarial cases.
+- Integration test verifies graph creation during Gatekeeper adjudication.
+- Execute focused tests, complete Python matrix, Streamlit AppTest, browser E2E, static/security checks and package validation on exact PR head.

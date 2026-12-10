@@ -113,3 +113,11 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - DBG-2 Transient failures are re-run at most once (attempt 1 only). A passing re-run is recorded on the incident and never closes it.
 - REP-1 Autonomous repair is disabled unless `vars.ENABLE_CLAUDE_REPAIR == 'true'` and an Anthropic credential secret exists. It reproduces first, must add a regression test, runs focused + full regression + audit + build, opens a draft PR and never merges or deploys. One attempt per failed run, daily cap, never on `repair/**` or forks.
 - Software validation is separate from scientific validation; synthetic tests do not establish scientific accuracy.
+
+## 2026-12-10 causal graph integration addendum
+- The application must project only Gatekeeper-reviewed, exact-source-grounded propositions into its causal evidence graph.
+- Every accepted graph edge must retain paper ID, proposition ID, evidence ID, exact quotation, page/section, source hash and Gatekeeper assessment.
+- Association, null, hypothesis, reverse-direction and insufficient findings must remain distinguishable from causal edges and must not participate in default causal traversal.
+- Graph construction, serialization and traversal must be deterministic, schema-versioned and fail closed on missing provenance or ineligible claims.
+- The graph must be integrated into the existing PDF evidence workflow, not delivered as a standalone demo.
+- Scientific accuracy, independent expert adjudication and production readiness remain separate acceptance gates.
