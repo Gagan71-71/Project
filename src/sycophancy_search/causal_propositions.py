@@ -335,6 +335,12 @@ def causal_claim_alignment_score(query: str, claims: Iterable[dict[str, Any]]) -
     for index, claim in enumerate(claims or []):
         if not isinstance(claim, dict):
             continue
+        # New validated extraction records must be causal/effect claims before
+        # receiving a directional boost. Associations, nulls, hypotheses and
+        # insufficient claims remain searchable but cannot satisfy a causal query.
+        claim_type = str(claim.get("relationship_type") or "").casefold()
+        if claim_type and claim_type not in {"direct_causal", "empirical_effect"}:
+            continue
         cause = re.sub(r"[^a-z0-9]+", " ", str(claim.get("cause") or "").casefold()).strip()
         effect = re.sub(r"[^a-z0-9]+", " ", str(claim.get("effect") or "").casefold()).strip()
         if not cause or not effect:
