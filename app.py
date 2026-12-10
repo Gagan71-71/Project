@@ -322,6 +322,27 @@ if page=="New Research":
                     d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
                     e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
                     st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
+                    causal_graph = causal_result.get("causal_graph") or {}
+                    if causal_graph:
+                        graph_nodes = causal_graph.get("nodes", [])
+                        graph_edges = causal_graph.get("edges", [])
+                        causal_edges = [edge for edge in graph_edges if edge.get("edge_class") == "causal"]
+                        non_causal_edges = [edge for edge in graph_edges if edge.get("edge_class") == "non_causal"]
+                        st.markdown("#### Evidence-linked causal graph")
+                        gm1, gm2, gm3, gm4 = st.columns(4)
+                        gm1.metric("Entities", len(graph_nodes))
+                        gm2.metric("Causal edges", len(causal_edges))
+                        gm3.metric("Non-causal edges", len(non_causal_edges))
+                        gm4.metric("Rejected claims", len(causal_graph.get("rejected_claims", [])))
+                        st.caption("Graph is a provenance-preserving projection of reviewed propositions, not causal discovery. Association/null/hypothesis edges are kept separate and excluded from default causal traversal.")
+                        if graph_edges:
+                            st.dataframe([{
+                                "Cause": next((n.get("label") for n in graph_nodes if n.get("id") == edge.get("source")), ""),
+                                "Relationship": edge.get("relationship_type"),
+                                "Effect": next((n.get("label") for n in graph_nodes if n.get("id") == edge.get("target")), ""),
+                                "Paper": edge.get("paper_id"), "Evidence ID": edge.get("evidence_id"),
+                                "Page": edge.get("page"), "Exact quote": edge.get("exact_quote"),
+                            } for edge in graph_edges], use_container_width=True, hide_index=True)
                     if causal_result.get("causal_propositions"):
                         for proposition in causal_result["causal_propositions"]:
                             with st.expander(proposition.get("normalized_text") or "Validated proposition"):
