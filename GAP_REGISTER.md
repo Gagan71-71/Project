@@ -252,3 +252,12 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 | `cloud-engineering-agent.yml` | Pre-existing — actionlint: `permission-profile` is not an input of `openai/codex-action@v1` | Fix or retire (dispatch-only, out of scope) |
 | Obsolete PRs #20, #26, #27, #28, #29, #30 | Not merged; #29 superseded by the main PR | Close after review |
 | Scientific validation | Out of scope — synthetic tests prove software behaviour only | Expert-adjudicated evaluation set |
+
+## 2026-12-10 update — remaining scientific/product gaps
+- Critical: independent DOI-held-out expert-adjudicated validation, Gatekeeper calibration and real-paper provenance review.
+- High: ontology-backed entity resolution and alias management; temporal causal links; mediation/moderation and feedback-loop analysis.
+- High: formal random-effects meta-analysis with estimand compatibility, tau-squared, I-squared, prediction intervals, sensitivity analysis and dependence handling.
+- High: automatic cohort overlap resolution and complete result-level risk-of-bias assessment.
+- High: validated DML/CATE, IV and survival estimators with diagnostics and inference; V7 reference estimators were not adopted.
+- High: full graph retrieval integration for provider/abstract search results, not only the uploaded-PDF evidence workflow.
+- Critical: exact-head CI on PR #45, followed by integration QA; no merge or deployment has occurred.
