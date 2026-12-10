@@ -122,10 +122,19 @@ def test_explicit_causal_query_parser_is_narrow_and_directional():
 
 def test_structured_claim_alignment_never_uses_keyword_cooccurrence():
     from sycophancy_search.causal_propositions import causal_claim_alignment_score
+    reviewed = {
+        "relationship_type": "direct_causal",
+        "gatekeeper_status": "model_adjudicated_not_expert_validated",
+        "gatekeeper_assessment": {
+            "hedging_detected": False,
+            "negation_detected": False,
+            "reverse_direction_detected": False,
+        },
+    }
     aligned = causal_claim_alignment_score("Does caffeine cause insomnia?", [
-        {"proposition_id": "a", "cause": "caffeine", "effect": "insomnia"}])
+        {**reviewed, "proposition_id": "a", "cause": "caffeine", "effect": "insomnia"}])
     reverse = causal_claim_alignment_score("Does caffeine cause insomnia?", [
-        {"proposition_id": "b", "cause": "insomnia", "effect": "caffeine"}])
+        {**reviewed, "proposition_id": "b", "cause": "insomnia", "effect": "caffeine"}])
     absent = causal_claim_alignment_score("Does caffeine cause insomnia?", [])
     assert aligned["status"] == "direction_aligned"
     assert reverse["status"] == "reverse_direction_only"
