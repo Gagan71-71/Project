@@ -93,3 +93,12 @@ study_appraisal.recommend_risk_of_bias_framework only routes supported intervent
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Query-time causal evidence integration
+
+New Research optionally passes a configured model client and bounded extraction budget into engine.run_search. After provider retrieval and DOI/title verification, the engine performs a first-pass ranking, selects up to the remaining causal budget, and extracts propositions only from records with usable abstracts. The extraction layer validates evidence IDs, exact quotations, offsets and source hashes.
+
+Each accepted proposition then passes through a separate contextual Gatekeeper call. Its structured output is schema-validated and stored with explicit model-adjudication status. The ranker only applies directional alignment to claims that are Gatekeeper-reviewed, direct-causal or empirical-effect, and free of hedging, negation and reverse-direction ambiguity. Other relationship types remain visible but do not receive a causal boost.
+
+The source basis is labelled ABSTRACT_ONLY. No methods/results/limitations review is inferred from an abstract. The model verdict is not independent scientific validation.
