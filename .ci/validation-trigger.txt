@@ -1,0 +1,1 @@
+Validation-only commit. This branch is based on the Formidable release candidate and exists to execute the branch-local GitHub Actions workflows before human merge approval. No application source or acceptance criteria are changed.
