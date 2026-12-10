@@ -19,6 +19,7 @@ from sycophancy_search.model_orchestration import (OpenAICompatibleClient, Model
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.causal_ingestion import extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
+from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
@@ -539,11 +540,19 @@ elif page=="Evidence Lab":
 
         st.markdown("#### Study-level comparison (reviewer-confirmed)")
         st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity below. Leave cohort identity unknown unless the papers establish it.")
+        question_type=st.selectbox("Review question type",["intervention_effect","other / not an intervention-effect question"],key="study_appraisal_question_type")
         reviewer_rows=[]
         reviewer_cols=st.columns(2)
         for index,(col,study,label) in enumerate(zip(reviewer_cols,studies,("Study A","Study B"))):
             with col:
                 extraction=study["extraction"]
+                appraisal=recommend_risk_of_bias_framework(
+                    (extraction.get("study") or {}).get("design"),
+                    question_type="intervention_effect" if question_type=="intervention_effect" else "other")
+                if appraisal.get("framework"):
+                    st.info(f"Suggested appraisal framework: {appraisal['framework']} ({appraisal.get('variant','')}). {appraisal['reason']} [Guidance]({appraisal['guidance_url']})")
+                else:
+                    st.warning("No appraisal framework selected: "+appraisal["reason"])
                 stable_source=str(study.get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
                 study_id=st.text_input(label+" study identity",value=stable_source[:24],key=f"study_synthesis_id_{index}")
                 cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
