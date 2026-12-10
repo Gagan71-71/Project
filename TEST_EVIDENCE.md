@@ -362,3 +362,11 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 
 
 - Added mixed-direction abstention tests at both proposition-alignment and ranker integration levels, plus exact-page Gatekeeper context coverage. These additions require fresh CI on the final head.
+
+
+### Hosted-runner dependency failure and remediation — run 48442951199
+
+- Focused causal tests completed successfully on the release-candidate head.
+- Python 3.11 failed during environment setup, before test execution. The exact log shows Python package installation succeeded, then the Ubuntu runner's apt sources could not locate package tesseract-ocr. The job ran on the moving ubuntu-latest image and apt output exposed only the Microsoft package feed.
+- This is a runner-image/package-source setup failure, not a Python 3.11 application test failure. No 3.11 regression result is claimed from this job.
+- Remediation: pin Research Workspace CI and Formidable Build CI to ubuntu-24.04; the main-branch QA and failure-debugger workflows are pinned likewise. A fresh exact-head run is required to verify the fix.
