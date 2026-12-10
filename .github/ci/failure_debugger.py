@@ -86,7 +86,6 @@ _DEPENDENCY = [
     r"Found \d+ known vulnerabilit",
     r"E: Unable to locate package",
     r"Executable doesn't exist at .*ms-playwright",
-    r"playwright install",
     r"ModuleNotFoundError: No module named '(?!sycophancy_search)",
 ]
 _SETUP_STEP = re.compile(
@@ -450,6 +449,10 @@ def main() -> int:
     title = f"[CI incident] {run['name']} run {run_id}: {result.category}"
     if incident:
         gh(f"repos/{repo}/issues/{incident['number']}", "-X", "PATCH", data={"title": title, "body": body})
+        for old in incident.get("labels", []):  # a re-classification replaces the category label
+            if old["name"].startswith("ci:") and old["name"] != f"ci:{result.category}":
+                gh(f"repos/{repo}/issues/{incident['number']}/labels/{urllib.parse.quote(old['name'])}",
+                   "-X", "DELETE", check=False)
         gh(f"repos/{repo}/issues/{incident['number']}/comments", "-X", "POST", data={"body":
            f"Processed again (attempt {attempt}, conclusion **{run['conclusion']}**); the incident body was "
            f"updated in place instead of opening a duplicate. Action: {action}"})

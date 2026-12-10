@@ -197,3 +197,11 @@ def test_all_jobs_transient_is_transient():
 def test_configuration_dominates():
     jobs = [job(name="A"), job(name="B", steps=(), runner=None)]
     assert fd.classify_run(jobs, {"A": PRODUCT_LOG, "B": ""}).category == "configuration_permission"
+
+
+def test_echoed_install_commands_do_not_look_like_dependency_failures():
+    # Whole-job logs echo setup commands; only real error signatures may count.
+    log = ("##[group]Run python -m playwright install --with-deps chromium\n"
+           "python -m pip install -e '.[app,test]'\nSuccessfully installed streamlit-1.68.0\n" + PRODUCT_LOG)
+    r = fd.classify([job(steps=(("Run browser end-to-end suite", "failure"),))], {"Focused tests": log})
+    assert r.category == "product_code_defect"
