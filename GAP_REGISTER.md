@@ -232,3 +232,6 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 
 - Native Playwright browser smoke has been added to the Formidable Build CI definition. It remains unverified until the workflow is activated and the exact release-candidate head passes.
+
+
+- Native Chromium smoke is now part of the existing Research Workspace CI as well as the Formidable Build CI definition; fresh browser execution remains pending.
