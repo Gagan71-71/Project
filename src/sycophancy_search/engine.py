@@ -2,7 +2,7 @@ import csv, json, os, re, time
 from pathlib import Path
 from .providers import search_all, _get
 from .ranker import score_papers
-from .causal_ingestion import extract_causal_propositions
+from .causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from .text import content_words, normalize, tokenize, CORE_TERMS, AI_TERMS
 from .link_validation import verify_live_candidate, norm_title
 from .research_dimensions import build_dimension_query_plan, dimension_coverage
@@ -164,6 +164,8 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                causal_extraction_client=None, causal_extraction_limit=0):
     all_records, ledger, errors, seen_queries = [], [], [], set()
     causal_extraction_processed = 0
+    causal_gatekeeper_processed = 0
+    causal_gatekeeper_failed = 0
     causal_extraction_requested = causal_extraction_client is not None and int(causal_extraction_limit or 0) > 0
     causal_extraction_remaining = max(0, int(causal_extraction_limit or 0))
     verification_audit=[]; provider_diagnostics=[]; retrieval_diagnostics=[]; merged_unique_total=0
@@ -269,12 +271,19 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                         identity(paper),
                         model_name=getattr(causal_extraction_client, "model", None),
                     )
-                    paper["causal_propositions"] = extraction.get("causal_propositions", [])
-                    paper["causal_global_anchor"] = extraction.get("global_anchor", {})
-                    paper["causal_extraction_status"] = extraction.get("status", "unknown")
+                    adjudicated = adjudicate_causal_propositions(
+                        causal_extraction_client, extraction, abstract, paper_id=identity(paper)
+                    )
+                    paper["causal_propositions"] = adjudicated.get("causal_propositions", [])
+                    paper["causal_global_anchor"] = adjudicated.get("global_anchor", {})
+                    paper["causal_extraction_status"] = adjudicated.get("status", "unknown")
                     paper["causal_extraction_context"] = "ABSTRACT_ONLY"
-                    paper["causal_extraction_rejected_count"] = len(extraction.get("rejected_claims", []))
+                    paper["causal_extraction_rejected_count"] = len(adjudicated.get("rejected_claims", []))
+                    paper["causal_gatekeeper_summary"] = adjudicated.get("gatekeeper_summary", {})
                     paper["causal_scientific_validation_status"] = "NOT_INDEPENDENTLY_VALIDATED"
+                    gatekeeper_summary = paper["causal_gatekeeper_summary"]
+                    causal_gatekeeper_processed += int(gatekeeper_summary.get("processed", 0))
+                    causal_gatekeeper_failed += int(gatekeeper_summary.get("failed_or_pending", 0))
                     causal_extraction_processed += 1
                     causal_extraction_remaining -= 1
                 except Exception as exc:
@@ -367,6 +376,8 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
         "capability_status":{"embeddings_requested":use_embeddings,"reranker_requested":use_reranker,
           "causal_extraction_requested":causal_extraction_requested,
           "causal_extraction_processed":causal_extraction_processed,
+          "causal_gatekeeper_processed":causal_gatekeeper_processed,
+          "causal_gatekeeper_failed_or_pending":causal_gatekeeper_failed,
           "causal_extraction_remaining_budget":causal_extraction_remaining,
           "causal_extraction_source_basis":"ABSTRACT_ONLY" if causal_extraction_requested else "NOT_REQUESTED",
           "semantic_model_loaded":any(p.get("semantic_score",0)>0 for p in deduped),
