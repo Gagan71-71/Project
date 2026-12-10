@@ -52,3 +52,44 @@ Research maps now live beneath the workspace root so the existing descriptor-rel
 On startup, WorkspaceStore migrates the legacy sibling data/research_maps directory into data/workspace/research_maps using an atomic directory rename when the destination is absent or empty. Symlinks and conflicting non-empty destination data are rejected without overwriting either location. ResearchMapStore defaults to the workspace-backed path. Workspace backups now include maps and restore permits only the dedicated research_maps root under the same path validation and descriptor-relative safeguards.
 
 Imported evidence bundles are stored as separate project artefacts. Evidence Lab reconstructs and checks the canonical content digest before loading imported passages for claim assessment.
+
+
+### Causal study-level synthesis — 2026-12-09
+
+`disagreement_engine.synthesize_study_findings` is a deterministic aggregation layer over `StudyFinding` records. It first groups rows by stable `study_id`, collapses repeated passage/report rows, and marks divergent directions within one study as mixed rather than counting them as independent studies. Pairwise comparisons are blocked when two study records share a known `cohort_id`. When cohort identity is unknown, the pairwise result is explicitly marked `independence_unverified_candidate`; distinct known cohort identifiers are recorded as a provisional independence signal, not proof of no participant overlap. The layer emits pairwise comparability results and classification counts, but no overall winner, calibrated probability or meta-analytic estimate.
+
+### Study-level synthesis and design-aware appraisal routing — 2026-12-09
+
+The Evidence Lab maps quote-validated extracted descriptors into StudyFinding; effect direction is deliberately supplied by the reviewer because the extraction schema does not classify it. synthesize_study_findings collapses repeated records per study ID, preserves opposing within-study directions as mixed, and excludes study identities with contradictory cohort identifiers. Shared known cohort IDs block independent comparisons; unknown IDs remain independence-unverified. Distinct cohort IDs are not proof of non-overlap.
+
+study_appraisal.recommend_risk_of_bias_framework only routes supported intervention-effect designs to RoB 2 (including cluster/crossover variants) or ROBINS-I. It never calculates a risk judgement. RoB 2 assessment is result/outcome-specific; ROBINS-I requires a target-trial specification and confounding-domain review. Unsupported study types/question types abstain. Cochrane guidance: https://www.cochrane.org/learn/courses-and-resources/cochrane-methodology/risk-bias/about-risk-bias-2-rob-2 and https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-25 .
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
+
+
+## Current-head CI validation — 2026-12-10
+
+- PR #26 branch head before this documentation-only update: ec6f1966d83c301ea7976491830d1e50fc6bf5ba.
+- GitHub Actions run [48439516212](https://github.com/Gagan71-71/Project/actions/runs/48439516212) completed successfully. Python 3.11, 3.12 and 3.13 each: **821 passed, 27 skipped, 33 subtests passed**, with one existing PyMuPDF/fitz deprecation warning.
+- Focused causal retrieval tests: **43 passed**.
+- Compile/package checks, wheel build, isolated wheel installation and import/entry-point smoke checks succeeded in all three Python jobs.
+- The new Streamlit AppTest exercises the Evidence Lab workflow with synthetic, explicitly supplied study records: reviewer direction/cohort inputs, synthesis action and pairwise result assertion. This is UI integration testing with synthetic records, not a real-PDF scientific validation.
+- Evidence artifacts uploaded: research-workspace-python-3.11-evidence, research-workspace-python-3.12-evidence and research-workspace-python-3.13-evidence.
+- No live scholarly API or model calls were made. Real-paper accuracy, cohort overlap resolution, human appraisal judgments, native macOS/Windows and browser-engine E2E remain open.
+
+
+## Multi-study corpus UI continuation — 2026-12-10
+
+- Evidence Lab now accepts two or more PDFs in one corpus upload, extracts each document separately, preserves each file digest and page/evidence records, and presents reviewer inputs for every study.
+- Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
+- AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
+- The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.

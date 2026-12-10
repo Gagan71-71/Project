@@ -288,3 +288,58 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Root cause: timeout cleanup invokes the runtime CLI with `/dev/fd/N` as its working directory, but `_runtime_cli` did not pass the close-on-exec directory descriptor to the child process. This both contradicted the regression assertion and prevented reliable descriptor-backed cleanup on macOS.
 - Correction: `_runtime_cli` now recognizes the exact `/dev/fd/N` cwd form and explicitly supplies that descriptor through `pass_fds`; ordinary cwd values retain the prior subprocess options.
 - The existing timeout/cleanup regression asserts descriptor inheritance for run, inspect and kill subprocess calls. Fresh full-matrix validation is pending; no pass is claimed for this correction yet.
+
+
+## Causal study-level synthesis — 2026-12-09
+
+- Added `tests/test_causal_study_synthesis.py` with six deterministic tests covering duplicate-report collapse, shared-cohort dependence, unknown-cohort abstention, within-study directional disagreement, missing identity and outcome mismatch.
+- Added `synthesize_study_findings` to `src/sycophancy_search/disagreement_engine.py`.
+- **Execution status:** not yet run in this environment. GitHub Actions validation is requested through the feature PR; no test pass is claimed here.
+- These synthetic contract tests do not validate cohort linkage accuracy or scientific contradiction accuracy on real papers.
+
+
+## Causal study-level synthesis CI validation — 2026-12-09
+
+- GitHub Actions PR validation: [Research Workspace CI run 48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835), head `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb` (`feature/causal-study-level-synthesis`).
+- Focused causal retrieval job: **43 passed**. The full pytest regression ran on Python 3.11, 3.12 and 3.13: **807 passed, 27 skipped, 1 warning per version**.
+- All four jobs completed successfully: focused tests, Python 3.11 regression, Python 3.12 regression and Python 3.13 regression. Each full-regression job also completed compile/package checks, wheel build and isolated wheel-install smoke.
+- Three evidence artifacts were uploaded: `research-workspace-python-3.11-evidence`, `research-workspace-python-3.12-evidence`, and `research-workspace-python-3.13-evidence`; retained until 2026-12-16 per artifact metadata.
+- The six `test_causal_study_synthesis.py` cases are included in the full pytest run (the focused workflow selects a narrower file list). This validates the deterministic software contract only; it does not validate automatic cohort linkage or real-world causal accuracy.
+
+## Causal study-level synthesis / Evidence Lab integration — 2026-12-09
+
+- Earlier PR head 3169132501985d9ce5b54826b799095d427ff21e: GitHub Actions passed 807 tests, 27 skipped, 33 subtests on Python 3.11, 3.12 and 3.13; focused causal tests passed 43; compile and wheel build/install smoke passed.
+- Since that passing head, added extraction-to-study mapping, validation for invalid directions and conflicting cohort identifiers, a reviewer-confirmed Evidence Lab UI, and narrow design-aware appraisal framework routing.
+- Added corresponding regression tests, including six study-synthesis cases, two extraction-mapping cases, two invalid-input/cohort-conflict cases, and six appraisal-routing cases.
+- Current-head result: pending at time of documentation. Do not transfer the earlier pass to later code. Inspect PR #25 checks before treating current implementation as validated.
+- Real-paper scientific validity, cohort overlap accuracy and human risk-of-bias judgments are not established by synthetic tests.
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
+
+
+## Current-head CI validation — 2026-12-10
+
+- PR #26 branch head before this documentation-only update: ec6f1966d83c301ea7976491830d1e50fc6bf5ba.
+- GitHub Actions run [48439516212](https://github.com/Gagan71-71/Project/actions/runs/48439516212) completed successfully. Python 3.11, 3.12 and 3.13 each: **821 passed, 27 skipped, 33 subtests passed**, with one existing PyMuPDF/fitz deprecation warning.
+- Focused causal retrieval tests: **43 passed**.
+- Compile/package checks, wheel build, isolated wheel installation and import/entry-point smoke checks succeeded in all three Python jobs.
+- The new Streamlit AppTest exercises the Evidence Lab workflow with synthetic, explicitly supplied study records: reviewer direction/cohort inputs, synthesis action and pairwise result assertion. This is UI integration testing with synthetic records, not a real-PDF scientific validation.
+- Evidence artifacts uploaded: research-workspace-python-3.11-evidence, research-workspace-python-3.12-evidence and research-workspace-python-3.13-evidence.
+- No live scholarly API or model calls were made. Real-paper accuracy, cohort overlap resolution, human appraisal judgments, native macOS/Windows and browser-engine E2E remain open.
+
+
+## Multi-study corpus UI continuation — 2026-12-10
+
+- Evidence Lab now accepts two or more PDFs in one corpus upload, extracts each document separately, preserves each file digest and page/evidence records, and presents reviewer inputs for every study.
+- Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
+- AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
+- The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
