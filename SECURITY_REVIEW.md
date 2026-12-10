@@ -371,3 +371,7 @@ Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 7
 - Extraction is bounded by a per-search paper budget to constrain provider cost and latency.
 - No credentials or model keys are added to source control. Model output is not trusted as scientific ground truth; independent expert validation remains required.
 - Abstract-only input is never represented as a full-text methods/results/limitations review.
+
+
+- PDF Gatekeeper context is resolved by the proposition's evidence ID to the exact page/chunk. The Gatekeeper is not given an unrelated combined-document context that could blur provenance.
+- Invalid or failed Gatekeeper output is recorded as pending; it does not authorize a directional ranking boost.
