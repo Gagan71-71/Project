@@ -245,3 +245,32 @@ def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
     alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
     assert alignment["status"] == "no_structured_directional_match"
     assert alignment["score"] == 0
+
+
+def test_failed_gatekeeper_verdict_remains_pending_and_cannot_affect_ranking():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    abstract = "Caffeine intake directly disrupted sleep cycles."
+    response = base_response()
+    response["global_anchor"] = {}
+    response["causal_propositions"][0]["exact_quote"] = abstract
+
+    class InvalidGatekeeperClient:
+        def __init__(self):
+            self.calls = 0
+
+        def complete_json(self, system, payload):
+            self.calls += 1
+            return response if self.calls == 1 else {"relationship_type": "direct_causal"}
+
+    client = InvalidGatekeeperClient()
+    extraction = extract_causal_propositions(
+        client, [{"page": None, "section": "abstract", "text": abstract}], "paper-2"
+    )
+    reviewed = adjudicate_causal_propositions(client, extraction, abstract, paper_id="paper-2")
+    claim = reviewed["causal_propositions"][0]
+    assert claim["gatekeeper_status"] == "pending_or_failed"
+    assert reviewed["gatekeeper_summary"]["failed_or_pending"] == 1
+    alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
+    assert alignment["score"] == 0
