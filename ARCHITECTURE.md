@@ -63,3 +63,14 @@ Imported evidence bundles are stored as separate project artefacts. Evidence Lab
 The Evidence Lab maps quote-validated extracted descriptors into StudyFinding; effect direction is deliberately supplied by the reviewer because the extraction schema does not classify it. synthesize_study_findings collapses repeated records per study ID, preserves opposing within-study directions as mixed, and excludes study identities with contradictory cohort identifiers. Shared known cohort IDs block independent comparisons; unknown IDs remain independence-unverified. Distinct cohort IDs are not proof of non-overlap.
 
 study_appraisal.recommend_risk_of_bias_framework only routes supported intervention-effect designs to RoB 2 (including cluster/crossover variants) or ROBINS-I. It never calculates a risk judgement. RoB 2 assessment is result/outcome-specific; ROBINS-I requires a target-trial specification and confounding-domain review. Unsupported study types/question types abstain. Cochrane guidance: https://www.cochrane.org/learn/courses-and-resources/cochrane-methodology/risk-bias/about-risk-bias-2-rob-2 and https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-25 .
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
