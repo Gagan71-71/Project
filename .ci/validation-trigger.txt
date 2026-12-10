@@ -1,0 +1,1 @@
+Validation-only branch derived from the current Formidable release candidate. The branch-local Research Workspace CI workflow is being exercised on the pinned Ubuntu 24.04 runner. No product code or requirements are changed by this marker.
