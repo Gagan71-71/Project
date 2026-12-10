@@ -221,3 +221,15 @@ Managed egress enforcement is implemented across outbound application clients an
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Causal relationship search workflow — 2026-12-09
+
+1. Open New Research and enter a directional question such as “Does caffeine cause insomnia?”
+2. Open Search controls and enable Extract causal relationships from retrieved abstracts. Set the maximum number of papers to analyze.
+3. Run the search with the configured model client available.
+4. Inspect each displayed proposition, exact abstract quotation, relationship type, evidence tier, Gatekeeper status/reasoning and directional alignment.
+5. Claims with failed/pending Gatekeeper review or association/null/hypothesis/hedged/negated/reverse-ambiguous labels do not receive a causal-direction boost.
+6. Save individual papers or the full search to a project to preserve the causal fields and provenance.
+
+The workflow is abstract-only. It does not assess full-text methods, results tables or limitations unless those sources are separately supplied through Evidence Lab. Model Gatekeeper review is not independent expert validation.
