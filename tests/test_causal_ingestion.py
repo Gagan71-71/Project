@@ -192,10 +192,23 @@ def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
     from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
     from sycophancy_search.causal_propositions import causal_claim_alignment_score
 
+    abstract = "Caffeine intake was associated with shorter sleep duration in adults."
+    extraction_response = base_response()
+    extraction_response["global_anchor"] = {}
+    extraction_response["causal_propositions"][0].update({
+        "cause": "caffeine intake",
+        "relationship": "was associated with",
+        "effect": "shorter sleep duration",
+        "proposition": "Caffeine intake was associated with shorter sleep duration.",
+        "relationship_type": "association_correlation",
+        "evidence_tier": "tier_3_correlational_exploratory",
+        "exact_quote": abstract,
+    })
+
     class SequencedClient:
         def __init__(self):
             self.responses = [
-                base_response(),
+                extraction_response,
                 {
                     "relationship_type": "association_correlation",
                     "evidence_tier": "tier_3_correlational_exploratory",
@@ -214,7 +227,6 @@ def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
             return self.responses.pop(0)
 
     client = SequencedClient()
-    abstract = "Caffeine intake was associated with shorter sleep duration in adults."
     extraction = extract_causal_propositions(
         client,
         [{"page": None, "section": "abstract", "text": abstract}],
