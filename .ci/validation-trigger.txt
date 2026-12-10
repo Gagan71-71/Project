@@ -1,0 +1,1 @@
+Validation-only marker to run the latest release candidate's parallel regression and native Chromium browser workflow. No application source or acceptance criteria are changed.
