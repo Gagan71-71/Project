@@ -223,3 +223,6 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 
 - PDF causal extraction now also receives the separate Gatekeeper pass using the cited page/chunk as local context. This closes the prior gap where uploaded-PDF propositions were quote-validated but not contextually adjudicated. Fresh regression validation is still pending.
+
+
+- Mixed forward/reverse propositions within one paper now cause directional-ranking abstention rather than a forced winner. The new deterministic test is pending fresh CI validation.
