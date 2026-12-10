@@ -267,8 +267,28 @@ def adjudicate_causal_propositions(
     """
     if not isinstance(extraction, dict):
         raise TypeError("extraction must be a dictionary")
-    if not isinstance(source_text, str):
-        raise TypeError("source_text must be a string")
+    source_lookup = None
+    if isinstance(source_text, str):
+        pass
+    elif isinstance(source_text, dict):
+        source_lookup = {str(key): str(value) for key, value in source_text.items() if isinstance(value, str)}
+    elif isinstance(source_text, list):
+        source_lookup = {}
+        page_lookup = {}
+        for page in source_text:
+            if not isinstance(page, dict):
+                continue
+            page_text = page.get("text")
+            if not isinstance(page_text, str) or not page_text.strip():
+                continue
+            explicit_id = page.get("evidence_id") or page.get("chunk_id")
+            evidence_id = str(explicit_id) if explicit_id else _derived_evidence_id(
+                paper_id, page.get("page"), page_text, page_lookup
+            )
+            page_lookup[evidence_id] = {"page": page.get("page"), "text": page_text}
+            source_lookup[evidence_id] = page_text
+    else:
+        raise TypeError("source_text must be a string, evidence-ID mapping or page list")
     anchor = extraction.get("global_anchor") if isinstance(extraction.get("global_anchor"), dict) else {}
     sample_size = _anchor_value(anchor, "sample_size")
     if isinstance(sample_size, bool) or not isinstance(sample_size, int) or sample_size < 0:
@@ -297,7 +317,11 @@ def adjudicate_causal_propositions(
         row = dict(claim)
         try:
             quote = str(claim.get("exact_quote") or "")
-            if not quote or source_text.find(quote) < 0:
+            claim_source = (
+                source_lookup.get(str(claim.get("evidence_id") or ""))
+                if source_lookup is not None else source_text
+            )
+            if not isinstance(claim_source, str) or not quote or claim_source.find(quote) < 0:
                 raise ValueError("source_quote_not_found")
             source = SourceSpan(
                 paper_id=str(paper_id),
@@ -324,7 +348,7 @@ def adjudicate_causal_propositions(
             payload = gatekeeper_payload(
                 proposition,
                 profile,
-                local_context=source_text[:16000],
+                local_context=claim_source[:16000],
                 global_anchor=__import__("json").dumps(anchor, ensure_ascii=False),
             )
             verdict_raw = client.complete_json(GATEKEEPER_SYSTEM_PROMPT, payload)
