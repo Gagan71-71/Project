@@ -40,3 +40,103 @@ def test_candidate_search_text_includes_validated_causal_propositions():
         "causal_propositions": [{"normalized_text": "Caffeine intake disrupts sleep cycles."}],
     })
     assert "Caffeine intake disrupts sleep cycles." in text
+
+
+def test_query_time_causal_extraction_is_embedded_in_search_ranking():
+    class FakeCausalClient:
+        model = "deterministic-test-model"
+
+        def complete_json(self, system, payload):
+            page = payload["pages"][0]
+            return {
+                "global_anchor": {},
+                "causal_propositions": [{
+                    "cause": "caffeine",
+                    "relationship": "causes",
+                    "effect": "insomnia",
+                    "proposition": "Caffeine causes insomnia.",
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "evidence_id": page["evidence_id"],
+                    "exact_quote": page["text"],
+                    "caveats": ["Abstract-only extraction; methods and limitations not assessed."],
+                }],
+            }
+
+    abstract = "In adults, caffeine exposure causes insomnia and disrupts normal sleep onset."
+    rows = [{
+        "title": "Caffeine exposure and insomnia",
+        "doi": "10.1234/caffeine-insomnia",
+        "abstract": abstract,
+        "source": "OpenAlex",
+    }]
+    with patch("sycophancy_search.engine.search_all", return_value=(rows, [])):
+        result = run_search(
+            query="Does caffeine cause insomnia?",
+            iterations=1,
+            providers=["OpenAlex"],
+            use_citations=False,
+            use_embeddings=False,
+            use_reranker=False,
+            use_llm_verifier=False,
+            verify_records=False,
+            exact_query_only=True,
+            use_research_dimensions=False,
+            causal_extraction_client=FakeCausalClient(),
+            causal_extraction_limit=1,
+        )
+
+    paper = result["papers"][0]
+    assert paper["causal_extraction_context"] == "ABSTRACT_ONLY"
+    assert paper["causal_scientific_validation_status"] == "NOT_INDEPENDENTLY_VALIDATED"
+    assert paper["causal_propositions"][0]["exact_quote"] == abstract
+    assert paper["causal_alignment_status"] == "direction_aligned"
+    assert paper["causal_alignment_score"] > 0
+    assert result["capability_status"]["causal_extraction_processed"] == 1
+
+
+def test_query_time_causal_extraction_penalizes_reverse_direction_only():
+    class FakeCausalClient:
+        def complete_json(self, system, payload):
+            page = payload["pages"][0]
+            return {
+                "global_anchor": {},
+                "causal_propositions": [{
+                    "cause": "insomnia",
+                    "relationship": "causes",
+                    "effect": "caffeine use",
+                    "proposition": "Insomnia causes caffeine use.",
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "evidence_id": page["evidence_id"],
+                    "exact_quote": page["text"],
+                    "caveats": [],
+                }],
+            }
+
+    rows = [{
+        "title": "Sleep disruption and caffeine use",
+        "doi": "10.1234/reverse-causal",
+        "abstract": "Insomnia causes increased caffeine use among adults.",
+        "source": "OpenAlex",
+    }]
+    with patch("sycophancy_search.engine.search_all", return_value=(rows, [])):
+        result = run_search(
+            query="Does caffeine cause insomnia?",
+            iterations=1,
+            providers=["OpenAlex"],
+            use_citations=False,
+            use_embeddings=False,
+            use_reranker=False,
+            use_llm_verifier=False,
+            verify_records=False,
+            exact_query_only=True,
+            use_research_dimensions=False,
+            causal_extraction_client=FakeCausalClient(),
+            causal_extraction_limit=1,
+        )
+
+    paper = result["papers"][0]
+    assert paper["causal_alignment_status"] == "reverse_direction_only"
+    assert paper["causal_alignment_score"] < 0
+    assert paper["reverse_direction_claim_ids"]
