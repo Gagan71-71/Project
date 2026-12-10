@@ -235,3 +235,7 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 
 - Native Chromium smoke is now part of the existing Research Workspace CI as well as the Formidable Build CI definition; fresh browser execution remains pending.
+
+
+- Software regression is now verified on the integrated application source: 53 focused causal tests and 831 full-suite passes per Python 3.11/3.12/3.13, with wheel/install smoke checks and artifacts. Native Chromium E2E remains pending.
+- The Formidable Build CI and workflow_run failure debugger are prepared in PR #29/#34 but are not active until the corresponding workflow PR is approved and merged.
