@@ -279,3 +279,6 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 
 - Extended the contextual Gatekeeper to uploaded-PDF causal extraction and ensured each verdict is based on the exact cited page/chunk.
 - Separated quote-validated extraction counts from Gatekeeper-reviewed and pending/failed counts in the PDF research interface.
+
+
+- Added neutral abstention when a paper contains both forward and reverse causal propositions; the ranker no longer forces a directional winner.
