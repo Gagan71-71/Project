@@ -70,7 +70,8 @@ def build_causal_graph(
         evidence_id = _text(claim.get("evidence_id"))
         relationship = _text(claim.get("relationship_type")).casefold()
         claim_source_hash = _text(claim.get("source_sha256") or source_sha256)
-        if not cause or not effect or not quote or not evidence_id or not claim_source_hash:
+        if (not cause or not effect or not quote or not evidence_id
+                or not re.fullmatch(r"[0-9a-fA-F]{64}", claim_source_hash)):
             rejected.append({"index": str(index), "reason": "missing_entity_or_source_provenance"})
             continue
         if not _reviewed_claim(claim):
@@ -147,6 +148,8 @@ def validate_graph(graph: dict[str, Any]) -> dict[str, Any]:
             errors.append("edge_endpoint_missing")
         if not edge.get("paper_id") or not edge.get("evidence_id") or not edge.get("exact_quote"):
             errors.append("edge_missing_provenance")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", str(edge.get("source_sha256") or "")):
+            errors.append("edge_source_hash_invalid")
         expected = "causal" if edge.get("relationship_type") in CAUSAL_RELATIONSHIPS else "non_causal"
         if edge.get("edge_class") != expected:
             errors.append("edge_class_relationship_mismatch")
@@ -172,6 +175,7 @@ def graph_from_json(payload: str) -> dict[str, Any]:
 def find_causal_paths(
     graph: dict[str, Any], start_entity: str, end_entity: str, *,
     max_hops: int = 3, relationship_types: Iterable[str] = CAUSAL_RELATIONSHIPS,
+    max_paths: int = 100,
 ) -> list[dict[str, Any]]:
     """Return directed evidence paths; associations are excluded unless explicitly requested."""
     validation = validate_graph(graph)
@@ -179,6 +183,8 @@ def find_causal_paths(
         raise ValueError("invalid causal graph: " + ", ".join(validation["errors"]))
     if isinstance(max_hops, bool) or not isinstance(max_hops, int) or not 1 <= max_hops <= 8:
         raise ValueError("max_hops must be an integer between 1 and 8")
+    if isinstance(max_paths, bool) or not isinstance(max_paths, int) or not 1 <= max_paths <= 1000:
+        raise ValueError("max_paths must be an integer between 1 and 1000")
     wanted = {_text(x).casefold() for x in relationship_types}
     by_key = {n["normalized_key"]: n["id"] for n in graph["nodes"]}
     start = by_key.get(_entity_key(start_entity))
@@ -202,6 +208,8 @@ def find_causal_paths(
             if nxt == target:
                 paths.append({"nodes": [start] + [e["target"] for e in next_path],
                               "edges": next_path, "hop_count": len(next_path)})
+                if len(paths) >= max_paths:
+                    return paths
             else:
                 queue.append((nxt, next_path, visited | {nxt}))
     return paths
