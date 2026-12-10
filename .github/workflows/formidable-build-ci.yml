@@ -125,6 +125,12 @@ jobs:
             tests/test_streamlit_navigation.py \
             tests/test_causal_study_synthesis.py \
             tests/test_study_appraisal.py
+      - name: Install Chromium for native browser smoke
+        run: python -m playwright install --with-deps chromium
+      - name: Run native researcher workflow browser smoke
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: python -m pytest -q tests/e2e/test_causal_research_browser.py
       - name: Check app and API imports
         run: |
           python -c "import app"
