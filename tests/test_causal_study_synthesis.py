@@ -87,3 +87,37 @@ def test_different_outcomes_are_not_reported_as_direct_conflicts():
         finding("study-b", "negative", cohort_id="cohort-2", outcome="sleep quality"),
     ])
     assert result["pairwise_comparisons"][0]["classification"] == "not_comparable"
+
+
+def test_quote_validated_extraction_maps_without_inventing_missing_fields():
+    from sycophancy_search.disagreement_engine import study_finding_from_extraction
+
+    mapped = study_finding_from_extraction(
+        {
+            "study": {"population": "adults", "outcomes": "sleep duration",
+                      "design": None, "intervention": "caffeine"},
+            "claims": [{"statement": "Caffeine exposure was associated with shorter sleep.",
+                        "evidence": [{"quote": "Caffeine exposure was associated with shorter sleep."}]}],
+        },
+        study_id="doi:10.example/paper",
+        direction="positive",
+        cohort_id="unknown",
+    )
+    assert mapped.study_id == "doi:10.example/paper"
+    assert mapped.direction == "positive"
+    assert mapped.population == "adults"
+    assert mapped.outcome == "sleep duration"
+    assert mapped.design == "unknown"
+    assert mapped.cohort_id == "unknown"
+    assert "Caffeine exposure was associated" in mapped.evidence_text
+
+
+def test_extraction_mapping_rejects_missing_validated_claims():
+    from sycophancy_search.disagreement_engine import study_finding_from_extraction
+    import pytest
+
+    with pytest.raises(ValueError, match="finding statement is required"):
+        study_finding_from_extraction(
+            {"study": {"population": "adults"}, "claims": []},
+            study_id="paper-1", direction="unknown",
+        )
