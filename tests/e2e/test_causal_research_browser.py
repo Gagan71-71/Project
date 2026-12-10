@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.request import urlopen
+
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BASE_URL = "http://127.0.0.1:8765"
+
+
+@pytest.fixture(scope="module")
+def running_workspace():
+    env = os.environ.copy()
+    env["DISABLE_EMBEDDINGS"] = "1"
+    env["STREAMLIT_SERVER_HEADLESS"] = "true"
+    env["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "streamlit",
+            "run",
+            str(ROOT / "app.py"),
+            "--server.address=127.0.0.1",
+            "--server.port=8765",
+            "--server.headless=true",
+            "--browser.gatherUsageStats=false",
+        ],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(60):
+            if process.poll() is not None:
+                pytest.fail("Streamlit exited before the browser smoke test could connect.")
+            try:
+                with urlopen(BASE_URL, timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except Exception:
+                time.sleep(1)
+        else:
+            pytest.fail("Research Workspace did not become ready within 60 seconds.")
+        yield BASE_URL
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace):
+    with sync_playwright() as playwright_context:
+        browser = playwright_context.chromium.launch()
+        page = browser.new_page()
+        try:
+            page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
+            page.get_by_role("heading", name="New research").wait_for(timeout=30000)
+            causal_toggle = page.get_by_role(
+                "checkbox",
+                name="Extract causal relationships from retrieved abstracts",
+            )
+            assert causal_toggle.is_visible()
+
+            page.get_by_role("button", name="Evidence Lab").click()
+            page.get_by_role("heading", name="Evidence Intelligence Lab").wait_for(timeout=15000)
+            assert page.get_by_label("Study PDFs (upload two or more)").is_visible()
+        finally:
+            browser.close()
