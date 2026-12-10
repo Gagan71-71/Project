@@ -343,6 +343,24 @@ if page=="New Research":
                                 "Paper": edge.get("paper_id"), "Evidence ID": edge.get("evidence_id"),
                                 "Page": edge.get("page"), "Exact quote": edge.get("exact_quote"),
                             } for edge in graph_edges], use_container_width=True, hide_index=True)
+                        from sycophancy_search.causal_graph import find_causal_paths
+                        gp1, gp2, gp3 = st.columns([2, 2, 1])
+                        graph_start = gp1.text_input("Graph path: starting entity", key="causal_graph_start")
+                        graph_end = gp2.text_input("Target entity", key="causal_graph_end")
+                        graph_hops = gp3.number_input("Max hops", min_value=1, max_value=8, value=3, step=1, key="causal_graph_hops")
+                        if st.button("Find evidence paths", key="find_causal_graph_paths", disabled=not (graph_start.strip() and graph_end.strip())):
+                            try:
+                                paths = find_causal_paths(causal_graph, graph_start, graph_end, max_hops=int(graph_hops))
+                                st.session_state["causal_graph_paths"] = paths
+                            except Exception as graph_exc:
+                                st.error(f"Causal graph query failed: {type(graph_exc).__name__}: {graph_exc}")
+                        if st.session_state.get("causal_graph_paths") is not None:
+                            st.write(f"Evidence paths found: {len(st.session_state['causal_graph_paths'])}")
+                            for path_index, path in enumerate(st.session_state["causal_graph_paths"], 1):
+                                with st.expander(f"Path {path_index} · {path['hop_count']} hops"):
+                                    for edge in path["edges"]:
+                                        st.write(f"{edge['paper_id']} · {edge['evidence_id']} · {edge['relationship_type']}")
+                                        st.info(edge["exact_quote"])
                     if causal_result.get("causal_propositions"):
                         for proposition in causal_result["causal_propositions"]:
                             with st.expander(proposition.get("normalized_text") or "Validated proposition"):
