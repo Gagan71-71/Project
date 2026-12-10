@@ -351,9 +351,12 @@ SUMMARY_JOBS = {"QA summary"}  # aggregate jobs: their failure only mirrors othe
 
 
 def download_log(repo: str, job_id: int) -> str:
-    p = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job_id}/logs"], capture_output=True, text=True)
-    if p.returncode == 0 and p.stdout:
-        return p.stdout
+    # Job logs contain ANSI colour codes; sanitize() strips them before anything is rendered.
+    for extra in (["--allow-escape-sequences"], []):
+        p = subprocess.run(["gh", "api", *extra, f"repos/{repo}/actions/jobs/{job_id}/logs"],
+                           capture_output=True, text=True)
+        if p.returncode == 0 and p.stdout:
+            return p.stdout
     return f"(log download failed: {p.stderr.strip()[:200]})"
 
 
@@ -448,7 +451,8 @@ def main() -> int:
     if incident:
         gh(f"repos/{repo}/issues/{incident['number']}", "-X", "PATCH", data={"title": title, "body": body})
         gh(f"repos/{repo}/issues/{incident['number']}/comments", "-X", "POST", data={"body":
-           f"Attempt {attempt} also concluded **{run['conclusion']}**; incident body updated. Action: {action}"})
+           f"Processed again (attempt {attempt}, conclusion **{run['conclusion']}**); the incident body was "
+           f"updated in place instead of opening a duplicate. Action: {action}"})
         number = incident["number"]
         dedup = "updated existing incident (deduplicated by run ID)"
     else:
