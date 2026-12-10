@@ -226,3 +226,6 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 
 - Mixed forward/reverse propositions within one paper now cause directional-ranking abstention rather than a forced winner. The new deterministic test is pending fresh CI validation.
+
+
+- CI reproducibility: ubuntu-latest drifted to a hosted image where the apt package tesseract-ocr was unavailable to the job. Workflows are now pinned to ubuntu-24.04; exact-head rerun pending.
