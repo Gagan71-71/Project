@@ -130,3 +130,24 @@ def test_structured_claim_alignment_never_uses_keyword_cooccurrence():
     assert aligned["status"] == "direction_aligned"
     assert reverse["status"] == "reverse_direction_only"
     assert absent["score"] == 0
+
+
+def test_association_and_hypothesis_claims_do_not_satisfy_causal_direction_queries():
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    association = causal_claim_alignment_score("Does caffeine cause insomnia?", [{
+        "proposition_id": "association-1",
+        "cause": "caffeine",
+        "effect": "insomnia",
+        "relationship_type": "association_correlation",
+    }])
+    hypothesis = causal_claim_alignment_score("Does caffeine cause insomnia?", [{
+        "proposition_id": "hypothesis-1",
+        "cause": "caffeine",
+        "effect": "insomnia",
+        "relationship_type": "hypothesis_speculation",
+    }])
+    assert association["status"] == "no_structured_directional_match"
+    assert association["score"] == 0
+    assert hypothesis["status"] == "no_structured_directional_match"
+    assert hypothesis["score"] == 0
