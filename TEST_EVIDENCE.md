@@ -376,3 +376,6 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 
 
 - The native Playwright smoke is explicitly gated by RUN_NATIVE_BROWSER_E2E=1 so the existing full regression matrix does not fail due to a missing browser binary. The dedicated Formidable Build CI app-integration job installs Chromium and sets this flag.
+
+
+- The native browser test is now wired into the existing Research Workspace CI as a parallel Ubuntu 24.04 job, in addition to the Formidable Build CI app-integration job. It remains unexecuted until the next validation run.
