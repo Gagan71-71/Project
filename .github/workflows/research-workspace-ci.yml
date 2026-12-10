@@ -30,7 +30,7 @@ concurrency:
 jobs:
   causal-slice-tests:
     name: Causal retrieval focused tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -57,7 +57,7 @@ jobs:
 
   python-tests:
     name: Python ${{ matrix.python-version }} regression
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
