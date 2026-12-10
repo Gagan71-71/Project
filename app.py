@@ -17,7 +17,7 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
-from sycophancy_search.causal_ingestion import extract_causal_propositions
+from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
 from sycophancy_search.citation_graph import build_citation_graph
@@ -298,10 +298,18 @@ if page=="New Research":
                 if st.button("Extract causal propositions with AI", key="extract_causal_propositions"):
                     try:
                         causal_client = OpenAICompatibleClient()
+                        causal_paper_id = str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper")
                         causal_result = extract_causal_propositions(
                             causal_client, extracted.get("pages", []),
-                            str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper"),
+                            causal_paper_id,
                             model_name=getattr(causal_client, "model", None),
+                        )
+                        source_context = "\\n".join(
+                            str(page.get("text") or "") for page in extracted.get("pages", [])
+                            if isinstance(page, dict)
+                        )
+                        causal_result = adjudicate_causal_propositions(
+                            causal_client, causal_result, source_context, paper_id=causal_paper_id
                         )
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
@@ -319,8 +327,14 @@ if page=="New Research":
                         for proposition in causal_result["causal_propositions"]:
                             with st.expander(proposition.get("normalized_text") or "Validated proposition"):
                                 st.write("Relationship:", proposition.get("relationship_type"))
-                                st.write("Evidence tier (extractor label; not a quality score):", proposition.get("evidence_tier"))
+                                st.write("Evidence tier (extractor/Gatekeeper label; not a quality score):", proposition.get("evidence_tier"))
                                 st.write(f"Source: page {proposition.get('page')} · {proposition.get('section')}")
+                                st.write("Gatekeeper status:", proposition.get("gatekeeper_status", "pending_or_not_run"))
+                                gatekeeper_assessment = proposition.get("gatekeeper_assessment") or {}
+                                if gatekeeper_assessment.get("reasoning"):
+                                    st.write("Gatekeeper reasoning:", gatekeeper_assessment["reasoning"])
+                                if proposition.get("gatekeeper_error"):
+                                    st.warning("Gatekeeper review did not complete: " + str(proposition["gatekeeper_error"]))
                                 st.info(proposition.get("exact_quote", ""))
                                 if proposition.get("caveats"):
                                     st.write("Caveats:", proposition["caveats"])
