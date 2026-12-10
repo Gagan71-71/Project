@@ -54,6 +54,7 @@ def test_evidence_lab_runs_reviewer_confirmed_synthesis_end_to_end(tmp_path, mon
     app=AppTest.from_file(str(app_copy))
     quote_a="The intervention increased the measured outcome."
     quote_b="The intervention decreased the measured outcome."
+    quote_c="The intervention had no clear measured effect."
     base_study={
         "population":"adults",
         "intervention":"intervention X",
@@ -68,17 +69,23 @@ def test_evidence_lab_runs_reviewer_confirmed_synthesis_end_to_end(tmp_path, mon
          "extraction":{"study":base_study,"claims":[{"statement":quote_a,"evidence":[{"evidence_id":"a1","page":1,"quote":quote_a}]}]}},
         {"file_name":"study-b.pdf","file_sha256":"b"*64,"chunks":[{"evidence_id":"b1","page":1,"text":quote_b}],
          "extraction":{"study":base_study,"claims":[{"statement":quote_b,"evidence":[{"evidence_id":"b1","page":1,"quote":quote_b}]}]}},
+        {"file_name":"study-c.pdf","file_sha256":"c"*64,"chunks":[{"evidence_id":"c1","page":1,"text":quote_c}],
+         "extraction":{"study":base_study,"claims":[{"statement":quote_c,"evidence":[{"evidence_id":"c1","page":1,"quote":quote_c}]}]}},
     ]
     app.run(timeout=30)
     app.button(key="nav_Evidence Lab").click().run(timeout=30)
     assert not app.exception
     app.selectbox(key="study_synthesis_direction_0").set_value("positive")
     app.selectbox(key="study_synthesis_direction_1").set_value("negative")
+    app.selectbox(key="study_synthesis_direction_2").set_value("null")
     app.text_input(key="study_synthesis_cohort_0").set_value("cohort-A")
-    app.text_input(key="study_synthesis_cohort_1").set_value("cohort-B")
+    app.text_input(key="study_synthesis_cohort_1").set_value("cohort-A")
+    app.text_input(key="study_synthesis_cohort_2").set_value("unknown")
     app.button(key="run_study_level_synthesis").click().run(timeout=30)
     assert not app.exception
     result=app.session_state["evidence_lab_study_synthesis"]
-    assert result["study_count"]==2
-    assert len(result["pairwise_comparisons"])==1
-    assert result["pairwise_comparisons"][0]["classification"]=="direct_conflict_candidate"
+    assert result["study_count"]==3
+    assert len(result["pairwise_comparisons"])==3
+    classes={row["classification"] for row in result["pairwise_comparisons"]}
+    assert "not_independent" in classes
+    assert "independence_unverified_candidate" in classes
