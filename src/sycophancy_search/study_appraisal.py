@@ -34,7 +34,11 @@ def recommend_risk_of_bias_framework(
             "reason": "This routing rule covers intervention-effect questions only.",
             "human_review_required": True,
         }
-    if "randomized" in normalized or "randomised" in normalized or normalized in {"rct", "randomized controlled trial", "randomised controlled trial"}:
+    is_nonrandomized = any(term in normalized for term in (
+        "non randomized", "non randomised", "observational", "cohort",
+        "case control", "controlled before after", "interrupted time series",
+    ))
+    if not is_nonrandomized and ("randomized" in normalized or "randomised" in normalized or normalized == "rct"):
         variant = "cluster" if "cluster" in normalized else "crossover" if "cross over" in normalized or "crossover" in normalized else "standard"
         return {
             "status": "framework_recommended",
