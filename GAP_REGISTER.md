@@ -229,3 +229,6 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 
 - CI reproducibility: ubuntu-latest drifted to a hosted image where the apt package tesseract-ocr was unavailable to the job. Workflows are now pinned to ubuntu-24.04; exact-head rerun pending.
+
+
+- Native Playwright browser smoke has been added to the Formidable Build CI definition. It remains unverified until the workflow is activated and the exact release-candidate head passes.
