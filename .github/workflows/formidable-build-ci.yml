@@ -1,0 +1,282 @@
+name: Formidable Build CI
+
+on:
+  push:
+    branches:
+      - "feature/**"
+      - "repair/**"
+  pull_request:
+    branches:
+      - "feature/**"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formidable-build-${{ github.event.pull_request.head.ref || github.ref_name || 'scheduled' }}
+  cancel-in-progress: false
+
+env:
+  DISABLE_EMBEDDINGS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  focused-causal:
+    name: Focused causal and evidence tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: Run causal, ingestion, ranking and synthesis tests
+        run: |
+          python -m pytest -q \
+            tests/test_causal_propositions.py \
+            tests/test_causal_ingestion.py \
+            tests/test_causal_study_synthesis.py \
+            tests/test_study_appraisal.py \
+            tests/test_ranker.py \
+            tests/test_engine.py
+      - name: Compile causal modules
+        run: python -m compileall -q src/sycophancy_search
+
+  regression:
+    name: Full regression — Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install OS and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+      - name: Run full regression suite
+        run: |
+          mkdir -p test-results
+          python -m pytest -q --junitxml="test-results/junit-${{ matrix.python-version }}.xml"
+      - name: Compile application
+        if: always()
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Build and inspect wheel
+        if: success()
+        run: |
+          python -m pip install build
+          python -m build --wheel
+          wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m zipfile -t "$wheel"
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: formidable-regression-${{ matrix.python-version }}-${{ github.run_id }}
+          path: |
+            test-results/
+            dist/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  app-integration:
+    name: Research application integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,pdf,browser]" -r requirements.txt
+      - name: Exercise Evidence Lab and application navigation
+        run: |
+          python -m pytest -q \
+            tests/test_streamlit_navigation.py \
+            tests/test_causal_study_synthesis.py \
+            tests/test_study_appraisal.py
+      - name: Check app and API imports
+        run: |
+          python -c "import app"
+          python -c "import api_server"
+          python -c "import mcp_server"
+
+  static-security:
+    name: Static checks and dependency security
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile all Python modules
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Check patch whitespace and conflict markers
+        run: |
+          git diff --check
+          if grep -R -n -E '^(<<<<<<<|=======|>>>>>>>)' --include='*.py' --include='*.yml' --include='*.yaml' .; then
+            echo "Conflict markers detected"
+            exit 1
+          fi
+      - name: Audit dependencies
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r requirements.txt --strict
+
+  package-smoke:
+    name: Build and isolated package smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Install wheel in isolated target and verify entry points
+        run: |
+          wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m zipfile -t "$wheel"
+          python -m pip install --no-deps --target "$RUNNER_TEMP/wheel-smoke" "$wheel"
+          PYTHONPATH="$RUNNER_TEMP/wheel-smoke" python -c "import sycophancy_search; print(sycophancy_search.__file__)"
+
+  debugger:
+    name: Event-triggered failure debugger
+    if: ${{ always() && (needs.focused-causal.result == 'failure' || needs.regression.result == 'failure' || needs.app-integration.result == 'failure' || needs.static-security.result == 'failure' || needs.package-smoke.result == 'failure') }}
+    needs: [focused-causal, regression, app-integration, static-security, package-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Classify failures and open a durable incident
+        uses: actions/github-script@v7
+        env:
+          FOCUSED: ${{ needs.focused-causal.result }}
+          REGRESSION: ${{ needs.regression.result }}
+          APP: ${{ needs.app-integration.result }}
+          SECURITY: ${{ needs.static-security.result }}
+          PACKAGE: ${{ needs.package-smoke.result }}
+        with:
+          script: |
+            const rows = [
+              ["Focused causal/evidence tests", process.env.FOCUSED],
+              ["Python regression matrix", process.env.REGRESSION],
+              ["Application integration", process.env.APP],
+              ["Static/security", process.env.SECURITY],
+              ["Package smoke", process.env.PACKAGE],
+            ];
+            const failed = rows.filter(([, result]) => result === "failure");
+            const skipped = rows.filter(([, result]) => result === "skipped");
+            const url = process.env.GITHUB_SERVER_URL + "/" + process.env.GITHUB_REPOSITORY + "/actions/runs/" + process.env.GITHUB_RUN_ID;
+            const title = "[Build debugger] " + process.env.GITHUB_WORKFLOW + " run " + process.env.GITHUB_RUN_ID + " failed";
+            const body = [
+              "## Automated failure incident",
+              "",
+              "A CI failure automatically triggered this debugger workflow.",
+              "",
+              "| Pipeline | Result |",
+              "|---|---|",
+              ...rows.map(([name, result]) => "| " + name + " | " + result + " |"),
+              "",
+              "### Initial classification",
+              failed.some(([name]) => name === "Static/security") ? "- Security/static failure requires dependency or source audit; do not classify it as an application test failure without logs." : "",
+              failed.some(([name]) => name.includes("regression") || name.includes("causal") || name.includes("Application")) ? "- Application/test failure: inspect failing test output and source before any retry." : "",
+              failed.some(([name]) => name.includes("Package")) ? "- Packaging failure: inspect build metadata, wheel contents and isolated installation." : "",
+              "- Skipped jobs: " + (skipped.map(([name]) => name).join(", ") || "none"),
+              "- Do not blindly retry deterministic code/test/security failures.",
+              "- Attach full logs and test artifacts before proposing a repair.",
+              "",
+              "### Run",
+              url,
+              "",
+              "### Source revision",
+              process.env.GITHUB_SHA,
+              "",
+              "This incident was created automatically; no merge or deployment was performed."
+            ].filter(Boolean).join("\n");
+            const existing = await github.rest.search.issuesAndPullRequests({
+              q: "repo:" + process.env.GITHUB_REPOSITORY + " is:issue in:title \"" + process.env.GITHUB_RUN_ID + "\""
+            });
+            if (existing.data.items.length === 0) {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body
+              });
+            }
+
+  result:
+    name: Release gate summary
+    if: ${{ always() }}
+    needs: [focused-causal, regression, app-integration, static-security, package-smoke, debugger]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize release gate
+        env:
+          FOCUSED: ${{ needs.focused-causal.result }}
+          REGRESSION: ${{ needs.regression.result }}
+          APP: ${{ needs.app-integration.result }}
+          SECURITY: ${{ needs.static-security.result }}
+          PACKAGE: ${{ needs.package-smoke.result }}
+          DEBUGGER: ${{ needs.debugger.result }}
+        run: |
+          {
+            echo "## Formidable Build Release Gate"
+            echo "| Workstream | Result |"
+            echo "|---|---|"
+            echo "| Focused causal/evidence tests | $FOCUSED |"
+            echo "| Full regression matrix | $REGRESSION |"
+            echo "| Application integration | $APP |"
+            echo "| Static/security | $SECURITY |"
+            echo "| Package smoke | $PACKAGE |"
+            echo "| Failure debugger | $DEBUGGER |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$FOCUSED" = success
+          test "$REGRESSION" = success
+          test "$APP" = success
+          test "$SECURITY" = success
+          test "$PACKAGE" = success
