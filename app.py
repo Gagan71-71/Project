@@ -217,7 +217,7 @@ if page=="New Research":
                 if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90]):
                     pid=st.session_state.active_project
                     if not pid: st.warning("Select or create a project in the left menu first.")
-                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}); st.success("Saved to project Research Map.")
+                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}); st.success("Saved to project Research Map.")
         with st.expander("Save this search and its IASR / PRI context",expanded=True):
             pid=project_picker()
             if st.button("Save search to project",type="primary",disabled=not pid):
