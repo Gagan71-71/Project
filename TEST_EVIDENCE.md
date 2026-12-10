@@ -379,3 +379,18 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 
 
 - The native browser test is now wired into the existing Research Workspace CI as a parallel Ubuntu 24.04 job, in addition to the Formidable Build CI app-integration job. It remains unexecuted until the next validation run.
+
+
+## Verified integrated application source — 2026-12-10
+
+Research Workspace CI run 48443437968 on validation-only branch feature/formidable-validation-2026-12-09 validated the same application source incorporated into the integrated release candidate. A GitHub compare from that tested source revision to the release-candidate source showed only subsequent workflow/documentation changes; no application source changes.
+
+- Focused causal suite: **53 passed**.
+- Python 3.11: **831 passed, 28 skipped, 33 subtests passed**.
+- Python 3.12: **831 passed, 28 skipped, 33 subtests passed**.
+- Python 3.13: **831 passed, 28 skipped, 33 subtests passed**.
+- Compile, wheel build, isolated wheel installation, entry-point and package-data smoke checks passed for all three Python versions.
+- Three version-specific test/build evidence artifacts were uploaded and unexpired at inspection.
+- Hosted runner: Ubuntu 24.04. The previous tesseract-ocr apt setup failure on ubuntu-latest was resolved by pinning the image.
+
+This is software verification using the repository's test suite; it is not independent scientific validation. Native Chromium E2E has been added to CI but remains unexecuted pending workflow activation.
