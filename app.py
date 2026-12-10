@@ -515,7 +515,8 @@ elif page=="Evidence Lab":
                 extracted.append({"file":data,"chunks":chunks})
             client=OpenAICompatibleClient()
             science=[extract_scientific_evidence(client,x["chunks"]) for x in extracted]
-            st.session_state["evidence_lab_studies"]=[{"file_name":x["file"]["file_name"],"chunks":x["chunks"],"extraction":y} for x,y in zip(extracted,science)]
+            st.session_state["evidence_lab_studies"]=[{"file_name":x["file"]["file_name"],"file_sha256":x["file"].get("file_sha256"),"chunks":x["chunks"],"extraction":y} for x,y in zip(extracted,science)]
+            st.session_state.pop("evidence_lab_study_synthesis",None)
             st.success("Both studies processed. Inspect extracted study descriptors and quoted claims below.")
         except Exception as exc:
             st.error(f"Study extraction failed: {type(exc).__name__}: {exc}")
@@ -543,7 +544,7 @@ elif page=="Evidence Lab":
         for index,(col,study,label) in enumerate(zip(reviewer_cols,studies,("Study A","Study B"))):
             with col:
                 extraction=study["extraction"]
-                stable_source=str(study["file"].get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
+                stable_source=str(study.get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
                 study_id=st.text_input(label+" study identity",value=stable_source[:24],key=f"study_synthesis_id_{index}")
                 cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
                 direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
