@@ -220,3 +220,6 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - Integrity rule: only Gatekeeper-reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence directional ranking. Association, null, hypothesis, insufficient and pending claims do not receive a causal boost.
 - Validation pending: new tests have been added, but fresh CI on the current release-candidate head has not yet completed. Previous 821-pass evidence applies to an earlier head only.
 - Still open: DOI-held-out independent expert adjudication; real-paper accuracy and calibration; automated cohort overlap resolution; complete design-specific appraisal instruments; formal multi-study statistical heterogeneity/meta-analysis; native Chromium/WebKit E2E and native macOS/Windows validation. Abstract-only extraction does not close full-text evidence coverage.
+
+
+- PDF causal extraction now also receives the separate Gatekeeper pass using the cited page/chunk as local context. This closes the prior gap where uploaded-PDF propositions were quote-validated but not contextually adjudicated. Fresh regression validation is still pending.
