@@ -304,10 +304,6 @@ if page=="New Research":
                             causal_paper_id,
                             model_name=getattr(causal_client, "model", None),
                         )
-                        source_context = "\\n".join(
-                            str(page.get("text") or "") for page in extracted.get("pages", [])
-                            if isinstance(page, dict)
-                        )
                         causal_result = adjudicate_causal_propositions(
                             causal_client, causal_result, extracted.get("pages", []), paper_id=causal_paper_id
                         )
