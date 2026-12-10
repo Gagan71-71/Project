@@ -173,6 +173,25 @@ def classify(jobs: list[dict], logs: dict[str, str]) -> Classification:
                           (", ".join(failed_steps) or "none recorded"), "low", tests)
 
 
+# When failed jobs disagree, the most actionable/decisive category wins. A transient
+# signature in one job never masks a deterministic defect in another job, so a retry
+# happens only when EVERY failed job looks transient.
+_PRIORITY = ["configuration_permission", "product_code_defect", "test_defect",
+             "dependency_environment", "infrastructure_transient", "unclassified"]
+
+
+def classify_run(jobs: list[dict], logs: dict[str, str]) -> Classification:
+    """Classify each failed job on its own evidence, then aggregate."""
+    if not jobs:
+        return classify(jobs, logs)
+    per_job = [(j["name"], classify([j], {j["name"]: logs.get(j["name"], "")})) for j in jobs]
+    best = min(per_job, key=lambda x: _PRIORITY.index(x[1].category))[1]
+    tests = sorted({t for _, c in per_job for t in c.failing_tests})
+    detail = "; ".join(f"{name}: {c.category}" for name, c in per_job)
+    rationale = best.rationale if len(per_job) == 1 else f"{best.rationale}. Per job -> {detail}"
+    return Classification(best.category, rationale, best.confidence, tests)
+
+
 def _is_test_path(path: str) -> bool:
     return bool(re.search(r"(^|/)(tests?|conftest)(/|\.py$)|(^|/)test_[^/]*\.py$", path))
 
@@ -391,7 +410,7 @@ def main() -> int:
         return 0
 
     jobs, logs = collect(repo, run_id, attempt)
-    result = classify(jobs, logs)
+    result = classify_run(jobs, logs)
     ensure_labels(repo, labels)
     incident = find_incident(repo, run_id)
 

@@ -178,3 +178,22 @@ def test_render_contains_marker_sha_link_and_repro():
 def test_markers_are_unique_per_run():
     assert fd.marker(1) != fd.marker(11)
     assert fd.marker(1) not in fd.marker(11)
+
+
+def test_transient_job_does_not_mask_product_defect_in_another_job():
+    jobs = [job(name="Regression 3.12"), job(name="Browser", steps=(("Run browser tests", "failure"),))]
+    logs = {"Regression 3.12": PRODUCT_LOG,
+            "Browser": "requests.exceptions.ConnectionError: Connection reset by peer"}
+    r = fd.classify_run(jobs, logs)
+    assert r.category == "product_code_defect"
+    assert "Browser: infrastructure_transient" in r.rationale
+
+
+def test_all_jobs_transient_is_transient():
+    jobs = [job(name="A", steps=(("Set up job", "failure"),)), job(name="B", steps=(("Checkout", "failure"),))]
+    assert fd.classify_run(jobs, {"A": "", "B": ""}).category == "infrastructure_transient"
+
+
+def test_configuration_dominates():
+    jobs = [job(name="A"), job(name="B", steps=(), runner=None)]
+    assert fd.classify_run(jobs, {"A": PRODUCT_LOG, "B": ""}).category == "configuration_permission"
