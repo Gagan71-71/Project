@@ -24,3 +24,18 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
         app.button(key="nav_"+section).click().run(timeout=30)
         assert not app.exception, f"section {section} raised an app exception"
         assert app.session_state["page"]==section
+
+
+def test_evidence_lab_exposes_reviewer_confirmed_study_synthesis():
+    source=(Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8")
+    required=(
+        "study_finding_from_extraction",
+        "synthesize_study_findings",
+        "Run conservative study-level synthesis",
+        "Download study-level synthesis",
+        "Save study-level synthesis",
+        "recommend_risk_of_bias_framework",
+        "study_appraisal_question_type",
+    )
+    for item in required:
+        assert item in source
