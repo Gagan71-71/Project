@@ -26,7 +26,7 @@ env:
 jobs:
   focused_causal:
     name: Focused causal and evidence tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +55,7 @@ jobs:
 
   regression:
     name: Full regression — Python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -104,7 +104,7 @@ jobs:
 
   app_integration:
     name: Research application integration tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -133,7 +133,7 @@ jobs:
 
   static_security:
     name: Static checks and dependency security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -159,7 +159,7 @@ jobs:
 
   package_smoke:
     name: Build and isolated package smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -185,7 +185,7 @@ jobs:
     name: Event-triggered failure debugger
     if: ${{ always() && (needs.focused_causal.result == 'failure' || needs.regression.result == 'failure' || needs.app_integration.result == 'failure' || needs.static_security.result == 'failure' || needs.package_smoke.result == 'failure') }}
     needs: [focused_causal, regression, app_integration, static_security, package_smoke]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -253,7 +253,7 @@ jobs:
     name: Release gate summary
     if: ${{ always() }}
     needs: [focused_causal, regression, app_integration, static_security, package_smoke, debugger]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Summarize release gate
         env:
