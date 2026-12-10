@@ -136,3 +136,6 @@ Causal Engine Repair Agent (main only, disabled by default)
    draft PR into the failing branch + QA dispatched on repair/** ; never merged
 ```
 Workflow files: `causal-engine-autonomous-qa.yml` (identical on main and this branch), `causal-engine-failure-responder.yml`, `causal-engine-repair-agent.yml`; logic `.github/ci/failure_debugger.py`; trusted agent instructions `.github/claude/repair-instructions.md` (all on main).
+
+## Causal evidence graph projection (2026-12-10)
+The causal graph is a derived projection from adjudicated proposition records. Ingestion remains canonical. The projection uses deterministic normalized-label entity IDs and evidence-bearing directed edges. Causal edge classes are restricted to direct_causal and empirical_effect. Association/null/hypothesis/reverse/insufficient records are retained as non-causal edge classes. Default path traversal only follows causal edge classes. Graph JSON is schema-versioned and structurally validated. The graph does not perform causal discovery, entity ontology resolution, meta-analysis or causal estimation.
