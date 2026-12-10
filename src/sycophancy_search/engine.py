@@ -3,6 +3,7 @@ from pathlib import Path
 from .providers import search_all, _get
 from .ranker import score_papers
 from .causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
+from .causal_graph import merge_causal_graphs
 from .text import content_words, normalize, tokenize, CORE_TERMS, AI_TERMS
 from .link_validation import verify_live_candidate, norm_title
 from .research_dimensions import build_dimension_query_plan, dimension_coverage
@@ -280,6 +281,7 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                     paper["causal_extraction_context"] = "ABSTRACT_ONLY"
                     paper["causal_extraction_rejected_count"] = len(adjudicated.get("rejected_claims", []))
                     paper["causal_gatekeeper_summary"] = adjudicated.get("gatekeeper_summary", {})
+                    paper["causal_graph"] = adjudicated.get("causal_graph", {})
                     paper["causal_scientific_validation_status"] = "NOT_INDEPENDENTLY_VALIDATED"
                     gatekeeper_summary = paper["causal_gatekeeper_summary"]
                     causal_gatekeeper_processed += int(gatekeeper_summary.get("processed", 0))
@@ -356,7 +358,10 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
             "cache_hits":sum(x.get("cache_hits",0) for x in rows),
             "elapsed_ms":sum(x.get("elapsed_ms",0) for x in rows),
             "errors":[x.get("error") for x in rows if x.get("error")]})
+    paper_graphs = [p.get("causal_graph") for p in deduped if isinstance(p.get("causal_graph"), dict)]
+    merged_causal_graph = merge_causal_graphs(paper_graphs) if paper_graphs else None
     result={"engine_version":"2.6.4-dev","query":query,"iterations_completed":len(iteration_counts),
+        "causal_graph":merged_causal_graph,
         "papers":deduped,"top_results":top_results,"top_k":top_k,"ranked_core_results":core_results,
         "ranked_supporting_results":supporting_results,
         "screened_out_results":screened_out_results,
