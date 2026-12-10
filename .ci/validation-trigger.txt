@@ -1,0 +1,1 @@
+Validation-only branch from canonical integrated release PR #34. Executes the branch-local full regression and native Chromium browser smoke. No product code or acceptance criteria are changed.
