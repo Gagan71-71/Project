@@ -218,3 +218,6 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 - Use Playwright Chromium to verify New Research renders the causal-extraction control.
 - Navigate to Evidence Lab and verify the multi-study PDF upload control is present.
 - Run this smoke independently from Streamlit AppTest and the Python unit/regression matrix.
+
+
+- Execute the native browser smoke in both the existing Research Workspace CI and the new Formidable Build CI app-integration job; keep it isolated from the full Python matrix via RUN_NATIVE_BROWSER_E2E.
