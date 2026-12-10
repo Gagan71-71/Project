@@ -91,3 +91,14 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - Records sharing a known cohort identifier must not be treated as independent studies. Unknown cohort identity must remain explicitly unverified; different identifiers alone do not prove participant non-overlap.
 - Conflicting results within one study must remain visible as within-study disagreement. Comparisons must preserve outcome/measurement mismatch and other comparability limitations rather than forcing a contradiction label.
 - Engineering verification: PR #25 CI run 48417363835 passed focused causal tests (43) and full regression (807 passed, 27 skipped, 1 warning on each of Python 3.11/3.12/3.13). Automated cohort resolution and DOI-held-out independent expert scientific adjudication remain outstanding.
+
+
+## Causal relationship intelligence — integrated search requirements
+
+- FR-CAUSAL-SEARCH-01: New Research can optionally extract structured causal propositions from a bounded set of retrieved paper abstracts using the configured model client.
+- FR-CAUSAL-SEARCH-02: Every accepted proposition retains exact quotation, paper identity, evidence ID, source hash, source field and extraction metadata.
+- FR-CAUSAL-SEARCH-03: A separate contextual Gatekeeper pass must assess causal-vs-associational wording, direction, negation, hedging, uncertainty, confounding and scope before a proposition can influence causal-direction ranking.
+- FR-CAUSAL-SEARCH-04: Association, null, hypothesis, insufficient, hedged, negated, reverse-ambiguous or Gatekeeper-pending claims must not receive a positive causal-direction boost.
+- FR-CAUSAL-SEARCH-05: Query-time abstract extraction must be visibly labelled ABSTRACT_ONLY. Missing methods, results tables and full-text limitations remain NOT_ASSESSED.
+- FR-CAUSAL-SEARCH-06: Search results display the relationship, Gatekeeper reasoning, caveats and exact source quotation. Saved papers and searches retain causal provenance.
+- FR-CAUSAL-SEARCH-07: Model adjudication is not independent expert validation. Scientific accuracy requires a DOI-held-out, independently adjudicated evaluation set.
