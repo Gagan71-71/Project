@@ -9,7 +9,10 @@ run-name: >-
 #   push          feature/** and repair/** branches (file must exist on the pushed branch)
 #   pull_request  into feature/** (the application integration branch and its feature PRs)
 #   schedule      every 30 minutes -- runs from the DEFAULT branch only and tests the
-#                 application target branch (vars.QA_TARGET_BRANCH), never main's own commit
+#                 application target branch, never main's own commit. Target =
+#                 vars.QA_TARGET_BRANCH, else the integrated release-candidate branch
+#                 (PR #34). After PR #34 merges, set QA_TARGET_BRANCH to the
+#                 integration branch feature/causal-evidence-intelligence-2026-12-08.
 #   workflow_dispatch  manual, optional target_ref; also used by the repair agent to
 #                 validate a repair branch (downstream validation after repair completes)
 #
@@ -70,7 +73,7 @@ jobs:
           PR_SHA: ${{ github.event.pull_request.head.sha }}
           PR_REF: ${{ github.event.pull_request.head.ref }}
           INPUT_REF: ${{ inputs.target_ref }}
-          DEFAULT_TARGET: ${{ vars.QA_TARGET_BRANCH || 'feature/causal-evidence-intelligence-2026-12-08' }}
+          DEFAULT_TARGET: ${{ vars.QA_TARGET_BRANCH || 'feature/formidable-integrated-release-2026-12-09' }}
         run: |
           set -euo pipefail
           case "$EVENT" in
