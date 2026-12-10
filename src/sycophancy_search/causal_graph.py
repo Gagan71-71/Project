@@ -69,7 +69,8 @@ def build_causal_graph(
         quote = _text(claim.get("exact_quote"))
         evidence_id = _text(claim.get("evidence_id"))
         relationship = _text(claim.get("relationship_type")).casefold()
-        if not cause or not effect or not quote or not evidence_id:
+        claim_source_hash = _text(claim.get("source_sha256") or source_sha256)
+        if not cause or not effect or not quote or not evidence_id or not claim_source_hash:
             rejected.append({"index": str(index), "reason": "missing_entity_or_source_provenance"})
             continue
         if not _reviewed_claim(claim):
@@ -95,7 +96,7 @@ def build_causal_graph(
             "claim_id": claim_id, "paper_id": _text(paper_id),
             "evidence_id": evidence_id, "exact_quote": quote,
             "page": claim.get("page"), "section": claim.get("section"),
-            "source_sha256": claim.get("source_sha256") or source_sha256,
+            "source_sha256": claim_source_hash,
             "evidence_tier": claim.get("evidence_tier") or "unassessed",
             "gatekeeper_status": claim.get("gatekeeper_status"),
             "gatekeeper_assessment": dict(claim.get("gatekeeper_assessment") or {}),
