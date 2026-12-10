@@ -358,3 +358,5 @@ The debugger and repair workflows live on `main` (workflow_run and dispatch only
 - Added graph unit tests and included them in focused autonomous QA.
 - Branch: `feature/causal-graph-v1-2026-12-10`; PR #45 open draft.
 - CI status for latest branch head must be read from GitHub Actions; do not infer pass from code presence.
+
+- Follow-up integration: query-time search attaches graph projections to papers and merges them into a multi-paper result graph; New Research exposes evidence-path search. Added engine regression coverage for graph availability in live search results.
