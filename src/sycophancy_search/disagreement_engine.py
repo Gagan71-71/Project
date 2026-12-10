@@ -248,7 +248,36 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
             })
         else:
             # Same-study duplicate passages/reports collapse to one record.
-            representatives.append(rows[0])
+            # Conflicting descriptors are not silently selected from the first row.
+            first = rows[0]
+            descriptor_conflicts = [
+                field for field in DIMENSIONS
+                if len({str(getattr(row, field) or "unknown").strip().casefold() for row in rows}) > 1
+            ]
+            if descriptor_conflicts:
+                within_study.append({
+                    "study_id": study_id,
+                    "classification": "within_study_descriptor_disagreement",
+                    "dimensions": descriptor_conflicts,
+                    "reason": "Repeated records for this study disagree on study-context descriptors; conflicting fields are marked unknown.",
+                    "record_count": len(rows),
+                })
+            representatives.append(StudyFinding(
+                study_id=study_id,
+                finding="; ".join(dict.fromkeys(row.finding for row in rows)),
+                direction=first.direction,
+                effect_magnitude=first.effect_magnitude if len({row.effect_magnitude for row in rows}) == 1 else "unknown",
+                population="unknown" if "population" in descriptor_conflicts else first.population,
+                intervention="unknown" if "intervention" in descriptor_conflicts else first.intervention,
+                comparator="unknown" if "comparator" in descriptor_conflicts else first.comparator,
+                outcome="unknown" if "outcome" in descriptor_conflicts else first.outcome,
+                timeframe="unknown" if "timeframe" in descriptor_conflicts else first.timeframe,
+                design="unknown" if "design" in descriptor_conflicts else first.design,
+                measurement="unknown" if "measurement" in descriptor_conflicts else first.measurement,
+                source=first.source,
+                evidence_text=" | ".join(row.evidence_text for row in rows if row.evidence_text),
+                cohort_id=next(iter(cohorts), "unknown"),
+            ))
 
     comparisons: list[dict[str, Any]] = []
     for i, left in enumerate(representatives):
