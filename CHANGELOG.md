@@ -282,3 +282,6 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 
 
 - Added neutral abstention when a paper contains both forward and reverse causal propositions; the ranker no longer forces a directional winner.
+
+
+- Pinned hosted CI/debugger jobs to Ubuntu 24.04 after a moving ubuntu-latest image lacked the tesseract-ocr package required by the regression environment.
