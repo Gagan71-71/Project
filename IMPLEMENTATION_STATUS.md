@@ -327,3 +327,11 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 
 
 - The existing Research Workspace CI now also runs the native Chromium researcher workflow smoke as an independent job in parallel with the focused causal and Python regression jobs.
+
+
+## Release-candidate software validation — 2026-12-10
+
+- The integrated application source has a successful focused causal suite (53 passed) and full Python 3.11/3.12/3.13 regression matrix (831 passed, 28 skipped, 33 subtests passed per version) on Ubuntu 24.04.
+- Compile, wheel build, isolated wheel installation, entry-point and package-data checks passed in all three versions. Three evidence artifacts were uploaded.
+- The validation was executed on a branch with the same application source as this integrated release candidate; later changes were workflow/documentation integration only.
+- Native Chromium E2E, activated scheduled Formidable Build CI, and the default-branch workflow_run debugger remain pending external workflow activation/review.
