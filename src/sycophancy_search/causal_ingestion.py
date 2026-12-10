@@ -256,7 +256,7 @@ def _anchor_value(anchor: dict[str, Any], key: str) -> Any:
 def adjudicate_causal_propositions(
     client: Any,
     extraction: dict[str, Any],
-    source_text: str,
+    source_text: str | list[dict[str, Any]] | dict[str, str],
     *,
     paper_id: str,
 ) -> dict[str, Any]:
