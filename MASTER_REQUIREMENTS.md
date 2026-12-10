@@ -102,3 +102,14 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - FR-CAUSAL-SEARCH-05: Query-time abstract extraction must be visibly labelled ABSTRACT_ONLY. Missing methods, results tables and full-text limitations remain NOT_ASSESSED.
 - FR-CAUSAL-SEARCH-06: Search results display the relationship, Gatekeeper reasoning, caveats and exact source quotation. Saved papers and searches retain causal provenance.
 - FR-CAUSAL-SEARCH-07: Model adjudication is not independent expert validation. Scientific accuracy requires a DOI-held-out, independently adjudicated evaluation set.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+- QA-1 One QA gate (`Causal Engine Autonomous QA`) runs on push to `feature/**` and `repair/**`, on pull requests into `feature/**`, on manual dispatch (optional `target_ref`) and every 30 minutes on schedule.
+- QA-2 Scheduled runs test the application branch (`vars.QA_TARGET_BRANCH`, default `feature/formidable-integrated-release-2026-12-09`) at one resolved SHA, never main's own commit.
+- QA-3 Independent jobs run concurrently: focused causal/Gatekeeper; full regression on Python 3.11, 3.12 and 3.13; Streamlit AppTest integration; native Playwright Chromium E2E; static analysis, dependency and security; package build, wheel validation and isolated install. Only `summary` waits for all of them and reports every outcome.
+- QA-4 A browser job that executes zero browser tests fails (no silent skips).
+- DBG-1 Every failed QA run produces exactly one durable `ci-incident` issue keyed by run ID, linked to the run and source commit, with failed jobs/steps, failing tests, sanitized log excerpts and a reproduce block. Classes: product_code_defect, test_defect, dependency_environment, infrastructure_transient, configuration_permission.
+- DBG-2 Transient failures are re-run at most once (attempt 1 only). A passing re-run is recorded on the incident and never closes it.
+- REP-1 Autonomous repair is disabled unless `vars.ENABLE_CLAUDE_REPAIR == 'true'` and an Anthropic credential secret exists. It reproduces first, must add a regression test, runs focused + full regression + audit + build, opens a draft PR and never merges or deploys. One attempt per failed run, daily cap, never on `repair/**` or forks.
+- Software validation is separate from scientific validation; synthetic tests do not establish scientific accuracy.

@@ -108,3 +108,31 @@ Uploaded-PDF causal extraction also invokes the contextual Gatekeeper. The adjud
 
 
 If one paper contains both forward and reverse Gatekeeper-reviewed propositions, the directional scorer returns mixed-directional evidence with score zero. It does not choose a winner or apply a directional boost/penalty.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+```
+push / PR / dispatch / schedule(:07,:37)
+        │
+        ▼
+Causal Engine Autonomous QA ── resolve (one SHA) ──┬─ focused causal + Gatekeeper
+                                                   ├─ regression py3.11 ┐
+                                                   ├─ regression py3.12 ├ matrix, fail-fast off
+                                                   ├─ regression py3.13 ┘
+                                                   ├─ app integration (AppTest)
+                                                   ├─ browser E2E (Chromium)
+                                                   ├─ static / dependency / security
+                                                   ├─ package build + isolated install
+                                                   ├─ debugger unit tests
+                                                   └─► summary (reports all, fails if any failed)
+        │ workflow_run: completed
+        ▼
+Causal Engine Failure Responder (main only, never runs failing code)
+   classify per job → one ci-incident issue per run ID
+   transient → re-run once │ product/test defect → dispatch repair (if enabled)
+        ▼
+Causal Engine Repair Agent (main only, disabled by default)
+   gate (no secrets) → agent (read-only token + Anthropic key) → publish (write token, no key) → report
+   draft PR into the failing branch + QA dispatched on repair/** ; never merged
+```
+Workflow files: `causal-engine-autonomous-qa.yml` (identical on main and this branch), `causal-engine-failure-responder.yml`, `causal-engine-repair-agent.yml`; logic `.github/ci/failure_debugger.py`; trusted agent instructions `.github/claude/repair-instructions.md` (all on main).

@@ -221,3 +221,19 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 
 
 - Execute the native browser smoke in both the existing Research Workspace CI and the new Formidable Build CI app-integration job; keep it isolated from the full Python matrix via RUN_NATIVE_BROWSER_E2E.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+Automation self-test (branches `feature/qa-selftest-*`, never merged; deliberate failures never touch an application branch):
+1. Push-triggered QA on the self-test branch — all jobs succeed.
+2. PR-triggered QA (draft PR into the self-test branch) with a synthetic failing test.
+3. Manual `workflow_dispatch` with the default target.
+4. Scheduled run — verifiable only after merge to `main`.
+5. Concurrency — job start times of independent jobs within seconds; summary reports overlap.
+6–8. Synthetic failure → debugger (dispatched with `run_id`) → incident with SHA/job evidence → re-processing updates the same issue.
+9. Transient: test fails only on attempt 1 with a connection-reset signature → one re-run → pass recorded, incident stays open; persistent variant proves no second re-run.
+10–12. Repair agent disabled mode; enabled mode and repair PR require a credential.
+13. Fix → re-run green (browser test defect fixed and re-verified).
+14. Artifacts uploaded with 14-day retention (30 for repair evidence).
+15. Secrets: QA and debugger reference no secrets; the Anthropic credential appears only in the repair `agent` job.
+Debugger unit tests: `python -m pytest -q .github/ci` (24 tests; also run in CI).

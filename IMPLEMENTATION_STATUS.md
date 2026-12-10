@@ -335,3 +335,17 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - Compile, wheel build, isolated wheel installation, entry-point and package-data checks passed in all three versions. Three evidence artifacts were uploaded.
 - The validation was executed on a branch with the same application source as this integrated release candidate; later changes were workflow/documentation integration only.
 - Native Chromium E2E, activated scheduled Formidable Build CI, and the default-branch workflow_run debugger remain pending external workflow activation/review.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+| Capability | Implemented | Tested live | Active on default branch | Production-ready |
+|---|---|---|---|---|
+| Parallel QA gate (8 jobs + summary) | yes | yes — push, PR, manual | no (awaits main PR merge) | yes, once merged |
+| 30-minute schedule on app branch | yes | **no** — schedules run only from main | no | pending merge + first scheduled run |
+| Failure debugger + incidents + dedup | yes | yes — via manual dispatch on the self-test branch | no (main still runs the previous responder) | yes, once merged |
+| Bounded transient re-run | yes | yes — re-run once, pass recorded, incident kept open | no | yes, once merged |
+| Claude repair agent — disabled mode | yes | yes | no | yes |
+| Claude repair agent — enabled mode / repair PR | yes | **no** — no `ANTHROPIC_API_KEY`/`CLAUDE_CODE_OAUTH_TOKEN` secret on the repo | no | unverified |
+
+Changes on this branch: Formidable Build CI replaced by the QA gate; Research Workspace CI no longer duplicates it on `feature/**`/`repair/**` and now sets `SYCO_BROWSER_E2E=1`; SHA-1 ID hashes marked `usedforsecurity=False`; the native causal browser test opens "Search controls" before asserting the causal toggle.
+The debugger and repair workflows live on `main` (workflow_run and dispatch only execute default-branch files) — see the main PR.

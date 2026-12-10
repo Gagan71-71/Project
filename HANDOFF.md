@@ -239,3 +239,14 @@ For uploaded PDFs, the causal extraction action runs both exact-quote extraction
 
 
 If a paper contains both forward and reverse Gatekeeper-reviewed claims, the result is marked mixed-directional evidence and receives no directional boost or penalty. Review both source quotations rather than treating the paper as support for one direction.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+State: implemented and live-tested on self-test branches; **not yet active on `main`**.
+Activation (owner):
+1. Review and merge the main PR (QA, debugger, repair agent). This installs the 30-minute schedule and the `workflow_run` debugger; both only run from `main`.
+2. Merge this PR #34 update (or keep it unmerged — the schedule tests this branch by default).
+3. After PR #34 merges: set repository variable `QA_TARGET_BRANCH=feature/causal-evidence-intelligence-2026-12-08`.
+4. Optional repair agent: add secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions) and variable `ENABLE_CLAUDE_REPAIR=true`. Optional `CLAUDE_REPAIR_DAILY_CAP` (default 3). Without these, everything except repair runs.
+5. Close superseded PR #29 and the self-test PR #37; delete `feature/qa-selftest-*` branches.
+6. Confirm the first `schedule` QA run and that a failure opens a `ci-incident` issue automatically.

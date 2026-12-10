@@ -285,3 +285,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 
 
 - Pinned hosted CI/debugger jobs to Ubuntu 24.04 after a moving ubuntu-latest image lacked the tesseract-ocr package required by the regression environment.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+- Added `Causal Engine Autonomous QA` as the single parallel gate for this branch; removed `Formidable Build CI`.
+- Research Workspace CI: stopped duplicating QA on `feature/**`/`repair/**`; set `SYCO_BROWSER_E2E=1` so its browser job can no longer pass by skipping.
+- Fixed `tests/e2e/test_causal_research_browser.py`: open the "Search controls" expander before asserting the causal toggle; also assert the toggle is opt-in. The test had never executed in CI before (skipped → false green).
+- `evidence_pipeline.py`: SHA-1 used for evidence IDs marked `usedforsecurity=False` (identical output; clears bandit high-severity findings).
+- Default scheduled QA target: the integrated release-candidate branch (override with `QA_TARGET_BRANCH`).

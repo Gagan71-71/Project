@@ -239,3 +239,16 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 - Software regression is now verified on the integrated application source: 53 focused causal tests and 831 full-suite passes per Python 3.11/3.12/3.13, with wheel/install smoke checks and artifacts. Native Chromium E2E remains pending.
 - The Formidable Build CI and workflow_run failure debugger are prepared in PR #29/#34 but are not active until the corresponding workflow PR is approved and merged.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+| Gap | Status | Owner action |
+|---|---|---|
+| Scheduled QA not verified | Open — schedules execute only from `main`. The previous hourly cron produced one scheduled run ([48298584896](https://github.com/Gagan71-71/Project/actions/runs/48298584896)) in ~26 h. | Merge the main PR, then confirm a `schedule` run appears at :07 or :37 |
+| Debugger/repair not active | Open — `main` still runs the previous responder (comments on #21) | Merge the main PR |
+| Repair agent enabled mode untested | Open — no Anthropic credential secret; previous agent stopped with "CLAUDE_CODE_OAUTH_TOKEN is not set" ([48454572603](https://github.com/Gagan71-71/Project/actions/runs/48454572603)) | Add `ANTHROPIC_API_KEY`, set `ENABLE_CLAUDE_REPAIR=true`, re-run the repair self-test |
+| Integration branch lacks the causal modules | Open — QA at `feature/causal-evidence-intelligence-2026-12-08` tip `b85e4d9` fails (missing `sycophancy_search.causal_propositions`, SHA-1 bandit findings) ([48451381535](https://github.com/Gagan71-71/Project/actions/runs/48451381535)) | Merge PR #34, then set `QA_TARGET_BRANCH` to the integration branch |
+| Classifier is heuristic | Accepted — categories are marked provisional; an assertion failing inside a test is labelled product_code_defect even when the test was wrong (e.g. incident #36) | Human confirms root cause before closing |
+| `cloud-engineering-agent.yml` | Pre-existing — actionlint: `permission-profile` is not an input of `openai/codex-action@v1` | Fix or retire (dispatch-only, out of scope) |
+| Obsolete PRs #20, #26, #27, #28, #29, #30 | Not merged; #29 superseded by the main PR | Close after review |
+| Scientific validation | Out of scope — synthetic tests prove software behaviour only | Expert-adjudicated evaluation set |

@@ -394,3 +394,31 @@ Research Workspace CI run 48443437968 on validation-only branch feature/formidab
 - Hosted runner: Ubuntu 24.04. The previous tesseract-ocr apt setup failure on ubuntu-latest was resolved by pinning the image.
 
 This is software verification using the repository's test suite; it is not independent scientific validation. Native Chromium E2E has been added to CI but remains unexecuted pending workflow activation.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+Live GitHub Actions evidence. Self-test branches only; deliberate failures never touched an application branch. Debugger runs were dispatched with `run_id` from the self-test branch because `workflow_run` executes only the default-branch file (the previous responder on `main` also reacted to these runs and commented on #21).
+
+| # | Test | Run | SHA | Result |
+|---|---|---|---|---|
+| 1 | Push-triggered QA | [48453292461](https://github.com/Gagan71-71/Project/actions/runs/48453292461), [48454870660](https://github.com/Gagan71-71/Project/actions/runs/48454870660) | 369febb6, 6a169bde | all 10 jobs success; browser: 27 executed, 0 skipped |
+| 2 | Pull-request-triggered QA (draft PR #37, synthetic failure) | [48454727684](https://github.com/Gagan71-71/Project/actions/runs/48454727684) | 359f5c16 | regression ×3 failed as intended; incident [#40](https://github.com/Gagan71-71/Project/issues/40) |
+| 3 | Manual dispatch, default target at the time (integration branch) | [48451381535](https://github.com/Gagan71-71/Project/actions/runs/48451381535) | b85e4d9 | real failures: causal modules absent, bandit SHA-1 → led to target change |
+| 4 | Scheduled execution | — | — | **not verified**: schedules run only from `main`; previous hourly cron fired once in ~26 h ([48298584896](https://github.com/Gagan71-71/Project/actions/runs/48298584896)) |
+| 5 | Concurrency | 48453292461 | 369febb6 | all 9 test jobs started 02:03:14–02:03:16 UTC; resolve 02:03:06–02:03:11; summary after 02:10:56 |
+| 6 | Synthetic failure → debugger | QA [48453440984](https://github.com/Gagan71-71/Project/actions/runs/48453440984) → debugger [48454716697](https://github.com/Gagan71-71/Project/actions/runs/48454716697) | 359f5c16 | incident [#38](https://github.com/Gagan71-71/Project/issues/38), product_code_defect, failing test id, SHA link |
+| 7 | Incident evidence on a real defect | QA [48451264941](https://github.com/Gagan71-71/Project/actions/runs/48451264941) → debugger 48454902775 | 247d8c13 | [#36](https://github.com/Gagan71-71/Project/issues/36): failing browser test id, traceback, run and commit links |
+| 8 | Deduplication | debugger runs 48452910131, 48453137237, 48453301750, 48454902775 (same run ID) | — | one issue (#36) updated in place each time; category label replaced on re-classification |
+| 9a | Transient retry | QA [48454913909](https://github.com/Gagan71-71/Project/actions/runs/48454913909) → debugger 48456076437 → attempt 2 → debugger 48456685913 | c1001187 | [#39](https://github.com/Gagan71-71/Project/issues/39): infrastructure_transient, one re-run of the 3 failed jobs, attempt 2 success recorded (`retry-passed`), incident left open |
+| 9b | Retry bound | QA [48456333229](https://github.com/Gagan71-71/Project/actions/runs/48456333229) → debugger 48457325433 (re-run) → attempt 2 failed → debugger [48457801091](https://github.com/Gagan71-71/Project/actions/runs/48457801091) | ebeb6a2d | [#41](https://github.com/Gagan71-71/Project/issues/41): "no retry: the single transient retry was already used (attempt 2)" |
+| 10 | Repair agent disabled | [48454905717](https://github.com/Gagan71-71/Project/actions/runs/48454905717) | — | gate success, notice "ENABLE_CLAUDE_REPAIR is not 'true'"; agent/publish/report skipped |
+| 11 | Repair agent enabled | — | — | **not run**: no Anthropic credential secret (previous agent: [48454572603](https://github.com/Gagan71-71/Project/actions/runs/48454572603) "CLAUDE_CODE_OAUTH_TOKEN is not set") |
+| 12 | Repair PR without auto-merge | — | — | not run (depends on 11); workflow opens a draft PR only, no merge call exists |
+| 13 | Re-run after a repair | fail [48451264941](https://github.com/Gagan71-71/Project/actions/runs/48451264941) → fix e2e test → [48453292461](https://github.com/Gagan71-71/Project/actions/runs/48453292461) | 247d8c13 → 369febb6 | green; repair made in this engineering session, not by the autonomous agent |
+| 14 | Artifacts | 48453292461 | — | focused, regression ×3, app-integration, browser-e2e, dist uploaded; expire 2026-12-24 (14 days) |
+| 15 | Secrets isolation | static | — | QA and debugger: 0 `secrets.` references; repair: 3, all in gate/agent jobs; agent job token read-only |
+
+Debugger unit tests: 24 passed locally and in the `Debugger classifier unit tests` job.
+Regression on supported Pythons: 3.11/3.12/3.13 success in runs 1 and 9a attempt 2.
+Browser E2E: 27 Chromium tests executed and passed (run 48453292461). The causal browser test had previously been skipped in Research Workspace CI (run 48444598384: "1 skipped") — a false green, now fixed.
+Scientific accuracy is not established by these tests.
