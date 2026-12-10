@@ -27,13 +27,17 @@ class StudyFinding:
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "StudyFinding":
+        if not isinstance(value, dict):
+            raise ValueError("study finding must be a dictionary")
         allowed = cls.__dataclass_fields__.keys()
         clean = {k: value[k] for k in allowed if k in value}
-        clean["study_id"] = str(clean.get("study_id") or "unknown")
-        clean["finding"] = str(clean.get("finding") or "")
-        for field in ("direction", "effect_magnitude", *DIMENSIONS):
+        clean["study_id"] = str(clean.get("study_id") or "unknown").strip()
+        clean["finding"] = str(clean.get("finding") or "").strip()
+        for field in ("direction", "effect_magnitude", *DIMENSIONS, "cohort_id"):
             if field in clean:
-                clean[field] = str(clean[field] or "unknown")
+                clean[field] = str(clean[field] or "unknown").strip()
+        clean["direction"] = clean.get("direction", "unknown").casefold()
+        clean["cohort_id"] = clean.get("cohort_id", "unknown") or "unknown"
         return cls(**clean)
 
 
@@ -204,10 +208,14 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
         if not finding.finding.strip():
             rejected.append({"index": str(index), "reason": "finding_text_missing"})
             continue
+        if finding.direction not in {"positive", "negative", "null", "mixed", "unknown"}:
+            rejected.append({"index": str(index), "reason": "invalid_direction"})
+            continue
         studies.setdefault(finding.study_id, []).append(finding)
 
     representatives: list[StudyFinding] = []
     within_study: list[dict[str, Any]] = []
+    accepted_study_ids: set[str] = set()
     for study_id, rows in sorted(studies.items()):
         directions = {row.direction for row in rows if row.direction != "unknown"}
         cohorts = {row.cohort_id for row in rows if row.cohort_id not in ("", "unknown")}
@@ -219,6 +227,7 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
                 "record_count": len(rows),
             })
             continue
+        accepted_study_ids.add(study_id)
         if len(directions) > 1:
             # Do not select one passage and hide the within-study disagreement.
             first = rows[0]
@@ -273,7 +282,9 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
         "schema_version": "study-level-synthesis-v1",
         "study_count": len(representatives),
         "input_record_count": len(findings),
-        "collapsed_record_count": sum(max(0, len(rows) - 1) for rows in studies.values()),
+        "collapsed_record_count": sum(max(0, len(rows) - 1) for study_id, rows in studies.items()
+                                       if study_id in accepted_study_ids),
+        "excluded_study_count": len(studies) - len(accepted_study_ids),
         "studies": [
             {"study_id": row.study_id, "cohort_id": row.cohort_id,
              "direction": row.direction, "finding": row.finding}
