@@ -224,7 +224,16 @@ def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
 
         def complete_json(self, system, payload):
             self.calls.append((system, payload))
-            return self.responses.pop(0)
+            response = self.responses.pop(0)
+            if "pages" in payload:
+                response = {
+                    **response,
+                    "causal_propositions": [
+                        {**response["causal_propositions"][0],
+                         "evidence_id": payload["pages"][0]["evidence_id"]}
+                    ],
+                }
+            return response
 
     client = SequencedClient()
     extraction = extract_causal_propositions(
@@ -262,7 +271,15 @@ def test_failed_gatekeeper_verdict_remains_pending_and_cannot_affect_ranking():
 
         def complete_json(self, system, payload):
             self.calls += 1
-            return response if self.calls == 1 else {"relationship_type": "direct_causal"}
+            if self.calls == 1:
+                return {
+                    **response,
+                    "causal_propositions": [
+                        {**response["causal_propositions"][0],
+                         "evidence_id": payload["pages"][0]["evidence_id"]}
+                    ],
+                }
+            return {"relationship_type": "direct_causal"}
 
     client = InvalidGatekeeperClient()
     extraction = extract_causal_propositions(
