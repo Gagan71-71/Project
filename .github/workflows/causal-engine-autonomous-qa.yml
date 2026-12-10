@@ -2,16 +2,18 @@ name: Causal Engine Autonomous QA
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "0,30 * * * *"
   workflow_dispatch:
   push:
     branches:
       - main
       - "feature/causal-retrieval-first-slice-2026-12-08"
       - "feature/causal-evidence-intelligence-2026-12-08"
+      - "feature/**"
+      - "repair/**"
   pull_request:
     branches:
-      - "feature/causal-evidence-intelligence-2026-12-08"
+      - "feature/**"
 
 permissions:
   contents: read
@@ -32,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -52,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -84,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -99,14 +101,13 @@ jobs:
         run: pip-audit -r requirements.txt --strict
 
   package-build:
-    if: github.event_name != 'schedule' || github.event.schedule == '0 * * * *'
     name: Build and inspect wheel
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && github.sha) || env.TARGET_BRANCH }}
+          ref: ${{ github.event.pull_request.head.sha || ((startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/repair/')) && github.sha) || env.TARGET_BRANCH }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
