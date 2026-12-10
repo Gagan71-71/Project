@@ -361,9 +361,12 @@ def causal_claim_alignment_score(query: str, claims: Iterable[dict[str, Any]]) -
             matched.append(claim_id)
         elif reverse and not forward:
             reversed_ids.append(claim_id)
+    if matched and reversed_ids:
+        return {"score": 0.0, "status": "mixed_directional_evidence",
+                "matched_claim_ids": matched, "reverse_claim_ids": reversed_ids}
     if matched:
         return {"score": 1.0, "status": "direction_aligned",
-                "matched_claim_ids": matched, "reverse_claim_ids": reversed_ids}
+                "matched_claim_ids": matched, "reverse_claim_ids": []}
     if reversed_ids:
         return {"score": -1.0, "status": "reverse_direction_only",
                 "matched_claim_ids": [], "reverse_claim_ids": reversed_ids}
