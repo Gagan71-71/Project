@@ -1,5 +1,5 @@
 from __future__ import annotations
-import sys, json, csv, io
+import sys, json, csv, io, hashlib
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/"src"))
 import streamlit as st
@@ -18,6 +18,7 @@ from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.causal_ingestion import extract_causal_propositions
+from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
@@ -534,6 +535,42 @@ elif page=="Evidence Lab":
                 result=explain_study_disagreement(client,studies[0]["extraction"].get("study",{}),studies[1]["extraction"].get("study",{}),studies[0]["chunks"],studies[1]["chunks"])
                 st.session_state["evidence_lab_contradiction"]=result
             except Exception as exc: st.error(f"Contradiction investigation failed: {type(exc).__name__}: {exc}")
+
+        st.markdown("#### Study-level comparison (reviewer-confirmed)")
+        st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity below. Leave cohort identity unknown unless the papers establish it.")
+        reviewer_rows=[]
+        reviewer_cols=st.columns(2)
+        for index,(col,study,label) in enumerate(zip(reviewer_cols,studies,("Study A","Study B"))):
+            with col:
+                extraction=study["extraction"]
+                stable_source=str(study["file"].get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
+                study_id=st.text_input(label+" study identity",value=stable_source[:24],key=f"study_synthesis_id_{index}")
+                cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
+                direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
+                default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
+                finding_text=st.text_area(label+" finding statement",value=default_finding,key=f"study_synthesis_finding_{index}",height=100)
+                reviewer_rows.append(study_finding_from_extraction(
+                    extraction,study_id=study_id,direction=direction,
+                    finding=finding_text,cohort_id=cohort_id))
+        if st.button("Run conservative study-level synthesis",key="run_study_level_synthesis"):
+            try:
+                st.session_state["evidence_lab_study_synthesis"]=synthesize_study_findings(reviewer_rows)
+            except Exception as exc:
+                st.error(f"Study-level synthesis failed: {type(exc).__name__}: {exc}")
+        synthesis=st.session_state.get("evidence_lab_study_synthesis")
+        if synthesis:
+            st.write("Study count:",synthesis.get("study_count")," · Input records:",synthesis.get("input_record_count"))
+            st.dataframe(synthesis.get("pairwise_comparisons",[]),use_container_width=True,hide_index=True)
+            if synthesis.get("within_study_assessments"):
+                st.warning("Within-study disagreement or identity conflicts require source review.")
+                st.json(synthesis["within_study_assessments"])
+            st.warning("This is conservative deterministic triage, not a meta-analysis or scientific verdict. Distinct cohort identifiers do not prove zero participant overlap. Unknown cohort identity is not treated as confirmed independence.")
+            st.download_button("Download study-level synthesis",json.dumps(synthesis,ensure_ascii=False,indent=2),file_name="study-level-synthesis.json",mime="application/json")
+            synthesis_pid=project_picker("Save study-level synthesis to project")
+            if st.button("Save study-level synthesis",key="save_study_level_synthesis",disabled=not synthesis_pid):
+                STORE.add_artifact(synthesis_pid,"study_level_synthesis","Conservative study-level synthesis",synthesis,
+                    source_refs=[x.get("file_name") for x in studies])
+                st.success("Study-level synthesis saved with its explicit limitations.")
         investigation=st.session_state.get("evidence_lab_contradiction")
         if investigation:
             st.markdown("#### Evidence-linked investigation")
