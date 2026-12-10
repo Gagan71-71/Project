@@ -105,3 +105,6 @@ The source basis is labelled ABSTRACT_ONLY. No methods/results/limitations revie
 
 
 Uploaded-PDF causal extraction also invokes the contextual Gatekeeper. The adjudication layer resolves each proposition's evidence ID back to its exact page/chunk and supplies that local context to the Gatekeeper. A failed or malformed Gatekeeper response is retained as pending and cannot be treated as an accepted causal verdict.
+
+
+If one paper contains both forward and reverse Gatekeeper-reviewed propositions, the directional scorer returns mixed-directional evidence with score zero. It does not choose a winner or apply a directional boost/penalty.
