@@ -133,8 +133,10 @@ if page=="New Research":
         causal_status=result.get("capability_status",{})
         if causal_status.get("causal_extraction_requested"):
             st.info(
-                f"Causal extraction processed {causal_status.get('causal_extraction_processed',0)} paper abstracts. "
-                "Directional ranking uses only quote-validated structured propositions. Abstract-only analysis does not assess methods, results tables or full-text limitations; it is not independent scientific validation."
+                f"Causal extraction processed {causal_status.get('causal_extraction_processed',0)} paper abstracts; "
+                f"the contextual Gatekeeper reviewed {causal_status.get('causal_gatekeeper_processed',0)} claims "
+                f"({causal_status.get('causal_gatekeeper_failed_or_pending',0)} pending/failed). "
+                "Directional ranking uses only quote-validated claims that pass the Gatekeeper policy. Abstract-only analysis does not assess methods, results tables or full-text limitations; it is not independent scientific validation."
             )
         with st.expander("IASR — compare interpretations",expanded=False):
             standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
@@ -199,6 +201,12 @@ if page=="New Research":
                             st.write(claim.get("normalized_text") or claim.get("proposition") or "")
                             st.write("Exact source quotation:", claim.get("exact_quote",""))
                             st.write("Evidence tier (extractor label, not a quality score):", claim.get("evidence_tier","unassessed"))
+                            st.write("Gatekeeper status:", claim.get("gatekeeper_status","pending_or_not_run"))
+                            assessment=claim.get("gatekeeper_assessment") or {}
+                            if assessment.get("reasoning"):
+                                st.write("Gatekeeper reasoning:", assessment["reasoning"])
+                            if claim.get("gatekeeper_error"):
+                                st.warning("Gatekeeper review did not complete: "+str(claim["gatekeeper_error"]))
                             st.write("Directional query alignment:", p.get("causal_alignment_status","not_assessed"))
                             if claim.get("caveats"):
                                 st.write("Caveats:", claim["caveats"])
