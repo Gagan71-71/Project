@@ -27,6 +27,7 @@
 - Versioned JSON serialization and graph structural validation.
 - Bounded directed multi-hop evidence-path retrieval; default traversal includes causal relationship types only.
 - Uploaded-PDF UI displays graph entities/edges and supports bounded evidence-path queries.
+- Query-time abstract ingestion now attaches per-paper graph projections; the research engine merges them into a multi-paper graph and the New Research UI exposes bounded evidence-path retrieval.
 - Graph projection is included in the causal extraction result and therefore persists with the existing causal extraction artifact.
 
 ### Additional linguistic guardrail
