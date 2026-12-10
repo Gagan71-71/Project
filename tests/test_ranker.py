@@ -117,3 +117,19 @@ def test_propositions_are_included_in_bm25_search_text():
              "causal_propositions": [{"normalized_text": "Caffeine intake disrupts sleep cycles."}]}
     scores = bm25_scores("caffeine disrupts sleep", [paper])
     assert len(scores) == 1 and scores[0] > 0
+
+
+def test_unreviewed_structured_claim_does_not_get_causal_direction_boost():
+    base = {
+        "title": "Caffeine and sleep outcomes",
+        "abstract": "A study of caffeine and sleep.",
+        "causal_propositions": [{
+            "proposition_id": "pending-claim",
+            "cause": "caffeine",
+            "effect": "insomnia",
+            "relationship_type": "direct_causal",
+        }],
+    }
+    scored = score_papers([base], "Does caffeine cause insomnia?")
+    assert scored[0]["causal_alignment_status"] == "no_structured_directional_match"
+    assert scored[0]["causal_alignment_score"] == 0
