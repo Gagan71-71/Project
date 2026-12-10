@@ -343,3 +343,11 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Query-time causal integration — validation status 2026-12-09
+
+- Added deterministic tests for query-time abstract extraction, contextual Gatekeeper review, forward causal alignment, reverse-direction penalty and association-only abstention.
+- These tests use fake model clients; they do not call a live model provider and do not establish scientific accuracy.
+- Execution status: not yet verified on the final release-candidate head. The earlier 821-passed Python matrix belongs to the preceding PR #26 head and must not be reused as evidence for these new commits.
+- Required evidence: fresh focused causal run; full Python 3.11/3.12/3.13 regression; application integration; compile/package; dependency audit; isolated wheel installation; uploaded artifacts and run SHA.
