@@ -97,3 +97,82 @@ jobs:
               title,
               body
             });
+
+
+  repair:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && vars.ENABLE_PAID_CODEX_AGENT == 'true' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    name: Optional isolated Codex repair
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      BASE_REF: ${{ github.event.workflow_run.head_branch == 'main' && 'feature/causal-retrieval-first-slice-2026-12-08' || github.event.workflow_run.head_branch }}
+    steps:
+      - name: Check out exact failed source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch == 'main' && 'feature/causal-retrieval-first-slice-2026-12-08' || github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Load trusted repair instructions from default branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: debugger-instructions
+          sparse-checkout: .github/codex/formidable-debugger.md
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,browser]" -r requirements.txt
+      - name: Capture baseline test result
+        continue-on-error: true
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: python -m pytest -q
+      - name: Run bounded Codex debugger
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: debugger-instructions/.github/codex/formidable-debugger.md
+          output-file: codex-debugger-report.txt
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+      - name: Validate repair before publication
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          git diff --check
+          python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+          python -m pytest -q tests/test_causal_propositions.py tests/test_causal_ingestion.py tests/test_causal_study_synthesis.py tests/test_study_appraisal.py tests/test_ranker.py tests/test_engine.py
+          python -m pytest -q
+      - name: Publish a reviewable repair PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ env.RUN_ID }}
+          BASE_REF: ${{ env.BASE_REF }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Debugger produced no source changes; no repair PR created."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="repair/causal-build-${RUN_ID}"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "fix: remediate causal build failure from run ${RUN_ID}"
+          gh auth setup-git
+          git push --set-upstream origin "$BRANCH"
+          gh pr create --base "$BASE_REF" --head "$BRANCH" \
+            --title "fix: repair causal build failure (run ${RUN_ID})" \
+            --body "Automated Codex repair for failed workflow run ${RUN_ID}. Focused and full regression tests passed before this PR was opened. Review the root cause, source changes, regression coverage and security implications. No automatic merge or deployment."
