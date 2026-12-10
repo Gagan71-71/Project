@@ -359,3 +359,6 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - Both failures were in new test fixtures: the fake model returned the hard-coded page-1 ID even though abstract ingestion correctly generated a content-derived evidence ID for a page without a page number. The tests were corrected to echo the evidence ID actually supplied to the model.
 - No product-code failure was identified by those two assertions. A fresh run on the corrected head is required; no pass is claimed until it completes.
 - A later run on an intermediate head was cancelled during concurrent push/PR workflow events. It is not counted as a test result.
+
+
+- Added mixed-direction abstention tests at both proposition-alignment and ranker integration levels, plus exact-page Gatekeeper context coverage. These additions require fresh CI on the final head.
