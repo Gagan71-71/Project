@@ -259,5 +259,5 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - High: formal random-effects meta-analysis with estimand compatibility, tau-squared, I-squared, prediction intervals, sensitivity analysis and dependence handling.
 - High: automatic cohort overlap resolution and complete result-level risk-of-bias assessment.
 - High: validated DML/CATE, IV and survival estimators with diagnostics and inference; V7 reference estimators were not adopted.
-- High: full graph retrieval integration for provider/abstract search results, not only the uploaded-PDF evidence workflow.
+- High: ontology-backed entity resolution and alias management; current graph merges only exact case/whitespace-normalized entity labels.
 - Critical: exact-head CI on PR #45, followed by integration QA; no merge or deployment has occurred.
