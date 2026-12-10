@@ -189,3 +189,17 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 - Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
 - AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
 - The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Causal query-time integration tests
+
+- Use deterministic fake model clients to test extraction and Gatekeeper as separate calls.
+- Assert exact quote, source hash, evidence ID and abstract-only source field are preserved.
+- Assert direct causal/empirical claims receive directional alignment only after a valid Gatekeeper verdict.
+- Assert association, null, hypothesis, insufficient, hedged, negated, reverse-ambiguous and Gatekeeper-failed claims receive no positive causal-direction boost.
+- Assert reverse-direction-only claims are distinguished from forward-aligned claims.
+- Assert the extraction budget bounds model calls across all search iterations.
+- Assert missing abstracts and model/Gatekeeper failures do not discard the scholarly search and are reported in capability diagnostics.
+- Assert the UI displays the exact quote, Gatekeeper status/reasoning and ABSTRACT_ONLY warning, and saved results preserve causal provenance.
+- Run the focused causal suite, full Python 3.11/3.12/3.13 regression matrix, app integration tests, static/security audit and isolated wheel smoke test.
+- Keep DOI-held-out expert-adjudicated scientific validation separate from synthetic software tests.
