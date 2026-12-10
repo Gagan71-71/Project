@@ -13,6 +13,11 @@ playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import sync_playwright
 
 
+pytestmark = pytest.mark.skipif(
+    os.environ.get("RUN_NATIVE_BROWSER_E2E") != "1",
+    reason="Native browser E2E is enabled only in the dedicated browser CI job.",
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = "http://127.0.0.1:8765"
 
