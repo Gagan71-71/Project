@@ -207,3 +207,6 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 
 - Verify PDF Gatekeeper context is the exact page/chunk referenced by the proposition evidence ID, including repeated chunks from one page and derived hash IDs.
 - Verify a malformed Gatekeeper response remains pending and cannot affect directional ranking.
+
+
+- Assert a paper containing both Gatekeeper-reviewed forward and reverse propositions receives a neutral mixed-direction status and no directional boost or penalty.
