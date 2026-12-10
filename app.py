@@ -315,10 +315,13 @@ if page=="New Research":
                 if causal_result and st.session_state.get("causal_ingestion_source_sha256") == extracted.get("file_sha256"):
                     st.markdown("#### Causal proposition extraction")
                     st.caption("Exact-quote validation establishes provenance to the extracted page text; it does not establish that the causal interpretation is scientifically correct.")
-                    a, b, d = st.columns(3)
-                    a.metric("Accepted propositions", len(causal_result.get("causal_propositions", [])))
-                    b.metric("Rejected propositions", len(causal_result.get("rejected_claims", [])))
-                    d.metric("Pages supplied", causal_result.get("source_page_count", 0))
+                    a, b, d, e = st.columns(4)
+                    a.metric("Quote-validated claims", len(causal_result.get("causal_propositions", [])))
+                    b.metric("Rejected extraction claims", len(causal_result.get("rejected_claims", [])))
+                    gatekeeper_summary = causal_result.get("gatekeeper_summary", {})
+                    d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
+                    e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
+                    st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
                     if causal_result.get("causal_propositions"):
                         for proposition in causal_result["causal_propositions"]:
                             with st.expander(proposition.get("normalized_text") or "Validated proposition"):
