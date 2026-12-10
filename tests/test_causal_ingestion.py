@@ -251,6 +251,11 @@ def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
     assert claim["relationship_type"] == "association_correlation"
     assert claim["gatekeeper_status"] == "model_adjudicated_not_expert_validated"
     assert reviewed["gatekeeper_summary"]["processed"] == 1
+    graph = reviewed["causal_graph"]
+    assert graph["paper_id"] == "doi:10.1000/abstract-only"
+    assert len(graph["edges"]) == 1
+    assert graph["edges"][0]["edge_class"] == "non_causal"
+    assert graph["edges"][0]["exact_quote"] == abstract
     alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
     assert alignment["status"] == "no_structured_directional_match"
     assert alignment["score"] == 0
