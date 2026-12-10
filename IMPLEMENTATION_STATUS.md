@@ -349,3 +349,12 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 
 Changes on this branch: Formidable Build CI replaced by the QA gate; Research Workspace CI no longer duplicates it on `feature/**`/`repair/**` and now sets `SYCO_BROWSER_E2E=1`; SHA-1 ID hashes marked `usedforsecurity=False`; the native causal browser test opens "Search controls" before asserting the causal toggle.
 The debugger and repair workflows live on `main` (workflow_run and dispatch only execute default-branch files) — see the main PR.
+
+## 2026-12-10 update — causal graph V1
+- Added `src/sycophancy_search/causal_graph.py` for deterministic provenance-preserving graph projection, validation, JSON round-trip and bounded directed multi-hop retrieval.
+- Integrated graph projection into `adjudicate_causal_propositions`; the graph is included in the extraction result and existing project artifact persistence.
+- Added graph visualization and evidence-path query controls to the uploaded-PDF workflow in `app.py`.
+- Tightened lexical triage for common negated causal forms and added adversarial tests.
+- Added graph unit tests and included them in focused autonomous QA.
+- Branch: `feature/causal-graph-v1-2026-12-10`; PR #45 open draft.
+- CI status for latest branch head must be read from GitHub Actions; do not infer pass from code presence.
