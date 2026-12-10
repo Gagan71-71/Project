@@ -275,3 +275,7 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Prevented association-only, null, speculative, hedged, negated, reverse-ambiguous and unreviewed claims from receiving a causal-direction boost.
 - Added researcher-facing claim, quotation, caveat and Gatekeeper explanations; preserved causal provenance in saved results.
 - Abstract-only and non-expert-validation limitations are explicit in the interface and records.
+
+
+- Extended the contextual Gatekeeper to uploaded-PDF causal extraction and ensured each verdict is based on the exact cited page/chunk.
+- Separated quote-validated extraction counts from Gatekeeper-reviewed and pending/failed counts in the PDF research interface.
