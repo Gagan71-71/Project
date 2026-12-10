@@ -1,0 +1,207 @@
+"""Unit tests for the CI failure debugger's pure logic (classification, sanitizing, rendering).
+
+Run with:  python -m pytest -q .github/ci
+"""
+import importlib.util
+import pathlib
+import sys
+
+_spec = importlib.util.spec_from_file_location(
+    "failure_debugger", pathlib.Path(__file__).with_name("failure_debugger.py"))
+fd = importlib.util.module_from_spec(_spec)
+sys.modules["failure_debugger"] = fd
+_spec.loader.exec_module(fd)
+
+
+def job(name="Focused tests", steps=(("Run focused causal suite", "failure"),), runner="GitHub Actions 1", ann=()):
+    return {"name": name, "runner_name": runner, "conclusion": "failure", "html_url": "https://x/job/1",
+            "steps": [{"name": n, "conclusion": c} for n, c in steps], "annotations": list(ann)}
+
+
+PRODUCT_LOG = """
+2026-12-10T01:00:00.0Z ____________ test_mixed_direction_abstains ____________
+2026-12-10T01:00:00.0Z
+2026-12-10T01:00:00.0Z     def test_mixed_direction_abstains():
+2026-12-10T01:00:00.0Z >       assert rank(props).abstained is True
+2026-12-10T01:00:00.0Z tests/test_ranker.py:42: in test_mixed_direction_abstains
+2026-12-10T01:00:00.0Z src/sycophancy_search/ranker.py:120: AssertionError
+2026-12-10T01:00:00.0Z E       AssertionError: assert False is True
+2026-12-10T01:00:00.0Z =========================== short test summary info ============================
+2026-12-10T01:00:00.0Z FAILED tests/test_ranker.py::test_mixed_direction_abstains - AssertionError: assert False is True
+2026-12-10T01:00:00.0Z 1 failed, 70 passed in 0.9s
+"""
+
+ASSERT_IN_TEST_LOG = """
+____________ test_qa_selftest_synthetic_failure ____________
+    def test_qa_selftest_synthetic_failure():
+>       assert compute() == 3
+E       assert 2 == 3
+tests/test_qa_selftest.py:5: AssertionError
+FAILED tests/test_qa_selftest.py::test_qa_selftest_synthetic_failure - assert 2 == 3
+"""
+
+TEST_DEFECT_LOG = """
+==================================== ERRORS ====================================
+_____________ ERROR at setup of test_rank_directional _____________
+file /home/runner/work/Project/Project/tests/test_ranker.py, line 30
+  def test_rank_directional(causal_corpus):
+E       fixture 'causal_corpus' not found
+tests/test_ranker.py:30
+=========================== short test summary info ============================
+ERROR tests/test_ranker.py::test_rank_directional
+"""
+
+SYNTAX_IN_TEST_LOG = """
+_____________ ERROR collecting tests/test_engine.py _____________
+tests/test_engine.py:12: in <module>
+    expected = build_expectd()
+E   NameError: name 'build_expectd' is not defined
+ERROR tests/test_engine.py - NameError: name 'build_expectd' is not defined
+"""
+
+
+def test_product_code_defect_when_frame_in_src():
+    r = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    assert r.category == "product_code_defect"
+    assert "tests/test_ranker.py::test_mixed_direction_abstains" in r.failing_tests
+
+
+def test_assertion_failure_in_test_is_product_behaviour_not_test_defect():
+    # An assertion about behaviour failing means the product diverged from the contract.
+    r = fd.classify([job()], {"Focused tests": ASSERT_IN_TEST_LOG})
+    assert r.category == "product_code_defect"
+
+
+def test_collection_error_is_test_defect():
+    r = fd.classify([job()], {"Focused tests": TEST_DEFECT_LOG})
+    assert r.category == "test_defect"
+
+
+def test_name_error_in_test_module_is_test_defect():
+    r = fd.classify([job()], {"Focused tests": SYNTAX_IN_TEST_LOG})
+    assert r.category == "test_defect"
+
+
+def test_missing_third_party_module_is_dependency():
+    log = "ERROR tests/test_fulltext.py - ModuleNotFoundError: No module named 'fitz'"
+    r = fd.classify([job()], {"Focused tests": log})
+    assert r.category == "dependency_environment"
+
+
+def test_transient_network_signature():
+    log = "pip install ...\nERROR: Could not install packages due to an OSError: Connection reset by peer"
+    r = fd.classify([job(steps=(("Install dependencies", "failure"),))], {"Focused tests": log})
+    assert r.category == "infrastructure_transient"
+
+
+def test_runner_setup_only_failure_is_transient():
+    r = fd.classify([job(steps=(("Set up job", "failure"),))], {"Focused tests": ""})
+    assert r.category == "infrastructure_transient"
+
+
+def test_billing_block_is_configuration():
+    j = job(steps=(), runner=None, ann=("The job was not started because recent account payments have failed "
+                                         "or your spending limit needs to be increased.",))
+    r = fd.classify([j], {})
+    assert r.category == "configuration_permission"
+
+
+def test_no_runner_no_steps_is_configuration():
+    r = fd.classify([job(steps=(), runner=None)], {})
+    assert r.category == "configuration_permission"
+
+
+def test_permission_error():
+    r = fd.classify([job(steps=(("Open PR", "failure"),))],
+                    {"Focused tests": "HttpError: Resource not accessible by integration"})
+    assert r.category == "configuration_permission"
+
+
+def test_dependency_resolution():
+    log = "ERROR: Could not find a version that satisfies the requirement foo==9.9\nERROR: No matching distribution found for foo==9.9"
+    r = fd.classify([job(steps=(("Install project", "failure"),))], {"Focused tests": log})
+    assert r.category == "dependency_environment"
+
+
+def test_pip_audit_vulnerability_is_dependency():
+    r = fd.classify([job(steps=(("Audit dependencies", "failure"),))],
+                    {"Focused tests": "Found 2 known vulnerabilities in 1 package"})
+    assert r.category == "dependency_environment"
+
+
+def test_missing_playwright_browser_is_environment():
+    log = "playwright._impl._errors.Error: Executable doesn't exist at /home/runner/.cache/ms-playwright/chromium-1/chrome"
+    r = fd.classify([job(steps=(("Run browser tests", "failure"),))], {"Focused tests": log})
+    assert r.category == "dependency_environment"
+
+
+def test_requests_connection_error_in_test_is_transient():
+    log = ("FAILED tests/test_providers.py::test_live - requests.exceptions.ConnectionError: "
+           "HTTPSConnectionPool(host='api.x', port=443): Max retries exceeded with url: /")
+    r = fd.classify([job()], {"Focused tests": log})
+    assert r.category == "infrastructure_transient"
+
+
+def test_unclassified_when_nothing_matches():
+    r = fd.classify([job(steps=(("Do something odd", "failure"),))], {"Focused tests": "boom"})
+    assert r.category == "unclassified"
+
+
+def test_no_jobs():
+    assert fd.classify([], {}).category == "unclassified"
+
+
+def test_sanitize_neutralizes_fences_mentions_ansi_and_secrets():
+    raw = "\x1b[31mred\x1b[0m ``` @owner token ghp_" + "a" * 30 + " sk-ant-api03-" + "b" * 20
+    out = fd.sanitize(raw)
+    assert "```" not in out and "\x1b" not in out
+    assert "@owner" not in out
+    assert "ghp_" not in out and "sk-ant-" not in out
+    assert "[REDACTED]" in out
+
+
+def test_sanitize_truncates():
+    assert len(fd.sanitize("x" * 50000, limit=1000)) < 1100
+
+
+def test_render_contains_marker_sha_link_and_repro():
+    run = {"id": 123, "name": "Causal Engine Autonomous QA", "html_url": "https://g/r/actions/runs/123",
+           "head_sha": "a" * 40, "head_branch": "feature/x", "event": "push", "conclusion": "failure"}
+    r = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    body = fd.render_incident(run, 1, [job()], {"Focused tests": PRODUCT_LOG}, r, "recorded", "https://github.com", "o/r")
+    assert fd.marker(123) in body
+    assert "https://github.com/o/r/commit/" + "a" * 40 in body
+    assert "pytest -q tests/test_ranker.py::test_mixed_direction_abstains" in body
+    assert body.count("```text") == 1
+
+
+def test_markers_are_unique_per_run():
+    assert fd.marker(1) != fd.marker(11)
+    assert fd.marker(1) not in fd.marker(11)
+
+
+def test_transient_job_does_not_mask_product_defect_in_another_job():
+    jobs = [job(name="Regression 3.12"), job(name="Browser", steps=(("Run browser tests", "failure"),))]
+    logs = {"Regression 3.12": PRODUCT_LOG,
+            "Browser": "requests.exceptions.ConnectionError: Connection reset by peer"}
+    r = fd.classify_run(jobs, logs)
+    assert r.category == "product_code_defect"
+    assert "Browser: infrastructure_transient" in r.rationale
+
+
+def test_all_jobs_transient_is_transient():
+    jobs = [job(name="A", steps=(("Set up job", "failure"),)), job(name="B", steps=(("Checkout", "failure"),))]
+    assert fd.classify_run(jobs, {"A": "", "B": ""}).category == "infrastructure_transient"
+
+
+def test_configuration_dominates():
+    jobs = [job(name="A"), job(name="B", steps=(), runner=None)]
+    assert fd.classify_run(jobs, {"A": PRODUCT_LOG, "B": ""}).category == "configuration_permission"
+
+
+def test_echoed_install_commands_do_not_look_like_dependency_failures():
+    # Whole-job logs echo setup commands; only real error signatures may count.
+    log = ("##[group]Run python -m playwright install --with-deps chromium\n"
+           "python -m pip install -e '.[app,test]'\nSuccessfully installed streamlit-1.68.0\n" + PRODUCT_LOG)
+    r = fd.classify([job(steps=(("Run browser end-to-end suite", "failure"),))], {"Focused tests": log})
+    assert r.category == "product_code_defect"
