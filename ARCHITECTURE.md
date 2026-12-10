@@ -102,3 +102,6 @@ New Research optionally passes a configured model client and bounded extraction 
 Each accepted proposition then passes through a separate contextual Gatekeeper call. Its structured output is schema-validated and stored with explicit model-adjudication status. The ranker only applies directional alignment to claims that are Gatekeeper-reviewed, direct-causal or empirical-effect, and free of hedging, negation and reverse-direction ambiguity. Other relationship types remain visible but do not receive a causal boost.
 
 The source basis is labelled ABSTRACT_ONLY. No methods/results/limitations review is inferred from an abstract. The model verdict is not independent scientific validation.
+
+
+Uploaded-PDF causal extraction also invokes the contextual Gatekeeper. The adjudication layer resolves each proposition's evidence ID back to its exact page/chunk and supplies that local context to the Gatekeeper. A failed or malformed Gatekeeper response is retained as pending and cannot be treated as an accepted causal verdict.
