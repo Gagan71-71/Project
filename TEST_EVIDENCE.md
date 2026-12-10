@@ -351,3 +351,11 @@ The Chromium retry for run 46756720950 subsequently completed as failed. All eig
 - These tests use fake model clients; they do not call a live model provider and do not establish scientific accuracy.
 - Execution status: not yet verified on the final release-candidate head. The earlier 821-passed Python matrix belongs to the preceding PR #26 head and must not be reused as evidence for these new commits.
 - Required evidence: fresh focused causal run; full Python 3.11/3.12/3.13 regression; application integration; compile/package; dependency audit; isolated wheel installation; uploaded artifacts and run SHA.
+
+
+### First focused run and fixture correction
+
+- Run 48442167453 on the preceding candidate head executed the focused causal suite: **47 passed, 2 failed**.
+- Both failures were in new test fixtures: the fake model returned the hard-coded page-1 ID even though abstract ingestion correctly generated a content-derived evidence ID for a page without a page number. The tests were corrected to echo the evidence ID actually supplied to the model.
+- No product-code failure was identified by those two assertions. A fresh run on the corrected head is required; no pass is claimed until it completes.
+- A later run on an intermediate head was cancelled during concurrent push/PR workflow events. It is not counted as a test result.
