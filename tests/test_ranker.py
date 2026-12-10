@@ -67,8 +67,17 @@ if __name__ == "__main__": unittest.main()
 
 
 def test_structured_causal_proposition_boosts_matching_direction():
+    reviewed = {
+        "relationship_type": "direct_causal",
+        "gatekeeper_status": "model_adjudicated_not_expert_validated",
+        "gatekeeper_assessment": {
+            "hedging_detected": False,
+            "negation_detected": False,
+            "reverse_direction_detected": False,
+        },
+    }
     base = {"title": "Caffeine and sleep outcomes", "abstract": "A study of caffeine and sleep.",
-            "causal_propositions": [{"proposition_id": "p-forward", "cause": "caffeine",
+            "causal_propositions": [{**reviewed, "proposition_id": "p-forward", "cause": "caffeine",
                                      "effect": "insomnia", "relationship": "causes"}]}
     scored = score_papers([base], "Does caffeine cause insomnia?")
     assert scored[0]["causal_alignment_status"] == "direction_aligned"
@@ -77,8 +86,17 @@ def test_structured_causal_proposition_boosts_matching_direction():
 
 
 def test_reverse_direction_is_penalized_not_mistaken_for_support():
+    reviewed = {
+        "relationship_type": "direct_causal",
+        "gatekeeper_status": "model_adjudicated_not_expert_validated",
+        "gatekeeper_assessment": {
+            "hedging_detected": False,
+            "negation_detected": False,
+            "reverse_direction_detected": False,
+        },
+    }
     base = {"title": "Caffeine and sleep outcomes", "abstract": "A study of caffeine and sleep.",
-            "causal_propositions": [{"proposition_id": "p-reverse", "cause": "insomnia",
+            "causal_propositions": [{**reviewed, "proposition_id": "p-reverse", "cause": "insomnia",
                                      "effect": "caffeine consumption", "relationship": "triggers"}]}
     scored = score_papers([base], "Does caffeine cause insomnia?")
     assert scored[0]["causal_alignment_status"] == "reverse_direction_only"
