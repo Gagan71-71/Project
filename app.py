@@ -309,7 +309,7 @@ if page=="New Research":
                             if isinstance(page, dict)
                         )
                         causal_result = adjudicate_causal_propositions(
-                            causal_client, causal_result, source_context, paper_id=causal_paper_id
+                            causal_client, causal_result, extracted.get("pages", []), paper_id=causal_paper_id
                         )
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
@@ -341,7 +341,7 @@ if page=="New Research":
                     if causal_result.get("rejected_claims"):
                         with st.expander("Rejected claims and reasons"):
                             st.json(causal_result["rejected_claims"])
-                    st.caption("Unknown Global Anchor fields remain unknown. Abstract-only input does not establish that methods or limitations were reviewed.")
+                    st.caption("Unknown Global Anchor fields remain unknown. Gatekeeper review is model-assisted and is not independent expert validation.")
                     causal_pid = project_picker("Save causal propositions to project")
                     if st.button("Save causal extraction", key="save_causal_extraction", disabled=not causal_pid):
                         try:
