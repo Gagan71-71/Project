@@ -203,3 +203,7 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 - Assert the UI displays the exact quote, Gatekeeper status/reasoning and ABSTRACT_ONLY warning, and saved results preserve causal provenance.
 - Run the focused causal suite, full Python 3.11/3.12/3.13 regression matrix, app integration tests, static/security audit and isolated wheel smoke test.
 - Keep DOI-held-out expert-adjudicated scientific validation separate from synthetic software tests.
+
+
+- Verify PDF Gatekeeper context is the exact page/chunk referenced by the proposition evidence ID, including repeated chunks from one page and derived hash IDs.
+- Verify a malformed Gatekeeper response remains pending and cannot affect directional ranking.
