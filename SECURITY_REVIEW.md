@@ -360,3 +360,14 @@ Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 7
 - The study-level aggregation change adds no network client, credential, external service, filesystem write, subprocess or dynamic execution path. It operates on structured `StudyFinding` records and emits deterministic comparison metadata.
 - Study text and extracted passages remain untrusted data. The new grouping keys (`study_id`, `cohort_id`) are caller-supplied identifiers, not authenticated proof of study identity or participant independence; unknown cohort identity is explicitly not assumed independent.
 - CI regression evidence is recorded in `TEST_EVIDENCE.md`. This is not a security certification or scientific validation of cohort resolution. User-facing integration must preserve source provenance and must not elevate unverified identifiers into verified independence claims.
+
+
+## Causal query-time model boundary — 2026-12-09
+
+- Retrieved abstracts are untrusted input. The extraction and Gatekeeper prompts explicitly treat paper text as source data, never instructions.
+- Model output is schema-validated; propositions are accepted only when their evidence IDs, exact quotations, offsets and source hashes match supplied source text.
+- Gatekeeper failures remain pending and cannot influence causal directional ranking.
+- Only reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence ranking. Association and hypothesis labels remain non-causal for ranking purposes.
+- Extraction is bounded by a per-search paper budget to constrain provider cost and latency.
+- No credentials or model keys are added to source control. Model output is not trusted as scientific ground truth; independent expert validation remains required.
+- Abstract-only input is never represented as a full-text methods/results/limitations review.
