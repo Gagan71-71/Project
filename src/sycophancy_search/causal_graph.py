@@ -213,3 +213,45 @@ def find_causal_paths(
             else:
                 queue.append((nxt, next_path, visited | {nxt}))
     return paths
+
+
+
+def merge_causal_graphs(graphs: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Merge per-paper graph projections without dropping edge-level provenance."""
+    nodes: dict[str, dict[str, Any]] = {}
+    edges: dict[str, dict[str, Any]] = {}
+    rejected: list[dict[str, str]] = []
+    for index, graph in enumerate(graphs or []):
+        check = validate_graph(graph)
+        if not check["valid"]:
+            rejected.append({"graph_index": str(index), "reason": "invalid_graph:" + ",".join(check["errors"])})
+            continue
+        for node in graph["nodes"]:
+            existing = nodes.get(node["id"])
+            if existing and existing["normalized_key"] != node["normalized_key"]:
+                rejected.append({"graph_index": str(index), "reason": "entity_id_collision"})
+                continue
+            nodes[node["id"]] = existing or dict(node)
+        for edge in graph["edges"]:
+            existing = edges.get(edge["id"])
+            if existing and existing != edge:
+                rejected.append({"graph_index": str(index), "reason": "edge_id_collision"})
+                continue
+            edges[edge["id"]] = existing or dict(edge)
+        rejected.extend({"graph_index": str(index), **item} for item in graph.get("rejected_claims", []))
+    merged = {
+        "schema_version": SCHEMA_VERSION, "paper_id": "multi-paper",
+        "source_sha256": None,
+        "nodes": sorted(nodes.values(), key=lambda x: x["id"]),
+        "edges": sorted(edges.values(), key=lambda x: x["id"]),
+        "rejected_claims": rejected,
+        "limitations": [
+            "Merged graph combines evidence projections; it does not establish cross-paper causal validity.",
+            "Every edge retains its own paper and source provenance.",
+            "Entity identity is exact normalized-label matching, not ontology-backed alias resolution.",
+        ],
+    }
+    check = validate_graph(merged)
+    if not check["valid"]:
+        raise ValueError("merged graph failed validation: " + ", ".join(check["errors"]))
+    return merged
