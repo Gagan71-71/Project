@@ -210,3 +210,11 @@ External acceptance remains open for native macOS/Windows, Firefox, live scholar
 
 
 - Assert a paper containing both Gatekeeper-reviewed forward and reverse propositions receives a neutral mixed-direction status and no directional boost or penalty.
+
+
+## Native browser integration
+
+- Launch the Streamlit application in a clean headless process with embeddings disabled.
+- Use Playwright Chromium to verify New Research renders the causal-extraction control.
+- Navigate to Evidence Lab and verify the multi-study PDF upload control is present.
+- Run this smoke independently from Streamlit AppTest and the Python unit/regression matrix.
