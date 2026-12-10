@@ -98,3 +98,24 @@ def test_missing_source_hash_is_rejected_even_when_quote_and_evidence_id_exist()
     graph = build_causal_graph([claim(source_sha256="")], paper_id="paper-1")
     assert graph["edges"] == []
     assert graph["rejected_claims"][0]["reason"] == "missing_entity_or_source_provenance"
+
+
+def test_invalid_source_hash_is_rejected():
+    graph = build_causal_graph([claim(source_sha256="not-a-sha256")], paper_id="paper-1")
+    assert graph["edges"] == []
+    assert graph["rejected_claims"][0]["reason"] == "missing_entity_or_source_provenance"
+
+
+def test_path_result_limit_is_validated_and_enforced():
+    graph = build_causal_graph([
+        claim(proposition_id="one", cause="A", effect="B"),
+        claim(proposition_id="two", cause="A", effect="B"),
+    ], paper_id="paper-1")
+    assert len(find_causal_paths(graph, "A", "B", max_paths=1)) == 1
+    for value in (0, 1001, True, 1.5):
+        try:
+            find_causal_paths(graph, "A", "B", max_paths=value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid max_paths accepted: {value}")
