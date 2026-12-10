@@ -47,6 +47,17 @@ def test_query_time_causal_extraction_is_embedded_in_search_ranking():
         model = "deterministic-test-model"
 
         def complete_json(self, system, payload):
+            if payload.get("task") == "evaluate_claim_without_overstating_causality":
+                return {
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": ["Gatekeeper reviewed abstract only."],
+                    "reasoning": "The supplied quote and context support the proposed direction for this deterministic test.",
+                }
             page = payload["pages"][0]
             return {
                 "global_anchor": {},
@@ -98,6 +109,17 @@ def test_query_time_causal_extraction_is_embedded_in_search_ranking():
 def test_query_time_causal_extraction_penalizes_reverse_direction_only():
     class FakeCausalClient:
         def complete_json(self, system, payload):
+            if payload.get("task") == "evaluate_claim_without_overstating_causality":
+                return {
+                    "relationship_type": "direct_causal",
+                    "evidence_tier": "tier_2_strong_empirical",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": ["Gatekeeper reviewed abstract only."],
+                    "reasoning": "The supplied quote and context support the proposed direction for this deterministic test.",
+                }
             page = payload["pages"][0]
             return {
                 "global_anchor": {},
