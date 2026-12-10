@@ -105,7 +105,8 @@ def test_query_time_causal_extraction_is_embedded_in_search_ranking():
     assert paper["causal_alignment_score"] > 0
     assert paper["causal_graph"]["edges"]
     assert result["causal_graph"]["edges"]
-    assert result["causal_graph"]["edges"][0]["paper_id"] == paper["doi"]
+    assert result["causal_graph"]["edges"][0]["paper_id"] == paper["causal_graph"]["paper_id"]
+    assert result["causal_graph"]["edges"][0]["paper_id"].startswith("doi:")
     assert result["capability_status"]["causal_extraction_processed"] == 1
 
 
