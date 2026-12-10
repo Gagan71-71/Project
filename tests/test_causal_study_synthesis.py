@@ -121,3 +121,24 @@ def test_extraction_mapping_rejects_missing_validated_claims():
             {"study": {"population": "adults"}, "claims": []},
             study_id="paper-1", direction="unknown",
         )
+
+
+def test_invalid_direction_is_rejected_instead_of_silently_classified():
+    result = synthesize_study_findings([
+        finding("study-a", "causal-ish", cohort_id="cohort-a"),
+        finding("study-b", "positive", cohort_id="cohort-b"),
+    ])
+    assert result["study_count"] == 1
+    assert result["rejected_records"][0]["reason"] == "invalid_direction"
+
+
+def test_conflicting_cohort_ids_exclude_study_without_inflating_collapse_count():
+    result = synthesize_study_findings([
+        finding("study-a", "positive", cohort_id="cohort-a"),
+        finding("study-a", "positive", cohort_id="cohort-b"),
+        finding("study-b", "positive", cohort_id="cohort-c"),
+    ])
+    assert result["study_count"] == 1
+    assert result["excluded_study_count"] == 1
+    assert result["collapsed_record_count"] == 0
+    assert result["within_study_assessments"][0]["classification"] == "conflicting_cohort_identifiers"
