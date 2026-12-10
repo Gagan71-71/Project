@@ -186,3 +186,50 @@ def test_derived_page_ids_do_not_let_a_quote_from_another_page_validate():
     result = extract_causal_propositions(client, pages, "paper-1")
     assert result["causal_propositions"] == []
     assert result["rejected_claims"][0]["reason"] == "exact_quote_not_found"
+
+
+def test_gatekeeper_adjudication_is_separate_and_records_model_review_status():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions
+    from sycophancy_search.causal_propositions import causal_claim_alignment_score
+
+    class SequencedClient:
+        def __init__(self):
+            self.responses = [
+                base_response(),
+                {
+                    "relationship_type": "association_correlation",
+                    "evidence_tier": "tier_3_correlational_exploratory",
+                    "hedging_detected": False,
+                    "negation_detected": False,
+                    "reverse_direction_detected": False,
+                    "statistical_anchors": [],
+                    "caveats": ["The supplied abstract describes association, not an established causal effect."],
+                    "reasoning": "The abstract wording does not justify a causal interpretation.",
+                },
+            ]
+            self.calls = []
+
+        def complete_json(self, system, payload):
+            self.calls.append((system, payload))
+            return self.responses.pop(0)
+
+    client = SequencedClient()
+    abstract = "Caffeine intake was associated with shorter sleep duration in adults."
+    extraction = extract_causal_propositions(
+        client,
+        [{"page": None, "section": "abstract", "text": abstract}],
+        "doi:10.1000/abstract-only",
+    )
+    reviewed = adjudicate_causal_propositions(
+        client, extraction, abstract, paper_id="doi:10.1000/abstract-only"
+    )
+    claim = reviewed["causal_propositions"][0]
+
+    assert len(client.calls) == 2
+    assert client.calls[1][1]["task"] == "evaluate_claim_without_overstating_causality"
+    assert claim["relationship_type"] == "association_correlation"
+    assert claim["gatekeeper_status"] == "model_adjudicated_not_expert_validated"
+    assert reviewed["gatekeeper_summary"]["processed"] == 1
+    alignment = causal_claim_alignment_score("Does caffeine cause insomnia?", [claim])
+    assert alignment["status"] == "no_structured_directional_match"
+    assert alignment["score"] == 0
