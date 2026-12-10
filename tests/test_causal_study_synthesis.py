@@ -142,3 +142,18 @@ def test_conflicting_cohort_ids_exclude_study_without_inflating_collapse_count()
     assert result["excluded_study_count"] == 1
     assert result["collapsed_record_count"] == 0
     assert result["within_study_assessments"][0]["classification"] == "conflicting_cohort_identifiers"
+
+
+def test_same_study_descriptor_disagreement_is_not_hidden_by_first_record():
+    result = synthesize_study_findings([
+        finding("study-a", "positive", cohort_id="cohort-a", population="adults"),
+        finding("study-a", "positive", cohort_id="cohort-a", population="older adults"),
+        finding("study-b", "positive", cohort_id="cohort-b", population="adults"),
+    ])
+    study_a = next(x for x in result["studies"] if x["study_id"] == "study-a")
+    assert study_a["direction"] == "positive"
+    assert any(x["classification"] == "within_study_descriptor_disagreement"
+               and "population" in x["dimensions"]
+               for x in result["within_study_assessments"])
+    pair = next(x for x in result["pairwise_comparisons"] if x["study_a"] == "study-a")
+    assert pair["classification"] == "insufficient_information"
