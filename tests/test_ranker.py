@@ -133,3 +133,27 @@ def test_unreviewed_structured_claim_does_not_get_causal_direction_boost():
     scored = score_papers([base], "Does caffeine cause insomnia?")
     assert scored[0]["causal_alignment_status"] == "no_structured_directional_match"
     assert scored[0]["causal_alignment_score"] == 0
+
+
+def test_ranker_abstains_when_a_paper_contains_both_causal_directions():
+    reviewed = {
+        "relationship_type": "direct_causal",
+        "gatekeeper_status": "model_adjudicated_not_expert_validated",
+        "gatekeeper_assessment": {
+            "hedging_detected": False,
+            "negation_detected": False,
+            "reverse_direction_detected": False,
+        },
+    }
+    paper = {
+        "title": "Caffeine and sleep outcomes",
+        "abstract": "A study reports competing directions.",
+        "causal_propositions": [
+            {**reviewed, "proposition_id": "forward", "cause": "caffeine", "effect": "insomnia"},
+            {**reviewed, "proposition_id": "reverse", "cause": "insomnia", "effect": "caffeine"},
+        ],
+    }
+    scored = score_papers([paper], "Does caffeine cause insomnia?")
+    assert scored[0]["causal_alignment_status"] == "mixed_directional_evidence"
+    assert scored[0]["causal_alignment_score"] == 0
+    assert "no directional preference applied" in scored[0]["explanation"]
