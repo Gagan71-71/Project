@@ -353,3 +353,10 @@ Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 7
 - JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
 - Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
 - These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
+
+
+## Causal study-level synthesis security boundary — 2026-12-09
+
+- The study-level aggregation change adds no network client, credential, external service, filesystem write, subprocess or dynamic execution path. It operates on structured `StudyFinding` records and emits deterministic comparison metadata.
+- Study text and extracted passages remain untrusted data. The new grouping keys (`study_id`, `cohort_id`) are caller-supplied identifiers, not authenticated proof of study identity or participant independence; unknown cohort identity is explicitly not assumed independent.
+- CI regression evidence is recorded in `TEST_EVIDENCE.md`. This is not a security certification or scientific validation of cohort resolution. User-facing integration must preserve source provenance and must not elevate unverified identifiers into verified independence claims.
