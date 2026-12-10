@@ -12,6 +12,8 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import sync_playwright
 
+from e2e_support import expand
+
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_NATIVE_BROWSER_E2E") != "1",
@@ -74,11 +76,16 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
         try:
             page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
             page.get_by_role("heading", name="New research").wait_for(timeout=30000)
-            causal_toggle = page.get_by_role(
-                "checkbox",
-                name="Extract causal relationships from retrieved abstracts",
-            )
-            assert causal_toggle.is_visible()
+            # The causal toggle lives in the collapsed "Search controls" expander; a
+            # visibility check without opening it can never pass (it was previously
+            # masked because CI skipped this module without SYCO_BROWSER_E2E=1).
+            expand(page, "Search controls")
+            label = "Extract causal relationships from retrieved abstracts"
+            causal_toggle = page.get_by_test_id("stCheckbox").filter(has_text=label)
+            causal_toggle.get_by_text(label, exact=True).wait_for(state="visible", timeout=15000)
+            assert causal_toggle.get_by_role("checkbox").count() == 1
+            assert not causal_toggle.get_by_role("checkbox").is_checked(), "causal extraction must be opt-in"
+            assert page.get_by_text("Maximum papers for causal extraction").first.is_visible()
 
             page.get_by_role("button", name="Evidence Lab").click()
             page.get_by_role("heading", name="Evidence Intelligence Lab").wait_for(timeout=15000)
