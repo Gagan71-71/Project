@@ -318,3 +318,6 @@ The audit fixed two model-boundary integrity defects: title-only metadata is no 
 - The existing PDF causal extraction action now invokes the same separate contextual Gatekeeper after exact quote validation.
 - For PDF claims, Gatekeeper receives only the exact cited source page/chunk, not an unrelated concatenation of all pages. Evidence IDs are reconstructed with the same deterministic page-ID algorithm used by extraction.
 - The researcher sees quote-validated claim counts separately from Gatekeeper-reviewed and pending/failed counts. This prevents extraction provenance from being presented as scientific acceptance.
+
+
+- Mixed within-paper forward and reverse propositions now produce a neutral mixed-direction status with no directional boost or penalty. The ranker explains that it abstained rather than choosing a winner.
