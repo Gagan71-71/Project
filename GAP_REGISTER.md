@@ -261,3 +261,10 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - High: validated DML/CATE, IV and survival estimators with diagnostics and inference; V7 reference estimators were not adopted.
 - High: ontology-backed entity resolution and alias management; current graph merges only exact case/whitespace-normalized entity labels.
 - Critical: exact-head CI on PR #45, followed by integration QA; no merge or deployment has occurred.
+
+
+## CI classifier gap update — 2026-12-11
+
+- **Resolved in code, awaiting exact-head validation:** deliberate synthetic assertion fixtures were previously misclassified as `product_code_defect`.
+- **Guardrail:** synthetic self-test failures are classified separately and cannot consume the transient retry or invoke the repair agent.
+- **Remaining gate:** focused debugger tests and the full exact-head release matrix must pass before this item is accepted.
