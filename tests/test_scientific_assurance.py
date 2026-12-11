@@ -84,6 +84,11 @@ def test_provenance_requires_known_id_exact_quote_hash_and_locator():
     assert validate_claim_provenance(claim(page=9), {"page-4": source()},
                                      full_text_available=True)["reason"] == "page_locator_mismatch"
 
+    assert validate_claim_provenance(claim(source_sha256=None), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "claim_source_hash_missing_or_malformed"
+    assert validate_claim_provenance(claim(char_start=1), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "character_start_mismatch"
+
 
 def test_abstract_only_provenance_never_claims_full_text_or_limitations_review():
     abstract = {"evidence_id": "page-4", **source(), "section": "abstract"}
