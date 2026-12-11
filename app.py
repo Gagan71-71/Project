@@ -964,17 +964,41 @@ elif page=="Scientific Assurance":
             st.download_button("Download adjudication record", json.dumps(adjudication, indent=2),
                                file_name="independent-review-adjudication.json", mime="application/json")
 
+    with st.expander("5. Validate a domain-specific study appraisal", expanded=False):
+        st.caption("Record design-specific, evidence-backed domain judgements. This validator deliberately does not calculate a universal study-quality score.")
+        appraisal_json = st.text_area("Reviewer appraisal as JSON", key="assurance_study_appraisal",
+            placeholder='{"reviewer_id":"R1","framework":"ROBINS-I","domains":{"confounding":{"risk":"serious","rationale":"Baseline imbalance remains","evidence_ids":["page-3"]}}}', height=130)
+        if st.button("Validate study appraisal", key="validate_study_appraisal", disabled=not appraisal_json.strip()):
+            try:
+                appraisal = json.loads(appraisal_json)
+                st.session_state["assurance_appraisal_result"] = validate_study_appraisal(appraisal)
+            except Exception as exc:
+                st.error(f"Appraisal validation failed: {type(exc).__name__}: {exc}")
+        appraisal_result = st.session_state.get("assurance_appraisal_result")
+        if appraisal_result:
+            st.write("Valid:", appraisal_result["valid"])
+            st.write("Errors:", appraisal_result["errors"])
+            st.caption(appraisal_result.get("interpretation", ""))
+            st.json(appraisal_result.get("domains", {}))
+            st.download_button("Download validated appraisal", json.dumps(appraisal_result, indent=2),
+                               file_name="study-appraisal-record.json", mime="application/json")
+
     with st.expander("4. Evaluate adjudicated scientific cases", expanded=False):
         st.caption("Metrics are computed only for cases explicitly marked adjudicated. Tag real adjudicated cases separately from synthetic software fixtures.")
         cases_json = st.text_area("Adjudicated benchmark cases as JSON", key="assurance_benchmark_cases",
-            placeholder='[{"case_id":"C1","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","dataset_type":"real_adjudicated","evidence_valid":true,"exact_quote_valid":true}]',
+            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","reviewer_count":2,"dataset_type":"real_adjudicated","evidence_valid":true,"exact_quote_valid":true}]',
             height=150)
+        split_manifest_json = st.text_area("Frozen DOI split manifest (required for held-out scientific test scope)", key="assurance_benchmark_split",
+            placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
         if st.button("Evaluate scientific benchmark", key="run_scientific_benchmark", disabled=not cases_json.strip()):
             try:
                 cases = json.loads(cases_json)
+                split_manifest = json.loads(split_manifest_json) if split_manifest_json.strip() else None
                 if not isinstance(cases, list):
                     raise ValueError("Benchmark input must be a JSON array.")
-                st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(cases)
+                if split_manifest is not None and not isinstance(split_manifest, dict):
+                    raise ValueError("DOI split manifest must be a JSON object.")
+                st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(cases, split_manifest=split_manifest)
             except Exception as exc:
                 st.error(f"Benchmark evaluation failed: {type(exc).__name__}: {exc}")
         benchmark_result = st.session_state.get("assurance_benchmark_result")
