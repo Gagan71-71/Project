@@ -268,3 +268,10 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - **Resolved in code, awaiting exact-head validation:** deliberate synthetic assertion fixtures were previously misclassified as `product_code_defect`.
 - **Guardrail:** synthetic self-test failures are classified separately and cannot consume the transient retry or invoke the repair agent.
 - **Remaining gate:** focused debugger tests and the full exact-head release matrix must pass before this item is accepted.
+
+
+## Scientific assurance workstream update — 2026-12-11
+
+- **Implementation added; validation pending:** reproducibility manifests, evidence integrity checks, conservative causal policy, domain-level appraisal validation, estimand alignment, DOI-held-out split/leakage audit, adjudication and adjudicated-only evaluation.
+- **Still open:** real-paper independent expert adjudication, DOI-held-out test labels, calibration and accuracy reporting, external domain coverage and scientific acceptance thresholds.
+- **Guardrail:** no model Gatekeeper output or synthetic fixture is scientific ground truth. Abstract-only analysis is not full-text review.
