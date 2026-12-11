@@ -173,3 +173,8 @@ The DOI split service validates DOI syntax before assignment and canonicalizes D
 ## Benchmark evidence path — 2026-12-11
 
 Benchmark evaluation is now wired to source passage records and an independent reviewer adjudication record. Each test case is verified against exact evidence ID, quote, SHA-256 and page. The evaluator requires frozen DOI test membership, reviewer attestations, agreement reporting and complete confidence values before marking scientific acceptance eligible.
+
+
+## Source DOI binding — 2026-12-11
+
+For DOI-bearing claims, source evidence records must carry the same canonical DOI. Exact quote and hash matches from another paper are rejected. Uploaded-PDF workflows without DOI continue to use file/source identity and hashes.
