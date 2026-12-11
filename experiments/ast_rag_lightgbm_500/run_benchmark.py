@@ -211,22 +211,15 @@ def evaluate(rows, score_key, query_ids):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--queries", type=int, default=500)
-    parser.add_argument("--seed", type=int, default=20261211)
-    parser.add_argument("--output", default="ast_rag_lgbm_500_results.json")
-    args = parser.parse_args()
-    if args.queries < 100:
-        raise SystemExit("--queries must be at least 100 for a meaningful holdout")
-
+def run_once(n_queries: int, seed: int) -> dict[str, object]:
     started = time.perf_counter()
-    rows = make_dataset(args.queries, args.seed)
-    query_ids = list(range(args.queries))
+    rows = make_dataset(n_queries, seed)
+    query_ids = list(range(n_queries))
+
     # Hold out entire task families, not random query IDs. This prevents the same
     # function families/templates from appearing in both train and test partitions.
     family_ids = list(range(len(CONCEPTS)))
-    random.Random(args.seed).shuffle(family_ids)
+    random.Random(seed).shuffle(family_ids)
     heldout_family_count = max(1, round(len(family_ids) * 0.30))
     test_families = set(family_ids[:heldout_family_count])
     train_families = set(family_ids[heldout_family_count:])
@@ -235,8 +228,6 @@ def main():
     if train_families & test_families or train_ids & test_ids or not train_ids or not test_ids:
         raise RuntimeError("Task-family holdout split is invalid or overlapping")
 
-    # Fit TF-IDF only on training-query candidate corpus; query strings are paired
-    # with candidate source text. This is a retrieval baseline, not a learned label model.
     train_rows = [r for r in rows if r["qid"] in train_ids]
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
     vectorizer.fit([r["text"] for r in train_rows])
@@ -246,98 +237,152 @@ def main():
     for row, score in zip(rows, paired_scores):
         row["lexical_tfidf"] = float(score)
 
-    # AST-aware score uses structural signals but no labels.
-    # LightGBM uses query-grouped LambdaRank and a held-out query split.
     train = [r for r in rows if r["qid"] in train_ids]
     test = [r for r in rows if r["qid"] in test_ids]
-    train_groups = [len([r for r in train if r["qid"] == q]) for q in sorted(train_ids)]
+    train_groups = [sum(r["qid"] == q for r in train) for q in sorted(train_ids)]
+
     model = LGBMRanker(
         objective="lambdarank", metric="ndcg", n_estimators=120,
         learning_rate=0.04, num_leaves=15, max_depth=-1,
-        min_child_samples=20, reg_lambda=2.0, random_state=args.seed,
+        min_child_samples=20, reg_lambda=2.0, random_state=seed,
         verbosity=-1,
     )
+    feature_names = [
+        "lexical_overlap", "ast_identifier_overlap", "exact_symbol",
+        "call_link", "parse_valid", "ast_depth", "ast_node_count",
+        "jaccard", "function_count", "call_count",
+    ]
     model.fit(
         np.asarray([r["features"] for r in train], dtype=float),
         np.asarray([r["label"] for r in train], dtype=int),
         group=train_groups,
-        feature_name=["lexical_overlap", "ast_identifier_overlap", "exact_symbol",
-                      "call_link", "parse_valid", "ast_depth", "ast_node_count",
-                      "jaccard", "function_count", "call_count"],
+        feature_name=feature_names,
     )
-    test_scores = model.predict(np.asarray([r["features"] for r in test], dtype=float))
-    for row, score in zip(test, test_scores):
-        row["lgbm_score"] = float(score)
+    scores = model.predict(np.asarray([r["features"] for r in test], dtype=float))
+    for row, score in zip(test, scores):
+        row["ast_lgbm_score"] = float(score)
 
-    # Ablation: same LightGBM objective and query groups, but only lexical features.
-    # This isolates whether AST-derived features add value beyond a learned lexical ranker.
+    # Ablation: same LambdaRank setup with only lexical features.
     lexical_ranker = LGBMRanker(
         objective="lambdarank", metric="ndcg", n_estimators=120,
         learning_rate=0.04, num_leaves=15, max_depth=-1,
-        min_child_samples=20, reg_lambda=2.0, random_state=args.seed,
+        min_child_samples=20, reg_lambda=2.0, random_state=seed,
         verbosity=-1,
     )
+    lexical_train = np.asarray([[r["features"][0], r["features"][7]] for r in train], dtype=float)
+    lexical_test = np.asarray([[r["features"][0], r["features"][7]] for r in test], dtype=float)
     lexical_ranker.fit(
-        np.asarray([[r["features"][0], r["features"][7]] for r in train], dtype=float),
+        lexical_train,
         np.asarray([r["label"] for r in train], dtype=int),
         group=train_groups,
         feature_name=["lexical_overlap", "jaccard"],
     )
-    lexical_scores = lexical_ranker.predict(
-        np.asarray([[r["features"][0], r["features"][7]] for r in test], dtype=float)
-    )
+    lexical_scores = lexical_ranker.predict(lexical_test)
     for row, score in zip(test, lexical_scores):
         row["lexical_lgbm_score"] = float(score)
 
-    # All metrics are computed only on held-out task families.
     metrics = {
         "lexical_tfidf": evaluate(rows, "lexical_tfidf", test_ids),
         "ast_aware": evaluate(rows, "ast_score", test_ids),
         "lexical_plus_lightgbm": evaluate(test, "lexical_lgbm_score", test_ids),
-        "ast_plus_lightgbm": evaluate(test, "lgbm_score", test_ids),
+        "ast_plus_lightgbm": evaluate(test, "ast_lgbm_score", test_ids),
     }
     parse_rate = float(np.mean([r["parse_valid"] for r in rows]))
-    baseline = metrics["lexical_tfidf"]
-    candidate = metrics["ast_plus_lightgbm"]
-    delta = candidate["ndcg_at_5"] - baseline["ndcg_at_5"]
-    counter_delta = candidate["counterevidence_coverage_at_5"] - baseline["counterevidence_coverage_at_5"]
-    ast_gain_over_learned_lexical = (
-        candidate["ndcg_at_5"] - metrics["lexical_plus_lightgbm"]["ndcg_at_5"]
+    ast_gain_vs_tfidf = metrics["ast_aware"]["ndcg_at_5"] - metrics["lexical_tfidf"]["ndcg_at_5"]
+    ast_gain_vs_learned_lexical = (
+        metrics["ast_plus_lightgbm"]["ndcg_at_5"]
+        - metrics["lexical_plus_lightgbm"]["ndcg_at_5"]
     )
-    # Require AST features to beat both the plain lexical baseline and an equally
-    # learned lexical-only ranker; preserve counterevidence and parser reliability.
-    keep = (
-        delta >= 0.03 and ast_gain_over_learned_lexical >= 0.02
-        and counter_delta >= 0.0 and parse_rate >= 0.99
-    )
-    elapsed = time.perf_counter() - started
-    report = {
-        "experiment": "AST-aware RAG + LightGBM LambdaRank",
-        "seed": args.seed, "synthetic_queries": args.queries,
-        "candidate_rows": len(rows), "train_queries": len(train_ids),
-        "heldout_queries": len(test_ids), "candidates_per_query": len(rows) // args.queries,
+    return {
+        "seed": seed,
+        "queries": n_queries,
+        "candidate_rows": len(rows),
+        "train_queries": len(train_ids),
+        "heldout_queries": len(test_ids),
         "train_task_families": sorted(train_families),
         "heldout_task_families": sorted(test_families),
         "task_family_overlap": bool(train_families & test_families),
         "ast_parse_success_rate": round(parse_rate, 6),
         "metrics_heldout_only": metrics,
-        "ndcg_at_5_delta_vs_lexical": round(delta, 6),
-        "counterevidence_coverage_delta_vs_lexical": round(counter_delta, 6),
-        "ast_ndcg_gain_vs_lexical_lightgbm": round(ast_gain_over_learned_lexical, 6),
-        "elapsed_seconds": round(elapsed, 3),
-        "decision": "KEEP_FOR_REAL_CORPUS_PILOT" if keep else "DISCARD_FROM_PRODUCTION_ROADMAP",
-        "decision_rule": "Keep only if held-out nDCG@5 improves >=0.03 over TF-IDF and >=0.02 over a lexical-only LightGBM ablation, counterevidence coverage does not regress, and AST parse success >=99%.",
+        "ast_aware_ndcg_gain_vs_tfidf": round(ast_gain_vs_tfidf, 6),
+        "ast_lgbm_ndcg_gain_vs_lexical_lgbm": round(ast_gain_vs_learned_lexical, 6),
+        "counterevidence_coverage_delta_vs_tfidf": round(
+            metrics["ast_plus_lightgbm"]["counterevidence_coverage_at_5"]
+            - metrics["lexical_tfidf"]["counterevidence_coverage_at_5"], 6
+        ),
+        "elapsed_seconds": round(time.perf_counter() - started, 3),
+        "ast_feature_importance": dict(zip(feature_names, [int(x) for x in model.feature_importances_])),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--queries", type=int, default=500)
+    parser.add_argument("--seeds", default="20261211,7,42,2026,99,123")
+    parser.add_argument("--output", default="ast_rag_lgbm_500_results.json")
+    args = parser.parse_args()
+    if args.queries < len(CONCEPTS) * 5:
+        raise SystemExit(f"--queries must be at least {len(CONCEPTS) * 5} for family holdout")
+    seeds = [int(value.strip()) for value in args.seeds.split(",") if value.strip()]
+    if len(seeds) < 3 or len(set(seeds)) != len(seeds):
+        raise SystemExit("--seeds must contain at least three unique comma-separated integers")
+
+    runs = [run_once(args.queries, seed) for seed in seeds]
+    ast_passes = [
+        run["ast_aware_ndcg_gain_vs_tfidf"] >= 0.03
+        and run["counterevidence_coverage_delta_vs_tfidf"] >= 0.0
+        and run["ast_parse_success_rate"] >= 0.99
+        and not run["task_family_overlap"]
+        for run in runs
+    ]
+    lgbm_passes = [
+        run["ast_lgbm_ndcg_gain_vs_lexical_lgbm"] >= 0.02
+        and run["counterevidence_coverage_delta_vs_tfidf"] >= 0.0
+        and run["ast_parse_success_rate"] >= 0.99
+        and not run["task_family_overlap"]
+        for run in runs
+    ]
+    ast_gain_values = [run["ast_aware_ndcg_gain_vs_tfidf"] for run in runs]
+    lgbm_gain_values = [run["ast_lgbm_ndcg_gain_vs_lexical_lgbm"] for run in runs]
+    # A component must pass in at least 80% of independent seeds to be retained.
+    required_passes = math.ceil(len(runs) * 0.80)
+    ast_keep = sum(ast_passes) >= required_passes
+    lgbm_keep = sum(lgbm_passes) >= required_passes
+    report = {
+        "experiment": "AST-aware RAG + LightGBM LambdaRank",
+        "synthetic_queries_per_seed": args.queries,
+        "seeds": seeds,
+        "total_query_runs": args.queries * len(seeds),
+        "candidate_rows_per_seed": args.queries * 10,
+        "total_candidate_evaluations": args.queries * 10 * len(seeds),
+        "heldout_task_family_protocol": "70/30 split by task family; no target-family overlap between train and test",
+        "runs": runs,
+        "aggregate": {
+            "ast_aware_mean_ndcg_gain_vs_tfidf": round(float(np.mean(ast_gain_values)), 6),
+            "ast_aware_min_ndcg_gain_vs_tfidf": round(float(np.min(ast_gain_values)), 6),
+            "ast_aware_passes": sum(ast_passes),
+            "ast_plus_lgbm_mean_ndcg_gain_vs_lexical_lgbm": round(float(np.mean(lgbm_gain_values)), 6),
+            "ast_plus_lgbm_min_ndcg_gain_vs_lexical_lgbm": round(float(np.min(lgbm_gain_values)), 6),
+            "ast_plus_lgbm_passes": sum(lgbm_passes),
+            "required_passes": required_passes,
+        },
+        "decision": {
+            "ast_aware_retrieval": "KEEP_FOR_CODE_INTELLIGENCE_PILOT" if ast_keep else "DISCARD",
+            "lightgbm_reranker": "KEEP_FOR_REAL_CORPUS_PILOT" if lgbm_keep else "DISCARD_FOR_NOW",
+        },
+        "decision_rule": (
+            "Keep a component only if it clears its quality and counterevidence gates in at least "
+            "80% of seeds. AST retrieval must improve held-out nDCG@5 by >=0.03 over TF-IDF. "
+            "AST+LightGBM must additionally improve by >=0.02 over an equally trained lexical-only "
+            "LightGBM ranker. All runs require >=99% parse success and zero task-family overlap."
+        ),
         "limitations": [
             "Synthetic source code and labels are generated from templates.",
             "This evaluates code-bearing retrieval, not ordinary prose-only scholarly RAG.",
+            "The fixed task taxonomy is small; held-out families reduce but do not eliminate synthetic bias.",
             "Synthetic success cannot establish real-world relevance, causal validity, or scientific accuracy.",
-            "A human-labelled real corpus is required before production integration."
+            "A human-labelled real repository corpus is required before production integration.",
         ],
-        "feature_importance": dict(zip(
-            ["lexical_overlap", "ast_identifier_overlap", "exact_symbol", "call_link",
-             "parse_valid", "ast_depth", "ast_node_count", "jaccard", "function_count", "call_count"],
-            [int(x) for x in model.feature_importances_]
-        )),
     }
     Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
