@@ -1,0 +1,16 @@
+name: Policy probe (ghtag)
+on:
+  push:
+    branches: [ci/diagnose-actions-policy-2026-12-11]
+    paths: [.github/workflows/zz-policy-probe-ghtag.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "job created; action reference accepted by repository policy"
+      - name: Reference only (never executes)
+        if: ${{ false }}
+        uses: actions/checkout@v4
