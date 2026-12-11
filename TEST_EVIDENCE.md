@@ -464,3 +464,8 @@ Added DOI syntax validation and reviewer qualification/independence/COI-disclosu
 ## Final benchmark gate status — 2026-12-11
 
 The benchmark evaluator now verifies each case against supplied evidence source records and requires DOI-held-out membership, reviewer adjudication/attestations, reviewer agreement and complete calibration coverage before setting scientific acceptance eligibility. These controls are implemented but require exact-head CI and a real-paper independent gold set. No scientific accuracy claim is made.
+
+
+## Source DOI check pending exact-head validation — 2026-12-11
+
+Benchmark cases now require the cited evidence record's canonical DOI to match the case DOI, in addition to evidence ID, exact quote, source hash and page. Exact-head CI is pending.
