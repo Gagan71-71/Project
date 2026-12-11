@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 MARKER_PREFIX = "ci-incident:run="
 INCIDENT_LABEL = "ci-incident"
 CATEGORIES = (
+    "synthetic_test_failure",
     "product_code_defect",
     "test_defect",
     "dependency_environment",
@@ -78,6 +79,10 @@ _INFRA = [
     r"Unable to download artifact",
     r"(?:ConnectionError|ConnectTimeout|ReadTimeout).{0,120}(?:Max retries exceeded|timed out)",
 ]
+_SYNTHETIC_SELFTEST = re.compile(
+    r"(?:deliberate synthetic failure for the CI self-test|synthetic persistent failure for CI self-test|"
+    r"tests?/test_qa_selftest_(?:synthetic|persistent)\.py::)", re.I)
+
 _DEPENDENCY = [
     r"No matching distribution found",
     r"ResolutionImpossible",
@@ -139,6 +144,14 @@ def classify(jobs: list[dict], logs: dict[str, str]) -> Classification:
             "no runner was assigned and no step executed (billing, quota, policy or workflow configuration)"
         return Classification("configuration_permission", why, "high" if hit else "medium", tests)
 
+    # A deliberately failing CI self-test is neither an application defect nor a transient outage.
+    # Detect its explicit marker before broad network and assertion heuristics.
+    synthetic = _SYNTHETIC_SELFTEST.search(text)
+    if synthetic:
+        return Classification("synthetic_test_failure",
+                              f"explicit synthetic CI self-test marker: {synthetic.group(0)!r}; no retry or repair",
+                              "high", tests)
+
     hit = _any(_INFRA, text)
     if hit or (failed_steps and all(_SETUP_STEP.match(s) for s in failed_steps)):
         why = f"matched transient infrastructure signature: {hit!r}" if hit else \
@@ -175,7 +188,7 @@ def classify(jobs: list[dict], logs: dict[str, str]) -> Classification:
 # When failed jobs disagree, the most actionable/decisive category wins. A transient
 # signature in one job never masks a deterministic defect in another job, so a retry
 # happens only when EVERY failed job looks transient.
-_PRIORITY = ["configuration_permission", "product_code_defect", "test_defect",
+_PRIORITY = ["configuration_permission", "synthetic_test_failure", "product_code_defect", "test_defect",
              "dependency_environment", "infrastructure_transient", "unclassified"]
 
 
