@@ -301,3 +301,8 @@ Benchmark evaluation now validates every case's evidence ID, exact quote, SHA-25
 ## DOI source binding — 2026-12-11
 
 The benchmark source record must carry the same canonical DOI as the test case. Missing/mismatched source DOI fails grounding and scientific acceptance, even if text/quote/hash otherwise match.
+
+
+## Test import repair handoff — 2026-12-11
+
+The first full matrix attempt failed during collection in Python 3.11 and 3.12: `tests/test_scientific_assurance.py` imported `validate_reproducibility_manifest`, but the implemented verifier is `verify_reproducibility_manifest`. Fixed the import and usages in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This is a test harness naming defect, not an application regression. Await fresh focused and full exact-head CI before acceptance.
