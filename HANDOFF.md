@@ -306,3 +306,8 @@ The benchmark source record must carry the same canonical DOI as the test case. 
 ## Test import repair handoff — 2026-12-11
 
 The first full matrix attempt failed during collection in Python 3.11 and 3.12: `tests/test_scientific_assurance.py` imported `validate_reproducibility_manifest`, but the implemented verifier is `verify_reproducibility_manifest`. Fixed the import and usages in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This is a test harness naming defect, not an application regression. Await fresh focused and full exact-head CI before acceptance.
+
+
+## Gatekeeper fixture repair handoff — 2026-12-11
+
+The Python 3.13 run failed two parametrized tests because hedged/negated fixture dictionaries omitted required Gatekeeper flags. The policy correctly returned pending_review for incomplete assessments. Updated fixtures in `5d42c22078118363be640157d123f4c2f3e547a8`; kept the regression that rejects incomplete flags. Updated benchmark UI placeholders to include source DOI, evidence ID, exact quote, SHA-256, page and confidence. Await fresh exact-head CI.
