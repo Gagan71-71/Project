@@ -191,3 +191,11 @@ The application implements the protocol helpers in `src/sycophancy_search/scient
 - The PDF causal workflow now displays deterministic provenance and abstention policy output. It distinguishes full-text availability from human full-text review and does not present model review as independent expert validation.
 
 These controls support an evaluation process; they do not provide a real-paper gold set or prove the system's accuracy. The held-out test set must be frozen before tuning.
+
+
+## Independent reviewer and DOI integrity hardening — 2026-12-11
+
+- DOI-held-out splits reject malformed DOI strings in addition to missing DOI values and audit canonical DOI leakage.
+- Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
+- Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
+- Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
