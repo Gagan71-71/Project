@@ -354,3 +354,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 
 - Bind each real-paper benchmark case to source passages carrying the same canonical DOI.
 - Reject evidence with missing or mismatched source DOI even when quote and hash match.
+
+
+## 2026-12-11 — Test harness symbol correction
+
+- Corrected the scientific assurance test import from `validate_reproducibility_manifest` to the implemented `verify_reproducibility_manifest`.
+- Root cause was test collection wiring, not a runtime/application defect.
+- New exact-head full regression pending.
