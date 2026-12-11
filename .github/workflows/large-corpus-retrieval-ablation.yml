@@ -87,7 +87,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"
           else
-            limit=5; per=100; shards=1
+            limit=5; per=10; shards=1
           fi
           [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le 100 ]] || { echo "::error::topic_limit must be 1-100"; exit 1; }
           [[ "$per" =~ ^[0-9]+$ && "$per" -ge 10 && "$per" -le 200 ]] || { echo "::error::per_provider must be 10-200"; exit 1; }
