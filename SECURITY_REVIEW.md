@@ -421,3 +421,8 @@ The PDF UI's strongest positive policy state is eligibility for human scientific
 ## Final assurance hardening — 2026-12-11
 
 Claim provenance validation now requires a 64-character hexadecimal SHA-256 on both claim and source and rejects mismatches; optional character offsets are checked against the exact quotation. Batch assurance treats malformed claims as invalid provenance. A model Gatekeeper status without all required boolean flags is treated as pending and cannot be eligible. Full-text availability is reported separately from human full-text/limitations review.
+
+
+## Reviewer and DOI trust boundary — 2026-12-11
+
+The benchmark evaluator rejects malformed DOI split manifests and requires every case to map to the frozen test split. Reviewer IDs alone do not establish expert status; eligibility also requires explicit qualification, independence and conflict-of-interest disclosure attestations. Third-reviewer decisions must be from a distinct attested reviewer. The application records user-supplied attestations but does not authenticate identities or independently verify credentials.
