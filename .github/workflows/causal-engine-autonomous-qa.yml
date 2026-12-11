@@ -378,8 +378,6 @@ jobs:
                             and j["started_at"] <= starts[-1] <= j["completed_at"])
               lines += ["", f"Concurrency evidence: {overlap} test jobs were running at {starts[-1]} "
                         "(the moment the last one started)."]
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(lines) + "\n")
           app_jobs = {"focused", "regression", "app-integration", "browser-e2e", "static-security", "package"}
           bad = {k: v["result"] for k, v in needs.items()
                  if v["result"] != "success" and not (not app_present and k in app_jobs and v["result"] == "skipped")}
@@ -387,7 +385,7 @@ jobs:
               lines += ["", "Application-specific gates were intentionally skipped: this exact target SHA is an orchestration-only revision.",
                         "The debugger classifier and orchestration checks remain required."]
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-                  f.write("\\n".join(lines) + "\\n")
+                  f.write("\n".join(lines) + "\n")
           print("needs:", {k: v["result"] for k, v in needs.items()})
           raise SystemExit(f"QA failed: {bad}" if bad else 0)
           PY
