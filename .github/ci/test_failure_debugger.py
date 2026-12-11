@@ -205,3 +205,13 @@ def test_echoed_install_commands_do_not_look_like_dependency_failures():
            "python -m pip install -e '.[app,test]'\nSuccessfully installed streamlit-1.68.0\n" + PRODUCT_LOG)
     r = fd.classify([job(steps=(("Run browser end-to-end suite", "failure"),))], {"Focused tests": log})
     assert r.category == "product_code_defect"
+
+
+
+def test_synthetic_connection_reset_fixture_is_not_infrastructure():
+    log = """FAILED tests/test_qa_selftest_persistent.py::test_qa_selftest_persistent_network_reset
+E       ConnectionResetError: [Errno 104] Connection reset by peer (synthetic persistent failure for CI self-test)
+"""
+    r = fd.classify([job()], {"Full regression": log})
+    assert r.category == "synthetic_test_failure"
+    assert "no retry" in r.rationale
