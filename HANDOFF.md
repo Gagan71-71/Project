@@ -276,3 +276,8 @@ Parent: passing PR #49 candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`.
 New module: `src/sycophancy_search/scientific_assurance.py`. New UI: Scientific Assurance page. New tests: `tests/test_scientific_assurance.py` plus navigation coverage. Design rationale and literature references: `docs/SCIENTIFIC_ASSURANCE_FRAMEWORK.md`.
 
 Implemented seven capabilities: evidence integrity; causal discrimination; cross-study estimand alignment; explicit abstention; reproducibility manifests; engineering/CI traceability; DOI-held-out expert-benchmark support. Exact-head CI validation is pending. Do not merge/deploy based on the parent candidate's green runs. Scientific acceptance remains open until qualified independent reviewers adjudicate a frozen DOI-held-out real-paper set, evidence/citations are checked, and calibration/accuracy results are reported.
+
+
+## Scientific assurance integration refinement — 2026-12-11
+
+The uploaded-PDF causal display now runs deterministic provenance/policy checks. The Scientific Assurance workspace now validates domain appraisal records and supports DOI split manifest-gated evaluation. A benchmark result is marked scientific-acceptance eligible only when all included cases are real-adjudicated, DOI identities belong to the supplied frozen test split and at least two reviewers are recorded per case. Human review remains separate from model Gatekeeper review. Exact-head CI is pending.
