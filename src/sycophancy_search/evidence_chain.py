@@ -164,10 +164,15 @@ def validate_synthesis_assertion(assertion: Any, evidence_by_id: Any) -> dict[st
     proposed = assertion.get("semantic_facts")
     if not isinstance(proposed, dict) or not proposed:
         return {"valid": False, "reason": "assertion_semantic_facts_missing"}
+    unknown_fields = sorted(set(proposed) - set(SEMANTIC_FIELDS))
+    if unknown_fields:
+        return {"valid": False, "reason": "unknown_semantic_fields", "fields": unknown_fields}
     for field in SEMANTIC_FIELDS:
         if field not in proposed:
             continue
         source_values = [facts.get(field) for _, facts in sources if field in facts]
+        if len(source_values) != len(sources):
+            return {"valid": False, "reason": "source_field_unannotated_or_incomplete", "field": field}
         if not source_values:
             return {"valid": False, "reason": "source_field_unannotated", "field": field}
         if field == "causal_status":
