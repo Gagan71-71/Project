@@ -140,6 +140,13 @@ jobs:
         with: { python-version: "${{ matrix.python }}", cache: pip }
       - name: Install OS and Python dependencies
         run: |
+          # The hosted image can contain Microsoft's optional package feed; it
+          # intermittently returns HTTP 403 and blocks Ubuntu package metadata.
+          # This job only needs Ubuntu's Tesseract package, so disable that
+          # unrelated feed on this ephemeral runner before apt metadata refresh.
+          for source in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
           sudo apt-get update -q
           sudo apt-get install -y -q tesseract-ocr
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt

@@ -12,7 +12,7 @@ Formidable must not turn text extraction, model agreement, retrieval scores or a
 ## 1. Evidence integrity
 
 - Every claim is checked against a supplied evidence ID and exact quotation.
-- Source hashes and page locators are checked when available.
+- Uploaded-PDF eligibility requires DOI/source identity equality, exact quote, source SHA-256, matching page and section, and character offsets that slice back to the exact quote. Missing or inconsistent locators abstain. The uploader-supplied DOI is not externally verified; independent reviewers must confirm document identity.
 - A quote is not accepted when its evidence ID is unknown, source hash mismatches or page locator conflicts.
 - Evidence integrity proves provenance to the supplied bytes/text, not semantic correctness.
 - Abstract-only material remains explicitly scoped as abstract-only. It cannot assert methods, results-table or full-text limitation review.
@@ -145,3 +145,34 @@ Scientific acceptance eligibility now requires a real-adjudicated case set; ever
 ## Source-to-DOI identity binding — 2026-12-11
 
 Benchmark evidence validation now also requires the source passage DOI to match the case DOI. A quote/hash match from a different paper cannot satisfy source-grounding acceptance. The DOI is checked alongside evidence ID, exact quotation, SHA-256 and page locator.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening
+
+Uploaded-PDF eligibility requires valid, matching DOI identity on claim and source evidence, exact quote and source SHA-256, a matching positive page number, matching non-unknown section, and exact character offsets that slice to the quote. Missing or inconsistent provenance abstains. The uploaded-PDF UI's DOI is uploader-supplied metadata, not external verification; independent reviewers must confirm document identity. Abstract-only analysis remains separately scoped and does not imply page/offset or full-text review. New regressions cover missing/malformed/mismatched DOI, page, section and offsets. Exact-head CI is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity research and first implementation slice
+
+- Audited the uploaded pipeline, both code versions, 100-row benchmark, paywall queue and report. The proposed universal score is rejected: the CSV target is constructed from substantially the same inputs/formula, producing Spearman 0.9964378851 with the score; this is circular synthetic agreement, not expert scientific validity.
+- H-index and FWCI are bibliometric context only; sample size is contextual and design-dependent; a single p-value near .05 is not a p-hacking diagnosis. No universal evidence weight is emitted.
+- Added a deterministic multidimensional profile with design-specific appraisal-framework recommendations, total/analysed/effective sample-size context, effect/CI validation, source-backed post-publication status, and domain-level reviewer risk-of-bias fields. Added a corpus size-distribution diagnostic that never reweights studies.
+- Added Scientific Assurance UI access to the profile. Added 12 tests including 100 adversarial synthetic records. Local isolated run: 12 passed. Synthetic results are software evidence only, not scientific acceptance.
+- Rejected uploaded v2 behaviour that forwards Elsevier/Wiley TDM tokens to Crossref/OpenAlex. Publisher credentials must be isolated to authorized endpoints. Paywall sample rows contain synthetic metadata and must not be represented as real contact/license information.
+- Open research gaps: expert-labelled appraisal benchmark; framework-specific signalling questions; verified retraction feed; safe provider-specific metadata client; multi-hop primary-source attribution; semantic synthesis benchmark; PDF table/chart end-to-end extraction benchmark; frozen search snapshots; reviewer calibration.
+- Branch: research/evidence-integrity-appraisal-v1-2026-12-11; exact-head CI and full integration validation remain pending. No merge/deployment or scientific accuracy claim.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+The profile now keeps events and cluster count separate from total/analysed/effective sample size, flags attrition/exclusions without a universal cutoff, and maps relevant observational exposure studies to ROBINS-E. Post-publication status requires a DOI-matched source and timestamp for a complete input attestation; the attestation is explicitly not independent verification and does not automatically exclude the paper. Regression suite: 15 local passes including 100 synthetic records; no scientific accuracy claim.
+
+
+## Appraisal framework and bibliometric interpretation — 2026-12-11
+
+Tool selection is design- and question-specific: RoB 2 is result-specific for randomized trials and has a cluster-randomized variant; ROBINS-I is for non-randomized interventions; ROBINS-E is for non-randomized exposures; QUADAS-2 for diagnostic accuracy; PROBAST for prediction models. AMSTAR 2 (methodological quality) and ROBIS (risk of bias) are complementary, not interchangeable, for systematic reviews. Record the exact tool version/date; ROBINS-I v2 guidance has been revised and remains subject to change. H-index is author-career context, not study validity. FWCI is normalized citation attention, not internal validity, and should be interpreted cautiously for an individual paper or small set because outliers can dominate. Updated local software suite: 16 passing tests, including 100 synthetic records; no scientific accuracy claim.
+
+
+## Question-specific appraisal routing — 2026-12-11
+
+ROBINS-E is recommended only for follow-up cohort studies evaluating exposure effects. For a cohort study, require explicit question_type: exposure_effect selects the ROBINS-E follow-up cohort variant; intervention_effect selects ROBINS-I; absent/other question type abstains from automatic framework selection. Do not automatically assign ROBINS-E to case-control studies; manual tool selection is required because the case-control variant is not assumed available. This is only a framework recommendation, not a completed signalling-question appraisal. Local profile suite: 18 passing tests, including 100 adversarial synthetic records; no scientific accuracy claim.
