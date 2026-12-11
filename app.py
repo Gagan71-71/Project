@@ -974,9 +974,9 @@ elif page=="Scientific Assurance":
     with st.expander("3. Independent reviewer adjudication", expanded=False):
         st.caption("Provide blinded labels from at least two distinct reviewers per case. Disagreements remain unresolved unless a third-reviewer adjudication is supplied.")
         review_json = st.text_area("Reviewer labels as JSON", key="assurance_reviewer_labels",
-            placeholder='[{"case_id":"C1","reviewer_id":"R1","label":"association"},{"case_id":"C1","reviewer_id":"R2","label":"association"}]', height=130)
+            placeholder='[{"case_id":"C1","reviewer_id":"R1","label":"association","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true},{"case_id":"C1","reviewer_id":"R2","label":"association","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true}]', height=130)
         adjudication_json = st.text_area("Third-reviewer adjudications (optional JSON object)", key="assurance_third_reviewer",
-            placeholder='{"C2":"direct_causal"}', height=80)
+            placeholder='{"C2":{"label":"direct_causal","reviewer_id":"R3","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true}}', height=80)
         if st.button("Adjudicate reviewer labels", key="run_reviewer_adjudication", disabled=not review_json.strip()):
             try:
                 reviews = json.loads(review_json)
@@ -1018,7 +1018,7 @@ elif page=="Scientific Assurance":
     with st.expander("4. Evaluate adjudicated scientific cases", expanded=False):
         st.caption("Metrics are computed only for cases explicitly marked adjudicated. Tag real adjudicated cases separately from synthetic software fixtures.")
         cases_json = st.text_area("Adjudicated benchmark cases as JSON", key="assurance_benchmark_cases",
-            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","reviewer_count":2,"dataset_type":"real_adjudicated","evidence_valid":true,"exact_quote_valid":true}]',
+            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","reviewer_count":2,"reviewer_qualification_recorded":true,"reviewer_independence_attested":true,"conflict_of_interest_declared":true,"dataset_type":"real_adjudicated","evidence_valid":true,"exact_quote_valid":true}]',
             height=150)
         split_manifest_json = st.text_area("Frozen DOI split manifest (required for held-out scientific test scope)", key="assurance_benchmark_split",
             placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
