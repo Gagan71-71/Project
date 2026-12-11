@@ -1,4 +1,4 @@
-"""Offline Streamlit app smoke across all eight user-visible sections."""
+"""Offline Streamlit app smoke across all nine user-visible sections."""
 import shutil
 from pathlib import Path
 
@@ -18,7 +18,7 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     monkeypatch.setenv("DISABLE_EMBEDDINGS","1")
     app=AppTest.from_file(str(app_copy)).run(timeout=30)
     assert not app.exception
-    sections=("New Research","Access & Evidence","Evidence Lab","Systematic Review",
+    sections=("New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review",
               "Projects","Chats","Research Map","Settings")
     for section in sections:
         app.button(key="nav_"+section).click().run(timeout=30)
@@ -89,3 +89,28 @@ def test_evidence_lab_runs_reviewer_confirmed_synthesis_end_to_end(tmp_path, mon
     classes={row["classification"] for row in result["pairwise_comparisons"]}
     assert "not_independent" in classes
     assert "independence_unverified_candidate" in classes
+
+
+
+def test_scientific_assurance_page_exposes_manifest_doi_split_and_adjudication():
+    source=(Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8")
+    for item in ("Create content-addressed manifest", "Assign DOI-held-out splits",
+                 "Adjudicate reviewer labels", "Evaluate scientific benchmark",
+                 "build_reproducibility_manifest", "evaluate_adjudicated_cases", "evidence_records_json", "reviewer_record_json", "align_study_contexts"):
+        assert item in source
+
+
+def test_scientific_assurance_page_renders_without_app_errors(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit.testing.v1")
+    from streamlit.testing.v1 import AppTest
+
+    root=Path(__file__).resolve().parents[1]
+    app_copy=tmp_path/"app.py"
+    shutil.copy2(root/"app.py",app_copy)
+    shutil.copytree(root/"src",tmp_path/"src")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DISABLE_EMBEDDINGS","1")
+    app=AppTest.from_file(str(app_copy)).run(timeout=30)
+    app.button(key="nav_Scientific Assurance").click().run(timeout=30)
+    assert not app.exception
+    assert app.session_state["page"]=="Scientific Assurance"

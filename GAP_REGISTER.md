@@ -268,3 +268,57 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - **Resolved in code, awaiting exact-head validation:** deliberate synthetic assertion fixtures were previously misclassified as `product_code_defect`.
 - **Guardrail:** synthetic self-test failures are classified separately and cannot consume the transient retry or invoke the repair agent.
 - **Remaining gate:** focused debugger tests and the full exact-head release matrix must pass before this item is accepted.
+
+
+## Scientific assurance workstream update — 2026-12-11
+
+- **Implementation added; validation pending:** reproducibility manifests, evidence integrity checks, conservative causal policy, domain-level appraisal validation, estimand alignment, DOI-held-out split/leakage audit, adjudication and adjudicated-only evaluation.
+- **Still open:** real-paper independent expert adjudication, DOI-held-out test labels, calibration and accuracy reporting, external domain coverage and scientific acceptance thresholds.
+- **Guardrail:** no model Gatekeeper output or synthetic fixture is scientific ground truth. Abstract-only analysis is not full-text review.
+
+
+## Assurance validation refinement — 2026-12-11
+
+The Scientific Assurance UI now requires a DOI split manifest to label results as held-out test evaluation. Real-adjudicated rows also need DOI identity and at least two reviewer records. Without these conditions the evaluator labels results as pilot/non-held-out and does not set scientific acceptance eligibility. Real-paper expert-labelled data remain an external dependency.
+
+
+## Final implementation refinements — 2026-12-11
+
+- Source hash is mandatory and must be a valid SHA-256; optional character offsets must match the exact quote.
+- Incomplete Gatekeeper flags and malformed claim objects cannot become eligible.
+- Uploaded-PDF workflow now surfaces deterministic provenance/policy status.
+- Cross-study UI now exposes reviewer-confirmed estimand alignment fields.
+- **Pending:** final-head CI, external independent expert adjudication and real-paper benchmark execution.
+
+
+## Scientific reviewer safeguards — 2026-12-11
+
+The held-out benchmark now requires valid DOI syntax, no DOI split leakage, real-adjudicated labels, two or more reviewers per case and explicit reviewer qualification/independence/COI-disclosure attestations. A distinct attested third reviewer is required for disagreements. External verification of reviewer identity/credentials and the real-paper gold set remain external dependencies.
+
+
+## Scientific acceptance gates tightened — 2026-12-11
+
+Scientific acceptance remains blocked unless every test case is source-grounded against supplied evidence records, every DOI belongs to the frozen test split, real adjudication and reviewer attestations are present, reviewer agreement is reported, and calibration inputs cover every case. The feature branch still requires exact-head CI validation and an external real-paper gold set.
+
+
+## DOI source identity safeguard — 2026-12-11
+
+The benchmark evaluator rejects missing/mismatched source DOI for each case. This closes the path where a valid quotation/hash from another paper could be misattributed to the held-out paper.
+
+
+## Validation gap update — 2026-12-11
+
+Resolved in test code: reproducibility manifest verifier import mismatch caused Python 3.11/3.12 collection errors. Commit `643eb317d16e3a5a538b990f7465623982ce1799` changes the test to import the exported `verify_reproducibility_manifest`. Fresh exact-head full matrix pending.
+
+
+## Validation gap update — Gatekeeper fixture — 2026-12-11
+
+Resolved in tests: two hedged/negated parametrized fixtures omitted required Gatekeeper flags, so the correct fail-closed result was `pending_review`. Updated the fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`. Production policy is unchanged. Fresh exact-head validation pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

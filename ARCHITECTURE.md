@@ -146,3 +146,53 @@ The graph projection is now wired into both query-time abstract adjudication and
 ## CI failure classification — 2026-12-11
 
 The failure debugger now has a dedicated terminal classification for intentional synthetic CI self-test failures. Detection occurs before transient network matching and before product/test defect inference. The class is deliberately outside both automated action paths: no retry and no coding-agent dispatch. Incident recording remains the only action.
+
+
+## Scientific assurance architecture — 2026-12-11
+
+The existing extraction, evidence-bundle, Gatekeeper, graph and study-synthesis modules remain canonical. A new `scientific_assurance.py` layer applies deterministic policy and evaluation controls around them. It validates exact evidence provenance, emits eligibility/abstention states, aligns study estimands, builds content-addressed run manifests, enforces DOI-group split integrity and evaluates only adjudicated cases. It does not replace extraction or create a causal discovery algorithm.
+
+The Streamlit Scientific Assurance page exposes manifest, DOI split, independent reviewer adjudication and scientific benchmark workflows. Model review and human scientific validation remain distinct trust boundaries.
+
+
+## Assurance workflow wiring — 2026-12-11
+
+Uploaded-PDF causal propositions flow through deterministic evidence-ID, exact-quote, source-hash and page-locator validation, then through a non-verdict eligibility/abstention policy. Full-text availability, model Gatekeeper review and human full-text/limitations review are distinct fields. The benchmark evaluator requires frozen DOI split membership and reviewer-count evidence before marking scientific acceptance eligible.
+
+
+## Final provenance and alignment refinements — 2026-12-11
+
+The assurance validator now requires source hashes, validates optional character offsets and fails closed on malformed claim objects or incomplete Gatekeeper flags. Uploaded-PDF claims are passed through the deterministic policy before presentation. Study-level review now gathers estimand-defining descriptors and reports pairwise alignment separately from study-level directional synthesis.
+
+
+## Reviewer trust and DOI validation — 2026-12-11
+
+The DOI split service validates DOI syntax before assignment and canonicalizes DOI identity for leakage checks. Reviewer adjudication retains reviewer IDs and explicit qualification, independence and conflict-of-interest attestations. A distinct attested third reviewer is required to resolve disagreement. The application records attestations; it does not independently verify reviewer credentials.
+
+
+## Benchmark evidence path — 2026-12-11
+
+Benchmark evaluation is now wired to source passage records and an independent reviewer adjudication record. Each test case is verified against exact evidence ID, quote, SHA-256 and page. The evaluator requires frozen DOI test membership, reviewer attestations, agreement reporting and complete confidence values before marking scientific acceptance eligible.
+
+
+## Source DOI binding — 2026-12-11
+
+For DOI-bearing claims, source evidence records must carry the same canonical DOI. Exact quote and hash matches from another paper are rejected. Uploaded-PDF workflows without DOI continue to use file/source identity and hashes.
+
+
+## Test harness incident — 2026-12-11
+
+The assurance module exposes `verify_reproducibility_manifest`; the new test imported a different symbol name, causing collection-time ImportError on Python 3.11/3.12. The test import was corrected. The implementation itself was not changed. Await fresh full regression on the repaired exact SHA.
+
+
+## Gatekeeper fail-closed test fixture — 2026-12-11
+
+The policy requires all Gatekeeper boolean flags before eligibility. Two tests supplied partial dictionaries and incorrectly expected hedged/negated classification rather than pending review. Test fixtures now supply the complete flag set; the negative incomplete-assessment test remains. This does not change runtime policy.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

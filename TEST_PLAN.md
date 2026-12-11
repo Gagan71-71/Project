@@ -259,3 +259,53 @@ Add and run the following exact-head tests:
 4. Existing product-frame, test-collection, dependency, configuration and true-transient classifications remain unchanged.
 
 The release gate remains the focused debugger suite plus full Python 3.11/3.12/3.13, app integration, browser, static/security and package validation.
+
+
+## Scientific assurance test additions — 2026-12-11
+
+Run `tests/test_scientific_assurance.py` and Streamlit navigation tests on the exact feature SHA. Required cases: deterministic manifest under record reordering; manifest tamper detection; secret-key exclusion; exact quote/evidence ID/hash/page validation; abstract-only scope; abstention for association/null/hypothesis/reverse/hedged/negated/pending; human-review eligibility without scientific verdict; domain appraisal evidence requirements; estimand alignment and cohort dependence; DOI group split and leakage detection; adjudicated-only metrics and false causal-upgrade rate; two-reviewer agreement and unresolved disagreement; UI navigation.
+
+Then run focused causal tests, full Python 3.11/3.12/3.13 regression, Streamlit AppTest, Chromium E2E, static/security and package/wheel smoke. Scientific acceptance additionally requires real DOI-held-out independent expert adjudication; synthetic tests do not satisfy it.
+
+
+## Held-out and PDF-policy regression additions — 2026-12-11
+
+Add exact-head coverage for batch PDF claim provenance/policy; abstract source scope; full-text availability versus human review; DOI test-only membership; missing DOI; invalid split manifest; reviewer count below two; adjudicated-only metrics; and Streamlit controls for DOI manifest upload and appraisal validation. Scientific acceptance must remain false for pilot or synthetic cases.
+
+
+## Final-head tests — 2026-12-11
+
+Final head `091711c0010f372b7e958a996e58120c8b397f9b` includes additional tests for missing/malformed source hashes, character offset mismatch, incomplete Gatekeeper assessment and batch policy boundaries. Verify the uploaded-PDF policy display and reviewer-entered estimand alignment via Streamlit AppTest, then require the complete exact-head matrix.
+
+
+## DOI and reviewer attestation tests — 2026-12-11
+
+Cover malformed DOI rejection, canonical DOI leakage, reviewer metadata completeness, repeated-reviewer conflicts, distinct third-reviewer adjudication, and scientific acceptance ineligibility when any case lacks qualification/independence/COI attestations.
+
+
+## Final benchmark acceptance regression — 2026-12-11
+
+Test exact quote/evidence-ID/hash/page validation for every benchmark case; malformed/missing source references; DOI syntax and leakage; real-adjudicated labels; two attested reviewers and distinct attested third-reviewer disagreement resolution; reviewer agreement output; complete calibration coverage; and negative cases where any one gate is absent. Scientific acceptance must remain false when any condition is missing.
+
+
+## DOI-to-source provenance tests — 2026-12-11
+
+Test that benchmark evidence records with a missing DOI or a DOI different from the case DOI fail grounding, even when the quotation and SHA-256 otherwise match.
+
+
+## Regression test harness incident — 2026-12-11
+
+Observed: Python 3.11 and 3.12 full regression failed during collection with ImportError for `validate_reproducibility_manifest`. Root cause: the test referenced the wrong public function name; implementation exports `verify_reproducibility_manifest`. Fix: corrected test import/calls in `643eb317d16e3a5a538b990f7465623982ce1799`. Re-run focused assurance suite and full matrix on the final exact SHA; do not retry the prior run blindly.
+
+
+## Gatekeeper policy regression fixtures — 2026-12-11
+
+Test complete boolean flag payloads for hedged, negated and reverse-direction Gatekeeper results. Also retain the negative case where incomplete flags must remain `pending_review`. The two initial failures were fixture defects, not policy defects. Verify all Python versions on the repaired exact head.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

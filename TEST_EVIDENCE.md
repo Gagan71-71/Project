@@ -437,3 +437,53 @@ Scientific accuracy is not established by these tests.
 Implementation commit(s) on `repair/formidable-integrated-ci-classifier-2026-12-11` add `synthetic_test_failure` and three regression cases covering the previously misclassified deliberate assertion, synthetic/network signature precedence, and aggregate precedence over a transient-looking job.
 
 **Validation state: PENDING.** The first CI run on the earlier intermediate commit was cancelled when the branch advanced; it is not a pass or a product failure. Evidence must be recorded only from the final branch head after all jobs complete. No test result is inferred from a queued or cancelled run.
+
+
+## Scientific assurance feature evidence — 2026-12-11
+
+Feature branch `feature/formidable-scientific-assurance-2026-12-11` is based on the passing integrated candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`. It adds the assurance module, dedicated tests, a Streamlit Scientific Assurance page and the framework document.
+
+**Validation status: PENDING.** The new exact-head CI run must complete before reporting test counts or a release-gate pass. Existing PR #49 green runs validate only SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`, not this feature branch. No scientific accuracy claim is made.
+
+
+## Assurance wiring status — 2026-12-11
+
+The feature branch now includes uploaded-PDF deterministic policy display, DOI-manifest-gated benchmark eligibility, reviewer-count gating and appraisal validation UI. These are implementation facts only. Exact-head CI is pending; no test pass or scientific acceptance is claimed for this branch yet.
+
+
+## Final feature head — 2026-12-11
+
+Final current branch head: `091711c0010f372b7e958a996e58120c8b397f9b`. New push run [48701205304](https://github.com/Gagan71-71/Project/actions/runs/48701205304) is pending at the time of this record; no job pass/failure is inferred. Earlier runs on SHAs `726795ca`, `dff36c16` and `347933c0` were cancelled or superseded during branch updates and are not evidence for this final head. Do not reuse their partial green jobs as final validation.
+
+
+## Final reviewer safeguards — 2026-12-11
+
+Added DOI syntax validation and reviewer qualification/independence/COI-disclosure attestations. Third-reviewer resolution requires a distinct reviewer ID and all attestations. These latest code changes require a fresh exact-head CI run; previous candidate runs are superseded and do not validate the current head.
+
+
+## Final benchmark gate status — 2026-12-11
+
+The benchmark evaluator now verifies each case against supplied evidence source records and requires DOI-held-out membership, reviewer adjudication/attestations, reviewer agreement and complete calibration coverage before setting scientific acceptance eligibility. These controls are implemented but require exact-head CI and a real-paper independent gold set. No scientific accuracy claim is made.
+
+
+## Source DOI check pending exact-head validation — 2026-12-11
+
+Benchmark cases now require the cited evidence record's canonical DOI to match the case DOI, in addition to evidence ID, exact quote, source hash and page. Exact-head CI is pending.
+
+
+## CI incident and repair — 2026-12-11
+
+On candidate SHA `b07f972c9df80fb1ee30c55e4b24a92e8a9538e7`, Python 3.11 and 3.12 failed at collection because the assurance test imported the wrong verifier symbol. Logs confirmed `ImportError: cannot import name 'validate_reproducibility_manifest'`; the module exports `verify_reproducibility_manifest`. Test import/calls corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This was deterministic test wiring, not an application failure. Fresh exact-head validation is pending.
+
+
+## Gatekeeper fixture failure and repair — 2026-12-11
+
+Python 3.13 reported two failures: hedged and negated test cases supplied partial Gatekeeper dictionaries, but production policy correctly required all three booleans and returned `pending_review`. Corrected test fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`; retained the incomplete-assessment negative test. The app benchmark placeholder was also corrected to include case evidence ID/quote/hash/page and source DOI. Fresh exact-head CI is pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

@@ -404,3 +404,53 @@ Audit of the CI/automation workflows:
 ## CI automation safety review — 2026-12-11
 
 The CI debugger now treats explicit synthetic self-test markers as untrusted fixture evidence and routes them to human review only. They are excluded from both automatic transient retry and coding-agent repair. This narrows the automation action surface and prevents test-owned deliberate failures from authorizing a code-writing agent. This change does not change the separate trust boundary: workflow_run executes trusted default-branch debugger code, not the failing branch's code.
+
+
+## Scientific assurance trust boundaries — 2026-12-11
+
+The new manifest serializer strips credential-like metadata keys (API keys, tokens, passwords, secrets, authorization and credential fields) before hashing/export. It does not accept secrets as a feature input. Source hashes and exact quotations are used for integrity, not to establish truth. Uploaded papers remain untrusted data; model output is untrusted until deterministic schema/provenance checks pass.
+
+The causal policy never emits a scientific verdict; its strongest positive state is eligibility for human scientific review. Abstract-only scope remains explicit. Benchmark evaluation requires `adjudication_status=adjudicated`, and synthetic fixture labels must remain tagged as synthetic. DOI split validation prevents canonical DOI duplication across held-out splits.
+
+
+## Assurance policy refinement — 2026-12-11
+
+The PDF UI's strongest positive policy state is eligibility for human scientific review; it is not a causal truth verdict. The system distinguishes a complete text extraction from a human's review of full-text methods/limitations. Scientific test status is withheld unless the DOI split manifest is valid, every case belongs to the frozen test split, all cases are real-adjudicated and reviewer count is at least two.
+
+
+## Final assurance hardening — 2026-12-11
+
+Claim provenance validation now requires a 64-character hexadecimal SHA-256 on both claim and source and rejects mismatches; optional character offsets are checked against the exact quotation. Batch assurance treats malformed claims as invalid provenance. A model Gatekeeper status without all required boolean flags is treated as pending and cannot be eligible. Full-text availability is reported separately from human full-text/limitations review.
+
+
+## Reviewer and DOI trust boundary — 2026-12-11
+
+The benchmark evaluator rejects malformed DOI split manifests and requires every case to map to the frozen test split. Reviewer IDs alone do not establish expert status; eligibility also requires explicit qualification, independence and conflict-of-interest disclosure attestations. Third-reviewer decisions must be from a distinct attested reviewer. The application records user-supplied attestations but does not authenticate identities or independently verify credentials.
+
+
+## Final benchmark trust boundary — 2026-12-11
+
+The scientific evaluator no longer relies on user-supplied evidence-valid booleans. It checks each case's evidence ID, exact quotation, source hash and page against source passage records. Scientific acceptance requires complete DOI-held-out, adjudication, reviewer-attestation, agreement and calibration gates. Reviewer attestations are declarations and do not authenticate the identity or qualifications of reviewers.
+
+
+## Source attribution hardening — 2026-12-11
+
+The real-paper benchmark path checks source DOI equality against the case DOI before source-grounding acceptance. This prevents evidence from a different paper from being substituted while retaining a valid-looking quote/hash. PDF claims without DOI remain tied to the uploaded document hash.
+
+
+## Test harness integrity note — 2026-12-11
+
+The Python 3.11/3.12 collection failure was caused by a test importing a non-existent function name. The production module exports `verify_reproducibility_manifest`; the test now imports that exact function. No retry was made on the deterministic failure; the branch was corrected and a fresh run triggered. Prior-head test results must not be used for the repaired SHA.
+
+
+## Gatekeeper policy guardrail confirmation — 2026-12-11
+
+The observed Python 3.13 failures confirm the intended guardrail: a Gatekeeper status without all three explicit boolean flags is pending, not eligible. The tests were corrected to represent complete hedged/negated assessments. Production fail-closed policy was not weakened. Benchmark examples now show the required DOI-to-source evidence relationship.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

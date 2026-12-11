@@ -1,0 +1,147 @@
+# Formidable Scientific Assurance Framework
+
+**Version:** 1.0  
+**Implementation branch:** `feature/formidable-scientific-assurance-2026-12-11`  
+**Parent candidate:** `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`  
+**Status:** Software controls implemented; scientific performance remains unvalidated.
+
+## Purpose
+
+Formidable must not turn text extraction, model agreement, retrieval scores or a graph projection into scientific truth. This framework implements seven linked controls around the existing New Research, uploaded-PDF, evidence bundle, causal Gatekeeper and study-synthesis workflows.
+
+## 1. Evidence integrity
+
+- Every claim is checked against a supplied evidence ID and exact quotation.
+- Source hashes and page locators are checked when available.
+- A quote is not accepted when its evidence ID is unknown, source hash mismatches or page locator conflicts.
+- Evidence integrity proves provenance to the supplied bytes/text, not semantic correctness.
+- Abstract-only material remains explicitly scoped as abstract-only. It cannot assert methods, results-table or full-text limitation review.
+
+The existing causal ingestion and evidence-bundle schemas remain canonical; the new assurance policy is an additional deterministic gate, not a parallel extractor.
+
+## 2. Causal discrimination
+
+The policy separates causal/effect labels from association, null, hypothesis, reverse-direction and insufficient labels. It also respects contextual Gatekeeper hedging, negation and reverse-direction flags.
+
+A claim can become **eligible for human scientific review**, never automatically scientifically confirmed. Gatekeeper is a contextual model review, not independent expert validation. No single evidence-tier or study-quality score is used as a universal causal strength metric.
+
+Causal inference from observational data requires explicit estimands and assumptions; adjustment methods do not remove confounding automatically. See Hoffman et al. (2024/2025) and the 2025 observational causal inference primer.
+
+## 3. Cross-study reasoning
+
+Before comparing findings, Formidable records and aligns:
+- estimand;
+- population;
+- exposure/intervention;
+- comparator;
+- outcome;
+- outcome measurement;
+- timeframe;
+- analysis method.
+
+Unknown fields remain unknown. Material differences block a direct-conflict label. Shared cohort IDs indicate dependence; distinct IDs are only a recorded independence signal, not proof that samples do not overlap. Existing study-level synthesis retains within-study disagreement and never treats passages as independent studies.
+
+Pairwise confidence-interval checks remain explicitly approximate and are not a formal meta-analysis. A difference in statistical significance is not itself a difference in effects.
+
+## 4. Abstention and decision transparency
+
+The deterministic policy emits explicit abstention states for:
+- association;
+- null finding;
+- hypothesis;
+- hedged claim;
+- negated claim;
+- reverse direction;
+- pending Gatekeeper;
+- insufficient context;
+- invalid provenance;
+- abstract-only scope.
+
+The policy never fabricates a scientific verdict. It explains the reason and preserves source references. The causal graph is a provenance-preserving projection, not causal discovery or proof.
+
+## 5. Reproducibility
+
+A content-addressed manifest captures:
+- research question and ordered paper identities;
+- abstract/document and passage hashes;
+- evidence IDs, page and section locators;
+- model/provider identifiers (without credentials);
+- prompt hashes;
+- analysis parameters;
+- software versions, code revision and random seed when supplied.
+
+The manifest hash is deterministic over inputs and configuration. Generated time is retained for audit but excluded from the content hash. The manifest documents replay conditions; it cannot guarantee bit-identical output from mutable hosted models or providers.
+
+## 6. Autonomous engineering
+
+The current CI suite remains responsible for focused causal and debugger tests, Python 3.11/3.12/3.13 regression, Streamlit integration, browser E2E, static/security checks and package/wheel smoke. The synthetic failure class is non-retryable and non-repairable.
+
+The workflow responder is active for its configured source workflow only. Scheduled QA and event-triggered QA are software controls; they do not replace human approval before merge/deploy. Optional repair-agent execution is separately gated by configuration and credentials.
+
+## 7. Independent scientific benchmarking
+
+The new benchmark controls provide:
+- deterministic DOI-grouped train/development/test split assignments;
+- a DOI leakage audit;
+- independent reviewer-label aggregation;
+- unresolved-disagreement tracking and third-reviewer adjudication;
+- Cohen's kappa when the data contain exactly two paired reviewers;
+- per-class precision/recall/F1, macro-F1, accuracy and confusion matrix;
+- false causal-upgrade rate, grounding error rates and optional Brier/ECE calibration.
+
+Metrics are computed only from rows explicitly marked adjudicated. Synthetic fixtures remain tagged as synthetic and cannot be reported as scientific accuracy. Confidence calibration is omitted unless a consistently interpreted probability is supplied.
+
+The held-out test set must be frozen before tuning. Numeric scientific thresholds are set after a blinded pilot establishes class prevalence and reviewer agreement, not tuned on the final test set. At least two independent, appropriately qualified reviewers should label each real-paper case; disagreements require documented adjudication.
+
+## Literature and standards informing the design
+
+1. **Cochrane Handbook, Chapter 14 — Completing Summary of Findings tables and grading certainty.** Requires transparent, outcome-specific certainty judgements and documents risk of bias, inconsistency, indirectness, imprecision and publication bias.  
+   https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-14
+2. **WHO, Guidance on evidence generation on new regimens for tuberculosis treatment (2025), GRADE discussion.** Describes certainty domains and risk-of-bias considerations, including confounding, selection, missing data, outcome measurement and selective reporting.  
+   https://tbksp.who.int/sites/default/files/2025-04/9789240103627-eng.pdf
+3. **ROBINS-I.** A design-specific framework for risk of bias in non-randomized studies of interventions; not a universal score for every study type.  
+   https://www.bmj.com/content/355/bmj.i4919
+4. **Cochrane RoB 2.** Risk-of-bias assessment for randomized trials.  
+   https://www.cochrane.org/learn/courses-and-resources/cochrane-methodology/risk-bias/about-risk-bias-2-rob-2
+5. **Hoffman et al. (2024; published in volume 25, 2025), A step-by-step guide to causal study design using real-world data.** Emphasizes causal question/estimand, directed acyclic graphs, bias, design, analysis and robustness.  
+   https://link.springer.com/article/10.1007/s10742-024-00333-6
+6. **Conducting descriptive epidemiology and causal inference studies using observational data: a 10-point primer (2025).** Highlights explicit assumptions, exchangeability, confounding and target-trial concepts.  
+   https://pmc.ncbi.nlm.nih.gov/articles/PMC12009273/
+7. **Data extraction and comparison for complex systematic reviews (2023).** Recommends independent extraction, frequent discrepancy comparison and documented adjudication.  
+   https://link.springer.com/article/10.1186/s13643-023-02322-1
+8. **Core GRADE 4 (2025).** Explains risk-of-bias and certainty judgements for non-randomized studies and why residual confounding matters.  
+   https://www.bmj.com/content/389/bmj-2024-083864
+
+## Acceptance boundaries
+
+### Software acceptance
+- Unit tests for evidence integrity, hash/locator mismatch, policy abstention, reviewer agreement, DOI leakage, appraisal validation, synthesis alignment and manifest tampering.
+- AppTest navigation and manifest/benchmark workflows.
+- Existing exact-head full regression, app, browser, static/security and package gates.
+
+### Scientific acceptance
+- Frozen DOI-held-out real-paper test set.
+- Independent expert adjudication and reviewer-agreement report.
+- Real-paper evidence/citation validation.
+- Per-class accuracy, false causal-upgrade rate, calibration/uncertainty and domain breakdown.
+- Error analysis and documented limitations.
+
+**Current status:** implementation and synthetic/software tests are in progress on the feature branch. No real-paper scientific accuracy claim is made by this document.
+
+
+## Independent reviewer and DOI integrity hardening — 2026-12-11
+
+- DOI-held-out splits reject malformed DOI strings in addition to missing DOI values and audit canonical DOI leakage.
+- Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
+- Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
+- Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
+
+
+## Final scientific acceptance controls — 2026-12-11
+
+Scientific acceptance eligibility now requires a real-adjudicated case set; every DOI in the frozen test split; at least two reviewers with recorded qualification, independence and conflict-of-interest disclosure attestations; a reviewer-agreement report; exact quote/evidence-ID/source-hash/page validation against supplied source passages; and complete confidence values for calibration. Distinct reviewer IDs are not proof of independence or expertise; attestations are recorded declarations, not external identity verification. Multi-reviewer agreement reports pairwise Cohen's kappa/observed agreement where overlap permits.
+
+
+## Source-to-DOI identity binding — 2026-12-11
+
+Benchmark evidence validation now also requires the source passage DOI to match the case DOI. A quote/hash match from a different paper cannot satisfy source-grounding acceptance. The DOI is checked alongside evidence ID, exact quotation, SHA-256 and page locator.

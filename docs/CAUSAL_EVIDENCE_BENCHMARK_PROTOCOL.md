@@ -178,3 +178,34 @@ Compare baseline lexical/semantic retrieval against hybrid retrieval with graph 
 
 ### Scientific review
 At least two independent domain reviewers should adjudicate the real-paper subset, with disagreements resolved by a third reviewer. Report inter-rater agreement and confidence intervals. Freeze thresholds before evaluating the final build.
+
+
+## 9. Executable assurance implementation (2026-12-11)
+
+The application implements the protocol helpers in `src/sycophancy_search/scientific_assurance.py` and exposes them in the Scientific Assurance workspace:
+- `assign_doi_heldout_splits` canonicalizes DOI identities and assigns every record for a DOI to one deterministic split; records without DOI are rejected.
+- `validate_doi_split_leakage` verifies that a canonical DOI does not appear in more than one split.
+- `adjudicate_reviewer_labels` requires at least two distinct reviewer IDs, preserves disagreements, supports a third-reviewer decision and reports Cohen's kappa for two paired reviewers.
+- `evaluate_adjudicated_cases` excludes pending/unadjudicated labels, reports per-class metrics and false causal upgrades, and computes optional Brier/ECE only when probability-like confidence values are supplied.
+- A result is eligible to be labelled a DOI-held-out scientific test result only when every real-adjudicated case has a DOI assigned to the frozen test split and at least two reviewers are recorded. Otherwise it is explicitly a pilot/non-held-out evaluation.
+- The PDF causal workflow now displays deterministic provenance and abstention policy output. It distinguishes full-text availability from human full-text review and does not present model review as independent expert validation.
+
+These controls support an evaluation process; they do not provide a real-paper gold set or prove the system's accuracy. The held-out test set must be frozen before tuning.
+
+
+## Independent reviewer and DOI integrity hardening — 2026-12-11
+
+- DOI-held-out splits reject malformed DOI strings in addition to missing DOI values and audit canonical DOI leakage.
+- Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
+- Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
+- Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
+
+
+## Evidence and reviewer acceptance controls — 2026-12-11
+
+The evaluator now validates each benchmark case's evidence ID, exact quote, SHA-256 and page locator against supplied source passage records. Held-out scientific acceptance requires frozen DOI test membership, complete source grounding, a reviewer adjudication record with two or more attested reviewers, reported reviewer agreement, and complete probability-like confidence values for calibration. If any condition is missing, results remain pilot/non-accepted.
+
+
+## Source identity gate — 2026-12-11
+
+For each DOI-held-out real-paper benchmark case, every supplied source passage must carry the same canonical DOI as the case. Evidence IDs, exact quotations, source SHA-256 and page locators are checked against the passage record. A valid quotation or hash from a different paper is a provenance failure. Reviewer agreement and complete probability-like confidence coverage are required before scientific acceptance eligibility is reported.

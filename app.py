@@ -1,5 +1,5 @@
 from __future__ import annotations
-import sys, json, csv, io, hashlib
+import sys, json, csv, io, hashlib, os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/"src"))
 import streamlit as st
@@ -20,6 +20,8 @@ from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAI
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
+from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal, align_study_contexts)
+from sycophancy_search.causal_ingestion import SYSTEM_PROMPT as CAUSAL_EXTRACTION_PROMPT, GATEKEEPER_SYSTEM_PROMPT
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
@@ -42,7 +44,7 @@ try:
     STORE.migrate_legacy_research_maps()
 except ValueError as exc:
     st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
-NAV=["New Research","Access & Evidence","Evidence Lab","Systematic Review","Projects","Chats","Research Map","Settings"]
+NAV=["New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
 if "page" not in st.session_state: st.session_state.page="New Research"
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
@@ -351,6 +353,39 @@ if page=="New Research":
                     d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
                     e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
                     st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
+                    assurance_pages = []
+                    for page in extracted.get("pages", []):
+                        page_text = str(page.get("text") or "")
+                        if page_text:
+                            page_number = page.get("page")
+                            derived_id = (f"page-{page_number}" if isinstance(page_number, int) and page_number > 0 else
+                                          hashlib.sha256(f"{causal_paper_id}|{page_number}|{page_text}".encode()).hexdigest()[:20])
+                            assurance_pages.append({
+                                **page,
+                                "evidence_id": page.get("evidence_id") or page.get("chunk_id") or derived_id,
+                                "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
+                            })
+                    full_text_available = (
+                        len(assurance_pages) == int(extracted.get("page_count") or 0)
+                        and not extracted.get("ocr_errors")
+                    )
+                    causal_assurance = assess_causal_claims(
+                        causal_result.get("causal_propositions", []), assurance_pages,
+                        full_text_available=full_text_available,
+                        analysis_scope="full_text" if full_text_available else "partial_text",
+                    )
+                    st.markdown("#### Deterministic scientific assurance policy")
+                    st.caption("This checks provenance and eligibility only. A positive result means eligible for human scientific review, not scientifically validated. Full-text availability does not mean a human has reviewed the full paper.")
+                    st.write(f"Eligible for human review: {causal_assurance['eligible_for_human_review']} · Abstained: {causal_assurance['abstained']}")
+                    if causal_assurance.get("claims"):
+                        st.dataframe([{
+                            "Proposition": row["proposition_id"],
+                            "Decision": row["policy"]["decision"],
+                            "Policy status": row["policy"]["status"],
+                            "Provenance": row["provenance"]["reason"],
+                            "Reasons": "; ".join(row["policy"]["reasons"]),
+                        } for row in causal_assurance["claims"]], use_container_width=True, hide_index=True)
+                    st.session_state["causal_assurance_policy"] = causal_assurance
                     causal_graph = causal_result.get("causal_graph") or {}
                     if causal_graph:
                         graph_nodes = causal_graph.get("nodes", [])
@@ -675,6 +710,7 @@ elif page=="Evidence Lab":
         st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity. Unknown cohort identity is not treated as independent.")
         question_type=st.selectbox("Review question type",["intervention_effect","other / not an intervention-effect question"],key="study_appraisal_question_type")
         reviewer_rows=[]
+        alignment_profiles=[]
         for index,study in enumerate(studies):
             label=f"Study {index+1}"
             extraction=study["extraction"]
@@ -689,6 +725,21 @@ elif page=="Evidence Lab":
                 stable_source=str(study.get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
                 study_id=st.text_input(label+" study identity",value=stable_source[:24],key=f"study_synthesis_id_{index}")
                 cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
+                study_meta=extraction.get("study") or {}
+                estimand=st.text_input(label+" estimand",value=str(study_meta.get("estimand") or "unknown"),key=f"study_estimand_{index}")
+                population=st.text_input(label+" population",value=str(study_meta.get("population") or "unknown"),key=f"study_population_{index}")
+                exposure=st.text_input(label+" exposure / intervention",value=str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown"),key=f"study_exposure_{index}")
+                comparator=st.text_input(label+" comparator",value=str(study_meta.get("comparator") or "unknown"),key=f"study_comparator_{index}")
+                outcome=st.text_input(label+" outcome",value=str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown"),key=f"study_outcome_{index}")
+                outcome_measurement=st.text_input(label+" outcome measurement",value=str(study_meta.get("measurement") or "unknown"),key=f"study_outcome_measurement_{index}")
+                timeframe=st.text_input(label+" timeframe",value=str(study_meta.get("timeframe") or "unknown"),key=f"study_timeframe_{index}")
+                analysis_method=st.text_input(label+" analysis method",value=str(study_meta.get("analysis_method") or "unknown"),key=f"study_analysis_method_{index}")
+                alignment_profiles.append({
+                    "estimand": estimand, "population": population, "exposure": exposure,
+                    "comparator": comparator, "outcome": outcome,
+                    "outcome_measurement": outcome_measurement,
+                    "timeframe": timeframe, "analysis_method": analysis_method, "cohort_id": cohort_id,
+                })
                 direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
                 default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
                 finding_text=st.text_area(label+" finding statement",value=default_finding,key=f"study_synthesis_finding_{index}",height=100)
@@ -698,6 +749,22 @@ elif page=="Evidence Lab":
                         finding=finding_text,cohort_id=cohort_id))
                 except ValueError as exc:
                     st.warning(f"{label} is excluded until a validated finding is available: {exc}")
+        if len(alignment_profiles) >= 2:
+            st.markdown("#### Estimand-level study alignment")
+            alignment_rows=[]
+            for left_index in range(len(alignment_profiles)):
+                for right_index in range(left_index+1,len(alignment_profiles)):
+                    alignment=align_study_contexts(alignment_profiles[left_index],alignment_profiles[right_index])
+                    alignment_rows.append({
+                        "Study A": studies[left_index]["file_name"],
+                        "Study B": studies[right_index]["file_name"],
+                        "Alignment": alignment["status"],
+                        "Shared cohort": alignment["independence_status"],
+                        "Unknown fields": ", ".join(alignment["unknown_fields"]),
+                        "Differences": "; ".join(x["field"] for x in alignment["differences"]),
+                    })
+            st.dataframe(alignment_rows,use_container_width=True,hide_index=True)
+            st.caption("A direct comparison requires aligned estimands and adequate context. Distinct cohort IDs do not prove sample independence; missing fields prevent a confident comparability claim.")
         if st.button("Run conservative study-level synthesis",key="run_study_level_synthesis",disabled=len(reviewer_rows)<2):
             try:
                 st.session_state["evidence_lab_study_synthesis"]=synthesize_study_findings(reviewer_rows)
@@ -798,6 +865,211 @@ elif page=="Evidence Lab":
             STORE.add_artifact(save_claim_pid,"claim_assessment",assessment.get("claim","Claim assessment"),assessment,
                 source_refs=assessment.get("evidence_ids",[]))
             st.success("Claim assessment saved to the project.")
+
+elif page=="Scientific Assurance":
+    st.title("Scientific Assurance")
+    st.caption("Reproducibility, evidence integrity, independent reviewer adjudication and DOI-held-out scientific evaluation.")
+    st.warning("Software checks and model Gatekeeper review are not independent scientific validation. Only real-paper cases adjudicated by qualified independent reviewers can support scientific accuracy claims.")
+
+    with st.expander("1. Build a reproducibility manifest", expanded=True):
+        last_result = st.session_state.get("last_result") or {}
+        current_papers = last_result.get("papers", [])
+        evidence_rows = []
+        source_documents = []
+        paper_extraction = st.session_state.get("paper_extraction") or {}
+        if paper_extraction:
+            source_documents.append({
+                "file_name": paper_extraction.get("file_name"),
+                "file_sha256": paper_extraction.get("file_sha256"),
+                "access_scope": "uploaded_pdf_full_text_extraction",
+            })
+            for page in paper_extraction.get("pages", []):
+                page_text = str(page.get("text") or "")
+                if page_text:
+                    evidence_rows.append({
+                        "evidence_id": page.get("evidence_id") or f"page-{page.get('page')}",
+                        "paper_id": paper_extraction.get("file_sha256") or paper_extraction.get("file_name"),
+                        "text": page_text, "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
+                        "page": page.get("page"), "section": page.get("section"),
+                    })
+        lab_studies = st.session_state.get("evidence_lab_studies", [])
+        for study in lab_studies:
+            source_documents.append({
+                "file_name": study.get("file_name"), "file_sha256": study.get("file_sha256"),
+                "access_scope": "uploaded_pdf_evidence_lab",
+            })
+            for chunk in study.get("chunks", []):
+                evidence_rows.append({
+                    "evidence_id": chunk.get("evidence_id") or chunk.get("chunk_id"),
+                    "paper_id": study.get("file_sha256") or study.get("file_name"),
+                    "text": chunk.get("text") or chunk.get("quote") or "",
+                    "page": chunk.get("page"), "section": chunk.get("section"),
+                })
+        st.write(f"Current session inputs: {len(current_papers)} search records · {len(source_documents)} uploaded documents · {len(evidence_rows)} source passages.")
+        if st.button("Create content-addressed manifest", key="create_scientific_manifest",
+                     disabled=not (current_papers or source_documents)):
+            try:
+                manifest = build_reproducibility_manifest(
+                    research_question=st.session_state.get("last_query") or "Uploaded-paper evidence review",
+                    papers=current_papers, evidence_rows=evidence_rows,
+                    source_documents=source_documents,
+                    model={"provider": "configured OpenAI-compatible adapter",
+                           "model": next((claim.get("extraction_model") for claim in
+                               (st.session_state.get("causal_ingestion_result") or {}).get("causal_propositions", [])
+                               if claim.get("extraction_model")), "not_recorded")},
+                    prompts={"causal_extraction": CAUSAL_EXTRACTION_PROMPT,
+                             "contextual_gatekeeper": GATEKEEPER_SYSTEM_PROMPT},
+                    parameters={"source_passage_count": len(evidence_rows),
+                                "paper_count": len(current_papers),
+                                "analysis_mode": "uploaded_pdf_and_or_scholarly_search"},
+                    software_versions={"python": sys.version.split()[0], "streamlit": st.__version__,
+                                        "application": "Formidable Research Workspace"},
+                    code_revision=os.environ.get("GITHUB_SHA"),
+                )
+                st.session_state["scientific_assurance_manifest"] = manifest
+            except Exception as exc:
+                st.error(f"Manifest generation failed: {type(exc).__name__}: {exc}")
+        manifest = st.session_state.get("scientific_assurance_manifest")
+        if manifest:
+            check = verify_reproducibility_manifest(manifest)
+            st.metric("Manifest SHA-256", manifest["manifest_sha256"])
+            st.caption("Integrity verification: " + check["reason"])
+            st.json({"schema_version": manifest["schema_version"],
+                     "papers": len(manifest["papers"]), "source_documents": len(manifest["source_documents"]),
+                     "evidence_passages": len(manifest["evidence"]),
+                     "prompt_sha256": manifest["prompt_sha256"], "model": manifest["model"],
+                     "code_revision": manifest["code_revision"]})
+            st.download_button("Download reproducibility manifest",
+                json.dumps(manifest, ensure_ascii=False, indent=2), file_name="formidable-reproducibility-manifest.json",
+                mime="application/json")
+            manifest_pid = project_picker("Save manifest to project")
+            if st.button("Persist manifest in project", key="persist_scientific_manifest", disabled=not manifest_pid):
+                STORE.add_artifact(manifest_pid, "scientific_reproducibility_manifest",
+                                   "Scientific reproducibility manifest", manifest,
+                                   source_refs=[x.get("identity") for x in manifest.get("source_documents", [])])
+                st.success("Manifest saved as a project artifact.")
+
+    with st.expander("2. DOI-held-out dataset split", expanded=False):
+        st.caption("All records sharing a DOI are assigned to the same split. Records without DOI are excluded from this DOI-held-out evaluation.")
+        split_json = st.text_area("Paper records as JSON", key="assurance_split_records",
+            placeholder='[{"doi":"10.1000/example-a","title":"Paper A"},{"doi":"10.1000/example-b","title":"Paper B"}]', height=130)
+        split_salt = st.text_input("Split salt / frozen protocol ID", value="formidable-doi-split-v1", key="assurance_split_salt")
+        if st.button("Assign DOI-held-out splits", key="run_doi_split", disabled=not split_json.strip()):
+            try:
+                records = json.loads(split_json)
+                if not isinstance(records, list):
+                    raise ValueError("Input must be a JSON array of paper records.")
+                st.session_state["assurance_doi_split"] = assign_doi_heldout_splits(records, salt=split_salt)
+            except Exception as exc:
+                st.error(f"DOI split failed: {type(exc).__name__}: {exc}")
+        split = st.session_state.get("assurance_doi_split")
+        if split:
+            st.write("DOI leakage audit:", split["leakage_audit"])
+            st.dataframe([{"DOI": doi, "Split": name} for doi, name in split["assignments"].items()],
+                         use_container_width=True, hide_index=True)
+            st.caption(f"Rejected records without DOI: {len(split['rejected_records'])}. Freeze the split salt and manifest before model tuning.")
+            st.download_button("Download DOI split manifest", json.dumps(split, indent=2),
+                               file_name="doi-heldout-split.json", mime="application/json")
+
+    with st.expander("3. Independent reviewer adjudication", expanded=False):
+        st.caption("Provide blinded labels from at least two distinct reviewers per case. Disagreements remain unresolved unless a third-reviewer adjudication is supplied.")
+        review_json = st.text_area("Reviewer labels as JSON", key="assurance_reviewer_labels",
+            placeholder='[{"case_id":"C1","reviewer_id":"R1","label":"association","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true},{"case_id":"C1","reviewer_id":"R2","label":"association","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true}]', height=130)
+        adjudication_json = st.text_area("Third-reviewer adjudications (optional JSON object)", key="assurance_third_reviewer",
+            placeholder='{"C2":{"label":"direct_causal","reviewer_id":"R3","qualified_expert":true,"independence_attested":true,"conflict_of_interest_declared":true}}', height=80)
+        if st.button("Adjudicate reviewer labels", key="run_reviewer_adjudication", disabled=not review_json.strip()):
+            try:
+                reviews = json.loads(review_json)
+                adjudications = json.loads(adjudication_json) if adjudication_json.strip() else {}
+                if not isinstance(reviews, list) or not isinstance(adjudications, dict):
+                    raise ValueError("Reviewer labels must be an array and third-reviewer decisions an object.")
+                st.session_state["assurance_adjudication"] = adjudicate_reviewer_labels(reviews, adjudications=adjudications)
+            except Exception as exc:
+                st.error(f"Reviewer adjudication failed: {type(exc).__name__}: {exc}")
+        adjudication = st.session_state.get("assurance_adjudication")
+        if adjudication:
+            st.metric("Adjudicated cases", len(adjudication["adjudicated"]))
+            st.write("Reviewer agreement:", adjudication["reviewer_agreement"])
+            if adjudication["unresolved"]:
+                st.warning("Unresolved cases require adjudication.")
+                st.json(adjudication["unresolved"])
+            st.download_button("Download adjudication record", json.dumps(adjudication, indent=2),
+                               file_name="independent-review-adjudication.json", mime="application/json")
+
+    with st.expander("5. Validate a domain-specific study appraisal", expanded=False):
+        st.caption("Record design-specific, evidence-backed domain judgements. This validator deliberately does not calculate a universal study-quality score.")
+        appraisal_json = st.text_area("Reviewer appraisal as JSON", key="assurance_study_appraisal",
+            placeholder='{"reviewer_id":"R1","framework":"ROBINS-I","domains":{"confounding":{"risk":"serious","rationale":"Baseline imbalance remains","evidence_ids":["page-3"]}}}', height=130)
+        if st.button("Validate study appraisal", key="validate_study_appraisal", disabled=not appraisal_json.strip()):
+            try:
+                appraisal = json.loads(appraisal_json)
+                st.session_state["assurance_appraisal_result"] = validate_study_appraisal(appraisal)
+            except Exception as exc:
+                st.error(f"Appraisal validation failed: {type(exc).__name__}: {exc}")
+        appraisal_result = st.session_state.get("assurance_appraisal_result")
+        if appraisal_result:
+            st.write("Valid:", appraisal_result["valid"])
+            st.write("Errors:", appraisal_result["errors"])
+            st.caption(appraisal_result.get("interpretation", ""))
+            st.json(appraisal_result.get("domains", {}))
+            st.download_button("Download validated appraisal", json.dumps(appraisal_result, indent=2),
+                               file_name="study-appraisal-record.json", mime="application/json")
+
+    with st.expander("4. Evaluate adjudicated scientific cases", expanded=False):
+        st.caption("Metrics are computed only for cases explicitly marked adjudicated. Tag real adjudicated cases separately from synthetic software fixtures.")
+        cases_json = st.text_area("Adjudicated benchmark cases as JSON", key="assurance_benchmark_cases",
+            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","dataset_type":"real_adjudicated","evidence_id":"E1","exact_quote":"paste exact quote from this paper","source_sha256":"replace-with-64-hex-source-hash","page":4,"full_text_available":true,"confidence":0.85}]',
+            height=150)
+        split_manifest_json = st.text_area("Frozen DOI split manifest (required for held-out scientific test scope)", key="assurance_benchmark_split",
+            placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
+        reviewer_record_json = st.text_area("Independent reviewer adjudication record (required for scientific acceptance)", key="assurance_benchmark_reviewers",
+            placeholder='Paste the JSON downloaded from the independent reviewer adjudication step.', height=100)
+        evidence_records_json = st.text_area("Source evidence records (required for citation/quote validation)", key="assurance_benchmark_evidence",
+            placeholder='[{"evidence_id":"E1","doi":"10.1000/example","text":"paste the complete source passage containing the exact quote","source_sha256":"replace-with-64-hex-source-hash","page":4,"section":"results"}]', height=120)
+        if st.button("Evaluate scientific benchmark", key="run_scientific_benchmark", disabled=not cases_json.strip()):
+            try:
+                cases = json.loads(cases_json)
+                split_manifest = json.loads(split_manifest_json) if split_manifest_json.strip() else None
+                reviewer_record = json.loads(reviewer_record_json) if reviewer_record_json.strip() else None
+                evidence_records = json.loads(evidence_records_json) if evidence_records_json.strip() else None
+                if not isinstance(cases, list):
+                    raise ValueError("Benchmark input must be a JSON array.")
+                if split_manifest is not None and not isinstance(split_manifest, dict):
+                    raise ValueError("DOI split manifest must be a JSON object.")
+                if reviewer_record is not None and not isinstance(reviewer_record, dict):
+                    raise ValueError("Reviewer adjudication record must be a JSON object.")
+                if evidence_records is not None and not isinstance(evidence_records, list):
+                    raise ValueError("Source evidence records must be a JSON array.")
+                st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(
+                    cases, split_manifest=split_manifest, reviewer_adjudication=reviewer_record,
+                    evidence_records=evidence_records)
+            except Exception as exc:
+                st.error(f"Benchmark evaluation failed: {type(exc).__name__}: {exc}")
+        benchmark_result = st.session_state.get("assurance_benchmark_result")
+        if benchmark_result:
+            if benchmark_result.get("status") == "no_adjudicated_cases":
+                st.warning(benchmark_result["warning"])
+            else:
+                b1, b2, b3 = st.columns(3)
+                b1.metric("Adjudicated cases", benchmark_result["case_count"])
+                b2.metric("Accuracy", f"{benchmark_result['accuracy']:.3f}")
+                b3.metric("Macro F1", f"{benchmark_result['macro_f1']:.3f}")
+                st.metric("False causal upgrade rate", f"{benchmark_result['false_causal_upgrade_rate']:.3f}" if benchmark_result.get("false_causal_upgrade_rate") is not None else "N/A")
+                st.write("Evaluation scope:", benchmark_result.get("evaluation_scope"))
+                st.write("Scientific acceptance eligible:", benchmark_result.get("scientific_acceptance_eligible", False))
+                st.write("Held-out validation:", benchmark_result.get("heldout_test_validation"))
+                st.write("Reviewer agreement reported:", benchmark_result.get("reviewer_agreement_reported", False))
+                st.write("Evidence grounding complete:", benchmark_result.get("grounding_complete", False))
+                st.write("Calibration complete:", benchmark_result.get("calibration_complete", False))
+                st.write("Per-class metrics")
+                st.dataframe([{"Class": label, **values} for label, values in benchmark_result["per_class"].items()],
+                             use_container_width=True, hide_index=True)
+                st.write("Grounding:", benchmark_result["grounding"])
+                if benchmark_result.get("calibration"):
+                    st.write("Calibration:", benchmark_result["calibration"])
+                st.warning("These metrics describe only the supplied adjudicated cases. Do not combine synthetic fixture results with real-paper scientific accuracy.")
+            st.download_button("Download scientific benchmark report", json.dumps(benchmark_result, indent=2),
+                               file_name="scientific-assurance-benchmark.json", mime="application/json")
 
 elif page=="Systematic Review":
     st.title("Systematic Review Workspace")

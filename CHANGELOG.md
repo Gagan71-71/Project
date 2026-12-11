@@ -308,3 +308,71 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Prevented intentional synthetic failures from being retried as infrastructure or dispatched to the optional repair agent.
 - Added regression tests for single-job and multi-job precedence.
 - Exact-head validation is pending.
+
+
+## 2026-12-11 — Scientific assurance layer
+
+- Added content-addressed reproducibility manifests with prompt hashes, model metadata, source/evidence hashes and configuration metadata.
+- Added deterministic provenance validation, causal abstention policy, domain-specific appraisal validation and estimand alignment.
+- Added DOI-grouped held-out split assignment/leakage audit and independent reviewer adjudication helpers.
+- Added adjudicated-only classification, grounding, false causal-upgrade and optional calibration metrics.
+- Added the Scientific Assurance Streamlit page and framework documentation. Exact-head validation pending; scientific accuracy remains unvalidated.
+
+
+## 2026-12-11 — Assurance workflow integration
+
+- Wired deterministic provenance/abstention policy into the uploaded-PDF causal workflow.
+- Distinguished full-text availability from human full-text/limitations review.
+- Added frozen DOI split-manifest validation and a minimum two-reviewer condition for held-out scientific acceptance eligibility.
+- Added domain-specific appraisal validation to the Scientific Assurance workspace.
+
+
+## 2026-12-11 — Assurance integration hardening
+
+- Added mandatory source SHA-256 validation and optional character-offset checks.
+- Made malformed claim objects and incomplete Gatekeeper assessments fail closed.
+- Added claim-level deterministic assurance display to uploaded-PDF causal workflow.
+- Added reviewer-entered estimand-level alignment to Evidence Lab cross-study comparison.
+
+
+## 2026-12-11 — Scientific benchmark integrity
+
+- Reject malformed DOI identifiers before held-out split assignment.
+- Record reviewer qualification, independence and conflict-of-interest disclosure attestations.
+- Require a distinct attested third reviewer to resolve disagreement.
+- Gate scientific acceptance eligibility on complete reviewer attestations for every held-out real-paper case.
+
+
+## 2026-12-11 — Scientific acceptance integrity gates
+
+- Validate benchmark case evidence IDs, exact quotes, SHA-256 and page locators against supplied source records.
+- Require frozen DOI-held-out test membership, real adjudication, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs before scientific acceptance eligibility.
+- Support pairwise reviewer agreement reporting when multiple reviewer pairs overlap.
+
+
+## 2026-12-11 — DOI-bound evidence provenance
+
+- Bind each real-paper benchmark case to source passages carrying the same canonical DOI.
+- Reject evidence with missing or mismatched source DOI even when quote and hash match.
+
+
+## 2026-12-11 — Test harness symbol correction
+
+- Corrected the scientific assurance test import from `validate_reproducibility_manifest` to the implemented `verify_reproducibility_manifest`.
+- Root cause was test collection wiring, not a runtime/application defect.
+- New exact-head full regression pending.
+
+
+## 2026-12-11 — Gatekeeper test fixture correction
+
+- Corrected hedged/negated tests to supply all required Gatekeeper boolean flags.
+- Preserved fail-closed behavior for incomplete Gatekeeper assessments.
+- Corrected benchmark UI examples to include DOI-bound source evidence and case-level evidence fields.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

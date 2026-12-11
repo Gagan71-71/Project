@@ -367,3 +367,61 @@ The debugger and repair workflows live on `main` (workflow_run and dispatch only
 Added a distinct `synthetic_test_failure` class for explicit CI self-test markers and dedicated synthetic fixture paths. It is evaluated before broad network/assertion heuristics, outranks transient infrastructure in aggregate classification, and is excluded from retry/repair allowlists. Regression coverage added for the deliberate assertion, marker-plus-network signature, and mixed synthetic/transient job outcomes.
 
 **Status:** implementation committed to the isolated Formidable repair branch. Exact-head QA is pending; no pass is claimed yet.
+
+
+## Scientific assurance layer — 2026-12-11
+
+Added `src/sycophancy_search/scientific_assurance.py` with:
+- reproducibility manifest construction and tamper verification;
+- exact evidence-ID/quote/source-hash/page-locator validation;
+- causal eligibility/abstention policy that never emits a scientific verdict;
+- domain-by-domain human appraisal validation without an aggregate score;
+- estimand/population/exposure/comparator/outcome/measurement/timeframe/method alignment;
+- deterministic DOI-grouped train/development/test splits and leakage audit;
+- adjudicated-only classification/grounding/calibration metrics;
+- two-reviewer label reconciliation, third-reviewer adjudication and Cohen's kappa.
+
+Added the Scientific Assurance Streamlit page with manifest generation/persistence, DOI split, reviewer adjudication and benchmark evaluation. Added unit and navigation tests. Exact feature-branch CI validation is pending; do not infer a test pass from implementation alone.
+
+
+## Assurance integration refinement — 2026-12-11
+
+Added batch `assess_causal_claims` and wired it into the uploaded-PDF workflow. The UI shows exact evidence provenance, policy decision and abstention reasons. The benchmark evaluator now requires a supplied frozen DOI split manifest and two-reviewer metadata before setting `scientific_acceptance_eligible=true`; absent these, results are explicitly `adjudicated_pilot_not_heldout`. Human full-text review is represented separately from full-text availability.
+
+
+## Final feature-branch integration note — 2026-12-11
+
+Further hardened provenance validation to require a well-formed 64-character source SHA-256 and to validate optional character offsets. Batch policy now fails closed on malformed claim objects and incomplete Gatekeeper flags. Uploaded-PDF causal claims are shown with deterministic provenance/policy results. Evidence Lab includes reviewer-entered estimand-defining context and pairwise alignment output. New exact-head validation is pending on final commit `091711c0010f372b7e958a996e58120c8b397f9b`.
+
+
+## Reviewer and DOI safeguards — 2026-12-11
+
+DOI split generation now rejects malformed identifiers. Reviewer adjudication records per-reviewer qualification, independence and conflict-of-interest disclosure attestations; disagreement resolution requires a distinct attested third reviewer. Benchmark scientific-acceptance eligibility requires those fields for every included case. Exact-head validation pending.
+
+
+## Scientific acceptance implementation refinement — 2026-12-11
+
+The benchmark evaluator now checks case-level evidence IDs, exact quotations, source hashes and page locators against supplied source records. Scientific acceptance eligibility additionally requires frozen DOI test assignment, real adjudicated labels, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs. Multi-reviewer agreement is reported pairwise where reviewers overlap. External verification of reviewer identity remains out of scope.
+
+
+## DOI-linked source validation — 2026-12-11
+
+The benchmark evaluator now verifies source DOI identity against each real-paper case DOI before considering exact quote/hash/page provenance valid. Missing or mismatched source DOI prevents scientific acceptance.
+
+
+## Test harness repair — 2026-12-11
+
+The first Python 3.11 and 3.12 matrix jobs failed at test collection because `tests/test_scientific_assurance.py` imported a non-existent `validate_reproducibility_manifest` symbol. The module's public verifier is `verify_reproducibility_manifest`. Corrected the test import and all call sites in isolated feature commit `643eb317d16e3a5a538b990f7465623982ce1799`. No application regression was indicated. New exact-head validation pending.
+
+
+## Gatekeeper fixture repair — 2026-12-11
+
+Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper flag; production policy requires hedging, negation and reverse-direction flags to be explicit booleans. The fail-closed behavior is correct. Updated hedged/negated fixtures in `5d42c22078118363be640157d123f4c2f3e547a8`; incomplete-flag regression remains. Updated benchmark UI examples to include DOI-bound evidence. Fresh exact-head CI pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.

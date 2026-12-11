@@ -128,3 +128,53 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - CI-owned deliberate self-test fixtures must be classified as `synthetic_test_failure`, not as product defects or transient infrastructure.
 - Synthetic fixture failures are non-retryable and non-repairable; preserve the run evidence for human review.
 - This software-control requirement does not alter scientific acceptance: synthetic tests are not expert validation.
+
+
+## Scientific assurance expansion — 2026-12-11
+
+The integrated Formidable build now includes a seven-part assurance layer: (1) source/evidence integrity checks, (2) deterministic causal-policy abstention, (3) estimand-level study alignment, (4) explicit abstention reasons, (5) content-addressed reproducibility manifests, (6) CI/automation controls, and (7) DOI-held-out independent scientific evaluation support. See `docs/SCIENTIFIC_ASSURANCE_FRAMEWORK.md`.
+
+Scientific outputs remain unconfirmed until independent expert review. Model Gatekeeper review is contextual model review, not expert validation. Abstract-only analysis cannot claim full-text methods/results/limitations review. No universal study-quality score is permitted.
+
+
+## Assurance integration refinement — 2026-12-11
+
+The uploaded-PDF causal workflow now displays deterministic provenance/policy status for each proposition. It distinguishes full-text availability from human full-text review. The Scientific Assurance page accepts a frozen DOI split manifest and only labels evaluation as DOI-held-out when all real-adjudicated cases map to test DOIs and at least two reviewers are recorded.
+
+
+## Final feature-branch integration note — 2026-12-11
+
+The uploaded-PDF causal proposition panel now shows deterministic claim-level evidence integrity and policy abstention. The Evidence Lab adds reviewer-entered estimand, population, exposure, comparator, outcome, measurement, timeframe and analysis-method fields before pairwise alignment. Source hashes are mandatory in the deterministic assurance validator; quote offsets are checked when supplied. Full-text availability is distinct from human review.
+
+
+## Reviewer and DOI safeguards — 2026-12-11
+
+DOI splits reject malformed DOI identifiers. Held-out scientific acceptance requires real-adjudicated cases, frozen test DOI membership, at least two reviewers per case, and explicit qualified-expert, independence and conflict-of-interest disclosure attestations. Disagreement requires a distinct third reviewer with the same attestations. These are recorded declarations, not external credential verification.
+
+
+## Scientific acceptance gating — 2026-12-11
+
+The benchmark gate now requires source-record validation of each evidence ID, quote, SHA-256 and page; frozen DOI test assignment; real-adjudicated labels; two or more attested reviewers; reviewer agreement reporting; and complete confidence coverage for calibration. No missing component can be treated as passed.
+
+
+## Source-to-paper identity — 2026-12-11
+
+Real-paper benchmark grounding must bind each evidence passage to the case DOI, in addition to exact evidence ID, quote, SHA-256 and page locator. Evidence borrowed from a different paper is rejected.
+
+
+## Validation incident — reproducibility verifier import — 2026-12-11
+
+The first full-regression attempt on the assurance candidate exposed a test collection error: the test module imported `validate_reproducibility_manifest`, while the implemented public function is `verify_reproducibility_manifest`. This was a test harness symbol mismatch, not a product runtime defect. The test import was corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. Fresh exact-head CI is pending; prior-head results are not reused.
+
+
+## Gatekeeper fixture validation incident — 2026-12-11
+
+A later Python 3.13 regression run found two test-fixture failures: hedged/negated cases supplied incomplete Gatekeeper flags, while the policy correctly failed closed to `pending_review` unless all three boolean flags were present. Updated the fixtures to include all flags and retained the separate regression proving incomplete assessments remain pending. Test fix commit: `5d42c22078118363be640157d123f4c2f3e547a8`. Benchmark input examples also now show DOI-bound source records and required case evidence fields. Fresh exact-head CI pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.
