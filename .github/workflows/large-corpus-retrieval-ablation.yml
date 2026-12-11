@@ -30,6 +30,8 @@ on:
       - benchmark/run_large_corpus_retrieval_ablation.py
       - benchmark/topic_suite/topic_suite_100_v1.csv
       - tests/test_large_corpus_retrieval_ablation.py
+      - benchmark/score_large_corpus_adjudication.py
+      - tests/test_large_corpus_adjudication_scoring.py
 
 permissions:
   contents: read
@@ -102,17 +104,19 @@ jobs:
 
       - name: Compile benchmark and application sources
         timeout-minutes: 5
-        run: python -m compileall -q benchmark/run_large_corpus_retrieval_ablation.py src/sycophancy_search
+        run: python -m compileall -q benchmark/run_large_corpus_retrieval_ablation.py benchmark/score_large_corpus_adjudication.py src/sycophancy_search
 
       - name: Run paired-ablation unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py
 
       - name: Restore Hugging Face model cache
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: /home/runner/.cache/huggingface
-          key: hf-models-${{ runner.os }}-${{ hashFiles('benchmark/run_large_corpus_retrieval_ablation.py') }}
+          # Keyed on the model set, not the benchmark file, so code edits do not
+          # force ~2 GB of re-downloads through the home proxy. Bump on model change.
+          key: hf-models-${{ runner.os }}-v1-minilm-l6-bge-base-e5-base-msmarco-l6-bge-reranker-base
 
       # ---- 2. Join the tailnet as an ephemeral tag:ci node.
       - name: Join the private Tailscale network
