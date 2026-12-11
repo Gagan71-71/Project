@@ -196,11 +196,13 @@ def validate_claim_provenance(
     is_abstract = scope in {"abstract", "abstract_only", "abstract-only"} or str(source.get("section") or "").casefold() == "abstract"
     if is_abstract:
         return {"valid": True, "reason": "quote_valid_abstract_only", "evidence_id": evidence_id,
-                "full_text_reviewed": False, "limitations_reviewed": False,
+                "full_text_available": False, "full_text_reviewed": bool(claim.get("full_text_reviewed_by_reviewer") is True),
+                "limitations_reviewed": bool(claim.get("limitations_reviewed_by_reviewer") is True),
                 "scope_warning": "Abstract-only evidence; methods, results tables and full-text limitations were not reviewed."}
     return {"valid": True, "reason": "quote_valid", "evidence_id": evidence_id,
-            "full_text_reviewed": bool(full_text_available),
-            "limitations_reviewed": bool(full_text_available and claim.get("limitations_evidence_ids"))}
+            "full_text_available": bool(full_text_available),
+            "full_text_reviewed": bool(claim.get("full_text_reviewed_by_reviewer") is True),
+            "limitations_reviewed": bool(claim.get("limitations_reviewed_by_reviewer") is True)}
 
 
 def assess_causal_claims(
@@ -270,7 +272,7 @@ def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]
         reasons.append("hypothesis_is_not_an_established_effect")
     elif relation not in CAUSAL_LABELS | NON_CAUSAL_LABELS:
         reasons.append("unknown_relationship_type")
-    if not provenance.get("full_text_reviewed"):
+    if not provenance.get("full_text_available"):
         reasons.append("abstract_only_or_full_text_context_missing")
     if gatekeeper != "model_adjudicated_not_expert_validated":
         status = "pending_review"
@@ -284,7 +286,7 @@ def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]
         status = "association"
     elif relation == "hypothesis_speculation":
         status = "hypothesis"
-    elif not provenance.get("full_text_reviewed"):
+    elif not provenance.get("full_text_available"):
         status = "abstract_only_scope" if provenance.get("scope_warning") else "insufficient_context"
     elif relation in CAUSAL_LABELS:
         status = "eligible_for_human_scientific_review"
@@ -295,7 +297,9 @@ def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]
         "status": status, "reasons": reasons,
         "scientific_verdict": None,
         "gatekeeper_role": "contextual_model_review_not_independent_expert_validation",
-        "full_text_reviewed": bool(provenance.get("full_text_reviewed")),
+        "full_text_available": bool(provenance.get("full_text_available")),
+        "full_text_reviewed_by_human": bool(provenance.get("full_text_reviewed")),
+        "limitations_reviewed_by_human": bool(provenance.get("limitations_reviewed")),
         "limitations_reviewed": bool(provenance.get("limitations_reviewed")),
     }
 
