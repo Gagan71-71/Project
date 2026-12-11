@@ -264,7 +264,8 @@ def test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois():
          "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
         {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
-         "doi": "10.1000/b", "reviewer_count": 2},
+         "doi": "10.1000/b", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+         "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
     ]
     split = {"assignments": {"10.1000/a": "test", "10.1000/b": "test"}}
     result = evaluate_adjudicated_cases(cases, split_manifest=split)
