@@ -284,3 +284,12 @@ def test_batch_causal_assurance_preserves_human_review_boundary():
     assert result["abstained"] == 1
     assert result["scientific_verdict"] is None
     assert result["claims"][0]["policy"]["gatekeeper_role"] == "contextual_model_review_not_independent_expert_validation"
+
+
+def test_model_gatekeeper_status_without_required_flags_cannot_be_eligible():
+    provenance = validate_claim_provenance(claim(), {"page-4": source()}, full_text_available=True)
+    result = assess_causal_claim_policy(
+        claim(gatekeeper_assessment={}), provenance
+    )
+    assert result["decision"] == "abstain"
+    assert result["status"] == "pending_review"
