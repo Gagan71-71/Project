@@ -8,7 +8,7 @@ def record(**updates):
         "h_index":42,"fwci":1.4,"p_value":.021,"effect_estimate":.72,
         "confidence_interval_lower":.61,"confidence_interval_upper":.85,
         "retraction_status":"not_retracted","retraction_verified":True,
-        "retraction_source":"https://example.org/status","risk_of_bias_framework":"RoB 2",
+        "retraction_source":"https://example.org/status","retraction_checked_at":"2026-12-11T00:00:00Z",\n        "retraction_source_doi":"10.1234/example","risk_of_bias_framework":"RoB 2",
         "risk_of_bias":{"randomization":"low","missing_data":"some_concerns"},"preregistered":True}
     row.update(updates)
     return row
@@ -34,10 +34,16 @@ def test_invalid_counts_and_interval_fail_closed():
     assert "analysed_sample_exceeds_total" in build_evidence_integrity_profile(record(sample_size_analysed=800))["errors"]
     assert "confidence_interval_bounds_invalid_or_incomplete" in build_evidence_integrity_profile(record(confidence_interval_lower=.9,confidence_interval_upper=.8))["errors"]
 
-def test_retraction_needs_verified_source():
+def test_retraction_record_is_only_an_attestation_not_external_verification():
     a=build_evidence_integrity_profile(record(retraction_status="retracted",retraction_verified=False,retraction_source=None))
-    b=build_evidence_integrity_profile(record(retraction_status="retracted",retraction_verified=True,retraction_source="https://publisher.example/retraction"))
-    assert not a["postpublication_status"]["hard_stop"] and b["postpublication_status"]["hard_stop"]
+    b=build_evidence_integrity_profile(record(retraction_status="retracted",retraction_verified=True,
+        retraction_source="https://publisher.example/retraction",retraction_source_doi="10.1234/example",
+        retraction_checked_at="2026-12-11T00:00:00Z"))
+    assert not a["postpublication_status"]["source_record_complete"]
+    assert b["postpublication_status"]["source_record_complete"]
+    assert b["postpublication_status"]["source_attestation"]=="input_claim_not_independently_verified"
+    assert b["postpublication_status"]["positive_evidence_inclusion_block_candidate"]
+    assert b["postpublication_status"]["automatic_exclusion"] is False
 
 def test_unknown_retraction_is_not_clean_status():
     p=build_evidence_integrity_profile(record(retraction_status="unknown",retraction_verified=False,retraction_source=None))
@@ -52,6 +58,15 @@ def test_domain_risk_judgements_are_not_averaged():
     p=build_evidence_integrity_profile(record(risk_of_bias={"confounding":"serious","missing_data":"low"}))
     assert p["risk_of_bias"]["domains"]=={"confounding":"serious","missing_data":"low"}
     assert "overall_score" not in p["risk_of_bias"]
+
+def test_retraction_source_doi_mismatch_does_not_create_attestation():
+    p=build_evidence_integrity_profile(record(retraction_status="retracted",retraction_verified=True,
+        retraction_source="https://publisher.example/retraction",retraction_source_doi="10.9999/wrong"))
+    assert not p["postpublication_status"]["source_record_complete"]
+
+def test_unhashable_risk_level_is_rejected_without_exception():
+    p=build_evidence_integrity_profile(record(risk_of_bias={"domain": ["low"]}))
+    assert "invalid_risk_of_bias_domains:domain" in p["errors"]
 
 def test_cluster_design_requires_effective_sample_context():
     p=build_evidence_integrity_profile(record(study_design="cluster_randomized_trial",effective_sample_size=None))
