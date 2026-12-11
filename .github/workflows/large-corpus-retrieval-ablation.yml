@@ -5,22 +5,31 @@ name: Large-corpus real retrieval model ablation
 # HTTPS_PROXY + https_proxy and HTTP_PROXY + http_proxy in one env block were
 # duplicate keys. That invalidates the whole file, and GitHub then records a
 # failed run with no jobs on every push. Keep exactly one spelling per variable.
-# `actionlint` catches this; plain YAML parsers do not.
+# `actionlint` (Workflow lint workflow) catches this; plain YAML parsers do not.
+#
+# Runtime: about 340 s per topic for all 10 rankers on a hosted runner (run
+# 48864215563), so 100 topics exceed GitHub's 6-hour job limit. Topics are
+# split into disjoint shards; every topic is still retrieved once and shared by
+# all rankers, then shards are merged with consistency checks.
 
 on:
   workflow_dispatch:
     inputs:
       topic_limit:
-        description: "Topics to run (1-100)"
+        description: "Topics to run, from the start of the frozen suite (1-100)"
         default: "100"
         required: true
       per_provider:
-        description: "Records per provider per topic (>=10)"
+        description: "Records per provider per topic (10-200)"
         default: "100"
+        required: true
+      shards:
+        description: "Parallel shards (1-10); ~20 topics per shard fits the time limit"
+        default: "5"
         required: true
   # Trusted branch only (push requires write access; no pull_request trigger,
   # so secrets are never exposed to fork/untrusted code). A push runs a short
-  # 5-topic end-to-end check; the full 100-topic study runs via manual dispatch.
+  # 5-topic end-to-end check; the full study runs via manual dispatch.
   push:
     branches:
       - fix/tailscale-egress-proxy-benchmark-2026-12-11
@@ -28,10 +37,12 @@ on:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
       - benchmark/run_large_corpus_retrieval_ablation.py
+      - benchmark/merge_large_corpus_shards.py
+      - benchmark/score_large_corpus_adjudication.py
       - benchmark/topic_suite/topic_suite_100_v1.csv
       - tests/test_large_corpus_retrieval_ablation.py
-      - benchmark/score_large_corpus_adjudication.py
       - tests/test_large_corpus_adjudication_scoring.py
+      - tests/test_large_corpus_shard_merge.py
 
 permissions:
   contents: read
@@ -44,18 +55,152 @@ env:
   MAC_TAILSCALE_IP: 100.115.174.34
   PROXY_PORT: "3128"
   RESULTS_DIR: large-corpus-results
-  # TEMPORARY "warn": run 48863585356 showed the current TAILSCALE_AUTHKEY is
-  # not a tag:ci key (runner joined untagged, acting as the key owner). Squid
-  # allow/deny checks remain blocking. Set to "enforce" once the secret holds
-  # an ephemeral, pre-approved auth key tagged tag:ci.
+  HF_HOME: /home/runner/.cache/huggingface
+  # Keyed on the model set, not the benchmark file, so code edits do not force
+  # ~2 GB of re-downloads through the home proxy. Bump on any model change.
+  HF_CACHE_KEY: hf-models-v1-minilm-l6-bge-base-e5-base-msmarco-l6-bge-reranker-base
+  # TEMPORARY "warn": runs 48863585356 and 48864215563 showed the current
+  # TAILSCALE_AUTHKEY is not a tag:ci key (runner joins untagged and acts as
+  # the key owner). Squid allow/deny checks remain blocking. Set to "enforce"
+  # once the secret holds an ephemeral, pre-approved auth key tagged tag:ci.
   TAILNET_IDENTITY_GATE: warn
 
 jobs:
-  paired-real-corpus-ablation:
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      limit: ${{ steps.plan.outputs.limit }}
+      per_provider: ${{ steps.plan.outputs.per_provider }}
+    steps:
+      - name: Plan topic shards
+        id: plan
+        env:
+          IN_LIMIT: ${{ github.event.inputs.topic_limit }}
+          IN_PER_PROVIDER: ${{ github.event.inputs.per_provider }}
+          IN_SHARDS: ${{ github.event.inputs.shards }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"
+          else
+            limit=5; per=100; shards=1
+          fi
+          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le 100 ]] || { echo "::error::topic_limit must be 1-100"; exit 1; }
+          [[ "$per" =~ ^[0-9]+$ && "$per" -ge 10 && "$per" -le 200 ]] || { echo "::error::per_provider must be 10-200"; exit 1; }
+          [[ "$shards" =~ ^[0-9]+$ && "$shards" -ge 1 && "$shards" -le 10 ]] || { echo "::error::shards must be 1-10"; exit 1; }
+          if (( shards > limit )); then shards=$limit; fi
+          matrix="$(python3 - "$limit" "$shards" <<'PY'
+          import json, sys
+          limit, shards = int(sys.argv[1]), int(sys.argv[2])
+          base, extra = divmod(limit, shards)
+          out, offset = [], 0
+          for i in range(shards):
+              size = base + (1 if i < extra else 0)
+              out.append({"index": i + 1, "offset": offset, "limit": size})
+              offset += size
+          print(json.dumps({"include": out}))
+          PY
+          )"
+          {
+            echo "matrix=$matrix"
+            echo "limit=$limit"
+            echo "per_provider=$per"
+          } >> "$GITHUB_OUTPUT"
+          echo "Plan: event=$GITHUB_EVENT_NAME topics=$limit per_provider=$per shards=$matrix"
+
+  prepare-models:
+    # Downloads every model once, through Squid, after the security gate, and
+    # caches them so shards run offline with identical revisions.
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Restore Hugging Face model cache
+        id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ env.HF_CACHE_KEY }}
+          restore-keys: hf-models-
+
+      - name: Set up Python
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install model dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 25
+        run: |
+          python -m pip install --retries 5 --timeout 60 --upgrade pip
+          python -m pip install --retries 5 --timeout 60 --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install --retries 5 --timeout 60 -e ".[semantic]"
+
+      - name: Join the private Tailscale network
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 6
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-models
+          ping: ${{ env.MAC_TAILSCALE_IP }}
+          timeout: 2m
+          retry: "3"
+
+      - name: Verify Tailscale path and Squid allow/deny policy
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          IDENTITY_GATE: ${{ env.TAILNET_IDENTITY_GATE }}
+        run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification-models.json"
+
+      - name: Download models through Squid
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 60
+        env:
+          HTTPS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          NO_PROXY: localhost,127.0.0.1
+          HF_HUB_DOWNLOAD_TIMEOUT: "120"
+          HF_HUB_ETAG_TIMEOUT: "60"
+        run: |
+          python - <<'PY'
+          import importlib.util, json
+          spec = importlib.util.spec_from_file_location("bench", "benchmark/run_large_corpus_retrieval_ablation.py")
+          bench = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(bench)
+          _, _, status = bench.load_models()
+          print(json.dumps(status, indent=2))
+          failed = [k for g in status.values() for k, v in g.items() if v["status"] != "loaded"]
+          if failed:
+              raise SystemExit(f"Model download failed: {failed}")
+          PY
+
+      - name: Save Hugging Face model cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ env.HF_CACHE_KEY }}
+
+  shard:
+    needs: [plan, prepare-models]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      HF_HOME: /home/runner/.cache/huggingface
       TOKENIZERS_PARALLELISM: "false"
       PYTHONUNBUFFERED: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -73,25 +218,6 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Resolve run parameters
-        id: params
-        env:
-          IN_LIMIT: ${{ github.event.inputs.topic_limit }}
-          IN_PER_PROVIDER: ${{ github.event.inputs.per_provider }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"
-          else
-            limit=5; per=100
-          fi
-          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le 100 ]] || { echo "::error::topic_limit must be 1-100"; exit 1; }
-          [[ "$per" =~ ^[0-9]+$ && "$per" -ge 10 && "$per" -le 200 ]] || { echo "::error::per_provider must be 10-200"; exit 1; }
-          echo "limit=$limit" >> "$GITHUB_OUTPUT"
-          echo "per_provider=$per" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RESULTS_DIR"
-          echo "Run parameters: event=$GITHUB_EVENT_NAME topics=$limit per_provider=$per"
-
       - name: Install CPU PyTorch
         timeout-minutes: 20
         run: |
@@ -104,27 +230,29 @@ jobs:
 
       - name: Compile benchmark and application sources
         timeout-minutes: 5
-        run: python -m compileall -q benchmark/run_large_corpus_retrieval_ablation.py benchmark/score_large_corpus_adjudication.py src/sycophancy_search
+        run: python -m compileall -q benchmark/run_large_corpus_retrieval_ablation.py benchmark/merge_large_corpus_shards.py benchmark/score_large_corpus_adjudication.py src/sycophancy_search
 
-      - name: Run paired-ablation unit tests
+      - name: Run benchmark unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py
 
-      - name: Restore Hugging Face model cache
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+      - name: Restore Hugging Face model cache (exact)
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: /home/runner/.cache/huggingface
-          # Keyed on the model set, not the benchmark file, so code edits do not
-          # force ~2 GB of re-downloads through the home proxy. Bump on model change.
-          key: hf-models-${{ runner.os }}-v1-minilm-l6-bge-base-e5-base-msmarco-l6-bge-reranker-base
+          path: ${{ env.HF_HOME }}
+          key: ${{ env.HF_CACHE_KEY }}
+          fail-on-cache-miss: true
 
-      # ---- 2. Join the tailnet as an ephemeral tag:ci node.
+      - name: Prepare results directory
+        run: mkdir -p "$RESULTS_DIR"
+
+      # ---- 2. Join the tailnet.
       - name: Join the private Tailscale network
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
-          hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-s${{ matrix.index }}
           ping: ${{ env.MAC_TAILSCALE_IP }}
           timeout: 2m
           retry: "3"
@@ -132,7 +260,6 @@ jobs:
       # ---- 3. Security gate. The benchmark does not start unless every
       #         allow/deny check passes (provider outages are reported apart).
       - name: Verify Tailscale path and Squid allow/deny policy
-        id: egress
         timeout-minutes: 10
         env:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
@@ -140,44 +267,71 @@ jobs:
         run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification.json"
 
       # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
-      #         (ambient proxy vars are ignored by the provider client); model
-      #         downloads use HTTPS_PROXY. One spelling per variable only.
-      - name: Run paired real-corpus model comparison
-        timeout-minutes: 270
+      #         (the provider client ignores ambient proxy variables). Models
+      #         load offline from the shared cache: identical revisions in
+      #         every shard and no model traffic during the run.
+      - name: Run paired real-corpus model comparison (shard)
+        timeout-minutes: 300
         env:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
-          HTTPS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
-          NO_PROXY: localhost,127.0.0.1
-          HF_HUB_DOWNLOAD_TIMEOUT: "120"
-          HF_HUB_ETAG_TIMEOUT: "60"
-          LIMIT: ${{ steps.params.outputs.limit }}
-          PER_PROVIDER: ${{ steps.params.outputs.per_provider }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          OFFSET: ${{ matrix.offset }}
+          LIMIT: ${{ matrix.limit }}
+          PER_PROVIDER: ${{ needs.plan.outputs.per_provider }}
         run: |
           set -euo pipefail
           python benchmark/run_large_corpus_retrieval_ablation.py \
+            --topic-offset "$OFFSET" \
             --limit "$LIMIT" \
             --per-provider "$PER_PROVIDER" \
             --pool-per-system 20 \
             --out "$RESULTS_DIR" 2>&1 | tee "$RESULTS_DIR/benchmark-console.log"
 
-      - name: Summarise benchmark report
+      - name: Upload shard results and diagnostics
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shard-${{ matrix.index }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RESULTS_DIR }}/
+          if-no-files-found: warn
+          retention-days: 30
+
+  merge:
+    needs: [plan, shard]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Download shard results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: shard-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: shards
+
+      - name: Merge shards
+        env:
+          EXPECTED: ${{ needs.plan.outputs.limit }}
         run: |
-          report="$(find "$RESULTS_DIR" -mindepth 2 -maxdepth 2 -name report.json -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d" " -f2- || true)"
+          set -euo pipefail
+          mkdir -p merged
+          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" | tee merged/merge-console.log
           {
-            echo "### Benchmark"
-            if [ -n "$report" ]; then
-              jq -r '"- status: \(.status // "completed")\n- topics: \(.topic_count // "?") (with candidates: \(.topics_with_candidates // "?"))\n- provider errors: \(.provider_errors_total // "?")\n- runtime s: \(.runtime_seconds // "?")"' "$report"
-            else
-              echo "- no report.json produced (see earlier step logs)"
-            fi
+            echo "### Merged benchmark"
+            jq -r '"- status: \(.status)\n- topics: \(.topic_count) (missing: \(.missing_topic_count); with candidates: \(.topics_with_candidates))\n- raw provider records: \(.raw_provider_candidate_records); unique: \(.unique_topic_candidate_records)\n- blind pool: \(.blind_pooled_candidate_count)\n- provider errors: \(.provider_errors_total)\n- slowest shard s: \(.max_shard_runtime_seconds)"' merged/report.json
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload rankings, blind adjudication pool and run diagnostics
+      - name: Upload merged results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: large-corpus-real-retrieval-ablation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.RESULTS_DIR }}/
+          path: merged/
           if-no-files-found: warn
           retention-days: 30
