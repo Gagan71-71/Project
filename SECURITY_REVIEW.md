@@ -436,3 +436,8 @@ The scientific evaluator no longer relies on user-supplied evidence-valid boolea
 ## Source attribution hardening — 2026-12-11
 
 The real-paper benchmark path checks source DOI equality against the case DOI before source-grounding acceptance. This prevents evidence from a different paper from being substituted while retaining a valid-looking quote/hash. PDF claims without DOI remain tied to the uploaded document hash.
+
+
+## Test harness integrity note — 2026-12-11
+
+The Python 3.11/3.12 collection failure was caused by a test importing a non-existent function name. The production module exports `verify_reproducibility_manifest`; the test now imports that exact function. No retry was made on the deterministic failure; the branch was corrected and a fresh run triggered. Prior-head test results must not be used for the repaired SHA.
