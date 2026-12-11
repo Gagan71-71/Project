@@ -92,9 +92,9 @@ The Scientific Assurance page now exposes this profile and corpus sample-size su
 
 ## 4. Synthetic validation
 
-The new test file tests/test_evidence_integrity_profile.py includes 16 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
+The new test file tests/test_evidence_integrity_profile.py includes 18 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
 
-Local isolated execution: **16 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
+Local isolated execution: **18 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
 
 ## 5. Remaining gaps (intentionally not claimed as solved)
 
@@ -146,3 +146,8 @@ At combined PR #57 head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request r
 ## Held-out benchmark fixture regression — 2026-12-11
 
 At exact head 9782835bfd90292b82004289273bb0cdfb5d50a4, push run 48731081746, Python 3.13 full regression reported 897 passed, 28 skipped and one failure. The failing test's synthetic claim fixtures omitted section and exact character offsets required by the strict PDF provenance validator. The production validator was correct; the fixtures were repaired in commit 795c44576b60e08b207d7afc4d0e19a43e2c29b9 by adding matching section and quote offsets. No production validation rule was relaxed. New exact-head CI is required; no full matrix pass is claimed. At inspection, static/security, app integration (43 tests), focused causal/Gatekeeper (91 tests), debugger classifier and package/wheel gates had passed; Python 3.11/3.12 and browser E2E were still running.
+
+
+## Question-specific appraisal routing refinement — 2026-12-11
+
+The first framework map assigned ROBINS-E to all cohort and case-control records. Review against the official ROBINS-E scope showed that the currently available full tool is for follow-up cohort studies of exposure effects; case-control variants are not assumed available. The profile now requires question_type for cohort records: exposure_effect → ROBINS-E follow-up cohort variant; intervention_effect → ROBINS-I; absent/other question → no automatic framework recommendation and a warning. Case-control records remain manual tool selection. Two regression tests cover the boundary. Local isolated suite: 18 passed, including the 100-record synthetic invariant loop. This is recommendation routing only, not a full signalling-question appraisal.
