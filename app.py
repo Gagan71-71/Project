@@ -323,6 +323,12 @@ if page=="New Research":
                             st.caption(f"Page {page_number} · {table.get('row_count')} rows · {table.get('column_count')} columns")
                             st.dataframe(table.get("rows", []), use_container_width=True, hide_index=True)
                 st.caption("Page-level evidence chunks are prepared for scientific evidence analysis.")
+                uploaded_pdf_doi = st.text_input(
+                    "Paper DOI (required for causal-review eligibility)",
+                    key=f"causal_pdf_doi_{str(extracted.get('file_sha256') or 'upload')[:24]}",
+                    help=("Enter the DOI identifying this uploaded paper. This is uploader-supplied metadata, "
+                          "not external DOI verification; independent reviewers must confirm it matches the PDF."),
+                )
 
                 # Causal extraction is a separate, provenance-checked pass. It never
                 # upgrades a paper to causal proof and persists only accepted, quoted claims.
@@ -338,6 +344,11 @@ if page=="New Research":
                         causal_result = adjudicate_causal_propositions(
                             causal_client, causal_result, extracted.get("pages", []), paper_id=causal_paper_id
                         )
+                        # Bind every extracted claim to the DOI supplied for this PDF.
+                        # The DOI remains uploader-supplied and must be independently checked by reviewers.
+                        for causal_claim in causal_result.get("causal_propositions", []):
+                            if isinstance(causal_claim, dict):
+                                causal_claim["doi"] = uploaded_pdf_doi.strip()
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
                     except Exception as exc:
@@ -364,6 +375,8 @@ if page=="New Research":
                                 **page,
                                 "evidence_id": page.get("evidence_id") or page.get("chunk_id") or derived_id,
                                 "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
+                                "section": page.get("section") or "unknown",
+                                "doi": uploaded_pdf_doi.strip(),
                             })
                     full_text_available = (
                         len(assurance_pages) == int(extracted.get("page_count") or 0)

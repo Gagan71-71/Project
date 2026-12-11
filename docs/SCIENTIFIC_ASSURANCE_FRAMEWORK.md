@@ -12,7 +12,7 @@ Formidable must not turn text extraction, model agreement, retrieval scores or a
 ## 1. Evidence integrity
 
 - Every claim is checked against a supplied evidence ID and exact quotation.
-- Source hashes and page locators are checked when available.
+- Uploaded-PDF eligibility requires DOI/source identity equality, exact quote, source SHA-256, matching page and section, and character offsets that slice back to the exact quote. Missing or inconsistent locators abstain. The uploader-supplied DOI is not externally verified; independent reviewers must confirm document identity.
 - A quote is not accepted when its evidence ID is unknown, source hash mismatches or page locator conflicts.
 - Evidence integrity proves provenance to the supplied bytes/text, not semantic correctness.
 - Abstract-only material remains explicitly scoped as abstract-only. It cannot assert methods, results-table or full-text limitation review.
@@ -145,3 +145,8 @@ Scientific acceptance eligibility now requires a real-adjudicated case set; ever
 ## Source-to-DOI identity binding — 2026-12-11
 
 Benchmark evidence validation now also requires the source passage DOI to match the case DOI. A quote/hash match from a different paper cannot satisfy source-grounding acceptance. The DOI is checked alongside evidence ID, exact quotation, SHA-256 and page locator.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening
+
+Uploaded-PDF eligibility requires valid, matching DOI identity on claim and source evidence, exact quote and source SHA-256, a matching positive page number, matching non-unknown section, and exact character offsets that slice to the quote. Missing or inconsistent provenance abstains. The uploaded-PDF UI's DOI is uploader-supplied metadata, not external verification; independent reviewers must confirm document identity. Abstract-only analysis remains separately scoped and does not imply page/offset or full-text review. New regressions cover missing/malformed/mismatched DOI, page, section and offsets. Exact-head CI is pending; no pass is claimed.
