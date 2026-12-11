@@ -246,6 +246,7 @@ def test_reviewer_adjudication_requires_two_independent_reviewers_and_surfaces_d
     assert result["unresolved"][0]["reason"] == "fewer_than_two_independent_reviewers"
     assert result["reviewer_agreement"]["paired_case_count"] == 2
     assert result["reviewer_agreement"]["cohen_kappa"] is not None
+    assert result["reviewer_agreement"]["observed_agreement"] == 0.5
 
 
 def test_same_reviewer_cannot_submit_conflicting_labels():
@@ -258,17 +259,27 @@ def test_same_reviewer_cannot_submit_conflicting_labels():
  
 def test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois():
     cases = [
-        {"adjudication_status": "adjudicated", "gold_label": "association",
+        {"case_id": "C1", "adjudication_status": "adjudicated", "gold_label": "association",
          "predicted_label": "association", "dataset_type": "real_adjudicated",
          "doi": "10.1000/a", "reviewer_count": 2, "reviewer_qualification_recorded": True,
          "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
-        {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
+        {"case_id": "C2", "adjudication_status": "adjudicated", "gold_label": "direct_causal",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
          "doi": "10.1000/b", "reviewer_count": 2, "reviewer_qualification_recorded": True,
-         "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
+         "reviewer_independence_attested": True, "conflict_of_interest_declared": True,
+         "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.9},
     ]
     split = {"assignments": {"10.1000/a": "test", "10.1000/b": "test"}}
-    result = evaluate_adjudicated_cases(cases, split_manifest=split)
+    reviewer_record = {
+        "adjudicated": [
+            {"case_id": "C1", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+             "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
+            {"case_id": "C2", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+             "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
+        ],
+        "reviewer_agreement": {"paired_case_count": 2, "observed_agreement": 1.0, "cohen_kappa": 1.0},
+    }
+    result = evaluate_adjudicated_cases(cases, split_manifest=split, reviewer_adjudication=reviewer_record)
     assert result["heldout_test_validation"]["valid"] is True
     assert result["evaluation_scope"] == "doi_heldout_test"
     assert result["scientific_acceptance_eligible"] is True
