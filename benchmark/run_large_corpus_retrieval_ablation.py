@@ -347,6 +347,7 @@ def main() -> None:
             "candidate_pool_sha256": candidate_pool_hash,
             "provider_records_before_merge": retrieval.get("retrieval_counts", {}).get("provider_records_before_merge", 0),
             "provider_errors": retrieval.get("errors", []),
+            "provider_error_count": len(retrieval.get("errors", [])),
             "provider_summary": provider_summary,
             "capability_status": retrieval.get("capability_status", {}),
             "variant_names": list(variant_results),
