@@ -11,12 +11,10 @@ import math
 import random
 import re
 import time
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 from lightgbm import LGBMRanker
 
 
@@ -225,19 +223,28 @@ def main():
     started = time.perf_counter()
     rows = make_dataset(args.queries, args.seed)
     query_ids = list(range(args.queries))
-    random.Random(args.seed).shuffle(query_ids)
-    split = int(len(query_ids) * 0.70)
-    train_ids, test_ids = set(query_ids[:split]), set(query_ids[split:])
+    # Hold out entire task families, not random query IDs. This prevents the same
+    # function families/templates from appearing in both train and test partitions.
+    family_ids = list(range(len(CONCEPTS)))
+    random.Random(args.seed).shuffle(family_ids)
+    heldout_family_count = max(1, round(len(family_ids) * 0.30))
+    test_families = set(family_ids[:heldout_family_count])
+    train_families = set(family_ids[heldout_family_count:])
+    train_ids = {qid for qid in query_ids if qid % len(CONCEPTS) in train_families}
+    test_ids = {qid for qid in query_ids if qid % len(CONCEPTS) in test_families}
+    if train_families & test_families or train_ids & test_ids or not train_ids or not test_ids:
+        raise RuntimeError("Task-family holdout split is invalid or overlapping")
 
     # Fit TF-IDF only on training-query candidate corpus; query strings are paired
     # with candidate source text. This is a retrieval baseline, not a learned label model.
     train_rows = [r for r in rows if r["qid"] in train_ids]
     vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
     vectorizer.fit([r["text"] for r in train_rows])
-    for row in rows:
-        qv = vectorizer.transform([row["query"]])
-        dv = vectorizer.transform([row["text"]])
-        row["lexical_tfidf"] = float(cosine_similarity(qv, dv)[0, 0])
+    query_matrix = vectorizer.transform([r["query"] for r in rows])
+    document_matrix = vectorizer.transform([r["text"] for r in rows])
+    paired_scores = np.asarray(query_matrix.multiply(document_matrix).sum(axis=1)).ravel()
+    for row, score in zip(rows, paired_scores):
+        row["lexical_tfidf"] = float(score)
 
     # AST-aware score uses structural signals but no labels.
     # LightGBM uses query-grouped LambdaRank and a held-out query split.
@@ -281,6 +288,9 @@ def main():
         "seed": args.seed, "synthetic_queries": args.queries,
         "candidate_rows": len(rows), "train_queries": len(train_ids),
         "heldout_queries": len(test_ids), "candidates_per_query": len(rows) // args.queries,
+        "train_task_families": sorted(train_families),
+        "heldout_task_families": sorted(test_families),
+        "task_family_overlap": bool(train_families & test_families),
         "ast_parse_success_rate": round(parse_rate, 6),
         "metrics_heldout_only": metrics,
         "ndcg_at_5_delta_vs_lexical": round(delta, 6),
