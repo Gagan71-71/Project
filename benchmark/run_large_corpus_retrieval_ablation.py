@@ -409,6 +409,7 @@ def main() -> None:
         "provider_errors_total": provider_error_total,
         "egress_preflight": {"configured": True, "proxy_value_exposed": False},
         "providers": args.providers,
+        "network_policy": "Provider traffic uses the existing allowlisted egress guard and requires SYCO_PUBLIC_EGRESS_PROXY; no direct-network bypass is permitted.",
         "embedding_models_requested": {key: spec["model"] for key, spec in EMBEDDING_SPECS.items()},
         "reranker_models_requested": RERANKER_SPECS,
         "per_provider_requested": args.per_provider,
