@@ -1,0 +1,37 @@
+name: AST RAG LightGBM 500-query experiment
+
+on:
+  push:
+    branches:
+      - experiment/ast-rag-lightgbm-500
+  pull_request:
+    branches:
+      - feature/evidence-integrity-appraisal-v1-2026-12-11
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install isolated experiment dependencies
+        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm
+      - name: Run 500-query held-out benchmark
+        run: |
+          python experiments/ast_rag_lightgbm_500/run_benchmark.py \
+            --queries 500 \
+            --output ast_rag_lgbm_500_results.json
+      - name: Preserve benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ast-rag-lightgbm-500-results
+          path: ast_rag_lgbm_500_results.json
+          if-no-files-found: error
