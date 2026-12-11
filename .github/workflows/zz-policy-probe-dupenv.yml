@@ -1,0 +1,16 @@
+name: Policy probe (dupenv)
+on:
+  push:
+    branches: [ci/diagnose-actions-policy-2026-12-11]
+    paths: [.github/workflows/zz-policy-probe-dupenv.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "should never be created"
+        env:
+          HTTPS_PROXY: "http://127.0.0.1:9"
+          https_proxy: "http://127.0.0.1:9"
