@@ -20,7 +20,7 @@ from sycophancy_search.scientific_assurance import (
 
 def source():
     text = "A randomized trial found that intervention X reduced outcome Y by 12%."
-    return {"evidence_id": "page-4", "text": text, "source_sha256": "a" * 64,
+    return {"evidence_id": "page-4", "doi": "10.1000/a", "text": text, "source_sha256": "a" * 64,
             "document_sha256": "a" * 64, "page": 4, "section": "results"}
 
 
@@ -30,9 +30,10 @@ def claim(**updates):
         "gatekeeper_status": "model_adjudicated_not_expert_validated",
         "gatekeeper_assessment": {"hedging_detected": False, "negation_detected": False,
                                   "reverse_direction_detected": False},
-        "evidence_id": "page-4",
+        "evidence_id": "page-4", "doi": "10.1000/a",
         "exact_quote": "A randomized trial found that intervention X reduced outcome Y by 12%.",
-        "source_sha256": "a" * 64, "page": 4,
+        "source_sha256": "a" * 64, "page": 4, "section": "results",
+        "char_start": 0, "char_end": len("A randomized trial found that intervention X reduced outcome Y by 12%."),
     }
     row.update(updates)
     return row
@@ -83,15 +84,30 @@ def test_provenance_requires_known_id_exact_quote_hash_and_locator():
                                      full_text_available=True)["reason"] == "source_hash_mismatch"
     assert validate_claim_provenance(claim(page=9), {"page-4": source()},
                                      full_text_available=True)["reason"] == "page_locator_mismatch"
-    assert validate_claim_provenance(claim(doi="10.1000/a"), {"page-4": source()},
-                                     full_text_available=True)["reason"] == "source_doi_missing"
-    assert validate_claim_provenance(claim(doi="10.1000/a"), {"page-4": {**source(), "doi": "10.1000/b"}},
+    assert validate_claim_provenance(claim(doi="10.1000/b"), {"page-4": source()},
                                      full_text_available=True)["reason"] == "source_doi_mismatch"
-
+    assert validate_claim_provenance(claim(doi=None), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "claim_doi_missing"
+    assert validate_claim_provenance(claim(), {"page-4": {**source(), "doi": None}},
+                                     full_text_available=True)["reason"] == "source_doi_missing"
     assert validate_claim_provenance(claim(source_sha256=None), {"page-4": source()},
                                      full_text_available=True)["reason"] == "claim_source_hash_missing_or_malformed"
-    assert validate_claim_provenance(claim(char_start=1), {"page-4": source()},
-                                     full_text_available=True)["reason"] == "character_start_mismatch"
+    assert validate_claim_provenance(claim(char_start=None, char_end=None), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "character_offsets_missing_or_invalid"
+    assert validate_claim_provenance(claim(section="methods"), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "section_locator_mismatch"
+    assert validate_claim_provenance(claim(page=None), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "claim_page_missing_or_invalid"
+
+
+
+def test_pdf_provenance_requires_exact_page_section_and_offsets():
+    record = source()
+    assert validate_claim_provenance(claim(), {"page-4": record}, full_text_available=True)["valid"] is True
+    assert validate_claim_provenance(claim(char_start=1, char_end=2), {"page-4": record},
+                                     full_text_available=True)["reason"] == "character_span_mismatch"
+    assert validate_claim_provenance(claim(), {"page-4": {**record, "section": "unknown"}},
+                                     full_text_available=True)["reason"] == "section_locator_missing"
 
 
 def test_abstract_only_provenance_never_claims_full_text_or_limitations_review():
