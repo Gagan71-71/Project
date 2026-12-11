@@ -407,3 +407,8 @@ The benchmark evaluator now checks case-level evidence IDs, exact quotations, so
 ## DOI-linked source validation — 2026-12-11
 
 The benchmark evaluator now verifies source DOI identity against each real-paper case DOI before considering exact quote/hash/page provenance valid. Missing or mismatched source DOI prevents scientific acceptance.
+
+
+## Test harness repair — 2026-12-11
+
+The first Python 3.11 and 3.12 matrix jobs failed at test collection because `tests/test_scientific_assurance.py` imported a non-existent `validate_reproducibility_manifest` symbol. The module's public verifier is `verify_reproducibility_manifest`. Corrected the test import and all call sites in isolated feature commit `643eb317d16e3a5a538b990f7465623982ce1799`. No application regression was indicated. New exact-head validation pending.
