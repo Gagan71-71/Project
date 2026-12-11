@@ -158,3 +158,8 @@ The Streamlit Scientific Assurance page exposes manifest, DOI split, independent
 ## Assurance workflow wiring — 2026-12-11
 
 Uploaded-PDF causal propositions flow through deterministic evidence-ID, exact-quote, source-hash and page-locator validation, then through a non-verdict eligibility/abstention policy. Full-text availability, model Gatekeeper review and human full-text/limitations review are distinct fields. The benchmark evaluator requires frozen DOI split membership and reviewer-count evidence before marking scientific acceptance eligible.
+
+
+## Final provenance and alignment refinements — 2026-12-11
+
+The assurance validator now requires source hashes, validates optional character offsets and fails closed on malformed claim objects or incomplete Gatekeeper flags. Uploaded-PDF claims are passed through the deterministic policy before presentation. Study-level review now gathers estimand-defining descriptors and reports pairwise alignment separately from study-level directional synthesis.
