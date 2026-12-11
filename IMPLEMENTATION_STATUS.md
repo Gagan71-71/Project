@@ -367,3 +367,18 @@ The debugger and repair workflows live on `main` (workflow_run and dispatch only
 Added a distinct `synthetic_test_failure` class for explicit CI self-test markers and dedicated synthetic fixture paths. It is evaluated before broad network/assertion heuristics, outranks transient infrastructure in aggregate classification, and is excluded from retry/repair allowlists. Regression coverage added for the deliberate assertion, marker-plus-network signature, and mixed synthetic/transient job outcomes.
 
 **Status:** implementation committed to the isolated Formidable repair branch. Exact-head QA is pending; no pass is claimed yet.
+
+
+## Scientific assurance layer — 2026-12-11
+
+Added `src/sycophancy_search/scientific_assurance.py` with:
+- reproducibility manifest construction and tamper verification;
+- exact evidence-ID/quote/source-hash/page-locator validation;
+- causal eligibility/abstention policy that never emits a scientific verdict;
+- domain-by-domain human appraisal validation without an aggregate score;
+- estimand/population/exposure/comparator/outcome/measurement/timeframe/method alignment;
+- deterministic DOI-grouped train/development/test splits and leakage audit;
+- adjudicated-only classification/grounding/calibration metrics;
+- two-reviewer label reconciliation, third-reviewer adjudication and Cohen's kappa.
+
+Added the Scientific Assurance Streamlit page with manifest generation/persistence, DOI split, reviewer adjudication and benchmark evaluation. Added unit and navigation tests. Exact feature-branch CI validation is pending; do not infer a test pass from implementation alone.
