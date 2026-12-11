@@ -186,6 +186,8 @@ def test_doi_split_is_grouped_deterministic_and_audited_for_leakage():
 def test_doi_split_rejects_missing_doi_and_invalid_fractions():
     result = assign_doi_heldout_splits([{"title": "No DOI"}])
     assert result["rejected_records"][0]["reason"] == "doi_required_for_heldout_split"
+    invalid = assign_doi_heldout_splits([{"doi": "not-a-doi"}])
+    assert invalid["rejected_records"][0]["reason"] == "invalid_doi_format"
     with pytest.raises(ValueError):
         assign_doi_heldout_splits([], train=0.9, development=0.2)
 
@@ -201,11 +203,13 @@ def test_benchmark_metrics_only_use_adjudicated_labels_and_report_false_causal_u
         {"adjudication_status": "adjudicated", "gold_label": "association",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
          "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.8,
-         "doi": "10.1000/a", "reviewer_count": 2},
+         "doi": "10.1000/a", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+         "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
         {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
          "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.9,
-         "doi": "10.1000/b", "reviewer_count": 2},
+         "doi": "10.1000/b", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+         "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
         {"adjudication_status": "pending", "gold_label": "association",
          "predicted_label": "association"},
     ]
@@ -230,13 +234,13 @@ def test_benchmark_refuses_to_claim_accuracy_without_adjudicated_labels():
 
 def test_reviewer_adjudication_requires_two_independent_reviewers_and_surfaces_disagreement():
     reviews = [
-        {"case_id": "1", "reviewer_id": "A", "label": "association"},
-        {"case_id": "1", "reviewer_id": "B", "label": "association"},
-        {"case_id": "2", "reviewer_id": "A", "label": "direct_causal"},
-        {"case_id": "2", "reviewer_id": "B", "label": "association"},
-        {"case_id": "3", "reviewer_id": "A", "label": "null"},
+        {"case_id": "1", "reviewer_id": "A", "label": "association", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True},
+        {"case_id": "1", "reviewer_id": "B", "label": "association", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True},
+        {"case_id": "2", "reviewer_id": "A", "label": "direct_causal", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True},
+        {"case_id": "2", "reviewer_id": "B", "label": "association", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True},
+        {"case_id": "3", "reviewer_id": "A", "label": "null", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True},
     ]
-    result = adjudicate_reviewer_labels(reviews, adjudications={"2": "association"})
+    result = adjudicate_reviewer_labels(reviews, adjudications={"2": {"label": "association", "reviewer_id": "C", "qualified_expert": True, "independence_attested": True, "conflict_of_interest_declared": True}})
     assert len(result["adjudicated"]) == 2
     assert result["adjudicated"][1]["adjudication_status"] == "adjudicated_by_third_reviewer"
     assert result["unresolved"][0]["reason"] == "fewer_than_two_independent_reviewers"
@@ -256,7 +260,8 @@ def test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois():
     cases = [
         {"adjudication_status": "adjudicated", "gold_label": "association",
          "predicted_label": "association", "dataset_type": "real_adjudicated",
-         "doi": "10.1000/a", "reviewer_count": 2},
+         "doi": "10.1000/a", "reviewer_count": 2, "reviewer_qualification_recorded": True,
+         "reviewer_independence_attested": True, "conflict_of_interest_declared": True},
         {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
          "doi": "10.1000/b", "reviewer_count": 2},
