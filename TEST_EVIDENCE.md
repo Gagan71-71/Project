@@ -430,3 +430,10 @@ Scientific accuracy is not established by these tests.
 - Latest code commit at time of this update: `7650b267a1e1243e5d4ad2785c9576d1be210174`.
 - CI execution is pending/queued for the latest code head; no graph test pass count is claimed here.
 - Local container clone could not be obtained because outbound DNS/network access to github.com is unavailable. GitHub-hosted Actions is the execution environment for this branch.
+
+
+## CI classifier repair evidence — 2026-12-11
+
+Implementation commit(s) on `repair/formidable-integrated-ci-classifier-2026-12-11` add `synthetic_test_failure` and three regression cases covering the previously misclassified deliberate assertion, synthetic/network signature precedence, and aggregate precedence over a transient-looking job.
+
+**Validation state: PENDING.** The first CI run on the earlier intermediate commit was cancelled when the branch advanced; it is not a pass or a product failure. Evidence must be recorded only from the final branch head after all jobs complete. No test result is inferred from a queued or cancelled run.
