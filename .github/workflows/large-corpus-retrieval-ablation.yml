@@ -321,7 +321,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p merged
-          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" | tee merged/merge-console.log
+          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" --topic-suite benchmark/topic_suite/topic_suite_100_v1.csv | tee merged/merge-console.log
           {
             echo "### Merged benchmark"
             jq -r '"- status: \(.status)\n- topics: \(.topic_count) (missing: \(.missing_topic_count); with candidates: \(.topics_with_candidates))\n- raw provider records: \(.raw_provider_candidate_records); unique: \(.unique_topic_candidate_records)\n- blind pool: \(.blind_pooled_candidate_count)\n- provider errors: \(.provider_errors_total)\n- slowest shard s: \(.max_shard_runtime_seconds)"' merged/report.json
