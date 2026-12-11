@@ -86,15 +86,15 @@ For each search persist exact query, query normalization, provider, API version,
 
 ## 3. Implemented first slice
 
-The new module src/sycophancy_search/evidence_integrity_profile.py adds design-to-appraisal-framework recommendations; separate total/analysed/effective sample-size fields and attrition warnings; H-index/FWCI as contextual-only metadata; p-value threshold-proximity flag without p-hacking accusation or score penalty; effect estimate and confidence-interval validation; source-backed retraction/correction status, with verified retraction hard-stop only when a source is recorded; preservation of domain-level risk-of-bias judgements; corpus sample-size distribution summary that never reweights studies; and explicit universal_quality_score: null and evidence_weight: null.
+The new module src/sycophancy_search/evidence_integrity_profile.py adds design-to-appraisal-framework recommendations; separate total/analysed/effective sample-size fields and attrition warnings; H-index/FWCI as contextual-only metadata; p-value threshold-proximity flag without p-hacking accusation or score penalty; effect estimate and confidence-interval validation; source-backed retraction/correction status with source identity and timestamp checks; input attestations are not independently verified and do not trigger automatic exclusion; preservation of domain-level risk-of-bias judgements; corpus sample-size distribution summary that never reweights studies; and explicit universal_quality_score: null and evidence_weight: null.
 
 The Scientific Assurance page now exposes this profile and corpus sample-size summary. It is an appraisal aid, not a scientific verdict or automatic inclusion decision.
 
 ## 4. Synthetic validation
 
-The new test file tests/test_evidence_integrity_profile.py includes 12 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
+The new test file tests/test_evidence_integrity_profile.py includes 15 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
 
-Local isolated execution: **12 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
+Local isolated execution: **15 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
 
 ## 5. Remaining gaps (intentionally not claimed as solved)
 
@@ -123,3 +123,8 @@ This work is an additive research branch stacked on the DOI-provenance repair br
 
 
 Validation mirror branch: feature/evidence-integrity-appraisal-v1-2026-12-11. This branch carries the same implementation tree and exists to exercise the repository's feature/** push QA trigger; the stacked research PR remains #56.
+
+
+## Validation refinement — 2026-12-11
+
+The profile now validates events and cluster counts separately, flags attrition/exclusions without imposing a universal 50% threshold, recommends ROBINS-E for relevant observational exposure studies, and requires DOI-matched source identity plus timestamp for a retraction source attestation. The output explicitly labels the attestation as user/input-supplied and does not automatically exclude a paper. Added regression coverage for event-count bounds, DOI-mismatched retraction records and malformed risk-of-bias values. Local isolated suite: 15 passed, including the 100-record adversarial invariant loop. Exact-head GitHub QA remains queued/in progress; no CI pass is claimed.
