@@ -187,8 +187,17 @@ def validate_claim_provenance(
         return {"valid": False, "reason": "exact_quote_not_found", "evidence_id": evidence_id}
     expected_hash = source.get("source_sha256") or source.get("document_sha256")
     claim_hash = claim.get("source_sha256")
-    if claim_hash and expected_hash and claim_hash != expected_hash:
+    if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        return {"valid": False, "reason": "source_hash_missing_or_malformed", "evidence_id": evidence_id}
+    if not isinstance(claim_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", claim_hash):
+        return {"valid": False, "reason": "claim_source_hash_missing_or_malformed", "evidence_id": evidence_id}
+    if claim_hash != expected_hash:
         return {"valid": False, "reason": "source_hash_mismatch", "evidence_id": evidence_id}
+    start = source_text.find(quote)
+    if claim.get("char_start") is not None and claim.get("char_start") != start:
+        return {"valid": False, "reason": "character_start_mismatch", "evidence_id": evidence_id}
+    if claim.get("char_end") is not None and claim.get("char_end") != start + len(quote):
+        return {"valid": False, "reason": "character_end_mismatch", "evidence_id": evidence_id}
     page = source.get("page")
     if claim.get("page") is not None and page is not None and claim.get("page") != page:
         return {"valid": False, "reason": "page_locator_mismatch", "evidence_id": evidence_id}
@@ -225,7 +234,10 @@ def assess_causal_claims(
             claim, evidence_by_id, full_text_available=full_text_available,
             analysis_scope=analysis_scope,
         )
-        policy = assess_causal_claim_policy(claim, provenance)
+        policy = assess_causal_claim_policy(claim, provenance) if isinstance(claim, dict) else {
+            "decision": "abstain", "status": "invalid_provenance",
+            "reasons": ["claim_not_object"], "scientific_verdict": None,
+        }
         results.append({
             "proposition_id": str(claim.get("proposition_id") or index) if isinstance(claim, dict) else str(index),
             "provenance": provenance,
