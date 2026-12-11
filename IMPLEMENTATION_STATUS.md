@@ -417,3 +417,11 @@ The first Python 3.11 and 3.12 matrix jobs failed at test collection because `te
 ## Gatekeeper fixture repair — 2026-12-11
 
 Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper flag; production policy requires hedging, negation and reverse-direction flags to be explicit booleans. The fail-closed behavior is correct. Updated hedged/negated fixtures in `5d42c22078118363be640157d123f4c2f3e547a8`; incomplete-flag regression remains. Updated benchmark UI examples to include DOI-bound evidence. Fresh exact-head CI pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.
