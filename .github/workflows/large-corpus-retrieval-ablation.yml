@@ -48,7 +48,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: large-corpus-real-retrieval-ablation
+  # Keep the long manual 100-topic study independent from the short push smoke test.
+  # A feature-branch push must not sit queued behind a multi-hour experiment.
+  group: large-corpus-real-retrieval-ablation-${{ github.event_name == 'workflow_dispatch' && 'full' || 'smoke' }}
   cancel-in-progress: false
 
 env:
