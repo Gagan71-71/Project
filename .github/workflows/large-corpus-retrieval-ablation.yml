@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 180
     env:
       HF_HOME: /home/runner/.cache/huggingface
+      SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
       TOKENIZERS_PARALLELISM: "false"
       PYTHONUNBUFFERED: "1"
     steps:
