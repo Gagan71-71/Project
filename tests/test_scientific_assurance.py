@@ -110,8 +110,8 @@ def test_abstract_only_provenance_never_claims_full_text_or_limitations_review()
     ({"relationship_type": "hypothesis_speculation"}, "hypothesis"),
     ({"relationship_type": "reverse_direction"}, "reverse_direction"),
     ({"gatekeeper_status": "pending_or_failed"}, "pending_review"),
-    ({"gatekeeper_assessment": {"hedging_detected": True}}, "hedged"),
-    ({"gatekeeper_assessment": {"negation_detected": True}}, "negated"),
+    ({"gatekeeper_assessment": {"hedging_detected": True, "negation_detected": False, "reverse_direction_detected": False}}, "hedged"),
+    ({"gatekeeper_assessment": {"hedging_detected": False, "negation_detected": True, "reverse_direction_detected": False}}, "negated"),
 ])
 def test_causal_policy_abstains_for_noncausal_or_qualified_claims(updates, expected):
     p = validate_claim_provenance(claim(), {"page-4": source()}, full_text_available=True)
