@@ -8,6 +8,14 @@ on:
       - benchmark/run_large_corpus_retrieval_ablation.py
       - benchmark/topic_suite/topic_suite_100_v1.csv
       - src/sycophancy_search/**
+  pull_request:
+    branches:
+      - feature/evidence-integrity-appraisal-v1-2026-12-11
+    paths:
+      - benchmark/run_large_corpus_retrieval_ablation.py
+      - benchmark/topic_suite/topic_suite_100_v1.csv
+      - src/sycophancy_search/**
+      - tests/test_large_corpus_retrieval_ablation.py
   workflow_dispatch:
 
 permissions:
