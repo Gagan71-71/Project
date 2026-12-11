@@ -1018,14 +1018,14 @@ elif page=="Scientific Assurance":
     with st.expander("4. Evaluate adjudicated scientific cases", expanded=False):
         st.caption("Metrics are computed only for cases explicitly marked adjudicated. Tag real adjudicated cases separately from synthetic software fixtures.")
         cases_json = st.text_area("Adjudicated benchmark cases as JSON", key="assurance_benchmark_cases",
-            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","reviewer_count":2,"reviewer_qualification_recorded":true,"reviewer_independence_attested":true,"conflict_of_interest_declared":true,"dataset_type":"real_adjudicated","evidence_valid":true,"exact_quote_valid":true}]',
+            placeholder='[{"case_id":"C1","doi":"10.1000/example","gold_label":"association","predicted_label":"direct_causal","adjudication_status":"adjudicated","dataset_type":"real_adjudicated","evidence_id":"E1","exact_quote":"paste exact quote from this paper","source_sha256":"replace-with-64-hex-source-hash","page":4,"full_text_available":true,"confidence":0.85}]',
             height=150)
         split_manifest_json = st.text_area("Frozen DOI split manifest (required for held-out scientific test scope)", key="assurance_benchmark_split",
             placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
         reviewer_record_json = st.text_area("Independent reviewer adjudication record (required for scientific acceptance)", key="assurance_benchmark_reviewers",
             placeholder='Paste the JSON downloaded from the independent reviewer adjudication step.', height=100)
         evidence_records_json = st.text_area("Source evidence records (required for citation/quote validation)", key="assurance_benchmark_evidence",
-            placeholder='[{"evidence_id":"E1","text":"Exact source passage","source_sha256":"64-character SHA-256","page":4,"section":"results"}]', height=120)
+            placeholder='[{"evidence_id":"E1","doi":"10.1000/example","text":"paste the complete source passage containing the exact quote","source_sha256":"replace-with-64-hex-source-hash","page":4,"section":"results"}]', height=120)
         if st.button("Evaluate scientific benchmark", key="run_scientific_benchmark", disabled=not cases_json.strip()):
             try:
                 cases = json.loads(cases_json)
