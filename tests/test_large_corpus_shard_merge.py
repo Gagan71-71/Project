@@ -14,12 +14,13 @@ MODELS = {"embeddings": {"minilm": {"model": "m", "status": "loaded", "revision"
           "rerankers": {"ms_marco": {"model": "x", "status": "loaded", "revision": "r2"}}}
 
 
-def _shard(root, name, topics, models=MODELS, suite="abc"):
+def _shard(root, name, topics, models=MODELS, suite="abc", offset=0,
+           status="AWAITING_BLIND_HUMAN_ADJUDICATION"):
     d = root / name / "20261211T000000Z"
     d.mkdir(parents=True)
     report = {
-        "status": "AWAITING_BLIND_HUMAN_ADJUDICATION", "run_id": name, "topic_ids": topics,
-        "topic_offset": 0, "topic_count": len(topics), "topics_with_candidates": len(topics),
+        "status": status, "run_id": name, "topic_ids": topics,
+        "topic_offset": offset, "topic_count": len(topics), "topics_with_candidates": len(topics),
         "provider_errors_total": 1, "raw_provider_candidate_records": 10 * len(topics),
         "unique_topic_candidate_records": 8 * len(topics), "blind_pooled_candidate_count": 2 * len(topics),
         "ranking_rows": 4 * len(topics), "per_provider_requested": 100, "pool_per_system": 20,
@@ -71,4 +72,28 @@ def test_merge_refuses_overlapping_topics(tmp_path):
     _shard(tmp_path / "in", "s1", ["T001"])
     _shard(tmp_path / "in", "s2", ["T001"])
     with pytest.raises(SystemExit):
+        mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=1)
+
+
+def test_merge_validates_exact_frozen_topic_slices(tmp_path):
+    suite = tmp_path / "topic_suite.csv"
+    suite.write_text("topic_id,query\\nT001,q1\\nT002,q2\\nT003,q3\\nT004,q4\\n", encoding="utf-8")
+    _shard(tmp_path / "in", "s1", ["T001", "T002"], offset=0)
+    _shard(tmp_path / "in", "s2", ["T003", "T004"], offset=2)
+    merged = mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=4, topic_suite=suite)
+    assert merged["topic_count"] == 4
+    assert merged["missing_topic_count"] == 0
+
+
+def test_merge_refuses_topic_ids_outside_frozen_slice(tmp_path):
+    suite = tmp_path / "topic_suite.csv"
+    suite.write_text("topic_id,query\\nT001,q1\\nT002,q2\\n", encoding="utf-8")
+    _shard(tmp_path / "in", "s1", ["T999", "T002"], offset=0)
+    with pytest.raises(SystemExit, match="MERGE_REFUSED"):
+        mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=2, topic_suite=suite)
+
+
+def test_merge_refuses_insufficient_provider_coverage(tmp_path):
+    _shard(tmp_path / "in", "s1", ["T001"], status="INSUFFICIENT_PROVIDER_COVERAGE")
+    with pytest.raises(SystemExit, match="MERGE_REFUSED"):
         mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=1)
