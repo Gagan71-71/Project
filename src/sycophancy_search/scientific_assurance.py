@@ -398,6 +398,10 @@ def _canonical_doi(value: Any) -> str:
     return doi.strip()
 
 
+def _valid_doi(value: Any) -> bool:
+    return bool(re.fullmatch(r"10\.\d{4,9}/\S+", _canonical_doi(value)))
+
+
 def assign_doi_heldout_splits(
     records: list[dict[str, Any]], *, train: float = 0.7, development: float = 0.15,
     salt: str = "formidable-doi-split-v1",
@@ -411,6 +415,8 @@ def assign_doi_heldout_splits(
         doi = _canonical_doi(row.get("doi") if isinstance(row, dict) else None)
         if not doi:
             rejected.append({"index": index, "reason": "doi_required_for_heldout_split"})
+        elif not _valid_doi(doi):
+            rejected.append({"index": index, "reason": "invalid_doi_format"})
         else:
             groups[doi].append(index)
     assignments = {}
@@ -438,7 +444,8 @@ def validate_doi_split_leakage(split: dict[str, Any]) -> dict[str, Any]:
     for doi, name in assignments.items():
         owners[_canonical_doi(doi)].add(str(name))
     overlaps = sorted(doi for doi, names in owners.items() if len(names) > 1)
-    invalid = sorted(doi for doi, name in assignments.items() if name not in {"train", "development", "test"})
+    invalid = sorted(doi for doi, name in assignments.items()
+                     if name not in {"train", "development", "test"} or not _valid_doi(doi))
     return {"valid": not overlaps and not invalid, "overlapping_dois": overlaps,
             "invalid_split_labels": invalid, "doi_group_count": len(assignments)}
 
@@ -499,6 +506,9 @@ def evaluate_adjudicated_cases(
     real_adjudicated = all(x.get("dataset_type") == "real_adjudicated" for x in usable)
     reviewer_complete = all(
         isinstance(x.get("reviewer_count"), int) and x.get("reviewer_count") >= 2
+        and x.get("reviewer_qualification_recorded") is True
+        and x.get("reviewer_independence_attested") is True
+        and x.get("conflict_of_interest_declared") is True
         for x in usable
     )
     calibration = None
@@ -542,10 +552,11 @@ def evaluate_adjudicated_cases(
 
 
 def adjudicate_reviewer_labels(
-    reviews: list[dict[str, Any]], *, adjudications: dict[str, str] | None = None,
+    reviews: list[dict[str, Any]], *, adjudications: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Require two distinct blinded reviewers; unresolved disagreements stay unresolved."""
+    """Reconcile two distinct reviewers and retain explicit qualification/independence attestations."""
     by_case: dict[str, dict[str, str]] = defaultdict(dict)
+    metadata: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     for row in reviews:
         if not isinstance(row, dict):
             continue
@@ -554,13 +565,34 @@ def adjudicate_reviewer_labels(
             if reviewer in by_case[case_id] and by_case[case_id][reviewer] != label:
                 raise ValueError("a reviewer cannot submit conflicting labels for one case")
             by_case[case_id][reviewer] = label
+            meta = {
+                "qualified_expert": row.get("qualified_expert") is True,
+                "independence_attested": row.get("independence_attested") is True,
+                "conflict_of_interest_declared": row.get("conflict_of_interest_declared") is True,
+            }
+            if reviewer in metadata[case_id] and metadata[case_id][reviewer] != meta:
+                raise ValueError("reviewer attestations must be consistent across one case")
+            metadata[case_id][reviewer] = meta
     rows, unresolved = [], []
     for case_id, votes in sorted(by_case.items()):
         if len(votes) < 2:
             unresolved.append({"case_id": case_id, "reason": "fewer_than_two_independent_reviewers"})
             continue
         unique = set(votes.values())
-        adjudicator = str((adjudications or {}).get(case_id) or "").strip()
+        adjudicator_raw = (adjudications or {}).get(case_id)
+        adjudicator = ""
+        adjudicator_id = None
+        if isinstance(adjudicator_raw, dict):
+            adjudicator = str(adjudicator_raw.get("label") or "").strip()
+            adjudicator_id = str(adjudicator_raw.get("reviewer_id") or "").strip() or None
+            if adjudicator_id:
+                metadata[case_id][adjudicator_id] = {
+                    "qualified_expert": adjudicator_raw.get("qualified_expert") is True,
+                    "independence_attested": adjudicator_raw.get("independence_attested") is True,
+                    "conflict_of_interest_declared": adjudicator_raw.get("conflict_of_interest_declared") is True,
+                }
+        else:
+            adjudicator = str(adjudicator_raw or "").strip()
         if len(unique) == 1:
             gold, status = next(iter(unique)), "adjudicated"
         elif adjudicator:
@@ -569,8 +601,19 @@ def adjudicate_reviewer_labels(
             unresolved.append({"case_id": case_id, "reason": "reviewer_disagreement_requires_adjudication",
                                "reviewer_labels": dict(votes)})
             continue
-        rows.append({"case_id": case_id, "gold_label": gold, "reviewer_labels": dict(votes),
-                     "reviewer_count": len(votes), "adjudication_status": status})
+        reviewer_meta = list(metadata[case_id].values())
+        qualification_recorded = len(reviewer_meta) >= 2 and all(x["qualified_expert"] for x in reviewer_meta)
+        independence_attested = len(reviewer_meta) >= 2 and all(x["independence_attested"] for x in reviewer_meta)
+        coi_declared = len(reviewer_meta) >= 2 and all(x["conflict_of_interest_declared"] for x in reviewer_meta)
+        rows.append({
+            "case_id": case_id, "gold_label": gold, "reviewer_labels": dict(votes),
+            "reviewer_ids": sorted(metadata[case_id]), "reviewer_count": len(metadata[case_id]),
+            "adjudication_status": status,
+            "reviewer_qualification_recorded": qualification_recorded,
+            "reviewer_independence_attested": independence_attested,
+            "conflict_of_interest_declared": coi_declared,
+            "reviewer_attestations": metadata[case_id],
+        })
     # Cohen's kappa for cases reviewed by the same two reviewers, where defined.
     reviewer_ids = sorted({reviewer for votes in by_case.values() for reviewer in votes})
     kappa = None
