@@ -146,3 +146,10 @@ The graph projection is now wired into both query-time abstract adjudication and
 ## CI failure classification — 2026-12-11
 
 The failure debugger now has a dedicated terminal classification for intentional synthetic CI self-test failures. Detection occurs before transient network matching and before product/test defect inference. The class is deliberately outside both automated action paths: no retry and no coding-agent dispatch. Incident recording remains the only action.
+
+
+## Scientific assurance architecture — 2026-12-11
+
+The existing extraction, evidence-bundle, Gatekeeper, graph and study-synthesis modules remain canonical. A new `scientific_assurance.py` layer applies deterministic policy and evaluation controls around them. It validates exact evidence provenance, emits eligibility/abstention states, aligns study estimands, builds content-addressed run manifests, enforces DOI-group split integrity and evaluates only adjudicated cases. It does not replace extraction or create a causal discovery algorithm.
+
+The Streamlit Scientific Assurance page exposes manifest, DOI split, independent reviewer adjudication and scientific benchmark workflows. Model review and human scientific validation remain distinct trust boundaries.
