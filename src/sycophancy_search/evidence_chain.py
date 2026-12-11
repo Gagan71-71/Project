@@ -1,5 +1,7 @@
 """Deterministic evidence-chain and semantic-drift gates for Formidable.
 
+Regression hardening: preserve precise failure reasons for source completeness and mismatch.
+
 These checks validate supplied annotations and source locators. They do not infer
 meaning from prose or certify that a reviewer/model annotation is scientifically true.
 """
@@ -171,10 +173,10 @@ def validate_synthesis_assertion(assertion: Any, evidence_by_id: Any) -> dict[st
         if field not in proposed:
             continue
         source_values = [facts.get(field) for _, facts in sources if field in facts]
-        if len(source_values) != len(sources):
-            return {"valid": False, "reason": "source_field_unannotated_or_incomplete", "field": field}
         if not source_values:
             return {"valid": False, "reason": "source_field_unannotated", "field": field}
+        if len(source_values) != len(sources):
+            return {"valid": False, "reason": "source_field_unannotated_or_incomplete", "field": field}
         if field == "causal_status":
             proposed_level = CAUSAL_STRENGTH.get(str(proposed[field]), -1)
             source_levels = [CAUSAL_STRENGTH.get(str(value), -1) for value in source_values]
@@ -186,9 +188,15 @@ def validate_synthesis_assertion(assertion: Any, evidence_by_id: Any) -> dict[st
             return {"valid": False, "reason": "direction_invalid", "field": field}
         elif field == "polarity" and proposed[field] not in POLARITY:
             return {"valid": False, "reason": "polarity_invalid", "field": field}
-        elif not all(_same_value(proposed[field], value) for value in source_values):
-            return {"valid": False, "reason": "semantic_field_mismatch_or_source_disagreement", "field": field,
-                    "source_values": source_values}
+        else:
+            # Keep source disagreement distinct from a synthesis mismatch. A single
+            # cited source cannot constitute disagreement between sources.
+            if any(not _same_value(source_values[0], value) for value in source_values[1:]):
+                return {"valid": False, "reason": "semantic_field_mismatch_or_source_disagreement",
+                        "field": field, "source_values": source_values}
+            if not _same_value(proposed[field], source_values[0]):
+                return {"valid": False, "reason": "semantic_field_mismatch", "field": field,
+                        "source_values": source_values}
     return {"valid": True, "reason": "structured_semantics_consistent_with_reviewed_sources",
             "evidence_ids": list(dict.fromkeys(refs)),
             "checked_fields": [field for field in SEMANTIC_FIELDS if field in proposed],
