@@ -39,7 +39,14 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
         if n_total > 0 and n_analysed < n_total: warnings.append("attrition_or_exclusions_present_review_reasons_and_missingness")
     if design in {"cluster_randomized_trial", "cluster_trial", "survey_complex_sampling"} and n_effective is None:
         warnings.append("design_effective_sample_size_not_supplied")
-    sample = {"total": n_total, "analysed": n_analysed, "effective": n_effective, "used_as_quality_weight": False}
+    events, cluster_count = study.get("events"), study.get("cluster_count")
+    for key, value in (("events", events), ("cluster_count", cluster_count)):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+            errors.append(f"{key}_must_be_nonnegative_integer")
+    if isinstance(events, int) and not isinstance(events, bool) and isinstance(n_analysed, int) and not isinstance(n_analysed, bool) and events > n_analysed:
+        errors.append("event_count_exceeds_analysed_sample")
+    sample = {"total": n_total, "analysed": n_analysed, "effective": n_effective,
+              "events": events, "cluster_count": cluster_count, "used_as_quality_weight": False}
 
     citation = {}
     for key in ("h_index", "fwci"):
