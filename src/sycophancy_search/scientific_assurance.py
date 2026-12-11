@@ -181,6 +181,13 @@ def validate_claim_provenance(
     source = evidence_by_id.get(evidence_id)
     if not source:
         return {"valid": False, "reason": "unknown_evidence_id", "evidence_id": evidence_id}
+    claim_doi = _canonical_doi(claim.get("doi"))
+    if claim_doi:
+        source_doi = _canonical_doi(source.get("doi"))
+        if not source_doi:
+            return {"valid": False, "reason": "source_doi_missing", "evidence_id": evidence_id}
+        if source_doi != claim_doi:
+            return {"valid": False, "reason": "source_doi_mismatch", "evidence_id": evidence_id}
     quote = claim.get("exact_quote")
     source_text = str(source.get("text") or source.get("passage") or "")
     if not isinstance(quote, str) or not quote.strip() or quote not in source_text:
@@ -579,7 +586,8 @@ def evaluate_adjudicated_cases(
             "invalid_evidence_reference_rate": sum(
                 row.get("reason") in {"unknown_evidence_id", "source_hash_missing_or_malformed",
                                       "claim_source_hash_missing_or_malformed", "source_hash_mismatch",
-                                      "page_locator_mismatch", "character_start_mismatch", "character_end_mismatch"}
+                                      "page_locator_mismatch", "character_start_mismatch", "character_end_mismatch",
+                                      "source_doi_missing", "source_doi_mismatch"}
                 for row in provenance_checks
             ) / len(usable),
             "exact_quote_failure_rate": sum(row.get("reason") == "exact_quote_not_found" for row in provenance_checks) / len(usable),
