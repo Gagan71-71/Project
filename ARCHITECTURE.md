@@ -183,3 +183,8 @@ For DOI-bearing claims, source evidence records must carry the same canonical DO
 ## Test harness incident — 2026-12-11
 
 The assurance module exposes `verify_reproducibility_manifest`; the new test imported a different symbol name, causing collection-time ImportError on Python 3.11/3.12. The test import was corrected. The implementation itself was not changed. Await fresh full regression on the repaired exact SHA.
+
+
+## Gatekeeper fail-closed test fixture — 2026-12-11
+
+The policy requires all Gatekeeper boolean flags before eligibility. Two tests supplied partial dictionaries and incorrectly expected hedged/negated classification rather than pending review. Test fixtures now supply the complete flag set; the negative incomplete-assessment test remains. This does not change runtime policy.
