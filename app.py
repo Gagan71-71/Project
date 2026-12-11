@@ -1024,19 +1024,25 @@ elif page=="Scientific Assurance":
             placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
         reviewer_record_json = st.text_area("Independent reviewer adjudication record (required for scientific acceptance)", key="assurance_benchmark_reviewers",
             placeholder='Paste the JSON downloaded from the independent reviewer adjudication step.', height=100)
+        evidence_records_json = st.text_area("Source evidence records (required for citation/quote validation)", key="assurance_benchmark_evidence",
+            placeholder='[{"evidence_id":"E1","text":"Exact source passage","source_sha256":"64-character SHA-256","page":4,"section":"results"}]', height=120)
         if st.button("Evaluate scientific benchmark", key="run_scientific_benchmark", disabled=not cases_json.strip()):
             try:
                 cases = json.loads(cases_json)
                 split_manifest = json.loads(split_manifest_json) if split_manifest_json.strip() else None
                 reviewer_record = json.loads(reviewer_record_json) if reviewer_record_json.strip() else None
+                evidence_records = json.loads(evidence_records_json) if evidence_records_json.strip() else None
                 if not isinstance(cases, list):
                     raise ValueError("Benchmark input must be a JSON array.")
                 if split_manifest is not None and not isinstance(split_manifest, dict):
                     raise ValueError("DOI split manifest must be a JSON object.")
                 if reviewer_record is not None and not isinstance(reviewer_record, dict):
                     raise ValueError("Reviewer adjudication record must be a JSON object.")
+                if evidence_records is not None and not isinstance(evidence_records, list):
+                    raise ValueError("Source evidence records must be a JSON array.")
                 st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(
-                    cases, split_manifest=split_manifest, reviewer_adjudication=reviewer_record)
+                    cases, split_manifest=split_manifest, reviewer_adjudication=reviewer_record,
+                    evidence_records=evidence_records)
             except Exception as exc:
                 st.error(f"Benchmark evaluation failed: {type(exc).__name__}: {exc}")
         benchmark_result = st.session_state.get("assurance_benchmark_result")
