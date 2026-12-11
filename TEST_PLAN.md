@@ -271,3 +271,8 @@ Then run focused causal tests, full Python 3.11/3.12/3.13 regression, Streamlit 
 ## Held-out and PDF-policy regression additions — 2026-12-11
 
 Add exact-head coverage for batch PDF claim provenance/policy; abstract source scope; full-text availability versus human review; DOI test-only membership; missing DOI; invalid split manifest; reviewer count below two; adjudicated-only metrics; and Streamlit controls for DOI manifest upload and appraisal validation. Scientific acceptance must remain false for pilot or synthetic cases.
+
+
+## Final-head tests — 2026-12-11
+
+Final head `091711c0010f372b7e958a996e58120c8b397f9b` includes additional tests for missing/malformed source hashes, character offset mismatch, incomplete Gatekeeper assessment and batch policy boundaries. Verify the uploaded-PDF policy display and reviewer-entered estimand alignment via Streamlit AppTest, then require the complete exact-head matrix.
