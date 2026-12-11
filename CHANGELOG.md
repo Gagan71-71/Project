@@ -348,3 +348,9 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Validate benchmark case evidence IDs, exact quotes, SHA-256 and page locators against supplied source records.
 - Require frozen DOI-held-out test membership, real adjudication, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs before scientific acceptance eligibility.
 - Support pairwise reviewer agreement reporting when multiple reviewer pairs overlap.
+
+
+## 2026-12-11 — DOI-bound evidence provenance
+
+- Bind each real-paper benchmark case to source passages carrying the same canonical DOI.
+- Reject evidence with missing or mismatched source DOI even when quote and hash match.
