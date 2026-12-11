@@ -4,9 +4,13 @@ on:
   push:
     branches:
       - feature/evidence-integrity-appraisal-v1-2026-12-11
+    paths:
+      - experiments/ast_rag_lightgbm_500/**
   pull_request:
     branches:
       - feature/evidence-integrity-appraisal-v1-2026-12-11
+    paths:
+      - experiments/ast_rag_lightgbm_500/**
   workflow_dispatch:
 
 permissions:
