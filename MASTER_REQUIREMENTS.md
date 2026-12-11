@@ -140,3 +140,8 @@ Scientific outputs remain unconfirmed until independent expert review. Model Gat
 ## Assurance integration refinement — 2026-12-11
 
 The uploaded-PDF causal workflow now displays deterministic provenance/policy status for each proposition. It distinguishes full-text availability from human full-text review. The Scientific Assurance page accepts a frozen DOI split manifest and only labels evaluation as DOI-held-out when all real-adjudicated cases map to test DOIs and at least two reviewers are recorded.
+
+
+## Final feature-branch integration note — 2026-12-11
+
+The uploaded-PDF causal proposition panel now shows deterministic claim-level evidence integrity and policy abstention. The Evidence Lab adds reviewer-entered estimand, population, exposure, comparator, outcome, measurement, timeframe and analysis-method fields before pairwise alignment. Source hashes are mandatory in the deterministic assurance validator; quote offsets are checked when supplied. Full-text availability is distinct from human review.
