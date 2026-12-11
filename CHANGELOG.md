@@ -308,3 +308,12 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Prevented intentional synthetic failures from being retried as infrastructure or dispatched to the optional repair agent.
 - Added regression tests for single-job and multi-job precedence.
 - Exact-head validation is pending.
+
+
+## 2026-12-11 — Scientific assurance layer
+
+- Added content-addressed reproducibility manifests with prompt hashes, model metadata, source/evidence hashes and configuration metadata.
+- Added deterministic provenance validation, causal abstention policy, domain-specific appraisal validation and estimand alignment.
+- Added DOI-grouped held-out split assignment/leakage audit and independent reviewer adjudication helpers.
+- Added adjudicated-only classification, grounding, false causal-upgrade and optional calibration metrics.
+- Added the Scientific Assurance Streamlit page and framework documentation. Exact-head validation pending; scientific accuracy remains unvalidated.
