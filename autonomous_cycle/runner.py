@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Auditable research -> validate -> build -> test -> benchmark -> local publish cycle."""
+from __future__ import annotations
+import argparse, csv, datetime as dt, hashlib, json, os, re, shlex, shutil, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
+from pathlib import Path
+
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parent
+CFG=json.loads((HERE/"config.json").read_text())
+UA="IndependentResearchWorkspace/AutonomousCycle (+mailto:research-qa@example.org)"
+
+def stamp(): return dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+def write_json(p,obj): p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps(obj,indent=2,ensure_ascii=False))
+def sha(p):
+    h=hashlib.sha256()
+    with p.open("rb") as f:
+        for b in iter(lambda:f.read(1024*1024),b""): h.update(b)
+    return h.hexdigest()
+def get_json(url, timeout=20):
+    req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"application/json"})
+    with urllib.request.urlopen(req,timeout=timeout) as r:
+        if r.status != 200: raise RuntimeError(f"HTTP {r.status}")
+        return json.loads(r.read(8_000_000).decode("utf-8","replace"))
+def safe_slug(s): return re.sub(r"[^a-z0-9]+","-",s.lower()).strip("-")[:60] or "research-cycle"
+
+def workspace_copy_ignore(directory, names):
+    """Exclude generated state and local credentials from an isolated copy."""
+    return set(shutil.ignore_patterns(
+        ".git", ".venv", "venv", "env", "__pycache__", "*.py[cod]", "build", "dist", "*.egg-info",
+        ".pytest_cache", ".mypy_cache", ".ruff_cache", ".coverage", "htmlcov", "*.log",
+        ".env", ".env.*", ".aws", ".ssh", ".azure", ".kube", ".config", ".netrc", ".npmrc", ".pypirc",
+        ".git-credentials", "secrets", "secrets.*", "*_secrets.*", "credentials*", "*credential*",
+        "*.pem", "*.key", "*.p12", "*.pfx", "*.asc", "*.secret", "*.secrets", "*.tfstate*",
+        "kubeconfig", "id_rsa*", "id_ed25519*",
+    )(directory, names))
+
+def safe_subprocess_env(workspace, source_env=None):
+    """Build a minimal child environment without inherited credentials."""
+    source = os.environ if source_env is None else source_env
+    allowed = ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TMP", "TEMP", "TMPDIR",
+               "LANG", "LC_ALL", "LC_CTYPE", "TERM")
+    env = {key: source[key] for key in allowed if source.get(key)}
+    env["HOME"] = str(workspace)
+    if source.get("USERPROFILE"):
+        env["USERPROFILE"] = str(workspace)
+    env["PYTHONNOUSERSITE"] = "1"
+    return env
+
+def parse_agent_command(command):
+    """Parse an executable and arguments; shell syntax is intentionally unsupported."""
+    try:
+        argv = shlex.split(command)
+    except ValueError as exc:
+        raise ValueError(f"Invalid RESEARCH_AGENT_COMMAND: {exc}") from exc
+    if not argv:
+        raise ValueError("RESEARCH_AGENT_COMMAND must name an executable.")
+    return argv
+def source_entry(provider, record):
+    return {
+      "provider":provider,
+      "title":record.get("title") or record.get("display_name") or "",
+      "doi":record.get("doi") or "",
+      "year":record.get("publication_year") or record.get("year"),
+      "url":record.get("id") or record.get("URL") or record.get("url") or "",
+      "abstract":record.get("abstract") or record.get("abstract_inverted_index") or "",
+      "authors":record.get("authorships") or record.get("author") or [],
+      "retrieved_at":dt.datetime.now(dt.timezone.utc).isoformat()
+    }
+def search_openalex(query, limit):
+    url="https://api.openalex.org/works?"+urllib.parse.urlencode({"search":query,"per-page":min(limit,100),"mailto":"research-qa@example.org"})
+    d=get_json(url,CFG["request_timeout_seconds"])
+    return [source_entry("OpenAlex",x) for x in d.get("results",[])]
+def search_crossref(query, limit):
+    url="https://api.crossref.org/works?"+urllib.parse.urlencode({"query":query,"rows":min(limit,100),"mailto":"research-qa@example.org"})
+    d=get_json(url,CFG["request_timeout_seconds"])
+    return [source_entry("Crossref",x) for x in d.get("message",{}).get("items",[])]
+def search_semantic(query,limit):
+    url="https://api.semanticscholar.org/graph/v1/paper/search?"+urllib.parse.urlencode({"query":query,"limit":min(limit,100),"fields":"title,year,abstract,externalIds,url,authors"})
+    d=get_json(url,CFG["request_timeout_seconds"])
+    out=[]
+    for x in d.get("data",[]):
+        out.append({"provider":"Semantic Scholar","title":x.get("title",""),"doi":(x.get("externalIds") or {}).get("DOI",""),
+          "year":x.get("year"),"url":x.get("url",""),"abstract":x.get("abstract") or "",
+          "authors":x.get("authors") or [],"retrieved_at":dt.datetime.now(dt.timezone.utc).isoformat()})
+    return out
+def dedupe(records):
+    seen=set(); out=[]
+    for r in records:
+        key=(str(r.get("doi") or "").lower().replace("https://doi.org/","").strip() or re.sub(r"\W+"," ",r.get("title","").lower()).strip())
+        if key and key not in seen: seen.add(key); out.append(r)
+    return out
+def run_tests(workspace, out):
+    env=safe_subprocess_env(workspace)
+    env["PYTHONPATH"]=str(workspace/"src")
+    env["DISABLE_EMBEDDINGS"]="1"
+    cmd=[sys.executable,"-m","pytest","-q","tests"]
+    if not (workspace/"tests").exists(): return {"status":"not_run","reason":"No tests directory in isolated workspace"}
+    p=subprocess.run(cmd,cwd=workspace,env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+    (out/"test.log").write_text(p.stdout)
+    return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"test.log","command":"pytest -q tests"}
+def benchmark(workspace,out):
+    # Execute existing benchmark tests; do not invent quality scores from absent gold labels.
+    candidates=[workspace/"tests/test_large_scale_benchmark.py",workspace/"tests/test_multi_topic_suite.py"]
+    existing=[str(p.relative_to(workspace)) for p in candidates if p.exists()]
+    if not existing: return {"status":"not_run","reason":"No benchmark test modules found"}
+    p=subprocess.run([sys.executable,"-m","pytest","-q",*existing],cwd=workspace,env=safe_subprocess_env(workspace),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+    (out/"benchmark.log").write_text(p.stdout)
+    return {"status":"passed" if p.returncode==0 else "failed","return_code":p.returncode,"modules":existing,"log":"benchmark.log",
+            "quality_note":"Passing benchmark code tests is not a retrieval-quality score. Gold-labelled topic runs are reported separately."}
+def main():
+    ap=argparse.ArgumentParser()
+    g=ap.add_mutually_exclusive_group(required=True); g.add_argument("--prompt"); g.add_argument("--prompt-file")
+    ap.add_argument("--workspace",default=str(ROOT)); ap.add_argument("--agent-command",default=os.getenv("RESEARCH_AGENT_COMMAND",""))
+    args=ap.parse_args()
+    prompt=args.prompt if args.prompt is not None else Path(args.prompt_file).read_text()
+    if not prompt.strip(): raise SystemExit("Research prompt is empty.")
+    runid=stamp()+"_"+safe_slug(prompt[:70]); out=HERE/"reports"/runid; out.mkdir(parents=True)
+    stages=[]
+    def stage(name,status,detail): stages.append({"stage":name,"status":status,"detail":detail})
+    # 1. Research
+    records=[]; provider_results={}
+    for name,fn in [("OpenAlex",search_openalex),("Crossref",search_crossref)]:
+        try:
+            got=fn(prompt,CFG["max_records_per_provider"]); records+=got
+            provider_results[name]={"status":"passed","records":len(got)}
+        except Exception as e:
+            provider_results[name]={"status":"failed","error":str(e)}
+    if os.getenv("SEMANTIC_SCHOLAR_API_KEY") or CFG.get("try_semantic_scholar",False):
+        try:
+            got=search_semantic(prompt,CFG["max_records_per_provider"]); records+=got
+            provider_results["Semantic Scholar"]={"status":"passed","records":len(got)}
+        except Exception as e: provider_results["Semantic Scholar"]={"status":"failed","error":str(e)}
+    records=dedupe(records)
+    write_json(out/"literature_evidence.json",records)
+    stage("literature_research","passed" if records else "attention_required",{"providers":provider_results,"unique_records":len(records)})
+    # 2. Integrity / evidence limits
+    integrity=[]
+    for r in records:
+        doi=str(r.get("doi") or "")
+        integrity.append({"title_present":bool(r.get("title")),"year_valid":isinstance(r.get("year"),int) and 1600<=r["year"]<=dt.datetime.now().year+1,
+          "doi_present":bool(doi),"url_present":bool(r.get("url")),"provider":r["provider"]})
+    stage("metadata_validation","passed" if records and all(x["title_present"] for x in integrity) else "attention_required",
+          {"records_checked":len(integrity),"missing_titles":sum(not x["title_present"] for x in integrity)})
+    # 3. Research synthesis & implementation spec; no unsupported claim of LLM synthesis.
+    report={
+      "prompt":prompt,"generated_at":dt.datetime.now(dt.timezone.utc).isoformat(),
+      "research_summary":"Raw provider records are collected for this prompt. This runner does not generate a literature synthesis unless a configured research-agent backend is invoked.",
+      "corpus_size":len(records),"providers":provider_results,
+      "candidate_gaps":["Assess relevance against human-labelled judgements","Measure recall against a defined topic corpus","Test evidence alignment and contradiction handling","Measure full-text access and lawful coverage"],
+      "implementation_plan":["Define acceptance criteria from the research prompt","Implement only in isolated workspace","Run unit/regression tests","Run benchmark tests and compare to a frozen baseline","Package only if all required gates pass"],
+      "limitations":["Provider search is metadata-oriented","No full-text interpretation is claimed by this runner","No claim of novelty or superiority without external review"]
+    }
+    write_json(out/"research_and_gap_report.json",report)
+    stage("research_synthesis_and_gap_analysis","drafted",{"file":"research_and_gap_report.json"})
+    # 4. Isolated workspace
+    src=Path(args.workspace).resolve()
+    work=out/"isolated_workspace"
+    shutil.copytree(src,work,ignore=workspace_copy_ignore)
+    stage("isolated_build_workspace","ready",{"path":"isolated_workspace","source_read_only":True})
+    # 5. Build: optional coding agent adapter. Explicitly no agent = spec-only.
+    build={"status":"build_not_executed","reason":"No RESEARCH_AGENT_COMMAND configured; no coding agent was invoked."}
+    if args.agent_command:
+        task=("You are implementing a research improvement. Read the research report at "+str(out/"research_and_gap_report.json")+
+          ". Modify ONLY this isolated workspace: "+str(work)+". Preserve APIs. Add tests. Do not access secrets or deploy. Prompt:\n"+prompt)
+        try:
+            agent_argv=parse_agent_command(args.agent_command)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        p=subprocess.run(agent_argv,shell=False,input=task,text=True,cwd=work,env=safe_subprocess_env(work),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=7200)
+        (out/"build_agent.log").write_text(p.stdout)
+        build={"status":"completed" if p.returncode==0 else "failed","return_code":p.returncode,"log":"build_agent.log"}
+    write_json(out/"build_result.json",build); stage("implementation",build["status"],build)
+    # 6. Test and benchmark isolated workspace
+    tests=run_tests(work,out) if build["status"]=="completed" else {"status":"not_run","reason":"No code patch generated"}
+    bench=benchmark(work,out) if build["status"]=="completed" else {"status":"not_run","reason":"No code patch generated"}
+    stage("regression_tests",tests["status"],tests); stage("benchmark_validation",bench["status"],bench)
+    # 7. Release gate
+    passed=(build["status"]=="completed" and tests["status"]=="passed" and bench["status"]=="passed")
+    release={"status":"local_release_candidate" if passed else "blocked","publish_target":"local_artifact_only",
+      "public_deployment":False,"reason":"All build/test/benchmark gates passed" if passed else "Build, tests or benchmark gates incomplete/failed"}
+    if passed:
+        manifest=[]
+        for p in work.rglob("*"):
+            if p.is_file() and "autonomous_cycle/reports" not in str(p):
+                manifest.append({"path":str(p.relative_to(work)),"sha256":sha(p),"bytes":p.stat().st_size})
+        write_json(out/"release_manifest.json",manifest)
+        shutil.make_archive(str(out/"release_candidate"),"zip",work)
+    write_json(out/"release_gate.json",release); stage("local_publication",release["status"],release)
+    final={"run_id":runid,"status":"passed" if passed else "incomplete_or_blocked","stages":stages,
+           "artifacts":["literature_evidence.json","research_and_gap_report.json","build_result.json","test.log","benchmark.log","release_gate.json"],
+           "autonomy_boundary":"Research collection and orchestration run automatically. AI code generation requires a configured local coding-agent command. Public deployment and production merge are disabled; local release candidate only.",
+           "prompt":prompt}
+    write_json(out/"cycle_summary.json",final)
+    print(json.dumps(final,indent=2))
+    return 0 if passed else 2
+if __name__=="__main__": raise SystemExit(main())

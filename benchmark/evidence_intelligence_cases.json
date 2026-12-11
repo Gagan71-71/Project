@@ -1,0 +1,51 @@
+[
+  {
+    "id": "EI-SUP-01",
+    "claim": "The intervention reduced the measured outcome.",
+    "passage": "The intervention group showed a lower measured outcome than the control group.",
+    "expected": "supports",
+    "slice": "direct_support"
+  },
+  {
+    "id": "EI-CON-01",
+    "claim": "The intervention reduced the measured outcome.",
+    "passage": "The intervention did not reduce the measured outcome compared with control.",
+    "expected": "contradicts",
+    "slice": "direct_contradiction"
+  },
+  {
+    "id": "EI-NEU-01",
+    "claim": "The intervention reduced the measured outcome.",
+    "passage": "The study recruited 120 participants across three sites.",
+    "expected": "neutral",
+    "slice": "topical_but_not_supportive"
+  },
+  {
+    "id": "EI-INS-01",
+    "claim": "The intervention reduced the measured outcome.",
+    "passage": "No outcome data are reported in the supplied passage.",
+    "expected": "insufficient",
+    "slice": "insufficient"
+  },
+  {
+    "id": "EI-CAUS-01",
+    "claim": "The intervention caused the improvement.",
+    "passage": "The intervention was associated with improvement in an observational analysis.",
+    "expected": "neutral",
+    "slice": "causal_overreach"
+  },
+  {
+    "id": "EI-POP-01",
+    "claim": "The intervention improved outcomes in adults.",
+    "passage": "The intervention improved outcomes in a pediatric sample.",
+    "expected": "neutral",
+    "slice": "population_mismatch"
+  },
+  {
+    "id": "EI-MIX-01",
+    "claim": "The intervention improved outcomes.",
+    "passage": "One trial reported improvement; a second trial found no statistically significant difference.",
+    "expected": "mixed",
+    "slice": "cross_study_conflict"
+  }
+]

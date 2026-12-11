@@ -1,0 +1,16 @@
+{
+  "validation": "1.8",
+  "execution_mode": "fully_offline_autonomous",
+  "elapsed_seconds": 5.144,
+  "checks": {
+    "retrieval_ablation_500_queries.json": "PASS",
+    "url_safety_10000.json": "PASS",
+    "licence_policy_1000.json": "PASS",
+    "prompt_injection_500.json": "PASS"
+  },
+  "overall": "PASS",
+  "limitations": [
+    "No human adjudication, live registry/publisher calls, external LLM APIs or browser navigation.",
+    "Synthetic results must not be presented as real-world evidence."
+  ]
+}

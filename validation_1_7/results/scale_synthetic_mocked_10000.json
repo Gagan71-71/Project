@@ -1,0 +1,15 @@
+{
+  "test_type": "synthetic_mocked_http_no_network",
+  "input_urls": 10000,
+  "unique_domains": 250,
+  "tier1_rows": 10000,
+  "tier1_mocked_elapsed_seconds": 0.2321,
+  "browser_sample_urls": 250,
+  "sampling_elapsed_seconds": 0.0263,
+  "expected_sample_count": 250,
+  "passed": true,
+  "limitations": [
+    "Mocked HTTP responses; not real external network throughput.",
+    "No 10,000 browser navigations; only 250 representative domain URLs selected."
+  ]
+}

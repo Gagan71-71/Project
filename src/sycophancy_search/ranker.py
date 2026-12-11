@@ -1,0 +1,135 @@
+"""Corpus-aware ranking for AI-sycophancy discovery.
+
+BM25 is computed against the complete candidate set (not one document at a time).
+Optional semantic and cross-encoder models are lazy-loaded and never required for
+offline operation.
+"""
+from __future__ import annotations
+import math
+import re
+from collections import Counter
+from .text import tokenize, normalize, phrases_in, domain_signals, CORE_TERMS, STRONG_AI_TERMS
+from .strict_screen import screen_paper
+
+def _paper_text(p):
+    return " ".join(str(x or "") for x in (
+        p.get("title"), p.get("abstract"), " ".join(p.get("keywords") or []),
+        p.get("full_text"), p.get("venue"), p.get("publication_type")
+    ))
+
+def bm25_scores(query, papers, k1=1.5, b=0.75):
+    """Return BM25 scores using corpus document frequency and mean document length."""
+    q = tokenize(query)
+    docs = [tokenize(_paper_text(p)) for p in papers]
+    n = len(docs)
+    if not n:
+        return []
+    avgdl = sum(map(len, docs)) / max(n, 1) or 1.0
+    df = Counter(term for doc in docs for term in set(doc))
+    out = []
+    for doc in docs:
+        tf = Counter(doc); dl = len(doc); score = 0.0
+        for term in set(q):
+            f = tf.get(term, 0)
+            if f:
+                idf = math.log(1 + (n - df[term] + 0.5) / (df[term] + 0.5))
+                score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * dl / avgdl))
+        out.append(score)
+    return out
+
+def _year(p):
+    try: return int(p.get("year") or 0)
+    except (ValueError, TypeError): return 0
+
+def _quality(p, current_year=2026):
+    """Conservative, bounded quality/context signal; citations normalized by age."""
+    try: citations = max(0, int(float(p.get("cited_by_count") or 0)))
+    except (ValueError, TypeError): citations = 0
+    age = max(1, current_year - _year(p)) if _year(p) else 8
+    velocity = math.log1p(citations / age)
+    venue = str(p.get("venue") or "").lower() if p.get("venue") is not None and str(p.get("venue")) != "nan" else ""
+    # No fabricated journal impact score. Only a modest venue metadata completeness bonus.
+    venue_bonus = 1.0 if venue else 0.0
+    return min(5.0, velocity * 1.2) + venue_bonus
+
+def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
+    bm = bm25_scores(query, papers)
+    semantic_scores = semantic_scores or [0.0] * len(papers)
+    rerank_scores = rerank_scores or [0.0] * len(papers)
+    scored = []
+    for i, original in enumerate(papers):
+        p = dict(original)
+        title, abstract = p.get("title", "") or "", p.get("abstract", "") or ""
+        full = _paper_text(p)
+        norm = normalize(full)
+        ai_count, off_count, ai_terms, off_terms = domain_signals(full)
+        exact_syc = bool(re.search(r"sycophan", normalize(title + " " + abstract)))
+        strong_ai = bool(set(ai_terms) & STRONG_AI_TERMS) or any(
+            x in norm for x in ("large language model", "language model", "artificial intelligence")
+        )
+        core_count = sum(1 for t in CORE_TERMS if t in set(tokenize(full, False)))
+        phrase_hits = phrases_in(full)
+        title_tokens = set(tokenize(title))
+        query_tokens = set(tokenize(query))
+        title_match = len(title_tokens & query_tokens)
+        lexical = min(30.0, bm[i] * 3.0)
+        semantic = max(0.0, min(15.0, float(semantic_scores[i]) * 15.0))
+        rerank = max(0.0, min(20.0, float(rerank_scores[i]) * 20.0))
+        score = lexical + min(12, title_match * 2.0) + (20 if exact_syc else 0)
+        score += min(12, ai_count * 1.5) + min(8, core_count * 0.8)
+        score += min(5, len(phrase_hits)) + semantic + rerank + _quality(p)
+        if off_count and not strong_ai:
+            score -= min(30, off_count * 6)
+        score = max(0.0, min(100.0, score))
+        if exact_syc and strong_ai:
+            band = "direct"
+        elif strong_ai and (core_count >= 2 or exact_syc or score >= 28):
+            band = "adjacent"
+        else:
+            band = "low"
+        reasons = []
+        if exact_syc: reasons.append("sycophancy in title/abstract")
+        if ai_terms: reasons.append("AI/model signals: " + ", ".join(ai_terms[:6]))
+        if phrase_hits: reasons.append("phrase matches: " + ", ".join(phrase_hits[:4]))
+        if semantic_scores[i]: reasons.append("semantic similarity signal")
+        if rerank_scores[i]: reasons.append("cross-encoder relevance signal")
+        if off_terms: reasons.append("off-domain signals: " + ", ".join(off_terms[:5]))
+        strict = screen_paper(p, query)
+        if "sycoph" in str(query).lower():
+            # Domain-specific calibrated score for the primary benchmark topic.
+            calibrated_score = 0.55 * score + 0.45 * strict["strict_relevance_score"]
+        else:
+            # Generic topics must not inherit sycophancy/AI-specific score boosts.
+            generic_score = min(100.0, lexical * 2.0 + min(25.0, title_match * 8.0)
+                                + semantic + rerank + min(5.0, _quality(p)))
+            calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
+        band = strict["strict_relevance_label"]
+        # A discovery dimension or citation count cannot promote a paper into
+        # a stronger relevance class.
+        rank_tier = {"direct": 0, "adjacent": 1, "irrelevant": 2}.get(band, 3)
+        # Discovery relevance is separate from evidence completeness and study quality.
+        # Missing full text must never be interpreted as a negative quality signal.
+        access_level = "FULL_TEXT_SUPPLIED" if bool(str(p.get("full_text") or "").strip()) else ("ABSTRACT_AVAILABLE" if abstract.strip() else "METADATA_ONLY")
+        p.update(access_level=access_level,
+                 discovery_assessment_basis=("FULL_TEXT_PRESENT" if access_level == "FULL_TEXT_SUPPLIED" else "ABSTRACT_ONLY" if access_level == "ABSTRACT_AVAILABLE" else "METADATA_ONLY"),
+                 discovery_assessment_confidence=("MORE_TEXT_AVAILABLE_STILL_REQUIRES_REVIEW" if access_level == "FULL_TEXT_SUPPLIED" else "LIMITED_ABSTRACT_BASIS" if access_level == "ABSTRACT_AVAILABLE" else "LOW_INFORMATION_METADATA_ONLY"),
+                 evidence_completeness_status=("FULL_TEXT_CONTENT_PRESENT" if access_level == "FULL_TEXT_SUPPLIED" else "ABSTRACT_ONLY" if access_level == "ABSTRACT_AVAILABLE" else "METADATA_ONLY"),
+                 methodological_assessment_status="NOT_ASSESSED" if access_level != "FULL_TEXT_SUPPLIED" else "REQUIRES_METHODS_RESULTS_AND_LIMITATIONS_REVIEW",
+                 relevance_score=round(calibrated_score, 2), relevance_band=band,
+                 rank_tier=rank_tier,
+                 strict_relevance_score=strict["strict_relevance_score"],
+                 strict_relevance_label=strict["strict_relevance_label"],
+                 screen_method=strict.get("screen_method", "strict_rules_v1"),
+                 screen_confidence=strict["screen_confidence"],
+                 screen_evidence=strict["screen_evidence"], has_abstract=strict["has_abstract"],
+                 bm25_score=round(bm[i], 4), semantic_score=round(float(semantic_scores[i]), 4),
+                 reranker_score=round(float(rerank_scores[i]), 4),
+                 explanation="; ".join(reasons) or "limited lexical/domain evidence",
+                 content_words=" ".join(dict.fromkeys(tokenize(title + " " + abstract)))[:500],
+                 ai_signals=";".join(ai_terms), off_topic_signals=";".join(off_terms))
+        scored.append(p)
+    return scored
+
+def score_paper(paper, query, expansion_terms=None):
+    q = query + (" " + " ".join(expansion_terms) if expansion_terms else "")
+    return score_papers([paper], q)[0]

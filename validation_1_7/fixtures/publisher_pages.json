@@ -1,0 +1,6 @@
+[
+  {"case_id":"LIC-PAGE-01","url":"https://publisher.example/article/ccby","html":"<html><head><meta name=\"citation_license\" content=\"https://creativecommons.org/licenses/by/4.0/\"></head><body><p>© 2026 The Authors. This is an open access article distributed under the terms of the Creative Commons Attribution License.</p><p>Figure 2 reproduced with permission from the rights holder.</p></body></html>","expected":"CC-BY-4.0"},
+  {"case_id":"LIC-PAGE-02","url":"https://repository.example/item/ccbync","html":"<html><head><link rel=\"license\" href=\"https://creativecommons.org/licenses/by-nc/4.0/\"></head><body>Creative Commons Attribution-NonCommercial 4.0</body></html>","expected":"CC-BY-NC-4.0"},
+  {"case_id":"LIC-PAGE-03","url":"https://repository.example/item/ccbyncnd","html":"<html><head><meta name=\"DC.rights\" content=\"CC BY-NC-ND 4.0\"></head><body>Some images are reproduced with permission.</body></html>","expected":"CC-BY-NC-ND-4.0"},
+  {"case_id":"LIC-PAGE-04","url":"https://publisher.example/article/unknown","html":"<html><body>Open access available. No reuse licence statement.</body></html>","expected":"UNKNOWN_HOLD"}
+]

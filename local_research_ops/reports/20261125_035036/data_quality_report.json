@@ -1,0 +1,41 @@
+{
+  "status": "passed",
+  "fixtures_loaded": {
+    "csv": 4,
+    "json": 4,
+    "ris": 2
+  },
+  "fixture_issue_counts": {
+    "csv:missing_title": 1,
+    "csv:invalid_year": 1,
+    "csv:malformed_doi": 1,
+    "json:missing_title": 1,
+    "json:invalid_year": 1,
+    "json:malformed_doi": 1,
+    "json:invalid_authors_type": 1
+  },
+  "synthetic_stress": {
+    "records": 10000,
+    "seed": 260524,
+    "issue_counts": {
+      "malformed_doi": 2507,
+      "invalid_authors_type": 2481,
+      "invalid_year": 1264
+    }
+  },
+  "checks": [
+    "CSV parsing",
+    "JSON parsing",
+    "RIS parsing",
+    "missing title",
+    "invalid year",
+    "malformed DOI",
+    "author type",
+    "10k deterministic metadata stress"
+  ],
+  "limitations": [
+    "Corpus-shape and metadata QA only; not scholarly relevance evaluation.",
+    "PDF/OCR is not part of this sweep.",
+    "Live provider uptime and publisher readability are separate checks."
+  ]
+}

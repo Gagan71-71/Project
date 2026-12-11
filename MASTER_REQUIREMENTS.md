@@ -1,0 +1,59 @@
+# Master Requirements — Research Intelligence Workspace
+
+## Product objective
+Provide a local research workspace that connects scholarly discovery, question interpretation, paper extraction, source-linked evidence assessment, study comparison, systematic-review support, project memory, citation mapping and research planning.
+
+## Functional requirements
+- FR-01 Scholarly discovery across configured metadata providers with query and retrieval provenance.
+- FR-02 IASR interpretation comparison with explicit uncalibrated-score warnings.
+- FR-03 PRI corpus-grounded candidate directions without unsupported novelty claims.
+- FR-04 PDF text extraction with page provenance and optional OCR.
+- FR-05 Table and figure extraction where source layout and configured tools permit.
+- FR-06 Scientific claim and study-variable extraction constrained to supplied evidence IDs and verbatim quotes.
+- FR-07 Claim assessment with conservative abstention when evidence or verifier is unavailable.
+- FR-08 Two-study comparison and evidence-linked contradiction hypotheses requiring evidence from both studies.
+- FR-09 Systematic-review protocol, deduplication, dual screening, adjudication and extraction provenance.
+- FR-10 Persistent projects, chats, documents, artefacts, revisions and reviewer corrections.
+- FR-11 Citation graph and saved literature snapshots, with explicit limits on provider coverage.
+- FR-12 Research roadmap generation and export to JSON, Markdown and PDF.
+- FR-13 Authenticated read-only REST API and local read-only MCP interface.
+- FR-14 Workspace backup and guarded restore.
+- FR-15 macOS and Windows launch and monitoring scripts.
+
+## Non-functional requirements
+- NFR-01 Preserve source and page provenance for extracted evidence.
+- NFR-02 Treat uploaded paper text and model responses as untrusted input.
+- NFR-03 Do not claim scientific correctness from quote matching alone.
+- NFR-04 Keep local API bound to loopback by default; require a token for non-local binding.
+- NFR-05 Reject unsafe project/chat identifiers before filesystem access.
+- NFR-06 Keep secrets out of source control, project exports and release archives.
+- NFR-07 Provide reproducible installation, tests, backup and recovery instructions.
+- NFR-08 Clearly label synthetic, directional, live and expert-adjudicated evidence separately.
+- NFR-09 Exclude local credentials and generated artifacts from autonomous workspace copies; do not inherit credential-bearing environment variables into agent/test subprocesses.
+- NFR-10 Invoke configured agent executables without shell interpretation and document that child processes are not an OS-level sandbox.
+- NFR-11 Ignore local environments, caches, build output, egg-info, runtime logs and secret material while preserving the checked-in `.env.example` and intentional benchmark/test fixtures.
+
+## Acceptance boundary
+A feature is implemented only when connected to the application or documented interface and covered by tests. Scientific accuracy, native OS compatibility, browser operation and live provider reliability require their own external validation evidence.
+
+## Phase 1.4 — Access-aware evidence and research currency requirements
+
+- **FR-ACCESS-01:** Resolve paper metadata and legal full-text locations using OpenAlex, Crossref, Europe PMC and optional DOI-specific Unpaywall lookup.
+- **FR-ACCESS-02:** Expose explicit `METADATA_ONLY`, `ABSTRACT_ONLY`, and `FULL_TEXT_LOCATION_FOUND` states. A provider-reported location is not proof of download, reading, completeness or licence clearance.
+- **FR-ACCESS-03:** Preserve publisher/repository host, landing page, PDF URL, OA indicator, version and licence metadata when supplied.
+- **FR-ACCESS-04:** Never bypass authentication or paywalls. Provide lawful publisher/library/repository links only.
+- **FR-ACCESS-05:** Keep topical relevance, evidence completeness and methodological assessment separate. Missing methods/results/limitations must be `NOT_ASSESSED`, never a zero or inferred weakness.
+- **FR-EVIDENCE-05:** Support multi-PDF map/reduce extraction with per-document page coverage, unreadable-page reporting, page-linked verbatim candidate passages and stable evidence IDs.
+- **FR-EVIDENCE-06:** Consolidation must preserve document identity and conflicting observations. It must not silently infer consensus or contradiction.
+- **FR-EVIDENCE-07:** Optional model synthesis must validate each evidence ID and exact quotation against the extracted evidence register; provenance validation must not be represented as scientific correctness.
+- **FR-CURRENCY-04:** Provide on-demand Crossref/OpenAlex DOI status checks and preserve provider responses, update-to relationships, timestamps, errors and limitations.
+- **FR-CURRENCY-05:** Include bounded DOI status checks in scheduled project monitoring.
+- **FR-CURRENCY-06:** A missing provider signal must not be interpreted as proof that no correction, retraction or expression of concern exists. Official publisher confirmation remains required.
+
+## Phase 1.4.1 additions
+
+- Local workspace operations must serialize read-modify-write changes across concurrently running local processes.
+- Backup archives must not include internal lock or temporary files.
+- Biomedical currency checks should inspect PubMed publication types and linked correction/retraction relationships where a DOI resolves to PubMed.
+- Generic URL auditing must remain HTTPS-only, explicitly allowlisted and redirect-revalidated; public deployment requires enforced egress controls because application-level DNS validation alone is not connection pinning.
+- The current distribution is local/single-user. Hosted multi-tenant operation is a separate product architecture and must not be implied by the local REST/MCP interfaces.

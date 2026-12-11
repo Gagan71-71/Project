@@ -1,0 +1,48 @@
+# Security Review — Independent Audit
+
+## Fixed in Phase 1.3.1
+- Project and chat IDs now must match the generated identifier format (`project_<12 hex>` / `chat_<12 hex>`) before file paths are constructed.
+- Document storage validates project ID and verifies the project exists before writing document bytes.
+- Project-linked chats validate and verify their target project.
+- REST API regression confirms path traversal attempts are rejected and cannot return an outside JSON file.
+- Private reviewer unblinding key is excluded from the distributable archive.
+
+## Existing controls observed
+- REST API binds to loopback by default; non-local bind requires a configured bearer token.
+- `/v1/*` routes require bearer authentication; body size is capped at 2 MB and JSON content type is enforced.
+- Model endpoint requires HTTPS and explicit credentials.
+- Backup restore rejects traversal, symlinks, excessive entries and expanded archives above 500 MB.
+- Source URLs are passed through validation before display; publisher fetch logic has host allowlists and redirect checks.
+
+## Residual risks
+- DNS rebinding/connection pinning risk remains for URL fetch flows; do not expose arbitrary URL fetching to untrusted users until egress is pinned or enforced through a controlled proxy.
+- Prompt-injection resistance is not guaranteed by serialization or system prompts; test real configured models adversarially.
+- Streamlit UI has not been browser-tested in this environment.
+- Local MCP inherits the launching client's OS permissions; only connect trusted MCP clients.
+- The local JSON store is single-user oriented; no concurrent multi-user guarantees.
+- This is not a production security sign-off.
+
+## Phase 1.4 security and privacy notes
+- Access resolution uses fixed scholarly provider API hosts; it does not fetch arbitrary publisher URLs or attempt login/paywall bypass.
+- User-provided Unpaywall email is passed only as the documented DOI API query parameter; no credential or email persistence is added by the resolver.
+- Resolved PDF/landing URLs are passed through the existing external URL validation before UI links are rendered.
+- Multi-document uploads are written to temporary files for extraction and removed after processing; extracted report remains in Streamlit session state unless the user exports it. Project persistence is not implicit.
+- Model synthesis sends only the bounded candidate evidence register to the configured HTTPS model endpoint; every returned evidence ID and quote is validated. Scientific interpretation remains subject to researcher review.
+- Currency monitoring is bounded to 50 saved DOI records per project per scheduled run and uses public metadata APIs. It does not download or redistribute full text.
+
+## Phase 1.4.1 additions
+
+- Added cross-process locking around workspace read-modify-write operations to prevent lost updates when the Streamlit process, REST API and scheduled runner access the same local JSON workspace.
+- Lock files are excluded from portable backups.
+- Generic URL audits remain HTTPS-only and explicitly allowlisted; redirects are revalidated and DNS answers must all be public. The HTTP connection is not pinned to the validated DNS answer. Do not expose this audit function to arbitrary public users without an enforced egress proxy/firewall that blocks private/link-local/metadata destinations.
+- The REST API remains a controlled local integration interface, not a multi-tenant hosted service. A shared bearer token is not a tenant authorization model.
+
+## Source handoff security remediation
+
+- Autonomous workspace copies exclude `.env` and `.env.*`, local `.aws`/`.ssh` directories, common secret/credential/private-key filenames, generated build/egg-info output, caches and logs. Existing source, research data, tests and validation evidence remain part of the source tree.
+- Agent, regression-test and benchmark subprocesses receive an allowlisted environment. API keys, tokens, cloud credentials, host `HOME` and inherited `PYTHONPATH` are not propagated; the isolated workspace is used as `HOME`, and tests set their own workspace `PYTHONPATH`.
+- `RESEARCH_AGENT_COMMAND` is parsed into argv and invoked with `shell=False`; pipelines, redirects and shell expansion are unsupported.
+- Do not put credentials in the command string or research prompt. A configured executable must be trusted and provisioned separately if it requires authentication.
+- **Residual boundary:** environment filtering and workspace copying do not sandbox filesystem access. A configured agent executable still has the current OS user's permissions and may read files outside the isolated copy. Only use trusted commands, or add an OS/container sandbox before allowing untrusted agent code.
+- `.gitignore` now excludes common Python environments, caches, generated build/egg-info output, logs and secret material while retaining `.env.example` and intentional source/test/benchmark fixtures.
+- Both macOS `.command` launchers have executable mode and install the editable project plus runtime requirements. Their native execution remains unverified here.

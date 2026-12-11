@@ -1,0 +1,42 @@
+# Handoff — Phase 1.4 Access-aware Evidence and Research Currency
+
+> Historical Phase 1.4 handoff and validation details are retained below. Current source handoff and security remediation results are recorded at the end of this file and in `TEST_EVIDENCE.md`.
+
+## Release
+- Build: Research Workspace Phase 1.4
+- Based on the independently audited Phase 1.3.1 source tree.
+- New modules: `access_resolver.py`, `hierarchical_evidence.py`, `research_currency.py`.
+- Application: new Access & Evidence page; paper cards show access and methodological-assessment states; Research Map has DOI publication-status checks.
+- Scheduled runner: bounded Crossref/OpenAlex checks for up to 50 saved DOI papers per project run.
+
+## Validation performed
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed.
+- `pytest -q`: 355 passed.
+- Tests cover DOI normalization, mocked provider responses, OA location semantics, page-level multi-document evidence, coverage, no automatic contradiction/consensus inference, quote/ID validation, Crossref update signals, access-vs-methodology separation, UI wiring and scheduled monitor wiring.
+- Release ZIP integrity and SHA-256 are recorded in `reports/PHASE_1_4_COMPLETION_REPORT.md`.
+
+## Current limitations
+- Outbound DNS in the build environment cannot resolve OpenAlex, Crossref or Europe PMC; provider behaviour is validated with deterministic mocks, not live endpoint calls.
+- Streamlit is not installed in this build environment; interactive browser testing has not run.
+- Native macOS and Windows launcher execution has not been performed.
+- Full-text access resolution discovers lawful locations; it does not bypass authentication or download arbitrary publisher content.
+- Hierarchical map stage is lexical candidate retrieval; semantic recall is not guaranteed.
+- Optional model synthesis requires user-configured HTTPS endpoint credentials. Quote/ID checks prove provenance, not scientific correctness.
+- Currency checks use Crossref/OpenAlex metadata; complete publisher notices and real-time detection are not guaranteed.
+
+## Next external validation
+Run on a network-enabled Mac/Windows environment, configure optional model credentials, and use a curated set of real papers with known OA/paywall states, corrections/retractions and expert-labelled relevant passages.
+
+## Phase 1.4.1 handoff
+
+The Phase 1.4 codebase received a further engineering pass. Workspace JSON read-modify-write operations are now guarded by a cross-process `filelock`, and backups omit internal lock files. PubMed E-utilities checks were added to the DOI currency workflow to identify linked correction/retraction notices and publication-type signals. The full suite passed 360 tests after the changes. Remaining G-08 and G-10 entries are explicit security/deployment architecture boundaries, not hidden local feature placeholders: no arbitrary public URL audit endpoint is supported, and the product remains a local single-user workspace rather than a hosted multi-tenant service.
+
+## Source handoff and integrity remediation
+
+- Handoff branch: `engineering/source-integrity-remediation` (source remediation only; not full project completion).
+- The initial local import contained 385 non-Git files. The application package under `src/sycophancy_search/`, application/service entry points, tests, source documentation, configuration and validation records are the reviewed source handoff. Existing data, fixtures and reports are retained.
+- GitHub handoff includes source and documentation; generated `build/`, egg-info, caches, local logs, environment files and credentials are excluded. `src/sycophancy_search/` is authoritative; the pre-existing `build/lib/` copy was stale in three modules and is not source-of-truth.
+- Autonomous copies omit environment/secrets and common credential files. Configured child commands use shell-free argv and a credential-free allowlisted environment; this does not sandbox the process from host files allowed by OS permissions.
+- Setup instructions install the project editable with `.[app]`, then add the broader `requirements.txt`; both macOS launchers are executable and macOS/Windows launcher commands use editable installation.
+- Current verification: 11 focused security/packaging test functions passed through a standard-library harness; 126 non-generated Python files parsed; package import graph, pyproject TOML, launcher shell syntax, ignore behavior and credential-literal scan checked. Full pytest suite was attempted but could not start because pytest is not installed; Streamlit and other runtime dependencies are also unavailable. See `TEST_EVIDENCE.md` for exact scope.
+- Native macOS/Windows launch, installed application execution, live provider/model tests, and untrusted-agent OS sandboxing remain external/open work. This handoff does not complete the full Research Workspace engineering project.

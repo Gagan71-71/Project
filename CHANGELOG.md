@@ -1,0 +1,51 @@
+# Changelog
+
+## Source handoff integrity remediation
+- Hardened autonomous workspace copies to omit secret/config files, local credential directories, private-key material and generated artifacts.
+- Removed inherited credentials from agent/test subprocess environments, set child `HOME` to the isolated workspace, and changed agent invocation to parsed argv without shell execution.
+- Added regression tests for copy exclusions, environment filtering and shell-free command parsing.
+- Expanded `.gitignore` for environments, caches, generated builds, egg-info, logs and secrets while preserving `.env.example` and intentional fixtures.
+- Marked both macOS `.command` launchers executable; updated them and the Windows launcher to install the package in editable mode.
+- Corrected README install instructions, eight-section UI description, entry point list and validation wording; updated architecture, requirements, gaps, test plan, security review and handoff records.
+- Generated `build/lib/` is treated as stale build output; `src/sycophancy_search/` remains authoritative.
+
+## Phase 1.3.1 — Independent audit remediation
+- Added strict generated project/chat ID validation before workspace filesystem access.
+- Validated project existence before document persistence and project-linked chat creation.
+- Added regression tests for path traversal in the workspace store and authenticated REST API.
+- Aligned Python minimum and Streamlit app dependency declarations in `pyproject.toml` with launch scripts and `requirements.txt`.
+- Excluded the reviewer unblinding key from the distributable application package.
+- Added persistent project audit records and independent test evidence.
+
+## Phase 1.3 — Integrated engineering release
+- See `reports/ENGINEERING_COMPLETION_AND_VALIDATION_REPORT.md` and prior release notes.
+
+## Phase 1.4 — Access-aware evidence and currency workflows
+
+- Added scholarly full-text access resolver using OpenAlex, Crossref, Europe PMC and optional DOI-specific Unpaywall API lookup.
+- Added explicit access states and policy metadata that distinguish a listed location from actually read full text and legal reuse clearance.
+- Added access-level and methodological-assessment fields to paper ranking output; missing full text is not treated as poor study quality.
+- Added multi-PDF hierarchical map/reduce extraction with page-level coverage, unreadable-page reporting, stable evidence IDs and verbatim candidate passages.
+- Added optional model synthesis with strict evidence-ID and exact-quote validation.
+- Added on-demand Crossref/OpenAlex publication currency checks and bounded scheduled DOI checks.
+- Added Access & Evidence application page and publication status results to Research Map.
+- Added provider-mocked, PDF and ranking regression tests.
+
+## Release validation
+- Full automated suite: 357 passed.
+- Python compilation and macOS shell syntax checks passed.
+- Python wheel build succeeded.
+- Live scholarly-provider checks and Streamlit browser execution remain blocked by this environment's outbound DNS/dependency installation restrictions; these are explicitly recorded in the completion report.
+
+## Phase 1.4.1 — Local reliability and biomedical update coverage
+
+- Added cross-process workspace locking for project, chat, document, monitor and backup operations.
+- Added multiprocessing regression coverage proving concurrent chat writes are retained.
+- Excluded internal lock files from workspace backups.
+- Added PubMed E-utilities checks for DOI-linked correction/retraction notices and relevant publication types.
+- Expanded the gap register and security review to distinguish local-release engineering from hosted multi-user architecture and deployment-only egress controls.
+
+## Phase 1.4.2 — Persistent multi-document evidence
+- Retained full extracted page text, extraction method, table output and embedded-image inventory in the hierarchical page ledger.
+- Added project persistence for original uploaded PDFs, page-level extraction, evidence chunks and the complete multi-document evidence report from Access & Evidence.
+- Added regression tests for source/report persistence and page text retention.

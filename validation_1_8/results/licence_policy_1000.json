@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "test_type": "offline_repeated_licence_policy_matrix",
+  "cases_checked": 1000,
+  "passed": 1000,
+  "failed": 0,
+  "fixture_types": 6,
+  "limitations": [
+    "Policy fixtures are not publisher evidence or legal clearance.",
+    "Third-party content rights remain separate."
+  ]
+}

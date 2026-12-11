@@ -1,0 +1,11 @@
+query_id,query,role
+Q01,Sycophancy in AI,primary benchmark
+Q02,AI in supply chain forecasting,generalization benchmark
+Q03,Large language model hallucination detection and mitigation,generalization benchmark
+Q04,Retrieval augmented generation for enterprise knowledge management,generalization benchmark
+Q05,Human AI collaboration in clinical decision support,generalization benchmark
+Q06,Adversarial machine learning for malicious URL detection,generalization benchmark
+Q07,Federated learning for privacy preserving healthcare,generalization benchmark
+Q08,Explainable AI in financial fraud detection,generalization benchmark
+Q09,AI agents for software engineering automation,generalization benchmark
+Q10,Reinforcement learning from human feedback in LLM alignment,generalization benchmark

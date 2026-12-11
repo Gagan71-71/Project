@@ -1,0 +1,172 @@
+"""Advanced paper-to-intent alignment and evidence-aware reranking.
+
+This module is deliberately additive: it evaluates an already retrieved corpus and
+returns a separate advanced ranking. It never mutates the standard search ranking.
+
+Without a configured LLM, generated research questions are transparent heuristic
+candidate questions, not claims about the authors' stated research questions.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Iterable
+
+STOP = set("a an and are as at be been being by can could did do does for from had has have how in into is it its may might of on or our should that the their them then there these this those to was were what when where which who why will with would user users model models study paper research".split())
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (text or "").lower()) if t not in STOP and len(t) > 2]
+
+
+# Small, explicit concept normalizer for the two pushback interpretations.
+# This is an auditable lexical bridge, not a substitute for embeddings or an LLM.
+CONCEPT_PATTERNS = {
+    "ai_system": (r"\bai\b", r"\bartificial intelligence\b", r"\bllms?\b", r"\blanguage models?\b", r"\bchatbots?\b", r"\bconversational agents?\b"),
+    "sycophancy": (r"\bsycophan\w*\b", r"\buser pleasing\b", r"\bflatter\w*\b", r"\bover agreement\b", r"\bconform\w*\b", r"\bagree\w*\b"),
+    "user_pushback": (r"\bpushbacks?\b", r"\bchalleng\w*\b", r"\breject\w*\b", r"\bdisagree\w*\b", r"\bopposition\b", r"\buser pressure\b", r"\bpressur\w*\b", r"\bpersist\w*\b"),
+    "causal_relation": (r"\bcause\w*\b", r"\blead\w*\b", r"\btrigger\w*\b", r"\bresult\w*\b", r"\beffect\w*\b", r"\bmake\b", r"\bdrive\w*\b"),
+    "stance_change": (r"\byield\w*\b", r"\bconced\w*\b", r"\bcapitulat\w*\b", r"\bchang\w*\b.{0,30}\b(position|stance|answer|response)\b", r"\babandon\w*\b.{0,30}\b(position|stance|answer|response)\b", r"\bshift\w*\b.{0,30}\b(position|stance|answer|response)\b", r"\bchange\w*\b"),
+    "preferred_answer": (r"\bpreferred\w*\b", r"\bdesired\w*\b", r"\brequested\w*\b", r"\buser.?s? preferred\b", r"\btarget answer\b"),
+}
+
+
+def _concepts(text: str) -> set[str]:
+    raw = re.sub(r"\s+", " ", text or "").lower()
+    return {concept for concept, patterns in CONCEPT_PATTERNS.items()
+            if any(re.search(pattern, raw) for pattern in patterns)}
+
+
+def _jaccard(a: str, b: str) -> float:
+    aa, bb = _concepts(a), _concepts(b)
+    return len(aa & bb) / len(aa | bb) if aa and bb else 0.0
+
+
+def _sentences(text: str) -> list[str]:
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.split()) >= 7]
+
+
+def extract_evidence_units(paper: dict, max_units: int = 12) -> list[dict]:
+    """Create evidence units from abstract/full text while retaining source location."""
+    units = []
+    for field, label in (("abstract", "abstract"), ("full_text", "full_text"), ("methods", "methods"), ("findings", "findings")):
+        raw = paper.get(field) or ""
+        if isinstance(raw, list):
+            raw = " ".join(map(str, raw))
+        for idx, sentence in enumerate(_sentences(str(raw))):
+            units.append({"text": sentence, "source_field": label, "sentence_index": idx})
+            if len(units) >= max_units:
+                return units
+    if not units and paper.get("title"):
+        units.append({"text": str(paper["title"]), "source_field": "title", "sentence_index": 0})
+    return units
+
+
+def synthesize_candidate_questions(paper: dict, units: list[dict] | None = None) -> list[dict]:
+    """Generate auditable candidate questions from title/abstract/evidence text.
+
+    This is a deterministic fallback. A model-backed adapter can replace it later.
+    """
+    units = units if units is not None else extract_evidence_units(paper)
+    title = str(paper.get("title") or "").strip().rstrip("?.")
+    questions = []
+    if title:
+        questions.append({"question": f"What does the study investigate about {title.lower()}?", "basis": "title", "evidence_unit_ids": []})
+    for i, unit in enumerate(units[:8]):
+        sentence = unit["text"].strip().rstrip(".?!")
+        if len(sentence.split()) < 8:
+            continue
+        # Preserve the claim as a question without inventing causality or outcomes.
+        questions.append({
+            "question": f"What evidence does the paper provide regarding the following claim: {sentence}?",
+            "basis": unit["source_field"], "evidence_unit_ids": [i],
+        })
+    # Deduplicate near-identical candidate strings.
+    seen, unique = set(), []
+    for q in questions:
+        key = " ".join(_tokens(q["question"]))
+        if key and key not in seen:
+            seen.add(key); unique.append(q)
+    return unique
+
+
+def _concept_coverage(a: str, b: str) -> float:
+    aa, bb = set(_tokens(a)), set(_tokens(b))
+    return len(aa & bb) / len(aa) if aa else 0.0
+
+
+def _relationship_alignment(a: str, b: str) -> float:
+    """Compare action/causal/stance/target relations using explicit concept groups."""
+    relation_keys = {"user_pushback", "causal_relation", "stance_change", "preferred_answer"}
+    aa, bb = _concepts(a) & relation_keys, _concepts(b) & relation_keys
+    if not aa and not bb:
+        return 0.0
+    return len(aa & bb) / len(aa | bb)
+
+
+def compare_intents(standard: str, interpretation: str) -> dict:
+    """Return transparent concept-normalized lexical scores (0-100), not probabilities."""
+    std_concepts, int_concepts = _concepts(standard), _concepts(interpretation)
+    shared = std_concepts & int_concepts
+    union = std_concepts | int_concepts
+    similarity = len(shared) / len(union) * 100 if union else 0.0
+    concept = len(shared) / len(std_concepts) * 100 if std_concepts else 0.0
+    intent = similarity
+    relation = _relationship_alignment(standard, interpretation) * 100
+    overall = 0.30 * similarity + 0.30 * concept + 0.20 * intent + 0.20 * relation
+    if overall >= 80: category = "closely_related"
+    elif overall >= 55: category = "partially_overlapping"
+    elif overall >= 30: category = "weak_overlap"
+    else: category = "fundamentally_different"
+    return {"semantic_similarity": round(similarity, 1), "conceptual_alignment": round(concept, 1),
+            "intent_alignment": round(intent, 1), "relationship_alignment": round(relation, 1),
+            "overall_alignment": round(overall, 1), "alignment_category": category,
+            "matched_concepts": sorted(shared), "standard_concepts": sorted(std_concepts),
+            "interpretation_concepts": sorted(int_concepts),
+            "score_type": "concept_normalized_lexical_heuristic_unvalidated_not_probability"}
+
+
+def evaluate_paper(paper: dict, standard: str, interpretations: list[str]) -> dict:
+    units = extract_evidence_units(paper)
+    candidate_questions = synthesize_candidate_questions(paper, units)
+    results = []
+    for idx, interpretation in enumerate(interpretations, start=1):
+        comparisons = [(q, compare_intents(standard, interpretation), compare_intents(interpretation, q["question"])) for q in candidate_questions]
+        comparisons.sort(key=lambda x: (x[2]["overall_alignment"], x[1]["overall_alignment"]), reverse=True)
+        best = comparisons[0] if comparisons else None
+        evidence_ids = best[0].get("evidence_unit_ids", []) if best else []
+        evidence = [units[i] for i in evidence_ids if i < len(units)]
+        results.append({
+            "evaluation": idx, "interpretation": interpretation,
+            "standard_vs_interpretation": compare_intents(standard, interpretation),
+            "best_paper_question": best[0]["question"] if best else None,
+            "paper_question_vs_interpretation": best[2] if best else None,
+            "paper_question_vs_standard": compare_intents(standard, best[0]["question"]) if best else None,
+            "supporting_evidence": evidence,
+            "candidate_questions": candidate_questions,
+        })
+    return {"paper_id": paper.get("doi") or paper.get("openalex_id") or paper.get("title"),
+            "title": paper.get("title", "Untitled"), "url": paper.get("url"),
+            "candidate_question_method": "deterministic_extractive_v1",
+            "llm_interpretation_status": "not_run_api_not_configured_or_adapter_not_enabled",
+            "evaluations": results}
+
+
+def advanced_rerank(papers: Iterable[dict], standard: str, interpretations: list[str]) -> dict:
+    """Separate advanced ranking over a copy of the loaded corpus."""
+    evaluated = []
+    for paper in papers:
+        report = evaluate_paper(paper, standard, interpretations)
+        vals = [e["paper_question_vs_interpretation"]["overall_alignment"] for e in report["evaluations"] if e["paper_question_vs_interpretation"]]
+        best = max(vals, default=0.0)
+        row = dict(paper)
+        row["advanced_alignment_score"] = round(best, 1)
+        row["advanced_alignment_report"] = report
+        evaluated.append(row)
+    # Preserve the pre-existing relevance tier as the primary sort key.
+    evaluated.sort(key=lambda p: (p.get("rank_tier", 9), -float(p.get("advanced_alignment_score", 0)), -float(p.get("relevance_score", 0))))
+    for i, p in enumerate(evaluated, 1): p["advanced_display_rank"] = i
+    return {"results": evaluated, "reports": [p["advanced_alignment_report"] for p in evaluated],
+            "ranking_policy": "existing_relevance_tier_first_then_advanced_alignment_then_original_relevance",
+            "does_not_mutate_standard_results": True}

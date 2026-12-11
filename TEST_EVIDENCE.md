@@ -1,0 +1,56 @@
+# Test Evidence — Independent Audit
+
+**Audit date:** 2026-11-28
+
+## Reproduced
+- Release archive integrity: `unzip -t` passed.
+- Original release SHA-256: `d025b0c9cdc54d34c057f762393ae256eeaf05e5ffa04a6f5d6799a472fd8964`.
+- Original baseline suite before remediation: 339 passed in 27.34s.
+- Post-remediation full suite: 343 passed in 27.51s.
+- Python AST parsing: 47 source/entrypoint files parsed without errors.
+- `compileall`: passed for app, API, MCP, source, tests and scripts.
+- macOS shell syntax: passed for launch and daily-monitor install/uninstall scripts.
+- API traversal regression: malicious project ID rejected with HTTP 400; outside JSON file remained unchanged.
+- Store traversal regression: invalid project/chat identifiers rejected; outside file remained unchanged.
+- Release packaging regression: private reviewer unblinding key absent from distributable project.
+
+## Not run / not established
+- Streamlit install: failed because package-index DNS resolution failed (`Temporary failure in name resolution`).
+- Streamlit interactive runtime and browser E2E: not run.
+- Native macOS/Windows execution: not run.
+- Live provider, DOI and publisher network tests: not run.
+- Live model endpoint calls: not run; no credentials supplied.
+- Independent expert scientific validation: not run.
+- `pip check` in shared audit environment reports an unrelated preinstalled `moviepy 2.2.1` vs `Pillow 12.3.0` conflict; Pillow is not pinned by this project's core dependency set.
+
+Synthetic and directional benchmark results inherited from the release report are described there with their limitations. They are not treated as independent scientific certification by this audit.
+
+## Source handoff integrity remediation (2026-11-28)
+
+- Runtime: Python 3.13.7. No dependency installation was attempted.
+- Full suite attempt: `python3 -m pytest -q` could not start because this environment has no `pytest` module. The complete pytest suite is **not verified in this handoff**.
+- Targeted checks: 11 functions from `tests/test_autonomous_cycle.py` and `tests/test_release_packaging.py` were invoked directly with a standard-library harness; all 11 passed. This is targeted execution, not a pytest suite run.
+- Python syntax: 126 non-generated Python source, test and utility files parsed with `ast.parse`; no parse errors.
+- Package wiring: all 48 `sycophancy_search` package modules were represented in the static module map; no unresolved internal imports were found.
+- Configuration: `pyproject.toml` parsed as TOML; test extra and Python minimum checked.
+- macOS launchers: `bash -n` passed for `RUN_RESEARCH_WORKSPACE.command` and `CONTROL_CENTER.command`; both have executable mode. Windows batch file was inspected but not run on Windows.
+- Secret handling: workspace-copy exclusion and allowlisted child environment checks passed; no credential-like literals matched the targeted source scan. `.env.example` is not ignored; local env/secrets, build/egg-info, logs and output artifacts are ignored; tests and intentional research fixtures are not blanket-ignored.
+- Static checks do not establish application installation or launch. Streamlit and multiple runtime dependencies are unavailable in this environment. Native OS launch, browser E2E, network-backed provider tests and live model tests remain not run.
+- Staged whitespace check: `git diff --cached --check` reported trailing whitespace in imported CSV rows and historical Markdown hard-break lines, plus an extra blank line at EOF in an existing test file. These pre-existing handoff artifacts were retained without normalization to preserve the imported datasets and reports.
+- Scope is source handoff/integrity remediation only; project-level scientific, hosted-security, native-platform and live-service validation remains open.
+
+## Phase 1.4 additional evidence
+- Full suite after Phase 1.4 implementation, UI/monitor integration and additional access-state tests: 357 passed.
+- New access/evidence/currency tests cover DOI parsing, provider response contracts, OA location semantics, multi-document page provenance, no automatic contradiction inference, Crossref correction signal handling, and separate discovery/access/methodology states.
+- Model synthesis test confirms unknown evidence IDs and altered quotations are rejected.
+- App integration tests verify Access & Evidence page wiring and bounded scheduled DOI checks.
+- Live provider attempts to OpenAlex, Crossref and Europe PMC failed at DNS resolution in this environment; mocked provider tests passed.
+- Streamlit remains unavailable in this environment; app source compiles, but interactive browser operation has not been executed.
+
+## Phase 1.4.2 regression evidence (2026-11-28)
+- Baseline Phase 1.4.1 full suite reproduced: 360 passed in 29.55s.
+- Added regression coverage for page-text retention and project persistence of source PDF, page-level extraction, evidence chunks and multi-document evidence report.
+- Focused access/evidence/currency suite: 14 passed.
+- Full post-change regression suite: 362 passed in 29.36s.
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed.
+- These are software regression results. They do not establish live provider behavior, semantic recall, scientific correctness, browser behavior, native OS compatibility or hosted security.

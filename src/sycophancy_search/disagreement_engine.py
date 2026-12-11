@@ -1,0 +1,179 @@
+"""Conservative cross-paper comparison. This module diagnoses comparability before conflict.
+It is a deterministic triage layer, not a substitute for full-text scientific adjudication.
+"""
+from __future__ import annotations
+from dataclasses import dataclass, asdict
+from typing import Any
+
+DIMENSIONS = ("population", "intervention", "comparator", "outcome", "timeframe", "design", "measurement")
+
+@dataclass
+class StudyFinding:
+    study_id: str
+    finding: str
+    direction: str = "unknown"  # positive, negative, null, mixed, unknown
+    effect_magnitude: str = "unknown"  # small, moderate, large, unknown
+    population: str = "unknown"
+    intervention: str = "unknown"
+    comparator: str = "unknown"
+    outcome: str = "unknown"
+    timeframe: str = "unknown"
+    design: str = "unknown"
+    measurement: str = "unknown"
+    source: str = ""
+    evidence_text: str = ""
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> "StudyFinding":
+        allowed = cls.__dataclass_fields__.keys()
+        clean = {k: value[k] for k in allowed if k in value}
+        clean["study_id"] = str(clean.get("study_id") or "unknown")
+        clean["finding"] = str(clean.get("finding") or "")
+        for field in ("direction", "effect_magnitude", *DIMENSIONS):
+            if field in clean:
+                clean[field] = str(clean[field] or "unknown")
+        return cls(**clean)
+
+
+def compare_findings(a: StudyFinding | dict[str, Any], b: StudyFinding | dict[str, Any]) -> dict[str, Any]:
+    a = a if isinstance(a, StudyFinding) else StudyFinding.from_dict(a)
+    b = b if isinstance(b, StudyFinding) else StudyFinding.from_dict(b)
+    if not a.finding.strip() or not b.finding.strip():
+        return {"classification":"insufficient_information", "reason":"One or both findings are missing.", "comparability":0.0, "differences":[], "limitations":["finding_text_missing"]}
+    differences=[]; unknown=[]
+    for field in DIMENSIONS:
+        av,bv=getattr(a,field),getattr(b,field)
+        if av in (None,"","unknown") or bv in (None,"","unknown"):
+            unknown.append(field)
+        elif str(av).strip().casefold()!=str(bv).strip().casefold():
+            differences.append({"dimension":field,"study_a":av,"study_b":bv})
+    known=sum(1 for f in DIMENSIONS if getattr(a,f) not in (None,"","unknown") and getattr(b,f) not in (None,"","unknown"))
+    comparability=round(known/len(DIMENSIONS),3)
+    limitations=[]
+    if unknown: limitations.append("missing_context:"+",".join(unknown))
+    if differences:
+        critical={x["dimension"] for x in differences}
+        if "outcome" in critical or "measurement" in critical:
+            label="not_comparable"
+            reason="The studies operationalise different outcomes or measurements; a direct contradiction is not established."
+        else:
+            label="contextual_divergence"
+            reason="Study context differs; the results should not be treated as a direct contradiction without a justified transportability analysis."
+        return {"classification":label,"reason":reason,"comparability":comparability,"differences":differences,"limitations":limitations}
+    if unknown:
+        return {"classification":"insufficient_information","reason":"Key study-context fields are missing; direct contradiction cannot be established safely.","comparability":comparability,"differences":[],"limitations":limitations}
+    directions={a.direction,b.direction}
+    if "unknown" in directions:
+        return {"classification":"insufficient_information","reason":"At least one finding has no interpretable result direction.","comparability":comparability,"differences":[],"limitations":["direction_unknown"]}
+    if a.direction==b.direction and a.direction in {"positive","negative"}:
+        if a.effect_magnitude!=b.effect_magnitude and "unknown" not in {a.effect_magnitude,b.effect_magnitude}:
+            return {"classification":"same_direction_effect_size_difference","reason":"Both findings point in the same direction but report different effect magnitudes.","comparability":comparability,"differences":[{"dimension":"effect_magnitude","study_a":a.effect_magnitude,"study_b":b.effect_magnitude}],"limitations":[]}
+        return {"classification":"convergent_findings","reason":"The comparable findings point in the same direction.","comparability":comparability,"differences":[],"limitations":[]}
+    if directions=={"positive","negative"}:
+        return {"classification":"direct_conflict_candidate","reason":"Opposite directions under matching recorded study contexts. Full-text and statistical review is still required before declaring a scientific contradiction.","comparability":comparability,"differences":[],"limitations":["directional_conflict_requires_effect_and_uncertainty_review"]}
+    if "null" in directions and ("positive" in directions or "negative" in directions):
+        return {"classification":"mixed_or_null_vs_effect","reason":"One study reports a null result while another reports an effect. Check confidence intervals, power, equivalence bounds and effect estimates before calling this a contradiction.","comparability":comparability,"differences":[],"limitations":["statistical_significance_is_not_effect_absence"]}
+    return {"classification":"mixed_or_ambiguous","reason":"The result directions are mixed or cannot be safely reduced to a binary conflict.","comparability":comparability,"differences":[],"limitations":["requires_full_text_adjudication"]}
+
+
+def classify_effect_pair(original_effect: float, original_ci: list[float],
+                         replication_effect: float, replication_ci: list[float]) -> dict[str, Any]:
+    """Conservative CI-based triage for normalized effect directions.
+
+    Positive replication effects are assumed to be coded in the original finding's
+    direction. This function does not perform a formal test of difference between
+    estimates and must not be interpreted as a meta-analysis.
+    """
+    if len(original_ci) != 2 or len(replication_ci) != 2:
+        return {"classification":"insufficient_statistical_information","reason":"Both confidence intervals must contain lower and upper bounds."}
+    ol, ou = map(float, original_ci); rl, ru = map(float, replication_ci)
+    if ol > ou or rl > ru:
+        return {"classification":"insufficient_statistical_information","reason":"Confidence interval bounds are reversed."}
+    if ol <= 0 <= ou:
+        return {"classification":"original_direction_uncertain","reason":"The original confidence interval includes zero; direction is not established by this interval."}
+    if rl <= 0 <= ru:
+        return {"classification":"replication_uncertain_or_null","reason":"The replication confidence interval includes zero. This is not proof of no effect."}
+    original_sign = 1 if original_effect > 0 else -1 if original_effect < 0 else 0
+    replication_sign = 1 if replication_effect > 0 else -1 if replication_effect < 0 else 0
+    if original_sign == 0 or replication_sign == 0:
+        return {"classification":"insufficient_statistical_information","reason":"A point estimate of zero does not establish direction."}
+    if original_sign == replication_sign:
+        return {"classification":"same_direction_signal","reason":"The replication interval excludes zero in the same normalized direction as the original."}
+    return {"classification":"opposite_direction_signal","reason":"The replication interval excludes zero in the direction opposite the original."}
+
+
+def compare_independent_effects(
+    estimate_a: float, ci_a_95: list[float],
+    estimate_b: float, ci_b_95: list[float],
+    *, independent: bool = True, same_metric: bool = True,
+    confidence_level: float = 0.95,
+) -> dict[str, Any]:
+    """Approximate difference test for two independent estimates on the same metric.
+
+    Standard errors are recovered from two-sided normal 95% CIs. The result is
+    deliberately unavailable for dependent estimates or mismatched metrics. This
+    is not suitable for overlapping samples, paired designs, multi-arm dependence,
+    transformed effect metrics, or heterogeneity-aware meta-analysis.
+    """
+    import math
+    if not independent:
+        return {"status": "not_estimable", "reason": "The estimates are not independent; covariance is required."}
+    if not same_metric:
+        return {"status": "not_estimable", "reason": "The estimates use different effect metrics or scales."}
+    if confidence_level != 0.95:
+        return {"status": "not_estimable", "reason": "Only two-sided 95% normal confidence intervals are currently supported."}
+    try:
+        ea, eb = float(estimate_a), float(estimate_b)
+        alo, ahi = map(float, ci_a_95)
+        blo, bhi = map(float, ci_b_95)
+    except (TypeError, ValueError):
+        return {"status": "not_estimable", "reason": "Estimates and CI bounds must be numeric."}
+    values = (ea, eb, alo, ahi, blo, bhi)
+    if not all(math.isfinite(x) for x in values):
+        return {"status": "not_estimable", "reason": "Non-finite estimate or confidence bound."}
+    if len(ci_a_95) != 2 or len(ci_b_95) != 2 or alo >= ahi or blo >= bhi:
+        return {"status": "not_estimable", "reason": "Each confidence interval must have ordered lower and upper bounds."}
+    if not (alo <= ea <= ahi and blo <= eb <= bhi):
+        return {"status": "not_estimable", "reason": "A point estimate falls outside its supplied confidence interval."}
+    zcrit = 1.959963984540054
+    se_a = (ahi - alo) / (2 * zcrit)
+    se_b = (bhi - blo) / (2 * zcrit)
+    se_diff = math.sqrt(se_a * se_a + se_b * se_b)
+    if se_diff <= 0:
+        return {"status": "not_estimable", "reason": "Derived standard error is zero."}
+    difference = ea - eb
+    z = difference / se_diff
+    p = math.erfc(abs(z) / math.sqrt(2))
+    lo, hi = difference - zcrit * se_diff, difference + zcrit * se_diff
+    return {
+        "status": "estimated", "method": "two_independent_estimates_normal_approximation",
+        "difference_a_minus_b": difference, "standard_error_difference": se_diff,
+        "z_score": z, "p_value_two_sided": p,
+        "difference_ci_95": [lo, hi],
+        "evidence_of_difference_at_0_05": bool(p < 0.05),
+        "interpretation": ("The approximate 95% CI for the difference excludes zero." if p < 0.05 else
+                           "The approximate 95% CI for the difference includes zero; this does not establish equivalence."),
+        "assumptions": ["independent estimates", "same effect metric and scale", "normal approximation",
+                        "standard errors recovered from two-sided 95% CIs"],
+        "limitations": ["not a meta-analysis", "does not adjust for multiple comparisons",
+                        "does not model between-study heterogeneity",
+                        "requires covariance-aware method for dependent estimates"],
+    }
+
+
+def benjamini_hochberg(p_values: list[float]) -> list[float]:
+    """Benjamini-Hochberg adjusted p-values, returned in original input order."""
+    import math
+    if any(not math.isfinite(float(p)) or float(p) < 0 or float(p) > 1 for p in p_values):
+        raise ValueError("p-values must be finite numbers between 0 and 1")
+    n = len(p_values)
+    if not n:
+        return []
+    ordered = sorted(enumerate(map(float, p_values)), key=lambda x: x[1])
+    adjusted = [1.0] * n
+    running = 1.0
+    for rank in range(n, 0, -1):
+        original_index, p = ordered[rank - 1]
+        running = min(running, p * n / rank)
+        adjusted[original_index] = min(1.0, running)
+    return adjusted

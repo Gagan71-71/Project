@@ -1,0 +1,10 @@
+platform,title,verified_record,url,evidence
+Engine,SycEval: Evaluating LLM Sycophancy,arXiv record surfaced; DOI also indexed,https://arxiv.org/abs/2502.08177,turn662340academia36
+Engine,Towards Understanding Sycophancy in Language Models,Anthropic research page and ICLR proceedings record surfaced,https://www.anthropic.com/research/towards-understanding-sycophancy-in-language-models,turn925540search2
+Engine / Consensus,Programmed to Please: The Moral and Epistemic Harms of AI Sycophancy,Springer publisher record with DOI and abstract surfaced,https://link.springer.com/article/10.1007/s43681-026-01007-4,turn662340search0
+Engine,AI Sycophancy and Decisions,CESifo working-paper record with DOI and abstract surfaced,https://www.ifo.de/en/cesifo/publications/2026/working-paper/ai-sycophancy-and-decisions,turn153574search0
+Engine,A Bayesian-Latent Model of Large Language Model Sycophancy,TechRxiv preprint PDF surfaced with DOI,https://d197for5662m48.cloudfront.net/documents/publicationstatus/258910/preprint_pdf/53db38b126dd316680e78071bd7d23b0.pdf,turn153574search6
+Consensus,ELEPHANT: Measuring and understanding social sycophancy in LLMs,Microsoft Research page and official ICLR proceedings record surfaced,https://proceedings.iclr.cc/paper_files/paper/2026/hash/d3362f84979d16cee000f09eef61244c-Abstract-Conference.html,turn662340search2
+Scopus,Progressive Disambiguation and Sycophancy Mitigation for Prompt Uncertainty in Generative AI,PubMed bibliographic record surfaced with DOI and abstract,https://pubmed.ncbi.nlm.nih.gov/42483779/,turn925540search0
+Scopus,Invisible Saboteurs: Sycophantic LLMs Mislead Novices in Problem-Solving Tasks,ACM DOI metadata surfaced via DBLP; preprint PDF also surfaced,https://dblp.org/rec/conf/chi/BoKDIA26.html,turn925540search1
+Scopus,Towards Understanding Sycophancy in Language Models,Official ICLR proceedings page surfaced,https://proceedings.iclr.cc/paper_files/paper/2024/hash/0105f7972202c1d4fb817da9f21a9663-Abstract-Conference.html,turn925540search4

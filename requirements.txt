@@ -1,0 +1,22 @@
+# Install the package and its UI entry point from the repository root with:
+#   python -m pip install -e ".[app,test]" -r requirements.txt
+# This file supplies the application's broader runtime/tool dependencies; it
+# does not by itself register the src-layout package or CLI console scripts.
+requests>=2.31.0
+streamlit>=1.40.0,<2.0.0
+pandas>=2.0.0
+reportlab>=4.0.0
+pypdf>=4.0.0
+# Optional browser test dependency; install browser separately with `playwright install chromium`.
+playwright>=1.45.0
+
+# Optional fast PDF extraction and OCR fallback:
+PyMuPDF>=1.24.0
+Pillow>=10.0.0
+pytesseract>=0.3.10
+
+# Load local, git-ignored .env configuration for optional model credentials.
+python-dotenv>=1.0.1
+
+# Cross-process locking for safe local workspace updates.
+filelock>=3.16.0
