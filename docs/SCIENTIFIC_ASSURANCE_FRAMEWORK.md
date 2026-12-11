@@ -166,3 +166,8 @@ Uploaded-PDF eligibility requires valid, matching DOI identity on claim and sour
 ## 2026-12-11 — Evidence Integrity validation refinement
 
 The profile now keeps events and cluster count separate from total/analysed/effective sample size, flags attrition/exclusions without a universal cutoff, and maps relevant observational exposure studies to ROBINS-E. Post-publication status requires a DOI-matched source and timestamp for a complete input attestation; the attestation is explicitly not independent verification and does not automatically exclude the paper. Regression suite: 15 local passes including 100 synthetic records; no scientific accuracy claim.
+
+
+## Appraisal framework and bibliometric interpretation — 2026-12-11
+
+Tool selection is design- and question-specific: RoB 2 is result-specific for randomized trials and has a cluster-randomized variant; ROBINS-I is for non-randomized interventions; ROBINS-E is for non-randomized exposures; QUADAS-2 for diagnostic accuracy; PROBAST for prediction models. AMSTAR 2 (methodological quality) and ROBIS (risk of bias) are complementary, not interchangeable, for systematic reviews. Record the exact tool version/date; ROBINS-I v2 guidance has been revised and remains subject to change. H-index is author-career context, not study validity. FWCI is normalized citation attention, not internal validity, and should be interpreted cautiously for an individual paper or small set because outliers can dominate. Updated local software suite: 16 passing tests, including 100 synthetic records; no scientific accuracy claim.
