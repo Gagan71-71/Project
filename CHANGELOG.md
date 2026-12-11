@@ -317,3 +317,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added DOI-grouped held-out split assignment/leakage audit and independent reviewer adjudication helpers.
 - Added adjudicated-only classification, grounding, false causal-upgrade and optional calibration metrics.
 - Added the Scientific Assurance Streamlit page and framework documentation. Exact-head validation pending; scientific accuracy remains unvalidated.
+
+
+## 2026-12-11 — Assurance workflow integration
+
+- Wired deterministic provenance/abstention policy into the uploaded-PDF causal workflow.
+- Distinguished full-text availability from human full-text/limitations review.
+- Added frozen DOI split-manifest validation and a minimum two-reviewer condition for held-out scientific acceptance eligibility.
+- Added domain-specific appraisal validation to the Scientific Assurance workspace.
