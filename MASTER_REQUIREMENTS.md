@@ -128,3 +128,10 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - CI-owned deliberate self-test fixtures must be classified as `synthetic_test_failure`, not as product defects or transient infrastructure.
 - Synthetic fixture failures are non-retryable and non-repairable; preserve the run evidence for human review.
 - This software-control requirement does not alter scientific acceptance: synthetic tests are not expert validation.
+
+
+## Scientific assurance expansion — 2026-12-11
+
+The integrated Formidable build now includes a seven-part assurance layer: (1) source/evidence integrity checks, (2) deterministic causal-policy abstention, (3) estimand-level study alignment, (4) explicit abstention reasons, (5) content-addressed reproducibility manifests, (6) CI/automation controls, and (7) DOI-held-out independent scientific evaluation support. See `docs/SCIENTIFIC_ASSURANCE_FRAMEWORK.md`.
+
+Scientific outputs remain unconfirmed until independent expert review. Model Gatekeeper review is contextual model review, not expert validation. Abstract-only analysis cannot claim full-text methods/results/limitations review. No universal study-quality score is permitted.
