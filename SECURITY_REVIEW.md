@@ -411,3 +411,8 @@ The CI debugger now treats explicit synthetic self-test markers as untrusted fix
 The new manifest serializer strips credential-like metadata keys (API keys, tokens, passwords, secrets, authorization and credential fields) before hashing/export. It does not accept secrets as a feature input. Source hashes and exact quotations are used for integrity, not to establish truth. Uploaded papers remain untrusted data; model output is untrusted until deterministic schema/provenance checks pass.
 
 The causal policy never emits a scientific verdict; its strongest positive state is eligibility for human scientific review. Abstract-only scope remains explicit. Benchmark evaluation requires `adjudication_status=adjudicated`, and synthetic fixture labels must remain tagged as synthetic. DOI split validation prevents canonical DOI duplication across held-out splits.
+
+
+## Assurance policy refinement — 2026-12-11
+
+The PDF UI's strongest positive policy state is eligibility for human scientific review; it is not a causal truth verdict. The system distinguishes a complete text extraction from a human's review of full-text methods/limitations. Scientific test status is withheld unless the DOI split manifest is valid, every case belongs to the frozen test split, all cases are real-adjudicated and reviewer count is at least two.
