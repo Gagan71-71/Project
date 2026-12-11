@@ -437,3 +437,10 @@ Scientific accuracy is not established by these tests.
 Implementation commit(s) on `repair/formidable-integrated-ci-classifier-2026-12-11` add `synthetic_test_failure` and three regression cases covering the previously misclassified deliberate assertion, synthetic/network signature precedence, and aggregate precedence over a transient-looking job.
 
 **Validation state: PENDING.** The first CI run on the earlier intermediate commit was cancelled when the branch advanced; it is not a pass or a product failure. Evidence must be recorded only from the final branch head after all jobs complete. No test result is inferred from a queued or cancelled run.
+
+
+## Scientific assurance feature evidence — 2026-12-11
+
+Feature branch `feature/formidable-scientific-assurance-2026-12-11` is based on the passing integrated candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`. It adds the assurance module, dedicated tests, a Streamlit Scientific Assurance page and the framework document.
+
+**Validation status: PENDING.** The new exact-head CI run must complete before reporting test counts or a release-gate pass. Existing PR #49 green runs validate only SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`, not this feature branch. No scientific accuracy claim is made.
