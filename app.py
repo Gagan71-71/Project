@@ -727,16 +727,18 @@ elif page=="Evidence Lab":
                 cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
                 study_meta=extraction.get("study") or {}
                 estimand=st.text_input(label+" estimand",value=str(study_meta.get("estimand") or "unknown"),key=f"study_estimand_{index}")
+                population=st.text_input(label+" population",value=str(study_meta.get("population") or "unknown"),key=f"study_population_{index}")
+                exposure=st.text_input(label+" exposure / intervention",value=str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown"),key=f"study_exposure_{index}")
+                comparator=st.text_input(label+" comparator",value=str(study_meta.get("comparator") or "unknown"),key=f"study_comparator_{index}")
+                outcome=st.text_input(label+" outcome",value=str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown"),key=f"study_outcome_{index}")
                 outcome_measurement=st.text_input(label+" outcome measurement",value=str(study_meta.get("measurement") or "unknown"),key=f"study_outcome_measurement_{index}")
+                timeframe=st.text_input(label+" timeframe",value=str(study_meta.get("timeframe") or "unknown"),key=f"study_timeframe_{index}")
                 analysis_method=st.text_input(label+" analysis method",value=str(study_meta.get("analysis_method") or "unknown"),key=f"study_analysis_method_{index}")
                 alignment_profiles.append({
-                    "estimand": estimand, "population": str(study_meta.get("population") or "unknown"),
-                    "exposure": str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown"),
-                    "comparator": str(study_meta.get("comparator") or "unknown"),
-                    "outcome": str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown"),
+                    "estimand": estimand, "population": population, "exposure": exposure,
+                    "comparator": comparator, "outcome": outcome,
                     "outcome_measurement": outcome_measurement,
-                    "timeframe": str(study_meta.get("timeframe") or "unknown"),
-                    "analysis_method": analysis_method, "cohort_id": cohort_id,
+                    "timeframe": timeframe, "analysis_method": analysis_method, "cohort_id": cohort_id,
                 })
                 direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
                 default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
@@ -1041,6 +1043,9 @@ elif page=="Scientific Assurance":
                 b2.metric("Accuracy", f"{benchmark_result['accuracy']:.3f}")
                 b3.metric("Macro F1", f"{benchmark_result['macro_f1']:.3f}")
                 st.metric("False causal upgrade rate", f"{benchmark_result['false_causal_upgrade_rate']:.3f}" if benchmark_result.get("false_causal_upgrade_rate") is not None else "N/A")
+                st.write("Evaluation scope:", benchmark_result.get("evaluation_scope"))
+                st.write("Scientific acceptance eligible:", benchmark_result.get("scientific_acceptance_eligible", False))
+                st.write("Held-out validation:", benchmark_result.get("heldout_test_validation"))
                 st.write("Per-class metrics")
                 st.dataframe([{"Class": label, **values} for label, values in benchmark_result["per_class"].items()],
                              use_container_width=True, hide_index=True)
