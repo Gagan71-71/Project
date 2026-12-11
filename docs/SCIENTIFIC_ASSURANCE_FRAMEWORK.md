@@ -127,3 +127,11 @@ The held-out test set must be frozen before tuning. Numeric scientific threshold
 - Error analysis and documented limitations.
 
 **Current status:** implementation and synthetic/software tests are in progress on the feature branch. No real-paper scientific accuracy claim is made by this document.
+
+
+## Independent reviewer and DOI integrity hardening — 2026-12-11
+
+- DOI-held-out splits reject malformed DOI strings in addition to missing DOI values and audit canonical DOI leakage.
+- Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
+- Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
+- Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
