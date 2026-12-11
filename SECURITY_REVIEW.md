@@ -441,3 +441,8 @@ The real-paper benchmark path checks source DOI equality against the case DOI be
 ## Test harness integrity note — 2026-12-11
 
 The Python 3.11/3.12 collection failure was caused by a test importing a non-existent function name. The production module exports `verify_reproducibility_manifest`; the test now imports that exact function. No retry was made on the deterministic failure; the branch was corrected and a fresh run triggered. Prior-head test results must not be used for the repaired SHA.
+
+
+## Gatekeeper policy guardrail confirmation — 2026-12-11
+
+The observed Python 3.13 failures confirm the intended guardrail: a Gatekeeper status without all three explicit boolean flags is pending, not eligible. The tests were corrected to represent complete hedged/negated assessments. Production fail-closed policy was not weakened. Benchmark examples now show the required DOI-to-source evidence relationship.
