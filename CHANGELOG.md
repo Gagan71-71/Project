@@ -361,3 +361,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Corrected the scientific assurance test import from `validate_reproducibility_manifest` to the implemented `verify_reproducibility_manifest`.
 - Root cause was test collection wiring, not a runtime/application defect.
 - New exact-head full regression pending.
+
+
+## 2026-12-11 — Gatekeeper test fixture correction
+
+- Corrected hedged/negated tests to supply all required Gatekeeper boolean flags.
+- Preserved fail-closed behavior for incomplete Gatekeeper assessments.
+- Corrected benchmark UI examples to include DOI-bound source evidence and case-level evidence fields.
