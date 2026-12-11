@@ -460,6 +460,7 @@ def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
 def evaluate_adjudicated_cases(
     cases: list[dict[str, Any]], *, split_manifest: dict[str, Any] | None = None,
     reviewer_adjudication: dict[str, Any] | None = None,
+    evidence_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate adjudicated labels and explicitly verify any claimed DOI-held-out test scope."""
     usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
@@ -526,7 +527,19 @@ def evaluate_adjudicated_cases(
         and isinstance(agreement.get("paired_case_count"), int) and agreement["paired_case_count"] > 0
         and isinstance(observed_agreement, (int, float)) and 0 <= observed_agreement <= 1
     )
-    grounding_complete = all(x.get("evidence_valid") is True and x.get("exact_quote_valid") is True for x in usable)
+    evidence_by_id = {
+        str(row.get("evidence_id") or row.get("chunk_id") or ""): row
+        for row in (evidence_records or []) if isinstance(row, dict)
+        and str(row.get("evidence_id") or row.get("chunk_id") or "")
+    }
+    provenance_checks = []
+    for case in usable:
+        provenance_checks.append(validate_claim_provenance(
+            case, evidence_by_id,
+            full_text_available=case.get("full_text_available") is True,
+            analysis_scope=str(case.get("analysis_scope") or "full_text"),
+        ))
+    grounding_complete = bool(usable) and all(row.get("valid") is True for row in provenance_checks)
     calibration = None
     if confidence_rows:
         brier = sum((p-y)**2 for p,y in confidence_rows) / len(confidence_rows)
@@ -563,8 +576,15 @@ def evaluate_adjudicated_cases(
         "false_causal_upgrade_count": false_upgrades,
         "calibration": calibration,
         "grounding": {
-            "invalid_evidence_reference_rate": sum(x.get("evidence_valid") is False for x in usable) / len(usable),
-            "exact_quote_failure_rate": sum(x.get("exact_quote_valid") is False for x in usable) / len(usable),
+            "invalid_evidence_reference_rate": sum(
+                row.get("reason") in {"unknown_evidence_id", "source_hash_missing_or_malformed",
+                                      "claim_source_hash_missing_or_malformed", "source_hash_mismatch",
+                                      "page_locator_mismatch", "character_start_mismatch", "character_end_mismatch"}
+                for row in provenance_checks
+            ) / len(usable),
+            "exact_quote_failure_rate": sum(row.get("reason") == "exact_quote_not_found" for row in provenance_checks) / len(usable),
+            "provenance_valid_rate": sum(row.get("valid") is True for row in provenance_checks) / len(usable),
+            "case_checks": provenance_checks,
         },
         "limitations": [
             "Metrics describe only the adjudicated cases supplied; they do not imply corpus-wide accuracy.",
