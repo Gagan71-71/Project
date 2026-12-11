@@ -17,6 +17,7 @@ def _source(**overrides):
         "quote_end_char": len(text),
         "page": 2,
         "review_status": "reviewed",
+        "reviewed_relationship": "supports",
         "attributed_claim_ids": ["claim-b"],
         "semantic_facts": {
             "population": "adults",
@@ -70,6 +71,14 @@ def test_path_disconnection_rejected():
     ]}
     result = validate_attribution_path(path, {"claim-a": {}, "claim-b": {}, "claim-c": {}}, evidence)
     assert result["reason"] == "disconnected_path"
+
+
+def test_unreviewed_relationship_label_rejected():
+    evidence = {"e1": _source(reviewed_relationship="contradicts")}
+    path = {"start_claim_id": "claim-a", "end_claim_id": "claim-b", "steps": [
+        {"from_claim_id": "claim-a", "to_claim_id": "claim-b", "evidence_id": "e1", "relationship": "supports"},
+    ]}
+    assert validate_attribution_path(path, {"claim-a": {}, "claim-b": {}}, evidence)["reason"] == "relationship_not_reviewed_or_mismatched"
 
 
 def test_unreviewed_path_evidence_rejected():
@@ -139,3 +148,21 @@ def test_synthesis_rejects_unknown_evidence():
         "evidence_ids": ["missing"], "semantic_facts": {"population": "adults"}
     }, {})
     assert result["reason"] == "unknown_evidence_id"
+
+
+def test_synthesis_does_not_hide_conflicting_populations_across_sources():
+    adult = _source()
+    child = _source(semantic_facts={**_source()["semantic_facts"], "population": "children"})
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1", "e2"], "semantic_facts": {"population": "adults"}
+    }, {"e1": adult, "e2": child})
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
+
+
+def test_synthesis_cannot_select_stronger_causal_source_and_ignore_association():
+    association = _source()
+    causal = _source(semantic_facts={**_source()["semantic_facts"], "causal_status": "causal"})
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1", "e2"], "semantic_facts": {"causal_status": "causal"}
+    }, {"e1": association, "e2": causal})
+    assert result["reason"] == "causal_strength_upgrade"
