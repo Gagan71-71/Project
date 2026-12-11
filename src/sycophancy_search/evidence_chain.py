@@ -1,5 +1,7 @@
 """Deterministic evidence-chain and semantic-drift gates for Formidable.
 
+Regression hardening: preserve precise failure reasons for source completeness and mismatch.
+
 These checks validate supplied annotations and source locators. They do not infer
 meaning from prose or certify that a reviewer/model annotation is scientifically true.
 """
