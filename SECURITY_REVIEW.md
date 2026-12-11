@@ -426,3 +426,8 @@ Claim provenance validation now requires a 64-character hexadecimal SHA-256 on b
 ## Reviewer and DOI trust boundary — 2026-12-11
 
 The benchmark evaluator rejects malformed DOI split manifests and requires every case to map to the frozen test split. Reviewer IDs alone do not establish expert status; eligibility also requires explicit qualification, independence and conflict-of-interest disclosure attestations. Third-reviewer decisions must be from a distinct attested reviewer. The application records user-supplied attestations but does not authenticate identities or independently verify credentials.
+
+
+## Final benchmark trust boundary — 2026-12-11
+
+The scientific evaluator no longer relies on user-supplied evidence-valid booleans. It checks each case's evidence ID, exact quotation, source hash and page against source passage records. Scientific acceptance requires complete DOI-held-out, adjudication, reviewer-attestation, agreement and calibration gates. Reviewer attestations are declarations and do not authenticate the identity or qualifications of reviewers.
