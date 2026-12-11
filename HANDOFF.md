@@ -266,3 +266,13 @@ Activation (owner):
 A dedicated `synthetic_test_failure` category now handles deliberate CI self-test assertions. It is checked before network and generic assertion rules, wins over transient-looking failures in multi-job aggregation, and is not eligible for retry or automated repair. Regression tests cover the observed Issue #40 false-positive and precedence cases.
 
 **Handoff status:** isolated implementation and documentation are committed; final exact-head CI evidence is pending. Do not merge or deploy based on this handoff alone. Scientific acceptance remains independent DOI-held-out expert adjudication, real-paper citation/evidence checks, calibration and accuracy reporting.
+
+
+## Scientific assurance implementation handoff — 2026-12-11
+
+Branch: `feature/formidable-scientific-assurance-2026-12-11`  
+Parent: passing PR #49 candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`.
+
+New module: `src/sycophancy_search/scientific_assurance.py`. New UI: Scientific Assurance page. New tests: `tests/test_scientific_assurance.py` plus navigation coverage. Design rationale and literature references: `docs/SCIENTIFIC_ASSURANCE_FRAMEWORK.md`.
+
+Implemented seven capabilities: evidence integrity; causal discrimination; cross-study estimand alignment; explicit abstention; reproducibility manifests; engineering/CI traceability; DOI-held-out expert-benchmark support. Exact-head CI validation is pending. Do not merge/deploy based on the parent candidate's green runs. Scientific acceptance remains open until qualified independent reviewers adjudicate a frozen DOI-held-out real-paper set, evidence/citations are checked, and calibration/accuracy results are reported.
