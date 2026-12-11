@@ -141,3 +141,8 @@ At combined PR #57 head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request r
 - Clarified that RoB 2 is result-specific and has a cluster-randomized variant; non-randomized interventions use ROBINS-I, while non-randomized exposure studies may use ROBINS-E. Tool version/date must be recorded because ROBINS-I v2 guidance is still subject to revision.
 - FWCI is described as field/year/document-type normalized citation attention, not internal validity; use cautiously for individual papers/small sets because outliers can dominate. H-index remains author-career context only.
 - Added a regression asserting these bibliometric limitations are explicit. Local isolated suite: 16 passed, including the 100-record synthetic invariant loop.
+
+
+## Held-out benchmark fixture regression — 2026-12-11
+
+At exact head 9782835bfd90292b82004289273bb0cdfb5d50a4, push run 48731081746, Python 3.13 full regression reported 897 passed, 28 skipped and one failure. The failing test's synthetic claim fixtures omitted section and exact character offsets required by the strict PDF provenance validator. The production validator was correct; the fixtures were repaired in commit 795c44576b60e08b207d7afc4d0e19a43e2c29b9 by adding matching section and quote offsets. No production validation rule was relaxed. New exact-head CI is required; no full matrix pass is claimed. At inspection, static/security, app integration (43 tests), focused causal/Gatekeeper (91 tests), debugger classifier and package/wheel gates had passed; Python 3.11/3.12 and browser E2E were still running.
