@@ -73,7 +73,8 @@ def test_manifest_requires_research_question_and_rejects_nonfinite_metadata():
 def test_provenance_requires_known_id_exact_quote_hash_and_locator():
     row = validate_claim_provenance(claim(), {"page-4": source()}, full_text_available=True)
     assert row["valid"] is True
-    assert row["full_text_reviewed"] is True
+    assert row["full_text_available"] is True
+    assert row["full_text_reviewed"] is False
     assert validate_claim_provenance(claim(evidence_id="missing"), {"page-4": source()},
                                      full_text_available=True)["reason"] == "unknown_evidence_id"
     assert validate_claim_provenance(claim(exact_quote="fabricated"), {"page-4": source()},
@@ -194,10 +195,12 @@ def test_benchmark_metrics_only_use_adjudicated_labels_and_report_false_causal_u
     cases = [
         {"adjudication_status": "adjudicated", "gold_label": "association",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
-         "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.8},
+         "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.8,
+         "doi": "10.1000/a", "reviewer_count": 2},
         {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
          "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
-         "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.9},
+         "evidence_valid": True, "exact_quote_valid": True, "confidence": 0.9,
+         "doi": "10.1000/b", "reviewer_count": 2},
         {"adjudication_status": "pending", "gold_label": "association",
          "predicted_label": "association"},
     ]
@@ -209,6 +212,8 @@ def test_benchmark_metrics_only_use_adjudicated_labels_and_report_false_causal_u
     assert result["macro_f1"] < 1
     assert result["calibration"]["case_count"] == 2
     assert result["dataset_type"] == "real_adjudicated"
+    assert result["evaluation_scope"] == "adjudicated_pilot_not_heldout"
+    assert result["scientific_acceptance_eligible"] is False
 
 
 def test_benchmark_refuses_to_claim_accuracy_without_adjudicated_labels():
@@ -240,3 +245,42 @@ def test_same_reviewer_cannot_submit_conflicting_labels():
             {"case_id": "1", "reviewer_id": "A", "label": "causal"},
             {"case_id": "1", "reviewer_id": "A", "label": "association"},
         ])
+
+ 
+def test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois():
+    cases = [
+        {"adjudication_status": "adjudicated", "gold_label": "association",
+         "predicted_label": "association", "dataset_type": "real_adjudicated",
+         "doi": "10.1000/a", "reviewer_count": 2},
+        {"adjudication_status": "adjudicated", "gold_label": "direct_causal",
+         "predicted_label": "direct_causal", "dataset_type": "real_adjudicated",
+         "doi": "10.1000/b", "reviewer_count": 2},
+    ]
+    split = {"assignments": {"10.1000/a": "test", "10.1000/b": "test"}}
+    result = evaluate_adjudicated_cases(cases, split_manifest=split)
+    assert result["heldout_test_validation"]["valid"] is True
+    assert result["evaluation_scope"] == "doi_heldout_test"
+    assert result["scientific_acceptance_eligible"] is True
+
+
+def test_heldout_benchmark_rejects_train_doi_or_missing_independent_reviewers():
+    cases = [{
+        "adjudication_status": "adjudicated", "gold_label": "association",
+        "predicted_label": "association", "dataset_type": "real_adjudicated",
+        "doi": "10.1000/a", "reviewer_count": 1,
+    }]
+    result = evaluate_adjudicated_cases(
+        cases, split_manifest={"assignments": {"10.1000/a": "train"}}
+    )
+    assert result["evaluation_scope"] == "adjudicated_pilot_not_heldout"
+    assert result["scientific_acceptance_eligible"] is False
+
+
+def test_batch_causal_assurance_preserves_human_review_boundary():
+    from sycophancy_search.scientific_assurance import assess_causal_claims
+    claims = [claim(), claim(proposition_id="association", relationship_type="association_correlation")]
+    result = assess_causal_claims(claims, [source()], full_text_available=True)
+    assert result["eligible_for_human_review"] == 1
+    assert result["abstained"] == 1
+    assert result["scientific_verdict"] is None
+    assert result["claims"][0]["policy"]["gatekeeper_role"] == "contextual_model_review_not_independent_expert_validation"
