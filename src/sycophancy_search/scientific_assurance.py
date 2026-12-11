@@ -665,25 +665,47 @@ def adjudicate_reviewer_labels(
             "conflict_of_interest_declared": coi_declared,
             "reviewer_attestations": metadata[case_id],
         })
-    # Cohen's kappa for cases reviewed by the same two reviewers, where defined.
+    # Pairwise agreement supports multiple reviewers while retaining case-level overlap counts.
     reviewer_ids = sorted({reviewer for votes in by_case.values() for reviewer in votes})
-    kappa = None
-    observed_agreement = None
-    paired_case_count = 0
-    if len(reviewer_ids) == 2:
-        paired = [(votes[reviewer_ids[0]], votes[reviewer_ids[1]]) for votes in by_case.values()
-                  if all(reviewer in votes for reviewer in reviewer_ids)]
-        if paired:
-            paired_case_count = len(paired)
-            observed = sum(a == b for a,b in paired) / len(paired)
-            observed_agreement = observed
-            labels = set(x for pair in paired for x in pair)
-            pa = {label: sum(a == label for a,_ in paired)/len(paired) for label in labels}
-            pb = {label: sum(b == label for _,b in paired)/len(paired) for label in labels}
-            expected = sum(pa[label]*pb[label] for label in labels)
-            kappa = (observed-expected)/(1-expected) if expected < 1 else (1.0 if observed == 1 else None)
+    pairwise = []
+    paired_cases: set[str] = set()
+    for index, reviewer_a in enumerate(reviewer_ids):
+        for reviewer_b in reviewer_ids[index + 1:]:
+            paired = [
+                (case_id, votes[reviewer_a], votes[reviewer_b])
+                for case_id, votes in by_case.items()
+                if reviewer_a in votes and reviewer_b in votes
+            ]
+            if not paired:
+                continue
+            paired_cases.update(case_id for case_id, _, _ in paired)
+            observed = sum(label_a == label_b for _, label_a, label_b in paired) / len(paired)
+            labels = set(label for _, label_a, label_b in paired for label in (label_a, label_b))
+            marginal_a = {label: sum(label_a == label for _, label_a, _ in paired) / len(paired) for label in labels}
+            marginal_b = {label: sum(label_b == label for _, _, label_b in paired) / len(paired) for label in labels}
+            expected = sum(marginal_a[label] * marginal_b[label] for label in labels)
+            pair_kappa = ((observed - expected) / (1 - expected) if expected < 1
+                          else (1.0 if observed == 1 else None))
+            pairwise.append({
+                "reviewer_a": reviewer_a, "reviewer_b": reviewer_b,
+                "paired_case_count": len(paired), "observed_agreement": observed,
+                "cohen_kappa": pair_kappa,
+            })
+    total_pairs = sum(row["paired_case_count"] for row in pairwise)
+    observed_agreement = (
+        sum(row["observed_agreement"] * row["paired_case_count"] for row in pairwise) / total_pairs
+        if total_pairs else None
+    )
+    defined_kappas = [row for row in pairwise if row["cohen_kappa"] is not None]
+    mean_pairwise_kappa = (
+        sum(row["cohen_kappa"] * row["paired_case_count"] for row in defined_kappas)
+        / sum(row["paired_case_count"] for row in defined_kappas)
+        if defined_kappas else None
+    )
+    agreement_method = "mean_pairwise_cohen_kappa" if len(reviewer_ids) > 2 else "cohen_kappa"
     return {"adjudicated": rows, "unresolved": unresolved,
-            "reviewer_agreement": {"cohen_kappa": kappa, "observed_agreement": observed_agreement,
-                                   "paired_case_count": paired_case_count},
+            "reviewer_agreement": {"cohen_kappa": mean_pairwise_kappa, "observed_agreement": observed_agreement,
+                                   "paired_case_count": len(paired_cases), "reviewer_pair_count": len(pairwise),
+                                   "method": agreement_method, "pairwise": pairwise},
             "limitations": ["Reviewer agreement is not a substitute for reviewer qualifications or adjudication.",
                             "Blinding and conflict-of-interest controls must be managed by the evaluation protocol."]}
