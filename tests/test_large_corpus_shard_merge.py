@@ -77,7 +77,7 @@ def test_merge_refuses_overlapping_topics(tmp_path):
 
 def test_merge_validates_exact_frozen_topic_slices(tmp_path):
     suite = tmp_path / "topic_suite.csv"
-    suite.write_text("topic_id,query\\nT001,q1\\nT002,q2\\nT003,q3\\nT004,q4\\n", encoding="utf-8")
+    suite.write_text("topic_id,query\nT001,q1\nT002,q2\nT003,q3\nT004,q4\n", encoding="utf-8")
     _shard(tmp_path / "in", "s1", ["T001", "T002"], offset=0)
     _shard(tmp_path / "in", "s2", ["T003", "T004"], offset=2)
     merged = mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=4, topic_suite=suite)
@@ -87,7 +87,7 @@ def test_merge_validates_exact_frozen_topic_slices(tmp_path):
 
 def test_merge_refuses_topic_ids_outside_frozen_slice(tmp_path):
     suite = tmp_path / "topic_suite.csv"
-    suite.write_text("topic_id,query\\nT001,q1\\nT002,q2\\n", encoding="utf-8")
+    suite.write_text("topic_id,query\nT001,q1\nT002,q2\n", encoding="utf-8")
     _shard(tmp_path / "in", "s1", ["T999", "T002"], offset=0)
     with pytest.raises(SystemExit, match="MERGE_REFUSED"):
         mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=2, topic_suite=suite)
