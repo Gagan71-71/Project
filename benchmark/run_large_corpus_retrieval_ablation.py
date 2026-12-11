@@ -343,6 +343,7 @@ def main() -> None:
             "domain": topic.get("domain", ""),
             "status": "retrieved" if papers else ("provider_error" if retrieval.get("errors") else "empty"),
             "candidate_count": len(papers),
+            "candidate_identity_unique": len({identity(paper) for paper in papers}) == len(papers),
             "candidate_pool_sha256": candidate_pool_hash,
             "provider_records_before_merge": retrieval.get("retrieval_counts", {}).get("provider_records_before_merge", 0),
             "provider_errors": retrieval.get("errors", []),
