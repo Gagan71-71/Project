@@ -583,16 +583,24 @@ def adjudicate_reviewer_labels(
         adjudicator = ""
         adjudicator_id = None
         if isinstance(adjudicator_raw, dict):
-            adjudicator = str(adjudicator_raw.get("label") or "").strip()
-            adjudicator_id = str(adjudicator_raw.get("reviewer_id") or "").strip() or None
-            if adjudicator_id:
+            candidate_label = str(adjudicator_raw.get("label") or "").strip()
+            candidate_id = str(adjudicator_raw.get("reviewer_id") or "").strip()
+            attestations_valid = all(adjudicator_raw.get(key) is True for key in (
+                "qualified_expert", "independence_attested", "conflict_of_interest_declared"
+            ))
+            if candidate_label and candidate_id and candidate_id not in votes and attestations_valid:
+                adjudicator = candidate_label
+                adjudicator_id = candidate_id
                 metadata[case_id][adjudicator_id] = {
-                    "qualified_expert": adjudicator_raw.get("qualified_expert") is True,
-                    "independence_attested": adjudicator_raw.get("independence_attested") is True,
-                    "conflict_of_interest_declared": adjudicator_raw.get("conflict_of_interest_declared") is True,
+                    "qualified_expert": True,
+                    "independence_attested": True,
+                    "conflict_of_interest_declared": True,
                 }
+            else:
+                adjudicator = ""
         else:
-            adjudicator = str(adjudicator_raw or "").strip()
+            # A bare label is not evidence of an independent third reviewer.
+            adjudicator = ""
         if len(unique) == 1:
             gold, status = next(iter(unique)), "adjudicated"
         elif adjudicator:
