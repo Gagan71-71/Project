@@ -106,6 +106,8 @@ def validate_attribution_path(
             return {"valid": False, "reason": "evidence_not_attributed_to_target_claim", "step": index}
         if evidence.get("review_status") != "reviewed":
             return {"valid": False, "reason": "evidence_not_reviewed", "step": index}
+        if evidence.get("reviewed_relationship") != relation:
+            return {"valid": False, "reason": "relationship_not_reviewed_or_mismatched", "step": index}
         verified.append({"step": index, "evidence_id": evidence_id, "relationship": relation,
                          "source_span": span})
         cursor = target_claim
@@ -173,14 +175,14 @@ def validate_synthesis_assertion(assertion: Any, evidence_by_id: Any) -> dict[st
             source_levels = [CAUSAL_STRENGTH.get(str(value), -1) for value in source_values]
             if proposed_level < 0 or any(level < 0 for level in source_levels):
                 return {"valid": False, "reason": "causal_status_unknown", "field": field}
-            if proposed_level > max(source_levels):
+            if any(proposed_level > level for level in source_levels):
                 return {"valid": False, "reason": "causal_strength_upgrade", "field": field}
         elif field == "direction" and proposed[field] not in DIRECTIONS:
             return {"valid": False, "reason": "direction_invalid", "field": field}
         elif field == "polarity" and proposed[field] not in POLARITY:
             return {"valid": False, "reason": "polarity_invalid", "field": field}
-        elif not any(_same_value(proposed[field], value) for value in source_values):
-            return {"valid": False, "reason": "semantic_field_mismatch", "field": field,
+        elif not all(_same_value(proposed[field], value) for value in source_values):
+            return {"valid": False, "reason": "semantic_field_mismatch_or_source_disagreement", "field": field,
                     "source_values": source_values}
     return {"valid": True, "reason": "structured_semantics_consistent_with_reviewed_sources",
             "evidence_ids": list(dict.fromkeys(refs)),
