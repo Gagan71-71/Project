@@ -299,3 +299,8 @@ The held-out benchmark now requires valid DOI syntax, no DOI split leakage, real
 ## Scientific acceptance gates tightened — 2026-12-11
 
 Scientific acceptance remains blocked unless every test case is source-grounded against supplied evidence records, every DOI belongs to the frozen test split, real adjudication and reviewer attestations are present, reviewer agreement is reported, and calibration inputs cover every case. The feature branch still requires exact-head CI validation and an external real-paper gold set.
+
+
+## DOI source identity safeguard — 2026-12-11
+
+The benchmark evaluator rejects missing/mismatched source DOI for each case. This closes the path where a valid quotation/hash from another paper could be misattributed to the held-out paper.
