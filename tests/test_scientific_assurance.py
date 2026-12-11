@@ -12,7 +12,7 @@ from sycophancy_search.scientific_assurance import (
     build_reproducibility_manifest,
     evaluate_adjudicated_cases,
     validate_claim_provenance,
-    validate_reproducibility_manifest,
+    verify_reproducibility_manifest,
     validate_study_appraisal,
     validate_doi_split_leakage,
 )
@@ -54,13 +54,13 @@ def test_reproducibility_manifest_is_content_addressed_and_order_independent():
     )
     assert first["manifest_sha256"] == second["manifest_sha256"]
     assert "api_key" not in str(first)
-    assert validate_reproducibility_manifest(first)["valid"]
+    assert verify_reproducibility_manifest(first)["valid"]
 
 
 def test_manifest_tampering_is_detected():
     manifest = build_reproducibility_manifest(research_question="Q", papers=[{"doi": "10.1/a"}])
     manifest["parameters"]["top_k"] = 999
-    assert validate_reproducibility_manifest(manifest)["valid"] is False
+    assert verify_reproducibility_manifest(manifest)["valid"] is False
 
 
 def test_manifest_requires_research_question_and_rejects_nonfinite_metadata():
