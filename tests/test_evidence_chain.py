@@ -150,6 +150,13 @@ def test_synthesis_rejects_unknown_evidence():
     assert result["reason"] == "unknown_evidence_id"
 
 
+def test_single_source_semantic_mismatch_is_not_source_disagreement():
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1"], "semantic_facts": {"population": "children"}
+    }, {"e1": _source()})
+    assert result["reason"] == "semantic_field_mismatch"
+
+
 def test_synthesis_does_not_hide_conflicting_populations_across_sources():
     adult = _source()
     child = _source(semantic_facts={**_source()["semantic_facts"], "population": "children"})
