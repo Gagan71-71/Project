@@ -1058,6 +1058,9 @@ elif page=="Scientific Assurance":
                 st.write("Evaluation scope:", benchmark_result.get("evaluation_scope"))
                 st.write("Scientific acceptance eligible:", benchmark_result.get("scientific_acceptance_eligible", False))
                 st.write("Held-out validation:", benchmark_result.get("heldout_test_validation"))
+                st.write("Reviewer agreement reported:", benchmark_result.get("reviewer_agreement_reported", False))
+                st.write("Evidence grounding complete:", benchmark_result.get("grounding_complete", False))
+                st.write("Calibration complete:", benchmark_result.get("calibration_complete", False))
                 st.write("Per-class metrics")
                 st.dataframe([{"Class": label, **values} for label, values in benchmark_result["per_class"].items()],
                              use_container_width=True, hide_index=True)
