@@ -1,0 +1,499 @@
+"""Scientific assurance primitives for reproducible, evidence-grounded research.
+
+This module adds deterministic controls around existing extraction, causal review,
+study appraisal and synthesis. It does not infer scientific truth or replace experts.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import re
+from typing import Any, Iterable
+
+
+SCHEMA_VERSION = "formidable-scientific-assurance-v1"
+CAUSAL_LABELS = frozenset({"direct_causal", "empirical_effect", "causal_effect_estimate"})
+NON_CAUSAL_LABELS = frozenset({
+    "association_correlation", "null_no_effect", "hypothesis_speculation",
+    "reverse_direction", "insufficient_or_ambiguous",
+})
+ABSTENTION_STATUSES = frozenset({
+    "association", "null_finding", "hypothesis", "hedged", "negated",
+    "reverse_direction", "pending_review", "insufficient_context",
+    "invalid_provenance", "abstract_only_scope",
+})
+APPRAISAL_DOMAINS = (
+    "confounding", "selection", "intervention_classification",
+    "deviations_from_intended_intervention", "missing_data",
+    "outcome_measurement", "selective_reporting", "temporal_ordering",
+    "comparator_validity", "population_transportability",
+    "preregistration_replication",
+)
+RISK_LEVELS = frozenset({"low", "some_concerns", "moderate", "serious", "critical", "no_information", "not_applicable"})
+ALIGNMENT_FIELDS = (
+    "estimand", "population", "exposure", "comparator", "outcome",
+    "outcome_measurement", "timeframe", "analysis_method",
+)
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _sha256(value: str | bytes) -> str:
+    raw = value if isinstance(value, bytes) else value.encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _safe_metadata(value: Any) -> Any:
+    """Remove credential-like keys before manifest serialization."""
+    if isinstance(value, dict):
+        return {
+            str(k): _safe_metadata(v) for k, v in value.items()
+            if not re.search(r"(?:api.?key|token|password|secret|authorization|credential)", str(k), re.I)
+        }
+    if isinstance(value, (list, tuple)):
+        return [_safe_metadata(v) for v in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("manifest metadata cannot contain non-finite numbers")
+        return value
+    return str(value)
+
+
+def build_reproducibility_manifest(
+    *,
+    research_question: str,
+    papers: list[dict[str, Any]],
+    evidence_rows: list[dict[str, Any]] | None = None,
+    source_documents: list[dict[str, Any]] | None = None,
+    model: dict[str, Any] | None = None,
+    prompts: dict[str, str] | None = None,
+    parameters: dict[str, Any] | None = None,
+    software_versions: dict[str, Any] | None = None,
+    code_revision: str | None = None,
+    random_seed: int | None = None,
+) -> dict[str, Any]:
+    """Build a content-addressed run manifest; generated_at is excluded from its digest."""
+    if not isinstance(research_question, str) or not research_question.strip():
+        raise ValueError("research_question is required")
+    if not isinstance(papers, list):
+        raise TypeError("papers must be a list")
+    paper_rows = []
+    for row in papers:
+        if not isinstance(row, dict):
+            continue
+        doi = str(row.get("doi") or "").strip()
+        identity = doi or str(row.get("openalex_id") or row.get("url") or row.get("title") or "").strip()
+        paper_rows.append({
+            "identity": identity,
+            "doi": doi or None,
+            "title": str(row.get("title") or ""),
+            "abstract_sha256": _sha256(str(row.get("abstract") or "")) if row.get("abstract") else None,
+            "record_sha256": _sha256(_canonical_json(_safe_metadata(row))),
+        })
+    paper_rows.sort(key=lambda x: (x["identity"].casefold(), x["record_sha256"]))
+    evidence = []
+    for row in evidence_rows or []:
+        if not isinstance(row, dict):
+            continue
+        text = str(row.get("text") or row.get("passage") or "")
+        evidence.append({
+            "evidence_id": str(row.get("evidence_id") or row.get("chunk_id") or ""),
+            "paper_id": str(row.get("paper_id") or row.get("doi") or ""),
+            "source_sha256": row.get("source_sha256") or row.get("document_sha256"),
+            "passage_sha256": row.get("passage_sha256") or _sha256(text),
+            "page": row.get("page"),
+            "section": row.get("section"),
+        })
+    evidence.sort(key=lambda x: (x["paper_id"], x["evidence_id"], x["passage_sha256"] or ""))
+    documents = []
+    for row in source_documents or []:
+        if not isinstance(row, dict):
+            continue
+        documents.append({
+            "identity": str(row.get("doi") or row.get("document_id") or row.get("file_name") or ""),
+            "sha256": row.get("sha256") or row.get("file_sha256") or row.get("source_sha256"),
+            "access_scope": str(row.get("access_scope") or row.get("content_scope") or "unspecified"),
+        })
+    documents.sort(key=lambda x: (x["identity"].casefold(), str(x["sha256"] or "")))
+    prompt_hashes = {str(k): _sha256(v) for k, v in sorted((prompts or {}).items()) if isinstance(v, str)}
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "research_question": research_question.strip(),
+        "papers": paper_rows,
+        "source_documents": documents,
+        "evidence": evidence,
+        "model": _safe_metadata(model or {}),
+        "prompt_sha256": prompt_hashes,
+        "parameters": _safe_metadata(parameters or {}),
+        "software_versions": _safe_metadata(software_versions or {}),
+        "code_revision": code_revision,
+        "random_seed": random_seed,
+    }
+    digest = _sha256(_canonical_json(payload))
+    return {
+        **payload,
+        "manifest_id": digest[:20],
+        "manifest_sha256": digest,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "reproducibility_scope": "content-addressed inputs, model/prompt identifiers, parameters and software metadata",
+        "limitations": [
+            "A manifest supports replay and audit but does not guarantee identical provider/model outputs.",
+            "Provider-side model updates and unavailable source versions can prevent bit-for-bit replay.",
+            "Credentials and secret-like metadata keys are intentionally omitted.",
+        ],
+    }
+
+
+def verify_reproducibility_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(manifest, dict):
+        return {"valid": False, "reason": "manifest_not_object"}
+    required = {
+        "schema_version", "research_question", "papers", "source_documents", "evidence",
+        "model", "prompt_sha256", "parameters", "software_versions", "code_revision",
+        "random_seed", "manifest_sha256",
+    }
+    if not required.issubset(manifest):
+        return {"valid": False, "reason": "manifest_fields_missing"}
+    payload = {key: manifest[key] for key in (
+        "schema_version", "research_question", "papers", "source_documents", "evidence",
+        "model", "prompt_sha256", "parameters", "software_versions", "code_revision",
+        "random_seed",
+    )}
+    actual = _sha256(_canonical_json(payload))
+    return {"valid": actual == manifest.get("manifest_sha256"),
+            "expected_sha256": manifest.get("manifest_sha256"), "actual_sha256": actual,
+            "reason": "content_hash_match" if actual == manifest.get("manifest_sha256") else "content_hash_mismatch"}
+
+
+def validate_claim_provenance(
+    claim: dict[str, Any], evidence_by_id: dict[str, dict[str, Any]], *,
+    full_text_available: bool, analysis_scope: str = "full_text",
+) -> dict[str, Any]:
+    """Verify a claim against its exact source record; do not let abstracts imply full-text review."""
+    if not isinstance(claim, dict):
+        return {"valid": False, "reason": "claim_not_object"}
+    evidence_id = str(claim.get("evidence_id") or "")
+    source = evidence_by_id.get(evidence_id)
+    if not source:
+        return {"valid": False, "reason": "unknown_evidence_id", "evidence_id": evidence_id}
+    quote = claim.get("exact_quote")
+    source_text = str(source.get("text") or source.get("passage") or "")
+    if not isinstance(quote, str) or not quote.strip() or quote not in source_text:
+        return {"valid": False, "reason": "exact_quote_not_found", "evidence_id": evidence_id}
+    expected_hash = source.get("source_sha256") or source.get("document_sha256")
+    claim_hash = claim.get("source_sha256")
+    if claim_hash and expected_hash and claim_hash != expected_hash:
+        return {"valid": False, "reason": "source_hash_mismatch", "evidence_id": evidence_id}
+    page = source.get("page")
+    if claim.get("page") is not None and page is not None and claim.get("page") != page:
+        return {"valid": False, "reason": "page_locator_mismatch", "evidence_id": evidence_id}
+    scope = str(analysis_scope or "").casefold()
+    is_abstract = scope in {"abstract", "abstract_only", "abstract-only"} or str(source.get("section") or "").casefold() == "abstract"
+    if is_abstract and not full_text_available:
+        return {"valid": True, "reason": "quote_valid_abstract_only", "evidence_id": evidence_id,
+                "full_text_reviewed": False, "limitations_reviewed": False,
+                "scope_warning": "Abstract-only evidence; methods, results tables and full-text limitations were not reviewed."}
+    return {"valid": True, "reason": "quote_valid", "evidence_id": evidence_id,
+            "full_text_reviewed": bool(full_text_available),
+            "limitations_reviewed": bool(full_text_available and claim.get("limitations_evidence_ids"))}
+
+
+def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic eligibility/abstention policy; never returns a scientific truth verdict."""
+    if not provenance.get("valid"):
+        return {"decision": "abstain", "status": "invalid_provenance",
+                "reasons": [provenance.get("reason", "provenance_not_valid")],
+                "scientific_verdict": None}
+    relation = str(claim.get("relationship_type") or "insufficient_or_ambiguous").casefold()
+    gatekeeper = str(claim.get("gatekeeper_status") or "pending_review")
+    review = claim.get("gatekeeper_assessment") if isinstance(claim.get("gatekeeper_assessment"), dict) else {}
+    reasons = []
+    if gatekeeper != "model_adjudicated_not_expert_validated":
+        reasons.append("contextual_gatekeeper_pending_or_unavailable")
+    if review.get("hedging_detected") is True:
+        reasons.append("hedged_claim")
+    if review.get("negation_detected") is True:
+        reasons.append("negated_claim")
+    if review.get("reverse_direction_detected") is True or relation == "reverse_direction":
+        reasons.append("reverse_direction_or_ambiguity")
+    if relation == "association_correlation":
+        reasons.append("association_is_not_causal_evidence")
+    elif relation == "null_no_effect":
+        reasons.append("null_finding_does_not_establish_effect_or_equivalence")
+    elif relation == "hypothesis_speculation":
+        reasons.append("hypothesis_is_not_an_established_effect")
+    elif relation not in CAUSAL_LABELS | NON_CAUSAL_LABELS:
+        reasons.append("unknown_relationship_type")
+    if not provenance.get("full_text_reviewed"):
+        reasons.append("abstract_only_or_full_text_context_missing")
+    if gatekeeper != "model_adjudicated_not_expert_validated":
+        status = "pending_review"
+    elif review.get("hedging_detected") is True:
+        status = "hedged"
+    elif review.get("negation_detected") is True or relation == "null_no_effect":
+        status = "negated" if review.get("negation_detected") else "null_finding"
+    elif review.get("reverse_direction_detected") is True or relation == "reverse_direction":
+        status = "reverse_direction"
+    elif relation == "association_correlation":
+        status = "association"
+    elif relation == "hypothesis_speculation":
+        status = "hypothesis"
+    elif not provenance.get("full_text_reviewed"):
+        status = "abstract_only_scope"
+    elif relation in CAUSAL_LABELS:
+        status = "eligible_for_human_scientific_review"
+    else:
+        status = "insufficient_context"
+    return {
+        "decision": "eligible_for_human_scientific_review" if status == "eligible_for_human_scientific_review" else "abstain",
+        "status": status, "reasons": reasons,
+        "scientific_verdict": None,
+        "gatekeeper_role": "contextual_model_review_not_independent_expert_validation",
+        "full_text_reviewed": bool(provenance.get("full_text_reviewed")),
+        "limitations_reviewed": bool(provenance.get("limitations_reviewed")),
+    }
+
+
+def validate_study_appraisal(appraisal: dict[str, Any]) -> dict[str, Any]:
+    """Validate domain-by-domain human appraisal without compressing domains into a score."""
+    if not isinstance(appraisal, dict):
+        return {"valid": False, "errors": ["appraisal_not_object"]}
+    reviewer = str(appraisal.get("reviewer_id") or "").strip()
+    framework = str(appraisal.get("framework") or "").strip()
+    domains = appraisal.get("domains")
+    if not reviewer or not framework or not isinstance(domains, dict):
+        return {"valid": False, "errors": ["reviewer_framework_and_domains_required"]}
+    errors, normalized = [], {}
+    for domain, row in domains.items():
+        if domain not in APPRAISAL_DOMAINS:
+            errors.append(f"unsupported_domain:{domain}")
+            continue
+        if not isinstance(row, dict):
+            errors.append(f"domain_not_object:{domain}")
+            continue
+        risk = str(row.get("risk") or "no_information")
+        if risk not in RISK_LEVELS:
+            errors.append(f"invalid_risk:{domain}")
+            continue
+        evidence_ids = row.get("evidence_ids", [])
+        rationale = str(row.get("rationale") or "").strip()
+        if not isinstance(evidence_ids, list) or not all(isinstance(x, str) and x.strip() for x in evidence_ids):
+            errors.append(f"invalid_evidence_ids:{domain}")
+            continue
+        if risk not in {"no_information", "not_applicable"} and (not rationale or not evidence_ids):
+            errors.append(f"risk_judgement_requires_rationale_and_evidence:{domain}")
+            continue
+        normalized[domain] = {"risk": risk, "rationale": rationale, "evidence_ids": sorted(set(evidence_ids))}
+    if not normalized:
+        errors.append("no_valid_appraisal_domains")
+    return {"valid": not errors, "errors": errors, "reviewer_id": reviewer,
+            "framework": framework, "domains": normalized,
+            "overall_score": None,
+            "interpretation": "Domain-specific reviewer judgements; no universal study-quality score."}
+
+
+def align_study_contexts(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Align estimand-defining fields before classifying cross-study findings."""
+    differences, unknown, matches = [], [], []
+    for field in ALIGNMENT_FIELDS:
+        av, bv = str(a.get(field) or "unknown").strip(), str(b.get(field) or "unknown").strip()
+        if av.casefold() == "unknown" or bv.casefold() == "unknown":
+            unknown.append(field)
+        elif re.sub(r"\s+", " ", av.casefold()) == re.sub(r"\s+", " ", bv.casefold()):
+            matches.append(field)
+        else:
+            differences.append({"field": field, "study_a": av, "study_b": bv})
+    cohort_a, cohort_b = str(a.get("cohort_id") or "unknown"), str(b.get("cohort_id") or "unknown")
+    if cohort_a.casefold() == cohort_b.casefold() and cohort_a.casefold() != "unknown":
+        independence = "dependent_shared_cohort"
+    elif cohort_a.casefold() == "unknown" or cohort_b.casefold() == "unknown":
+        independence = "independence_unverified"
+    else:
+        independence = "cohort_identifiers_distinct_not_proof_of_independence"
+    if differences:
+        status = "context_divergent_not_directly_comparable"
+    elif unknown:
+        status = "insufficient_alignment_information"
+    else:
+        status = "estimand_aligned_candidate"
+    if independence == "dependent_shared_cohort":
+        status = "dependent_cohort_not_independent_replication"
+    return {"status": status, "matching_fields": matches, "unknown_fields": unknown,
+            "differences": differences, "independence_status": independence,
+            "warning": "Alignment is a screening step; distinct cohort identifiers do not prove sample independence."}
+
+
+def _canonical_doi(value: Any) -> str:
+    doi = str(value or "").strip().lower()
+    doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", doi)
+    doi = re.sub(r"^doi:\s*", "", doi)
+    return doi.strip()
+
+
+def assign_doi_heldout_splits(
+    records: list[dict[str, Any]], *, train: float = 0.7, development: float = 0.15,
+    salt: str = "formidable-doi-split-v1",
+) -> dict[str, Any]:
+    """Deterministically assign entire DOI groups to splits; records without DOI are rejected."""
+    if not (0 < train < 1 and 0 <= development < 1 and train + development < 1):
+        raise ValueError("split fractions must be positive and sum to less than one")
+    groups: dict[str, list[int]] = defaultdict(list)
+    rejected = []
+    for index, row in enumerate(records):
+        doi = _canonical_doi(row.get("doi") if isinstance(row, dict) else None)
+        if not doi:
+            rejected.append({"index": index, "reason": "doi_required_for_heldout_split"})
+        else:
+            groups[doi].append(index)
+    assignments = {}
+    for doi in sorted(groups):
+        bucket = int(_sha256(f"{salt}|{doi}")[:8], 16) / 0xFFFFFFFF
+        split = "train" if bucket < train else "development" if bucket < train + development else "test"
+        assignments[doi] = split
+    result = {"schema_version": "doi-heldout-split-v1", "salt": salt,
+              "fractions": {"train": train, "development": development, "test": 1-train-development},
+              "assignments": assignments,
+              "records_by_split": {
+                  split: [index for doi, indices in groups.items() if assignments[doi] == split for index in indices]
+                  for split in ("train", "development", "test")
+              },
+              "rejected_records": rejected}
+    result["leakage_audit"] = validate_doi_split_leakage(result)
+    return result
+
+
+def validate_doi_split_leakage(split: dict[str, Any]) -> dict[str, Any]:
+    assignments = split.get("assignments") if isinstance(split, dict) else None
+    if not isinstance(assignments, dict):
+        return {"valid": False, "reason": "assignments_missing"}
+    owners: dict[str, set[str]] = defaultdict(set)
+    for doi, name in assignments.items():
+        owners[_canonical_doi(doi)].add(str(name))
+    overlaps = sorted(doi for doi, names in owners.items() if len(names) > 1)
+    invalid = sorted(doi for doi, name in assignments.items() if name not in {"train", "development", "test"})
+    return {"valid": not overlaps and not invalid, "overlapping_dois": overlaps,
+            "invalid_split_labels": invalid, "doi_group_count": len(assignments)}
+
+
+def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1, "support": tp + fn}
+
+
+def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
+    """Evaluate predictions only against adjudicated labels; synthetic and real data stay tagged."""
+    usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
+              and x.get("gold_label") and x.get("predicted_label")]
+    if not usable:
+        return {"status": "no_adjudicated_cases", "case_count": 0, "metrics": {},
+                "warning": "No scientific accuracy metric is reported without adjudicated labels."}
+    labels = sorted({str(x["gold_label"]) for x in usable} | {str(x["predicted_label"]) for x in usable})
+    matrix = {g: {p: 0 for p in labels} for g in labels}
+    for row in usable:
+        matrix[str(row["gold_label"])][str(row["predicted_label"])] += 1
+    per_class = {}
+    for label in labels:
+        tp = matrix[label][label]
+        fp = sum(matrix[g][label] for g in labels if g != label)
+        fn = sum(matrix[label][p] for p in labels if p != label)
+        per_class[label] = _prf(tp, fp, fn)
+    macro_f1 = sum(v["f1"] for v in per_class.values()) / len(per_class)
+    correct = sum(matrix[label][label] for label in labels)
+    causal_gold = {"direct_causal", "empirical_effect", "causal_effect_estimate"}
+    noncausal_gold = {"association", "association_correlation", "null_no_effect", "hypothesis_speculation",
+                      "reverse_direction", "insufficient_or_ambiguous"}
+    false_upgrades = sum(1 for x in usable if x["gold_label"] in noncausal_gold and x["predicted_label"] in causal_gold)
+    confidence_rows = []
+    for row in usable:
+        confidence = row.get("confidence")
+        if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1:
+            confidence_rows.append((float(confidence), float(str(row["predicted_label"]) == str(row["gold_label"]))))
+    calibration = None
+    if confidence_rows:
+        brier = sum((p-y)**2 for p,y in confidence_rows) / len(confidence_rows)
+        bins = []
+        for index in range(10):
+            lower, upper = index / 10, (index + 1) / 10
+            bucket = [(p,y) for p,y in confidence_rows if lower <= p < upper or (index == 9 and p == 1)]
+            if bucket:
+                bins.append({"lower": lower, "upper": upper,
+                             "count": len(bucket), "mean_confidence": sum(p for p,_ in bucket)/len(bucket),
+                             "accuracy": sum(y for _,y in bucket)/len(bucket)})
+        ece = sum(b["count"] * abs(b["mean_confidence"]-b["accuracy"]) for b in bins) / len(confidence_rows)
+        calibration = {"brier_score": brier, "expected_calibration_error_10_bins": ece,
+                       "case_count": len(confidence_rows),
+                       "warning": "Only valid if confidence values have a consistent probability interpretation."}
+    return {
+        "status": "evaluated_adjudicated_cases",
+        "dataset_type": "real_adjudicated" if all(x.get("dataset_type") == "real_adjudicated" for x in usable) else "mixed_or_synthetic",
+        "case_count": len(usable), "accuracy": correct / len(usable), "macro_f1": macro_f1,
+        "per_class": per_class, "confusion_matrix": matrix,
+        "false_causal_upgrade_rate": false_upgrades / len(usable),
+        "false_causal_upgrade_count": false_upgrades,
+        "calibration": calibration,
+        "grounding": {
+            "invalid_evidence_reference_rate": sum(x.get("evidence_valid") is False for x in usable) / len(usable),
+            "exact_quote_failure_rate": sum(x.get("exact_quote_valid") is False for x in usable) / len(usable),
+        },
+        "limitations": [
+            "Metrics describe only the adjudicated cases supplied; they do not imply corpus-wide accuracy.",
+            "Synthetic fixtures are software tests, not scientific validation.",
+            "Confidence calibration is omitted when no consistently interpreted probabilities are supplied.",
+        ],
+    }
+
+
+def adjudicate_reviewer_labels(
+    reviews: list[dict[str, Any]], *, adjudications: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Require two distinct blinded reviewers; unresolved disagreements stay unresolved."""
+    by_case: dict[str, dict[str, str]] = defaultdict(dict)
+    for row in reviews:
+        if not isinstance(row, dict):
+            continue
+        case_id, reviewer, label = (str(row.get(k) or "").strip() for k in ("case_id", "reviewer_id", "label"))
+        if case_id and reviewer and label:
+            if reviewer in by_case[case_id] and by_case[case_id][reviewer] != label:
+                raise ValueError("a reviewer cannot submit conflicting labels for one case")
+            by_case[case_id][reviewer] = label
+    rows, unresolved = [], []
+    for case_id, votes in sorted(by_case.items()):
+        if len(votes) < 2:
+            unresolved.append({"case_id": case_id, "reason": "fewer_than_two_independent_reviewers"})
+            continue
+        unique = set(votes.values())
+        adjudicator = str((adjudications or {}).get(case_id) or "").strip()
+        if len(unique) == 1:
+            gold, status = next(iter(unique)), "adjudicated"
+        elif adjudicator:
+            gold, status = adjudicator, "adjudicated_by_third_reviewer"
+        else:
+            unresolved.append({"case_id": case_id, "reason": "reviewer_disagreement_requires_adjudication",
+                               "reviewer_labels": dict(votes)})
+            continue
+        rows.append({"case_id": case_id, "gold_label": gold, "reviewer_labels": dict(votes),
+                     "reviewer_count": len(votes), "adjudication_status": status})
+    # Cohen's kappa for cases reviewed by the same two reviewers, where defined.
+    reviewer_ids = sorted({reviewer for votes in by_case.values() for reviewer in votes})
+    kappa = None
+    if len(reviewer_ids) == 2:
+        paired = [(votes[reviewer_ids[0]], votes[reviewer_ids[1]]) for votes in by_case.values()
+                  if all(reviewer in votes for reviewer in reviewer_ids)]
+        if paired:
+            observed = sum(a == b for a,b in paired) / len(paired)
+            labels = set(x for pair in paired for x in pair)
+            pa = {label: sum(a == label for a,_ in paired)/len(paired) for label in labels}
+            pb = {label: sum(b == label for _,b in paired)/len(paired) for label in labels}
+            expected = sum(pa[label]*pb[label] for label in labels)
+            kappa = (observed-expected)/(1-expected) if expected < 1 else (1.0 if observed == 1 else None)
+    return {"adjudicated": rows, "unresolved": unresolved,
+            "reviewer_agreement": {"cohen_kappa": kappa, "paired_case_count": len(paired) if len(reviewer_ids)==2 else 0},
+            "limitations": ["Reviewer agreement is not a substitute for reviewer qualifications or adjudication.",
+                            "Blinding and conflict-of-interest controls must be managed by the evaluation protocol."]}
