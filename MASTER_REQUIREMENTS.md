@@ -121,3 +121,10 @@ The integrated release candidate satisfies the automated engineering acceptance 
 - Graph construction, serialization and traversal must be deterministic, schema-versioned and fail closed on missing provenance or ineligible claims.
 - The graph must be integrated into the existing PDF evidence workflow, not delivered as a standalone demo.
 - Scientific accuracy, independent expert adjudication and production readiness remain separate acceptance gates.
+
+
+## CI failure-classification guard — 2026-12-11
+
+- CI-owned deliberate self-test fixtures must be classified as `synthetic_test_failure`, not as product defects or transient infrastructure.
+- Synthetic fixture failures are non-retryable and non-repairable; preserve the run evidence for human review.
+- This software-control requirement does not alter scientific acceptance: synthetic tests are not expert validation.
