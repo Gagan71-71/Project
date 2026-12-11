@@ -20,7 +20,7 @@ from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAI
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
-from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal)
+from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal, align_study_contexts)
 from sycophancy_search.causal_ingestion import SYSTEM_PROMPT as CAUSAL_EXTRACTION_PROMPT, GATEKEEPER_SYSTEM_PROMPT
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
@@ -710,6 +710,7 @@ elif page=="Evidence Lab":
         st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity. Unknown cohort identity is not treated as independent.")
         question_type=st.selectbox("Review question type",["intervention_effect","other / not an intervention-effect question"],key="study_appraisal_question_type")
         reviewer_rows=[]
+        alignment_profiles=[]
         for index,study in enumerate(studies):
             label=f"Study {index+1}"
             extraction=study["extraction"]
@@ -724,6 +725,19 @@ elif page=="Evidence Lab":
                 stable_source=str(study.get("file_sha256") or hashlib.sha256(study["file_name"].encode()).hexdigest())
                 study_id=st.text_input(label+" study identity",value=stable_source[:24],key=f"study_synthesis_id_{index}")
                 cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
+                study_meta=extraction.get("study") or {}
+                estimand=st.text_input(label+" estimand",value=str(study_meta.get("estimand") or "unknown"),key=f"study_estimand_{index}")
+                outcome_measurement=st.text_input(label+" outcome measurement",value=str(study_meta.get("measurement") or "unknown"),key=f"study_outcome_measurement_{index}")
+                analysis_method=st.text_input(label+" analysis method",value=str(study_meta.get("analysis_method") or "unknown"),key=f"study_analysis_method_{index}")
+                alignment_profiles.append({
+                    "estimand": estimand, "population": str(study_meta.get("population") or "unknown"),
+                    "exposure": str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown"),
+                    "comparator": str(study_meta.get("comparator") or "unknown"),
+                    "outcome": str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown"),
+                    "outcome_measurement": outcome_measurement,
+                    "timeframe": str(study_meta.get("timeframe") or "unknown"),
+                    "analysis_method": analysis_method, "cohort_id": cohort_id,
+                })
                 direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
                 default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
                 finding_text=st.text_area(label+" finding statement",value=default_finding,key=f"study_synthesis_finding_{index}",height=100)
@@ -733,6 +747,22 @@ elif page=="Evidence Lab":
                         finding=finding_text,cohort_id=cohort_id))
                 except ValueError as exc:
                     st.warning(f"{label} is excluded until a validated finding is available: {exc}")
+        if len(alignment_profiles) >= 2:
+            st.markdown("#### Estimand-level study alignment")
+            alignment_rows=[]
+            for left_index in range(len(alignment_profiles)):
+                for right_index in range(left_index+1,len(alignment_profiles)):
+                    alignment=align_study_contexts(alignment_profiles[left_index],alignment_profiles[right_index])
+                    alignment_rows.append({
+                        "Study A": studies[left_index]["file_name"],
+                        "Study B": studies[right_index]["file_name"],
+                        "Alignment": alignment["status"],
+                        "Shared cohort": alignment["independence_status"],
+                        "Unknown fields": ", ".join(alignment["unknown_fields"]),
+                        "Differences": "; ".join(x["field"] for x in alignment["differences"]),
+                    })
+            st.dataframe(alignment_rows,use_container_width=True,hide_index=True)
+            st.caption("A direct comparison requires aligned estimands and adequate context. Distinct cohort IDs do not prove sample independence; missing fields prevent a confident comparability claim.")
         if st.button("Run conservative study-level synthesis",key="run_study_level_synthesis",disabled=len(reviewer_rows)<2):
             try:
                 st.session_state["evidence_lab_study_synthesis"]=synthesize_study_findings(reviewer_rows)
