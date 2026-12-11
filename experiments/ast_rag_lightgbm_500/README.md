@@ -13,7 +13,7 @@ python -m pip install scikit-learn lightgbm numpy
 python experiments/ast_rag_lightgbm_500/run_benchmark.py --queries 500
 ```
 
-The benchmark creates 500 deterministic synthetic query scenarios, each with 10 candidate code units (5,000 candidate rows). It uses a query-level 70/30 split; all candidates from a query remain in one partition. The ranker is trained only on training-query groups and all reported quality metrics are computed on held-out queries.
+The benchmark creates 500 deterministic synthetic query scenarios, each with 10 candidate code units (5,000 candidate rows). It uses a 70/30 **task-family holdout**: entire task families are excluded from training and reserved for testing. All candidates from a query remain in one partition, and the same target function family cannot appear as a positive target in both partitions. The ranker is trained only on training-query groups; all reported quality metrics are computed on held-out families.
 
 The CI workflow is hosted on the repository default branch and runs against this feature branch. It uploads the JSON benchmark report as an Actions artifact.
 
