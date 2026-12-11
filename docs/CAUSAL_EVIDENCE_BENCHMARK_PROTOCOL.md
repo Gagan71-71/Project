@@ -199,3 +199,8 @@ These controls support an evaluation process; they do not provide a real-paper g
 - Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
 - Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
 - Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
+
+
+## Evidence and reviewer acceptance controls — 2026-12-11
+
+The evaluator now validates each benchmark case's evidence ID, exact quote, SHA-256 and page locator against supplied source passage records. Held-out scientific acceptance requires frozen DOI test membership, complete source grounding, a reviewer adjudication record with two or more attested reviewers, reported reviewer agreement, and complete probability-like confidence values for calibration. If any condition is missing, results remain pilot/non-accepted.
