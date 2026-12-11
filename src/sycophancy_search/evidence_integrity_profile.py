@@ -8,8 +8,6 @@ _DESIGN_FRAMEWORKS = {
     "cluster_randomized_trial": "RoB 2 (cluster-randomized variant)",
     "cluster_trial": "RoB 2 (cluster-randomized variant)",
     "nonrandomized_intervention": "ROBINS-I",
-    "cohort_study": "ROBINS-E (if evaluating effects of exposures)",
-    "case_control": "ROBINS-E (if evaluating effects of exposures)",
     "systematic_review": "AMSTAR 2 (methodological quality) and ROBIS (risk of bias; complementary, not interchangeable)",
     "diagnostic_accuracy": "QUADAS-2",
     "prediction_model": "PROBAST",
@@ -28,6 +26,16 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
     errors, warnings, flags = [], [], []
     design = str(study.get("study_design") or "unknown").strip().casefold()
     framework = _DESIGN_FRAMEWORKS.get(design)
+    question_type = str(study.get("question_type") or "").strip().casefold()
+    if design == "cohort_study":
+        if question_type == "exposure_effect":
+            framework = "ROBINS-E (follow-up cohort exposure effects)"
+        elif question_type == "intervention_effect":
+            framework = "ROBINS-I (non-randomized intervention effects)"
+        else:
+            warnings.append("cohort_question_type_required_to_select_robins_i_or_robins_e")
+    elif design == "case_control":
+        warnings.append("case_control_robins_e_variant_not_assumed_manual_framework_selection_required")
     n_total, n_analysed, n_effective = (study.get(k) for k in
         ("sample_size_total", "sample_size_analysed", "effective_sample_size"))
     for key, value in (("sample_size_total", n_total), ("sample_size_analysed", n_analysed),
