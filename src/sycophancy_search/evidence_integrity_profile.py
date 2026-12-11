@@ -10,7 +10,7 @@ _DESIGN_FRAMEWORKS = {
     "nonrandomized_intervention": "ROBINS-I",
     "cohort_study": "ROBINS-E (if evaluating effects of exposures)",
     "case_control": "ROBINS-E (if evaluating effects of exposures)",
-    "systematic_review": "AMSTAR 2 / ROBIS",
+    "systematic_review": "AMSTAR 2 (methodological quality) and ROBIS (risk of bias; complementary, not interchangeable)",
     "diagnostic_accuracy": "QUADAS-2",
     "prediction_model": "PROBAST",
     "qualitative": "CASP / JBI qualitative checklist",
@@ -56,6 +56,8 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
             value = None
         citation[key] = value
     citation.update({"interpretation": "bibliometric_context_only", "used_as_quality_weight": False,
+        "h_index_warning": "Author-level career citation metric; not a study- or claim-level validity measure.",
+        "fwci_warning": "Field/year/document-type normalized citation attention; not internal validity. Interpret cautiously for an individual paper or small set because highly cited outliers can dominate.",
         "warning": "Citation impact and author h-index measure scholarly attention/career context, not claim-level internal validity."})
 
     p = study.get("p_value")
