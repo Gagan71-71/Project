@@ -194,13 +194,54 @@ def validate_claim_provenance(
         return {"valid": False, "reason": "page_locator_mismatch", "evidence_id": evidence_id}
     scope = str(analysis_scope or "").casefold()
     is_abstract = scope in {"abstract", "abstract_only", "abstract-only"} or str(source.get("section") or "").casefold() == "abstract"
-    if is_abstract and not full_text_available:
+    if is_abstract:
         return {"valid": True, "reason": "quote_valid_abstract_only", "evidence_id": evidence_id,
                 "full_text_reviewed": False, "limitations_reviewed": False,
                 "scope_warning": "Abstract-only evidence; methods, results tables and full-text limitations were not reviewed."}
     return {"valid": True, "reason": "quote_valid", "evidence_id": evidence_id,
             "full_text_reviewed": bool(full_text_available),
             "limitations_reviewed": bool(full_text_available and claim.get("limitations_evidence_ids"))}
+
+
+def assess_causal_claims(
+    claims: list[dict[str, Any]], evidence_records: list[dict[str, Any]], *,
+    full_text_available: bool, analysis_scope: str = "full_text",
+) -> dict[str, Any]:
+    """Apply provenance validation and conservative causal policy to a claim collection."""
+    evidence_by_id = {}
+    for row in evidence_records or []:
+        if not isinstance(row, dict):
+            continue
+        evidence_id = str(row.get("evidence_id") or row.get("chunk_id") or "")
+        if evidence_id:
+            evidence_by_id[evidence_id] = row
+    results = []
+    for index, claim in enumerate(claims or []):
+        provenance = validate_claim_provenance(
+            claim, evidence_by_id, full_text_available=full_text_available,
+            analysis_scope=analysis_scope,
+        )
+        policy = assess_causal_claim_policy(claim, provenance)
+        results.append({
+            "proposition_id": str(claim.get("proposition_id") or index) if isinstance(claim, dict) else str(index),
+            "provenance": provenance,
+            "policy": policy,
+        })
+    counts = Counter(row["policy"]["status"] for row in results)
+    return {
+        "schema_version": "causal-claim-assurance-v1",
+        "claim_count": len(results),
+        "eligible_for_human_review": sum(row["policy"]["decision"] == "eligible_for_human_scientific_review" for row in results),
+        "abstained": sum(row["policy"]["decision"] == "abstain" for row in results),
+        "status_counts": dict(sorted(counts.items())),
+        "claims": results,
+        "scientific_verdict": None,
+        "limitations": [
+            "This is deterministic provenance and policy screening, not scientific validation.",
+            "Model Gatekeeper review is not independent expert validation.",
+            "Abstract-only inputs do not establish that full-text methods, results tables or limitations were reviewed.",
+        ],
+    }
 
 
 def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]) -> dict[str, Any]:
@@ -244,7 +285,7 @@ def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]
     elif relation == "hypothesis_speculation":
         status = "hypothesis"
     elif not provenance.get("full_text_reviewed"):
-        status = "abstract_only_scope"
+        status = "abstract_only_scope" if provenance.get("scope_warning") else "insufficient_context"
     elif relation in CAUSAL_LABELS:
         status = "eligible_for_human_scientific_review"
     else:
@@ -387,8 +428,10 @@ def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
     return {"precision": precision, "recall": recall, "f1": f1, "support": tp + fn}
 
 
-def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
-    """Evaluate predictions only against adjudicated labels; synthetic and real data stay tagged."""
+def evaluate_adjudicated_cases(
+    cases: list[dict[str, Any]], *, split_manifest: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Evaluate adjudicated labels and explicitly verify any claimed DOI-held-out test scope."""
     usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
               and x.get("gold_label") and x.get("predicted_label")]
     if not usable:
@@ -416,6 +459,26 @@ def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
         confidence = row.get("confidence")
         if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1:
             confidence_rows.append((float(confidence), float(str(row["predicted_label"]) == str(row["gold_label"]))))
+    heldout_test_valid = False
+    heldout_reason = "no_doi_split_manifest_supplied"
+    if isinstance(split_manifest, dict):
+        leakage = validate_doi_split_leakage(split_manifest)
+        assignments = split_manifest.get("assignments") or {}
+        case_dois = [_canonical_doi(x.get("doi")) for x in usable]
+        if not leakage.get("valid"):
+            heldout_reason = "doi_split_leakage_detected"
+        elif not all(case_dois):
+            heldout_reason = "one_or_more_adjudicated_cases_missing_doi"
+        elif not all(assignments.get(doi) == "test" for doi in case_dois):
+            heldout_reason = "cases_not_all_assigned_to_frozen_test_split"
+        else:
+            heldout_test_valid = True
+            heldout_reason = "all_cases_in_doi_heldout_test_split"
+    real_adjudicated = all(x.get("dataset_type") == "real_adjudicated" for x in usable)
+    reviewer_complete = all(
+        isinstance(x.get("reviewer_count"), int) and x.get("reviewer_count") >= 2
+        for x in usable
+    )
     calibration = None
     if confidence_rows:
         brier = sum((p-y)**2 for p,y in confidence_rows) / len(confidence_rows)
@@ -433,7 +496,11 @@ def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
                        "warning": "Only valid if confidence values have a consistent probability interpretation."}
     return {
         "status": "evaluated_adjudicated_cases",
-        "dataset_type": "real_adjudicated" if all(x.get("dataset_type") == "real_adjudicated" for x in usable) else "mixed_or_synthetic",
+        "dataset_type": "real_adjudicated" if real_adjudicated else "mixed_or_synthetic",
+        "evaluation_scope": "doi_heldout_test" if heldout_test_valid else "adjudicated_pilot_not_heldout",
+        "heldout_test_validation": {"valid": heldout_test_valid, "reason": heldout_reason},
+        "scientific_acceptance_eligible": bool(real_adjudicated and heldout_test_valid and reviewer_complete),
+        "reviewer_count_requirement_met": reviewer_complete,
         "case_count": len(usable), "accuracy": correct / len(usable), "macro_f1": macro_f1,
         "per_class": per_class, "confusion_matrix": matrix,
         "false_causal_upgrade_rate": false_upgrades / noncausal_gold_count if noncausal_gold_count else None,
