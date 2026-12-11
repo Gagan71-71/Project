@@ -204,6 +204,8 @@ def test_benchmark_metrics_only_use_adjudicated_labels_and_report_false_causal_u
     result = evaluate_adjudicated_cases(cases)
     assert result["case_count"] == 2
     assert result["false_causal_upgrade_count"] == 1
+    assert result["false_causal_upgrade_rate"] == 1.0
+    assert result["noncausal_gold_case_count"] == 1
     assert result["macro_f1"] < 1
     assert result["calibration"]["case_count"] == 2
     assert result["dataset_type"] == "real_adjudicated"
