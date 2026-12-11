@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      HF_HOME: \${{ runner.temp }}/hf-home
+      HF_HOME: ${{ runner.temp }}/hf-home
       TOKENIZERS_PARALLELISM: "false"
       PYTHONUNBUFFERED: "1"
     steps:
@@ -52,6 +52,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: large-corpus-real-retrieval-ablation
-          path: \${{ runner.temp }}/large-corpus-retrieval-ablation/
+          path: ${{ runner.temp }}/large-corpus-retrieval-ablation/
           if-no-files-found: warn
           retention-days: 30
