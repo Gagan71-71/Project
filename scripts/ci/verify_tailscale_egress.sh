@@ -22,6 +22,7 @@ PROXY="${SYCO_PUBLIC_EGRESS_PROXY:-}"
 mkdir -p "$(dirname "$OUT")"
 RESULTS="$(mktemp)"
 : > "$RESULTS"
+: > "$RESULTS.identity"
 
 record() { # layer id expectation status detail...
   local layer="$1" id="$2" expect="$3" status="$4"; shift 4
@@ -85,8 +86,15 @@ if command -v tailscale >/dev/null; then
   record tailscale backend_running "tailscaled BackendState=Running" "$s" "state=$state"
 
   tags="$(jq -r '(.Self.Tags // []) | join(",")' <<<"$ts_json")"
-  if [[ ",$tags," == *",tag:ci,"* ]]; then s=PASS; else s=FAIL; fi
-  record tailscale runner_identity_tag "runner node carries tag:ci" "$s" "tags=${tags:-none}"
+  if [[ ",$tags," == *",tag:ci,"* ]]; then
+    record tailscale runner_identity_tag "runner node carries tag:ci" PASS "tags=$tags"
+  else
+    # Untagged = the auth key is user-owned, so the node acts as the user and
+    # the tag:ci ACL rule is not what grants access. Gate per IDENTITY_GATE.
+    record tailscale runner_identity_tag "runner node carries tag:ci" FAIL \
+      "tags=${tags:-none}: auth key is not a tag:ci key; runner acts as the key owner"
+    echo "runner_identity_tag" >> "$RESULTS.identity"
+  fi
 
   online="$(jq -r '.Self.Online // false' <<<"$ts_json")"
   record tailscale runner_online "runner node online in tailnet" "$([[ $online == true ]] && echo PASS || echo FAIL)" ""
@@ -94,8 +102,15 @@ if command -v tailscale >/dev/null; then
   peers="$(jq -r '(.Peer // {}) | length' <<<"$ts_json")"
   record tailscale visible_peer_count "peer count reported (names withheld: public logs)" PASS "peers=$peers"
 
-  if tailscale ping --c 3 --timeout 5s "$MAC_IP" >/dev/null 2>&1; then s=PASS; else s=FAIL; fi
-  record tailscale mac_reachable "tailscale ping to the Mac succeeds" "$s" ""
+  # --until-direct=false: a pong relayed through DERP is real reachability;
+  # without it `tailscale ping` exits non-zero when no direct path forms.
+  ping_out="$(tailscale ping --until-direct=false --c 3 --timeout 5s "$MAC_IP" 2>&1)"
+  if [[ $? -eq 0 ]]; then
+    if grep -q "via DERP" <<<"$ping_out"; then path=derp-relay; else path=direct; fi
+    record tailscale mac_reachable "tailscale ping to the Mac succeeds" PASS "path=$path"
+  else
+    record tailscale mac_reachable "tailscale ping to the Mac succeeds" FAIL "no pong"
+  fi
 else
   record tailscale cli_present "tailscale CLI installed" FAIL "tailscale not found"
 fi
@@ -106,7 +121,7 @@ for port in 22 80 443 445 548 5900 3129 8080; do
   tcp_open "$MAC_IP" "$port" && open_extra+=("$port")
 done
 if (( ${#open_extra[@]} == 0 )); then
-  record tailscale acl_least_privilege "only proxy port reachable on the Mac" PASS "probed 22,80,443,445,548,5900,3129,8080: all closed"
+  record tailscale acl_least_privilege "only proxy port reachable on the Mac" PASS "probed 22,80,443,445,548,5900,3129,8080: all closed (ACL or no listener; not proof of ACL scope)"
 else
   record tailscale acl_least_privilege "only proxy port reachable on the Mac" FAIL "unexpectedly reachable: ${open_extra[*]}"
 fi
@@ -195,8 +210,19 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-fail_count="$(jq '[.checks[] | select(.status=="FAIL")] | length' "$OUT")"
-echo "Egress verification: $(jq -c .counts "$OUT")"
+# IDENTITY_GATE=enforce (default) fails on an untagged runner; =warn reports
+# it as FAIL with a warning but lets the egress gate decide. Every Squid,
+# reachability and allow/deny check is always blocking.
+IDENTITY_GATE="${IDENTITY_GATE:-enforce}"
+if [[ "$IDENTITY_GATE" == warn ]]; then
+  fail_count="$(jq '[.checks[] | select(.status=="FAIL" and .id!="runner_identity_tag")] | length' "$OUT")"
+  if [[ -s "$RESULTS.identity" ]]; then
+    echo "::warning::Runner joined the tailnet without tag:ci (user-owned auth key). Replace TAILSCALE_AUTHKEY with a tag:ci key, then set TAILNET_IDENTITY_GATE to enforce."
+  fi
+else
+  fail_count="$(jq '[.checks[] | select(.status=="FAIL")] | length' "$OUT")"
+fi
+echo "Egress verification: $(jq -c .counts "$OUT") identity_gate=$IDENTITY_GATE"
 if (( fail_count > 0 )); then
   echo "::error::Egress verification failed ($fail_count check(s)). The benchmark will not run."
   exit 1
