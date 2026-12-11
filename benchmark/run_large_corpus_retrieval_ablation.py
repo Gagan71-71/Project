@@ -133,6 +133,8 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
 def embed_scores(model: Any, spec: dict[str, str], query: str,
                  papers: list[dict[str, Any]]) -> list[float]:
     import numpy as np
+    if not papers:
+        return []
 
     query_text = spec["query_prefix"] + query
     document_texts = [
