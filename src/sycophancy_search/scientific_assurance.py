@@ -459,6 +459,7 @@ def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
 
 def evaluate_adjudicated_cases(
     cases: list[dict[str, Any]], *, split_manifest: dict[str, Any] | None = None,
+    reviewer_adjudication: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate adjudicated labels and explicitly verify any claimed DOI-held-out test scope."""
     usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
@@ -504,13 +505,28 @@ def evaluate_adjudicated_cases(
             heldout_test_valid = True
             heldout_reason = "all_cases_in_doi_heldout_test_split"
     real_adjudicated = all(x.get("dataset_type") == "real_adjudicated" for x in usable)
+    adjudicated_rows = (reviewer_adjudication or {}).get("adjudicated", []) if isinstance(reviewer_adjudication, dict) else []
+    adjudication_by_case = {
+        str(row.get("case_id")): row for row in adjudicated_rows
+        if isinstance(row, dict) and row.get("case_id")
+    }
     reviewer_complete = all(
-        isinstance(x.get("reviewer_count"), int) and x.get("reviewer_count") >= 2
-        and x.get("reviewer_qualification_recorded") is True
-        and x.get("reviewer_independence_attested") is True
-        and x.get("conflict_of_interest_declared") is True
-        for x in usable
+        str(case.get("case_id") or "") in adjudication_by_case
+        and isinstance(adjudication_by_case[str(case.get("case_id"))].get("reviewer_count"), int)
+        and adjudication_by_case[str(case.get("case_id"))]["reviewer_count"] >= 2
+        and adjudication_by_case[str(case.get("case_id"))].get("reviewer_qualification_recorded") is True
+        and adjudication_by_case[str(case.get("case_id"))].get("reviewer_independence_attested") is True
+        and adjudication_by_case[str(case.get("case_id"))].get("conflict_of_interest_declared") is True
+        for case in usable
     )
+    agreement = (reviewer_adjudication or {}).get("reviewer_agreement", {}) if isinstance(reviewer_adjudication, dict) else {}
+    observed_agreement = agreement.get("observed_agreement") if isinstance(agreement, dict) else None
+    reviewer_agreement_reported = (
+        isinstance(agreement, dict)
+        and isinstance(agreement.get("paired_case_count"), int) and agreement["paired_case_count"] > 0
+        and isinstance(observed_agreement, (int, float)) and 0 <= observed_agreement <= 1
+    )
+    grounding_complete = all(x.get("evidence_valid") is True and x.get("exact_quote_valid") is True for x in usable)
     calibration = None
     if confidence_rows:
         brier = sum((p-y)**2 for p,y in confidence_rows) / len(confidence_rows)
@@ -531,8 +547,15 @@ def evaluate_adjudicated_cases(
         "dataset_type": "real_adjudicated" if real_adjudicated else "mixed_or_synthetic",
         "evaluation_scope": "doi_heldout_test" if heldout_test_valid else "adjudicated_pilot_not_heldout",
         "heldout_test_validation": {"valid": heldout_test_valid, "reason": heldout_reason},
-        "scientific_acceptance_eligible": bool(real_adjudicated and heldout_test_valid and reviewer_complete),
+        "scientific_acceptance_eligible": bool(
+            real_adjudicated and heldout_test_valid and reviewer_complete
+            and reviewer_agreement_reported and grounding_complete
+            and calibration is not None and len(confidence_rows) == len(usable)
+        ),
         "reviewer_count_requirement_met": reviewer_complete,
+        "reviewer_agreement_reported": reviewer_agreement_reported,
+        "grounding_complete": grounding_complete,
+        "calibration_complete": bool(calibration is not None and len(confidence_rows) == len(usable)),
         "case_count": len(usable), "accuracy": correct / len(usable), "macro_f1": macro_f1,
         "per_class": per_class, "confusion_matrix": matrix,
         "false_causal_upgrade_rate": false_upgrades / noncausal_gold_count if noncausal_gold_count else None,
@@ -625,17 +648,22 @@ def adjudicate_reviewer_labels(
     # Cohen's kappa for cases reviewed by the same two reviewers, where defined.
     reviewer_ids = sorted({reviewer for votes in by_case.values() for reviewer in votes})
     kappa = None
+    observed_agreement = None
+    paired_case_count = 0
     if len(reviewer_ids) == 2:
         paired = [(votes[reviewer_ids[0]], votes[reviewer_ids[1]]) for votes in by_case.values()
                   if all(reviewer in votes for reviewer in reviewer_ids)]
         if paired:
+            paired_case_count = len(paired)
             observed = sum(a == b for a,b in paired) / len(paired)
+            observed_agreement = observed
             labels = set(x for pair in paired for x in pair)
             pa = {label: sum(a == label for a,_ in paired)/len(paired) for label in labels}
             pb = {label: sum(b == label for _,b in paired)/len(paired) for label in labels}
             expected = sum(pa[label]*pb[label] for label in labels)
             kappa = (observed-expected)/(1-expected) if expected < 1 else (1.0 if observed == 1 else None)
     return {"adjudicated": rows, "unresolved": unresolved,
-            "reviewer_agreement": {"cohen_kappa": kappa, "paired_case_count": len(paired) if len(reviewer_ids)==2 else 0},
+            "reviewer_agreement": {"cohen_kappa": kappa, "observed_agreement": observed_agreement,
+                                   "paired_case_count": paired_case_count},
             "limitations": ["Reviewer agreement is not a substitute for reviewer qualifications or adjudication.",
                             "Blinding and conflict-of-interest controls must be managed by the evaluation protocol."]}
