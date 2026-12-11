@@ -289,3 +289,8 @@ The Scientific Assurance UI now requires a DOI split manifest to label results a
 - Uploaded-PDF workflow now surfaces deterministic provenance/policy status.
 - Cross-study UI now exposes reviewer-confirmed estimand alignment fields.
 - **Pending:** final-head CI, external independent expert adjudication and real-paper benchmark execution.
+
+
+## Scientific reviewer safeguards — 2026-12-11
+
+The held-out benchmark now requires valid DOI syntax, no DOI split leakage, real-adjudicated labels, two or more reviewers per case and explicit reviewer qualification/independence/COI-disclosure attestations. A distinct attested third reviewer is required for disagreements. External verification of reviewer identity/credentials and the real-paper gold set remain external dependencies.
