@@ -397,3 +397,8 @@ Further hardened provenance validation to require a well-formed 64-character sou
 ## Reviewer and DOI safeguards — 2026-12-11
 
 DOI split generation now rejects malformed identifiers. Reviewer adjudication records per-reviewer qualification, independence and conflict-of-interest disclosure attestations; disagreement resolution requires a distinct attested third reviewer. Benchmark scientific-acceptance eligibility requires those fields for every included case. Exact-head validation pending.
+
+
+## Scientific acceptance implementation refinement — 2026-12-11
+
+The benchmark evaluator now checks case-level evidence IDs, exact quotations, source hashes and page locators against supplied source records. Scientific acceptance eligibility additionally requires frozen DOI test assignment, real adjudicated labels, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs. Multi-reviewer agreement is reported pairwise where reviewers overlap. External verification of reviewer identity remains out of scope.
