@@ -367,6 +367,7 @@ def main() -> None:
         }
 
     report = {
+        "experiment": "paired_real_corpus_retrieval_ablation_v1",
         "run_id": run_id,
         "status": "AWAITING_BLIND_HUMAN_ADJUDICATION" if topics_with_candidates else "NO_PROVIDER_CANDIDATES",
         "topic_count": len(topics),
@@ -386,6 +387,8 @@ def main() -> None:
         "python": platform.python_version(),
         "platform": platform.platform(),
         "retrieval_design": {
+            "frozen_topic_suite_sha256": hashlib.sha256(TOPIC_FILE.read_bytes()).hexdigest(),
+            "same_candidate_pool_for_all_rankers": True,
             "candidate_pool": "One exact-query retrieval per topic, shared by every ranking variant.",
             "retrieval": "OpenAlex + Crossref + Semantic Scholar; citation expansion and query expansion disabled for paired comparison.",
             "ranking_variants": system_names,
