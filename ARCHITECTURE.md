@@ -168,3 +168,8 @@ The assurance validator now requires source hashes, validates optional character
 ## Reviewer trust and DOI validation — 2026-12-11
 
 The DOI split service validates DOI syntax before assignment and canonicalizes DOI identity for leakage checks. Reviewer adjudication retains reviewer IDs and explicit qualification, independence and conflict-of-interest attestations. A distinct attested third reviewer is required to resolve disagreement. The application records attestations; it does not independently verify reviewer credentials.
+
+
+## Benchmark evidence path — 2026-12-11
+
+Benchmark evaluation is now wired to source passage records and an independent reviewer adjudication record. Each test case is verified against exact evidence ID, quote, SHA-256 and page. The evaluator requires frozen DOI test membership, reviewer attestations, agreement reporting and complete confidence values before marking scientific acceptance eligible.
