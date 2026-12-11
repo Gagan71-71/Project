@@ -412,3 +412,8 @@ The benchmark evaluator now verifies source DOI identity against each real-paper
 ## Test harness repair — 2026-12-11
 
 The first Python 3.11 and 3.12 matrix jobs failed at test collection because `tests/test_scientific_assurance.py` imported a non-existent `validate_reproducibility_manifest` symbol. The module's public verifier is `verify_reproducibility_manifest`. Corrected the test import and all call sites in isolated feature commit `643eb317d16e3a5a538b990f7465623982ce1799`. No application regression was indicated. New exact-head validation pending.
+
+
+## Gatekeeper fixture repair — 2026-12-11
+
+Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper flag; production policy requires hedging, negation and reverse-direction flags to be explicit booleans. The fail-closed behavior is correct. Updated hedged/negated fixtures in `5d42c22078118363be640157d123f4c2f3e547a8`; incomplete-flag regression remains. Updated benchmark UI examples to include DOI-bound evidence. Fresh exact-head CI pending.
