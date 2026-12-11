@@ -49,14 +49,33 @@ def model_fingerprint(report: dict[str, Any]) -> dict[str, Any]:
             for group in ("embeddings", "rerankers")}
 
 
-def merge(shards_dir: Path, out: Path, expected_topics: int) -> dict[str, Any]:
+def merge(shards_dir: Path, out: Path, expected_topics: int,
+          topic_suite: Path | None = None) -> dict[str, Any]:
+    if expected_topics < 1:
+        raise SystemExit("--expected-topics must be at least 1")
     reports = sorted(shards_dir.rglob("report.json"))
     if not reports:
         raise SystemExit(f"No shard report.json found under {shards_dir}")
     shards = [(path.parent, json.loads(path.read_text(encoding="utf-8"))) for path in reports]
 
-    blocked = [str(d) for d, r in shards if r.get("status", "").startswith("BLOCKED")]
+    # A shard is merge-eligible only after its own provider-coverage gate.
+    # In particular, INSUFFICIENT_PROVIDER_COVERAGE must never be upgraded to
+    # AWAITING_BLIND_HUMAN_ADJUDICATION by the aggregate step.
+    invalid_status = [
+        {"directory": str(d), "status": r.get("status", "MISSING_STATUS")}
+        for d, r in shards
+        if r.get("status") != "AWAITING_BLIND_HUMAN_ADJUDICATION"
+    ]
     reference = shards[0][1]
+    coverage_errors: list[dict[str, Any]] = []
+    suite_ids: list[str] | None = None
+    if topic_suite is not None:
+        with topic_suite.open(newline="", encoding="utf-8-sig") as handle:
+            suite_ids = [row["topic_id"].strip() for row in csv.DictReader(handle)]
+        if not suite_ids or len(suite_ids) != len(set(suite_ids)):
+            raise SystemExit(f"Topic suite is empty or contains duplicate topic IDs: {topic_suite}")
+        if expected_topics > len(suite_ids):
+            raise SystemExit(f"Expected topic count {expected_topics} exceeds frozen suite size {len(suite_ids)}")
     checks = {
         "frozen_topic_suite_sha256": lambda r: r.get("retrieval_design", {}).get("frozen_topic_suite_sha256"),
         "ranking_variants": lambda r: r.get("retrieval_design", {}).get("ranking_variants"),
@@ -69,15 +88,36 @@ def merge(shards_dir: Path, out: Path, expected_topics: int) -> dict[str, Any]:
     mismatches = {k: v for k, v in mismatches.items() if v}
 
     seen: dict[str, str] = {}
-    overlaps = []
+    overlaps: list[str] = []
     for directory, report in shards:
-        for topic_id in report.get("topic_ids", []):
+        topic_ids = report.get("topic_ids", [])
+        if not isinstance(topic_ids, list) or len(topic_ids) != int(report.get("topic_count", -1)):
+            coverage_errors.append({"directory": str(directory), "error": "topic_count does not match topic_ids length"})
+            continue
+        if len(topic_ids) != len(set(topic_ids)):
+            coverage_errors.append({"directory": str(directory), "error": "duplicate topic IDs inside shard"})
+        offset = report.get("topic_offset")
+        if suite_ids is not None:
+            if not isinstance(offset, int) or offset < 0 or offset + len(topic_ids) > expected_topics:
+                coverage_errors.append({"directory": str(directory), "error": "invalid topic_offset/topic_count range",
+                                        "topic_offset": offset, "topic_count": len(topic_ids)})
+            elif topic_ids != suite_ids[offset:offset + len(topic_ids)]:
+                coverage_errors.append({"directory": str(directory), "error": "topic IDs do not match frozen suite slice",
+                                        "topic_offset": offset, "topic_ids": topic_ids})
+        for topic_id in topic_ids:
             if topic_id in seen:
                 overlaps.append(topic_id)
             seen[topic_id] = str(directory)
-    if blocked or mismatches or overlaps:
-        raise SystemExit(json.dumps({"status": "MERGE_REFUSED", "blocked_shards": blocked,
-                                     "mismatches": mismatches, "overlapping_topics": overlaps}, indent=2))
+    expected_ids = set(suite_ids[:expected_topics]) if suite_ids is not None else None
+    missing_ids = sorted(expected_ids - set(seen)) if expected_ids is not None else []
+    unexpected_ids = sorted(set(seen) - expected_ids) if expected_ids is not None else []
+    if invalid_status or mismatches or overlaps or coverage_errors or unexpected_ids:
+        raise SystemExit(json.dumps({
+            "status": "MERGE_REFUSED", "invalid_shard_statuses": invalid_status,
+            "mismatches": mismatches, "overlapping_topics": overlaps,
+            "coverage_errors": coverage_errors, "missing_topic_ids": missing_ids,
+            "unexpected_topic_ids": unexpected_ids,
+        }, indent=2))
 
     out.mkdir(parents=True, exist_ok=True)
     for name in CSV_FILES:
@@ -99,6 +139,11 @@ def merge(shards_dir: Path, out: Path, expected_topics: int) -> dict[str, Any]:
         }
 
     missing = expected_topics - len(seen)
+    if missing < 0:
+        raise SystemExit(json.dumps({"status": "MERGE_REFUSED", "error": "more unique topics than expected",
+                                     "expected_topics": expected_topics, "actual_topics": len(seen)}, indent=2))
+    if suite_ids is not None and missing_ids:
+        raise SystemExit(json.dumps({"status": "MERGE_REFUSED", "missing_topic_ids": missing_ids}, indent=2))
     merged = {key: value for key, value in reference.items()
               if key not in SUM_FIELDS + ("run_id", "topic_ids", "topic_offset", "systems", "runtime_seconds")}
     merged.update({key: sum(int(r.get(key, 0) or 0) for _, r in shards) for key in SUM_FIELDS})
@@ -121,8 +166,10 @@ def main() -> None:
     parser.add_argument("shards_dir", type=Path)
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--expected-topics", type=int, default=100)
+    parser.add_argument("--topic-suite", type=Path,
+                        help="Frozen topic-suite CSV used to validate each shard's exact offset and topic IDs")
     args = parser.parse_args()
-    merged = merge(args.shards_dir, args.out_dir, args.expected_topics)
+    merged = merge(args.shards_dir, args.out_dir, args.expected_topics, args.topic_suite)
     print(json.dumps({k: merged[k] for k in ("status", "topic_count", "missing_topic_count",
                                               "topics_with_candidates", "provider_errors_total",
                                               "raw_provider_candidate_records",
