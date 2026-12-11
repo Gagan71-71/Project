@@ -469,3 +469,8 @@ The benchmark evaluator now verifies each case against supplied evidence source 
 ## Source DOI check pending exact-head validation — 2026-12-11
 
 Benchmark cases now require the cited evidence record's canonical DOI to match the case DOI, in addition to evidence ID, exact quote, source hash and page. Exact-head CI is pending.
+
+
+## CI incident and repair — 2026-12-11
+
+On candidate SHA `b07f972c9df80fb1ee30c55e4b24a92e8a9538e7`, Python 3.11 and 3.12 failed at collection because the assurance test imported the wrong verifier symbol. Logs confirmed `ImportError: cannot import name 'validate_reproducibility_manifest'`; the module exports `verify_reproducibility_manifest`. Test import/calls corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This was deterministic test wiring, not an application failure. Fresh exact-head validation is pending.
