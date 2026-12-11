@@ -1,0 +1,35 @@
+name: Workflow lint
+
+# Catches workflow-file errors that plain YAML parsing misses and that GitHub
+# reports only as a failed run with zero jobs (for example env keys that
+# differ only by case, or contexts used where they are not available).
+on:
+  push:
+    paths:
+      - .github/workflows/**
+  pull_request:
+    paths:
+      - .github/workflows/**
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        timeout-minutes: 5
+        run: python3 -m pip install --retries 5 --timeout 60 "actionlint-py==1.7.12"
+
+      - name: Lint workflows
+        # The ignored message is a pre-existing input name in
+        # cloud-engineering-agent.yml (tracked in GAP_REGISTER.md); it is a
+        # runtime warning, not a file-invalidating error.
+        run: actionlint -color -ignore 'input "permission-profile" is not defined'
