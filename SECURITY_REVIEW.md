@@ -416,3 +416,8 @@ The causal policy never emits a scientific verdict; its strongest positive state
 ## Assurance policy refinement — 2026-12-11
 
 The PDF UI's strongest positive policy state is eligibility for human scientific review; it is not a causal truth verdict. The system distinguishes a complete text extraction from a human's review of full-text methods/limitations. Scientific test status is withheld unless the DOI split manifest is valid, every case belongs to the frozen test split, all cases are real-adjudicated and reviewer count is at least two.
+
+
+## Final assurance hardening — 2026-12-11
+
+Claim provenance validation now requires a 64-character hexadecimal SHA-256 on both claim and source and rejects mismatches; optional character offsets are checked against the exact quotation. Batch assurance treats malformed claims as invalid provenance. A model Gatekeeper status without all required boolean flags is treated as pending and cannot be eligible. Full-text availability is reported separately from human full-text/limitations review.
