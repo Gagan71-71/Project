@@ -286,3 +286,8 @@ Cover malformed DOI rejection, canonical DOI leakage, reviewer metadata complete
 ## Final benchmark acceptance regression — 2026-12-11
 
 Test exact quote/evidence-ID/hash/page validation for every benchmark case; malformed/missing source references; DOI syntax and leakage; real-adjudicated labels; two attested reviewers and distinct attested third-reviewer disagreement resolution; reviewer agreement output; complete calibration coverage; and negative cases where any one gate is absent. Scientific acceptance must remain false when any condition is missing.
+
+
+## DOI-to-source provenance tests — 2026-12-11
+
+Test that benchmark evidence records with a missing DOI or a DOI different from the case DOI fail grounding, even when the quotation and SHA-256 otherwise match.
