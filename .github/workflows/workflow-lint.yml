@@ -26,7 +26,7 @@ jobs:
 
       - name: Install actionlint
         timeout-minutes: 5
-        run: python3 -m pip install --retries 5 --timeout 60 "actionlint-py==1.7.12"
+        run: python3 -m pip install --retries 5 --timeout 60 "actionlint-py==1.7.12.25"
 
       - name: Lint workflows
         # The ignored message is a pre-existing input name in
