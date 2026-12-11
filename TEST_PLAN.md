@@ -296,3 +296,8 @@ Test that benchmark evidence records with a missing DOI or a DOI different from 
 ## Regression test harness incident — 2026-12-11
 
 Observed: Python 3.11 and 3.12 full regression failed during collection with ImportError for `validate_reproducibility_manifest`. Root cause: the test referenced the wrong public function name; implementation exports `verify_reproducibility_manifest`. Fix: corrected test import/calls in `643eb317d16e3a5a538b990f7465623982ce1799`. Re-run focused assurance suite and full matrix on the final exact SHA; do not retry the prior run blindly.
+
+
+## Gatekeeper policy regression fixtures — 2026-12-11
+
+Test complete boolean flag payloads for hedged, negated and reverse-direction Gatekeeper results. Also retain the negative case where incomplete flags must remain `pending_review`. The two initial failures were fixture defects, not policy defects. Verify all Python versions on the repaired exact head.
