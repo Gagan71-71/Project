@@ -92,6 +92,15 @@ def test_100_synthetic_adversarial_records_keep_no_score_invariant():
         assert not p["citation_metrics"]["used_as_quality_weight"]
         assert not p["p_value_diagnostics"]["used_as_quality_weight"]
 
+def test_event_and_cluster_counts_are_validated_separately():
+    valid = build_evidence_integrity_profile(record(events=35, cluster_count=12))
+    assert valid["valid"] is True
+    assert valid["sample_size"]["events"] == 35
+    assert valid["sample_size"]["cluster_count"] == 12
+    invalid = build_evidence_integrity_profile(record(events=900))
+    assert "event_count_exceeds_analysed_sample" in invalid["errors"]
+
+
 def test_malformed_values_are_rejected():
     cases=[({"sample_size_total":True},"sample_size_total_must_be_nonnegative_integer"),
         ({"h_index":float("nan")},"h_index_must_be_nonnegative_finite_number"),
