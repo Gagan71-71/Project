@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 from .text import tokenize, normalize, phrases_in, domain_signals, CORE_TERMS, STRONG_AI_TERMS
 from .strict_screen import screen_paper
 from .causal_propositions import causal_claim_alignment_score
@@ -49,21 +50,40 @@ def _year(p):
     try: return int(p.get("year") or 0)
     except (ValueError, TypeError): return 0
 
-def _quality(p, current_year=2026):
-    """Conservative, bounded quality/context signal; citations normalized by age."""
-    try: citations = max(0, int(float(p.get("cited_by_count") or 0)))
-    except (ValueError, TypeError): citations = 0
+def _citation_context(p, current_year=2026):
+    """Expose citation velocity as context only; it must not affect relevance."""
+    try:
+        citations = max(0, int(float(p.get("cited_by_count") or 0)))
+    except (ValueError, TypeError):
+        citations = 0
     age = max(1, current_year - _year(p)) if _year(p) else 8
     velocity = math.log1p(citations / age)
-    venue = str(p.get("venue") or "").lower() if p.get("venue") is not None and str(p.get("venue")) != "nan" else ""
-    # No fabricated journal impact score. Only a modest venue metadata completeness bonus.
-    venue_bonus = 1.0 if venue else 0.0
-    return min(5.0, velocity * 1.2) + venue_bonus
+    venue = str(p.get("venue") or "").strip() if p.get("venue") is not None and str(p.get("venue")) != "nan" else ""
+    return {
+        "citation_velocity_context": round(min(5.0, velocity * 1.2), 4),
+        "venue_metadata_present": bool(venue),
+    }
+
+
+@lru_cache(maxsize=4)
+def _load_semantic_model(model_name):
+    """Cache one sentence-transformer per configured model for the process lifetime."""
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(model_name)
+
+
+@lru_cache(maxsize=4)
+def _load_cross_encoder_model(model_name):
+    """Cache one cross-encoder per configured model for the process lifetime."""
+    from sentence_transformers import CrossEncoder
+    return CrossEncoder(model_name)
 
 def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
     bm = bm25_scores(query, papers)
-    semantic_scores = semantic_scores or [0.0] * len(papers)
-    rerank_scores = rerank_scores or [0.0] * len(papers)
+    if semantic_scores is None:
+        semantic_scores = [0.0] * len(papers)
+    if rerank_scores is None:
+        rerank_scores = [0.0] * len(papers)
     scored = []
     for i, original in enumerate(papers):
         p = dict(original)
@@ -85,7 +105,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         rerank = max(0.0, min(20.0, float(rerank_scores[i]) * 20.0))
         score = lexical + min(12, title_match * 2.0) + (20 if exact_syc else 0)
         score += min(12, ai_count * 1.5) + min(8, core_count * 0.8)
-        score += min(5, len(phrase_hits)) + semantic + rerank + _quality(p)
+        score += min(5, len(phrase_hits)) + semantic + rerank
         # Directional causal relevance is a separate signal. It only activates
         # when structured propositions have passed ingestion validation.
         causal_alignment = causal_claim_alignment_score(query, p.get("causal_propositions") or [])
@@ -120,7 +140,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         else:
             # Generic topics must not inherit sycophancy/AI-specific score boosts.
             generic_score = min(100.0, lexical * 2.0 + min(25.0, title_match * 8.0)
-                                + semantic + rerank + causal_component + min(5.0, _quality(p)))
+                                + semantic + rerank + causal_component)
             calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
         band = strict["strict_relevance_label"]
         # A discovery dimension or citation count cannot promote a paper into
@@ -128,6 +148,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         rank_tier = {"direct": 0, "adjacent": 1, "irrelevant": 2}.get(band, 3)
         # Discovery relevance is separate from evidence completeness and study quality.
         # Missing full text must never be interpreted as a negative quality signal.
+        citation_context = _citation_context(p)
         access_level = "FULL_TEXT_SUPPLIED" if bool(str(p.get("full_text") or "").strip()) else ("ABSTRACT_AVAILABLE" if abstract.strip() else "METADATA_ONLY")
         p.update(access_level=access_level,
                  discovery_assessment_basis=("FULL_TEXT_PRESENT" if access_level == "FULL_TEXT_SUPPLIED" else "ABSTRACT_ONLY" if access_level == "ABSTRACT_AVAILABLE" else "METADATA_ONLY"),
@@ -135,6 +156,8 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
                  evidence_completeness_status=("FULL_TEXT_CONTENT_PRESENT" if access_level == "FULL_TEXT_SUPPLIED" else "ABSTRACT_ONLY" if access_level == "ABSTRACT_AVAILABLE" else "METADATA_ONLY"),
                  methodological_assessment_status="NOT_ASSESSED" if access_level != "FULL_TEXT_SUPPLIED" else "REQUIRES_METHODS_RESULTS_AND_LIMITATIONS_REVIEW",
                  relevance_score=round(calibrated_score, 2), relevance_band=band,
+                 citation_velocity_context=citation_context["citation_velocity_context"],
+                 venue_metadata_present=citation_context["venue_metadata_present"],
                  rank_tier=rank_tier,
                  strict_relevance_score=strict["strict_relevance_score"],
                  strict_relevance_label=strict["strict_relevance_label"],
