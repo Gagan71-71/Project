@@ -16,7 +16,8 @@ def test_citations_and_venue_metadata_do_not_change_relevance_score():
     high_context = {
         **low_context,
         "cited_by_count": 100000,
-        "venue": " ",
+        "venue": "Journal of Random Methods",
+        "publication_type": "Clinical Trial",
     }
     scored = ranker.score_papers([low_context, high_context], "Sycophancy in AI")
     assert scored[0]["relevance_score"] == scored[1]["relevance_score"]
