@@ -145,3 +145,8 @@ The uploaded-PDF causal workflow now displays deterministic provenance/policy st
 ## Final feature-branch integration note — 2026-12-11
 
 The uploaded-PDF causal proposition panel now shows deterministic claim-level evidence integrity and policy abstention. The Evidence Lab adds reviewer-entered estimand, population, exposure, comparator, outcome, measurement, timeframe and analysis-method fields before pairwise alignment. Source hashes are mandatory in the deterministic assurance validator; quote offsets are checked when supplied. Full-text availability is distinct from human review.
+
+
+## Reviewer and DOI safeguards — 2026-12-11
+
+DOI splits reject malformed DOI identifiers. Held-out scientific acceptance requires real-adjudicated cases, frozen test DOI membership, at least two reviewers per case, and explicit qualified-expert, independence and conflict-of-interest disclosure attestations. Disagreement requires a distinct third reviewer with the same attestations. These are recorded declarations, not external credential verification.
