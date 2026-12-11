@@ -92,9 +92,9 @@ The Scientific Assurance page now exposes this profile and corpus sample-size su
 
 ## 4. Synthetic validation
 
-The new test file tests/test_evidence_integrity_profile.py includes 15 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
+The new test file tests/test_evidence_integrity_profile.py includes 16 deterministic tests, including 100 adversarial generated records. It covers no universal score invariant; bibliometric/sample-size/p-value non-weighting; p-value threshold caution; malformed counts, confidence intervals and non-finite values; verified versus unverified retraction; unknown post-publication status; design-specific framework recommendations; domain-level risk-of-bias preservation; cluster effective sample-size warning; and sample-size distribution behaviour.
 
-Local isolated execution: **15 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
+Local isolated execution: **16 passed**. This is software-behaviour evidence only. It is not a real-paper benchmark and does not validate scientific accuracy.
 
 ## 5. Remaining gaps (intentionally not claimed as solved)
 
@@ -133,3 +133,11 @@ The profile now validates events and cluster counts separately, flags attrition/
 ## CI regression incident and correction — 2026-12-11
 
 At combined PR #57 head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request run 48730690537 failed the static-analysis job's compileall step because the test fixture contained a literal backslash-n sequence on line 11. The debugger classifier job passed; the failure was a test syntax issue, not a demonstrated production defect. Corrected in commit 7a0ced3051206d4543d054a54dd16b5367f3affb. The earlier run is not retried or counted as a pass. Current exact-head CI must be inspected independently. Local isolated logic suite: 15 passed; this does not replace the full repo matrix.
+
+
+## Appraisal-tool and bibliometric scope refinement — 2026-12-11
+
+- Clarified that AMSTAR 2 (methodological quality) and ROBIS (risk of bias) are complementary, not interchangeable, for systematic reviews.
+- Clarified that RoB 2 is result-specific and has a cluster-randomized variant; non-randomized interventions use ROBINS-I, while non-randomized exposure studies may use ROBINS-E. Tool version/date must be recorded because ROBINS-I v2 guidance is still subject to revision.
+- FWCI is described as field/year/document-type normalized citation attention, not internal validity; use cautiously for individual papers/small sets because outliers can dominate. H-index remains author-career context only.
+- Added a regression asserting these bibliometric limitations are explicit. Local isolated suite: 16 passed, including the 100-record synthetic invariant loop.
