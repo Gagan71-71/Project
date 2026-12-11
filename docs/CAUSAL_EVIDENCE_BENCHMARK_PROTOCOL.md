@@ -204,3 +204,8 @@ These controls support an evaluation process; they do not provide a real-paper g
 ## Evidence and reviewer acceptance controls — 2026-12-11
 
 The evaluator now validates each benchmark case's evidence ID, exact quote, SHA-256 and page locator against supplied source passage records. Held-out scientific acceptance requires frozen DOI test membership, complete source grounding, a reviewer adjudication record with two or more attested reviewers, reported reviewer agreement, and complete probability-like confidence values for calibration. If any condition is missing, results remain pilot/non-accepted.
+
+
+## Source identity gate — 2026-12-11
+
+For each DOI-held-out real-paper benchmark case, every supplied source passage must carry the same canonical DOI as the case. Evidence IDs, exact quotations, source SHA-256 and page locators are checked against the passage record. A valid quotation or hash from a different paper is a provenance failure. Reviewer agreement and complete probability-like confidence coverage are required before scientific acceptance eligibility is reported.
