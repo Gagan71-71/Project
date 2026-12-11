@@ -150,3 +150,8 @@ The uploaded-PDF causal proposition panel now shows deterministic claim-level ev
 ## Reviewer and DOI safeguards — 2026-12-11
 
 DOI splits reject malformed DOI identifiers. Held-out scientific acceptance requires real-adjudicated cases, frozen test DOI membership, at least two reviewers per case, and explicit qualified-expert, independence and conflict-of-interest disclosure attestations. Disagreement requires a distinct third reviewer with the same attestations. These are recorded declarations, not external credential verification.
+
+
+## Scientific acceptance gating — 2026-12-11
+
+The benchmark gate now requires source-record validation of each evidence ID, quote, SHA-256 and page; frozen DOI test assignment; real-adjudicated labels; two or more attested reviewers; reviewer agreement reporting; and complete confidence coverage for calibration. No missing component can be treated as passed.
