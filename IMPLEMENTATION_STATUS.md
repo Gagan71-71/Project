@@ -382,3 +382,8 @@ Added `src/sycophancy_search/scientific_assurance.py` with:
 - two-reviewer label reconciliation, third-reviewer adjudication and Cohen's kappa.
 
 Added the Scientific Assurance Streamlit page with manifest generation/persistence, DOI split, reviewer adjudication and benchmark evaluation. Added unit and navigation tests. Exact feature-branch CI validation is pending; do not infer a test pass from implementation alone.
+
+
+## Assurance integration refinement — 2026-12-11
+
+Added batch `assess_causal_claims` and wired it into the uploaded-PDF workflow. The UI shows exact evidence provenance, policy decision and abstention reasons. The benchmark evaluator now requires a supplied frozen DOI split manifest and two-reviewer metadata before setting `scientific_acceptance_eligible=true`; absent these, results are explicitly `adjudicated_pilot_not_heldout`. Human full-text review is represented separately from full-text availability.
