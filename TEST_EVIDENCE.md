@@ -449,3 +449,8 @@ Feature branch `feature/formidable-scientific-assurance-2026-12-11` is based on 
 ## Assurance wiring status — 2026-12-11
 
 The feature branch now includes uploaded-PDF deterministic policy display, DOI-manifest-gated benchmark eligibility, reviewer-count gating and appraisal validation UI. These are implementation facts only. Exact-head CI is pending; no test pass or scientific acceptance is claimed for this branch yet.
+
+
+## Final feature head — 2026-12-11
+
+Final current branch head: `091711c0010f372b7e958a996e58120c8b397f9b`. New push run [48701205304](https://github.com/Gagan71-71/Project/actions/runs/48701205304) is pending at the time of this record; no job pass/failure is inferred. Earlier runs on SHAs `726795ca`, `dff36c16` and `347933c0` were cancelled or superseded during branch updates and are not evidence for this final head. Do not reuse their partial green jobs as final validation.
