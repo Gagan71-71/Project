@@ -459,3 +459,8 @@ Final current branch head: `091711c0010f372b7e958a996e58120c8b397f9b`. New push 
 ## Final reviewer safeguards — 2026-12-11
 
 Added DOI syntax validation and reviewer qualification/independence/COI-disclosure attestations. Third-reviewer resolution requires a distinct reviewer ID and all attestations. These latest code changes require a fresh exact-head CI run; previous candidate runs are superseded and do not validate the current head.
+
+
+## Final benchmark gate status — 2026-12-11
+
+The benchmark evaluator now verifies each case against supplied evidence source records and requires DOI-held-out membership, reviewer adjudication/attestations, reviewer agreement and complete calibration coverage before setting scientific acceptance eligibility. These controls are implemented but require exact-head CI and a real-paper independent gold set. No scientific accuracy claim is made.
