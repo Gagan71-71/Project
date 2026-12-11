@@ -8,7 +8,8 @@ def record(**updates):
         "h_index":42,"fwci":1.4,"p_value":.021,"effect_estimate":.72,
         "confidence_interval_lower":.61,"confidence_interval_upper":.85,
         "retraction_status":"not_retracted","retraction_verified":True,
-        "retraction_source":"https://example.org/status","retraction_checked_at":"2026-12-11T00:00:00Z",\n        "retraction_source_doi":"10.1234/example","risk_of_bias_framework":"RoB 2",
+        "retraction_source":"https://example.org/status","retraction_checked_at":"2026-12-11T00:00:00Z",
+        "retraction_source_doi":"10.1234/example","risk_of_bias_framework":"RoB 2",
         "risk_of_bias":{"randomization":"low","missing_data":"some_concerns"},"preregistered":True}
     row.update(updates)
     return row
