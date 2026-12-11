@@ -195,10 +195,12 @@ def validate_claim_provenance(
     scope = str(analysis_scope or "").casefold()
     is_abstract = scope in {"abstract", "abstract_only", "abstract-only"} or str(source.get("section") or "").casefold() == "abstract"
     if is_abstract:
-        return {"valid": True, "reason": "quote_valid_abstract_only", "evidence_id": evidence_id,
-                "full_text_available": False, "full_text_reviewed": bool(claim.get("full_text_reviewed_by_reviewer") is True),
+        return {"valid": True, "reason": "quote_valid_abstract_source", "evidence_id": evidence_id,
+                "full_text_available": bool(full_text_available),
+                "full_text_reviewed": bool(claim.get("full_text_reviewed_by_reviewer") is True),
                 "limitations_reviewed": bool(claim.get("limitations_reviewed_by_reviewer") is True),
-                "scope_warning": "Abstract-only evidence; methods, results tables and full-text limitations were not reviewed."}
+                "scope_warning": None if full_text_available else
+                    "Abstract-only analysis; methods, results tables and full-text limitations were not reviewed."}
     return {"valid": True, "reason": "quote_valid", "evidence_id": evidence_id,
             "full_text_available": bool(full_text_available),
             "full_text_reviewed": bool(claim.get("full_text_reviewed_by_reviewer") is True),
