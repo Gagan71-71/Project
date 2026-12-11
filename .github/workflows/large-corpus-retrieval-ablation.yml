@@ -1,58 +1,87 @@
 name: Large-corpus real retrieval model ablation
 
 on:
-  push:
-    branches:
-      - experiment/large-corpus-retrieval-ablation-2026-12-11
-    paths:
-      - benchmark/run_large_corpus_retrieval_ablation.py
-      - benchmark/topic_suite/topic_suite_100_v1.csv
-  pull_request:
-    branches:
-      - feature/evidence-integrity-appraisal-v1-2026-12-11
-    paths:
-      - benchmark/run_large_corpus_retrieval_ablation.py
-      - benchmark/topic_suite/topic_suite_100_v1.csv
-      - tests/test_large_corpus_retrieval_ablation.py
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: large-corpus-real-retrieval-ablation
+  cancel-in-progress: false
+
 jobs:
   paired-real-corpus-ablation:
+    # Manual dispatch only: this job uses a private-network credential.
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
       HF_HOME: /home/runner/.cache/huggingface
-      SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
       TOKENIZERS_PARALLELISM: "false"
       PYTHONUNBUFFERED: "1"
     steps:
+      - name: Join the private Tailscale network
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          ping: 100.115.174.34
+
+      - name: Verify proxy allowlist and denylist
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: |
+          set -euo pipefail
+          test -n "$SYCO_PUBLIC_EGRESS_PROXY"
+          allowed_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --proxy "$SYCO_PUBLIC_EGRESS_PROXY" https://api.openalex.org)"
+          echo "OpenAlex HTTP status: $allowed_status"
+          case "$allowed_status" in
+            2??|3??|4??) ;;
+            *) echo "OpenAlex proxy connectivity check failed"; exit 1 ;;
+          esac
+          blocked_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --proxy "$SYCO_PUBLIC_EGRESS_PROXY" https://example.com || true)"
+          echo "Unapproved-domain HTTP status: $blocked_status"
+          test "$blocked_status" = "403"
+
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
+
+      # Install workflow dependencies before applying the restricted proxy:
+      # PyPI/GitHub are intentionally not in the Squid allowlist.
       - name: Install CPU PyTorch
         run: |
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+
       - name: Install application and semantic model dependencies
         run: python -m pip install -e ".[semantic]"
+
       - name: Install benchmark test runner
         run: python -m pip install pytest
+
       - name: Compile benchmark and application sources
         run: python -m compileall -q benchmark/run_large_corpus_retrieval_ablation.py src/sycophancy_search
+
       - name: Run paired-ablation unit tests
         run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py
+
       - name: Run paired 100-topic real-corpus model comparison
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          HTTPS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          HTTP_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          https_proxy: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          http_proxy: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
         run: |
           python benchmark/run_large_corpus_retrieval_ablation.py \
             --limit 100 \
             --per-provider 100 \
             --pool-per-system 20 \
             --out large-corpus-results
+
       - name: Upload rankings, blind adjudication pool and run diagnostics
         if: always()
         uses: actions/upload-artifact@v4
