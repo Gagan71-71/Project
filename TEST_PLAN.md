@@ -281,3 +281,8 @@ Final head `091711c0010f372b7e958a996e58120c8b397f9b` includes additional tests 
 ## DOI and reviewer attestation tests — 2026-12-11
 
 Cover malformed DOI rejection, canonical DOI leakage, reviewer metadata completeness, repeated-reviewer conflicts, distinct third-reviewer adjudication, and scientific acceptance ineligibility when any case lacks qualification/independence/COI attestations.
+
+
+## Final benchmark acceptance regression — 2026-12-11
+
+Test exact quote/evidence-ID/hash/page validation for every benchmark case; malformed/missing source references; DOI syntax and leakage; real-adjudicated labels; two attested reviewers and distinct attested third-reviewer disagreement resolution; reviewer agreement output; complete calibration coverage; and negative cases where any one gate is absent. Scientific acceptance must remain false when any condition is missing.
