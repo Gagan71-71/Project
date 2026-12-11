@@ -256,8 +256,12 @@ def assess_causal_claim_policy(claim: dict[str, Any], provenance: dict[str, Any]
     gatekeeper = str(claim.get("gatekeeper_status") or "pending_review")
     review = claim.get("gatekeeper_assessment") if isinstance(claim.get("gatekeeper_assessment"), dict) else {}
     reasons = []
-    if gatekeeper != "model_adjudicated_not_expert_validated":
+    gatekeeper_fields_valid = all(isinstance(review.get(key), bool) for key in (
+        "hedging_detected", "negation_detected", "reverse_direction_detected"
+    ))
+    if gatekeeper != "model_adjudicated_not_expert_validated" or not gatekeeper_fields_valid:
         reasons.append("contextual_gatekeeper_pending_or_unavailable")
+        gatekeeper = "pending_review"
     if review.get("hedging_detected") is True:
         reasons.append("hedged_claim")
     if review.get("negation_detected") is True:
