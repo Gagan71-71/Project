@@ -259,3 +259,10 @@ Add and run the following exact-head tests:
 4. Existing product-frame, test-collection, dependency, configuration and true-transient classifications remain unchanged.
 
 The release gate remains the focused debugger suite plus full Python 3.11/3.12/3.13, app integration, browser, static/security and package validation.
+
+
+## Scientific assurance test additions — 2026-12-11
+
+Run `tests/test_scientific_assurance.py` and Streamlit navigation tests on the exact feature SHA. Required cases: deterministic manifest under record reordering; manifest tamper detection; secret-key exclusion; exact quote/evidence ID/hash/page validation; abstract-only scope; abstention for association/null/hypothesis/reverse/hedged/negated/pending; human-review eligibility without scientific verdict; domain appraisal evidence requirements; estimand alignment and cohort dependence; DOI group split and leakage detection; adjudicated-only metrics and false causal-upgrade rate; two-reviewer agreement and unresolved disagreement; UI navigation.
+
+Then run focused causal tests, full Python 3.11/3.12/3.13 regression, Streamlit AppTest, Chromium E2E, static/security and package/wheel smoke. Scientific acceptance additionally requires real DOI-held-out independent expert adjudication; synthetic tests do not satisfy it.
