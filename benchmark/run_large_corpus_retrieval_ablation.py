@@ -377,6 +377,8 @@ def main() -> None:
         "topics_with_candidates": topics_with_candidates,
         "provider_errors_total": provider_error_total,
         "providers": args.providers,
+        "embedding_models_requested": {key: spec["model"] for key, spec in EMBEDDING_SPECS.items()},
+        "reranker_models_requested": RERANKER_SPECS,
         "per_provider_requested": args.per_provider,
         "raw_provider_candidate_records": raw_candidate_total,
         "unique_topic_candidate_records": unique_candidate_total,
