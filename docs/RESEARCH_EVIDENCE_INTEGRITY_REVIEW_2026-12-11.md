@@ -128,3 +128,8 @@ Validation mirror branch: feature/evidence-integrity-appraisal-v1-2026-12-11. Th
 ## Validation refinement — 2026-12-11
 
 The profile now validates events and cluster counts separately, flags attrition/exclusions without imposing a universal 50% threshold, recommends ROBINS-E for relevant observational exposure studies, and requires DOI-matched source identity plus timestamp for a retraction source attestation. The output explicitly labels the attestation as user/input-supplied and does not automatically exclude a paper. Added regression coverage for event-count bounds, DOI-mismatched retraction records and malformed risk-of-bias values. Local isolated suite: 15 passed, including the 100-record adversarial invariant loop. Exact-head GitHub QA remains queued/in progress; no CI pass is claimed.
+
+
+## CI regression incident and correction — 2026-12-11
+
+At combined PR #57 head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request run 48730690537 failed the static-analysis job's compileall step because the test fixture contained a literal backslash-n sequence on line 11. The debugger classifier job passed; the failure was a test syntax issue, not a demonstrated production defect. Corrected in commit 7a0ced3051206d4543d054a54dd16b5367f3affb. The earlier run is not retried or counted as a pass. Current exact-head CI must be inspected independently. Local isolated logic suite: 15 passed; this does not replace the full repo matrix.
