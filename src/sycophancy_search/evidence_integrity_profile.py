@@ -1,4 +1,4 @@
-"""Transparent, non-scalar evidence integrity diagnostics."""
+"""Transparent, non-scalar evidence integrity diagnostics. Advisory only; no automatic paper exclusion."""
 from __future__ import annotations
 from typing import Any
 import math
