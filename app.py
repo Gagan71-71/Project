@@ -20,7 +20,7 @@ from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAI
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
-from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases)
+from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal)
 from sycophancy_search.causal_ingestion import SYSTEM_PROMPT as CAUSAL_EXTRACTION_PROMPT, GATEKEEPER_SYSTEM_PROMPT
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
@@ -353,6 +353,39 @@ if page=="New Research":
                     d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
                     e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
                     st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
+                    assurance_pages = []
+                    for page in extracted.get("pages", []):
+                        page_text = str(page.get("text") or "")
+                        if page_text:
+                            page_number = page.get("page")
+                            derived_id = (f"page-{page_number}" if isinstance(page_number, int) and page_number > 0 else
+                                          hashlib.sha256(f"{causal_paper_id}|{page_number}|{page_text}".encode()).hexdigest()[:20])
+                            assurance_pages.append({
+                                **page,
+                                "evidence_id": page.get("evidence_id") or page.get("chunk_id") or derived_id,
+                                "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
+                            })
+                    full_text_available = (
+                        len(assurance_pages) == int(extracted.get("page_count") or 0)
+                        and not extracted.get("ocr_errors")
+                    )
+                    causal_assurance = assess_causal_claims(
+                        causal_result.get("causal_propositions", []), assurance_pages,
+                        full_text_available=full_text_available,
+                        analysis_scope="full_text" if full_text_available else "partial_text",
+                    )
+                    st.markdown("#### Deterministic scientific assurance policy")
+                    st.caption("This checks provenance and eligibility only. A positive result means eligible for human scientific review, not scientifically validated. Full-text availability does not mean a human has reviewed the full paper.")
+                    st.write(f"Eligible for human review: {causal_assurance['eligible_for_human_review']} · Abstained: {causal_assurance['abstained']}")
+                    if causal_assurance.get("claims"):
+                        st.dataframe([{
+                            "Proposition": row["proposition_id"],
+                            "Decision": row["policy"]["decision"],
+                            "Policy status": row["policy"]["status"],
+                            "Provenance": row["provenance"]["reason"],
+                            "Reasons": "; ".join(row["policy"]["reasons"]),
+                        } for row in causal_assurance["claims"]], use_container_width=True, hide_index=True)
+                    st.session_state["causal_assurance_policy"] = causal_assurance
                     causal_graph = causal_result.get("causal_graph") or {}
                     if causal_graph:
                         graph_nodes = causal_graph.get("nodes", [])
@@ -953,7 +986,7 @@ elif page=="Scientific Assurance":
                 b1.metric("Adjudicated cases", benchmark_result["case_count"])
                 b2.metric("Accuracy", f"{benchmark_result['accuracy']:.3f}")
                 b3.metric("Macro F1", f"{benchmark_result['macro_f1']:.3f}")
-                st.metric("False causal upgrade rate", benchmark_result["false_causal_upgrade_rate"])
+                st.metric("False causal upgrade rate", f"{benchmark_result['false_causal_upgrade_rate']:.3f}" if benchmark_result.get("false_causal_upgrade_rate") is not None else "N/A")
                 st.write("Per-class metrics")
                 st.dataframe([{"Class": label, **values} for label, values in benchmark_result["per_class"].items()],
                              use_container_width=True, hide_index=True)
