@@ -153,3 +153,8 @@ The failure debugger now has a dedicated terminal classification for intentional
 The existing extraction, evidence-bundle, Gatekeeper, graph and study-synthesis modules remain canonical. A new `scientific_assurance.py` layer applies deterministic policy and evaluation controls around them. It validates exact evidence provenance, emits eligibility/abstention states, aligns study estimands, builds content-addressed run manifests, enforces DOI-group split integrity and evaluates only adjudicated cases. It does not replace extraction or create a causal discovery algorithm.
 
 The Streamlit Scientific Assurance page exposes manifest, DOI split, independent reviewer adjudication and scientific benchmark workflows. Model review and human scientific validation remain distinct trust boundaries.
+
+
+## Assurance workflow wiring — 2026-12-11
+
+Uploaded-PDF causal propositions flow through deterministic evidence-ID, exact-quote, source-hash and page-locator validation, then through a non-verdict eligibility/abstention policy. Full-text availability, model Gatekeeper review and human full-text/limitations review are distinct fields. The benchmark evaluator requires frozen DOI split membership and reviewer-count evidence before marking scientific acceptance eligible.
