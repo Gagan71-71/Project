@@ -170,15 +170,36 @@ def paired_bootstrap(diffs: list[float], seed: int, reps: int = 10000) -> tuple[
     return means[int(0.025 * reps)], means[int(0.975 * reps) - 1]
 
 
+def positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return parsed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--sheet", type=Path)
-    parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--k", type=positive_int, default=10)
     parser.add_argument("--relevance-threshold", type=int, choices=(1, 2), default=2)
     parser.add_argument("--seed", type=int, default=20261211)
     args = parser.parse_args()
     sheet = args.sheet or args.run_dir / "blind_adjudication_pool.csv"
+
+    report_path = args.run_dir / "report.json"
+    if not report_path.is_file():
+        raise SystemExit(f"Scoring refused: required run manifest is missing: {report_path}")
+    run_report = json.loads(report_path.read_text(encoding="utf-8"))
+    if run_report.get("status") != "AWAITING_BLIND_HUMAN_ADJUDICATION":
+        summary = {
+            "status": "BLOCKED_BENCHMARK_NOT_ELIGIBLE",
+            "run_status": run_report.get("status", "MISSING_STATUS"),
+            "message": "Human relevance scoring requires a completed benchmark run that passed provider-coverage acceptance.",
+        }
+        (args.run_dir / "adjudication_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        raise SystemExit(4)
 
     judgments, label_report = load_judgments(sheet)
     by_topic: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
