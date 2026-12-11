@@ -402,3 +402,8 @@ DOI split generation now rejects malformed identifiers. Reviewer adjudication re
 ## Scientific acceptance implementation refinement — 2026-12-11
 
 The benchmark evaluator now checks case-level evidence IDs, exact quotations, source hashes and page locators against supplied source records. Scientific acceptance eligibility additionally requires frozen DOI test assignment, real adjudicated labels, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs. Multi-reviewer agreement is reported pairwise where reviewers overlap. External verification of reviewer identity remains out of scope.
+
+
+## DOI-linked source validation — 2026-12-11
+
+The benchmark evaluator now verifies source DOI identity against each real-paper case DOI before considering exact quote/hash/page provenance valid. Missing or mismatched source DOI prevents scientific acceptance.
