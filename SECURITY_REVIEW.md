@@ -431,3 +431,8 @@ The benchmark evaluator rejects malformed DOI split manifests and requires every
 ## Final benchmark trust boundary — 2026-12-11
 
 The scientific evaluator no longer relies on user-supplied evidence-valid booleans. It checks each case's evidence ID, exact quotation, source hash and page against source passage records. Scientific acceptance requires complete DOI-held-out, adjudication, reviewer-attestation, agreement and calibration gates. Reviewer attestations are declarations and do not authenticate the identity or qualifications of reviewers.
+
+
+## Source attribution hardening — 2026-12-11
+
+The real-paper benchmark path checks source DOI equality against the case DOI before source-grounding acceptance. This prevents evidence from a different paper from being substituted while retaining a valid-looking quote/hash. PDF claims without DOI remain tied to the uploaded document hash.
