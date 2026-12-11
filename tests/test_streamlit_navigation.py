@@ -96,7 +96,7 @@ def test_scientific_assurance_page_exposes_manifest_doi_split_and_adjudication()
     source=(Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8")
     for item in ("Create content-addressed manifest", "Assign DOI-held-out splits",
                  "Adjudicate reviewer labels", "Evaluate scientific benchmark",
-                 "build_reproducibility_manifest", "evaluate_adjudicated_cases"):
+                 "build_reproducibility_manifest", "evaluate_adjudicated_cases", "evidence_records_json", "reviewer_record_json", "align_study_contexts"):
         assert item in source
 
 
