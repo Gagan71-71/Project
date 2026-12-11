@@ -161,3 +161,8 @@ Uploaded-PDF eligibility requires valid, matching DOI identity on claim and sour
 - Rejected uploaded v2 behaviour that forwards Elsevier/Wiley TDM tokens to Crossref/OpenAlex. Publisher credentials must be isolated to authorized endpoints. Paywall sample rows contain synthetic metadata and must not be represented as real contact/license information.
 - Open research gaps: expert-labelled appraisal benchmark; framework-specific signalling questions; verified retraction feed; safe provider-specific metadata client; multi-hop primary-source attribution; semantic synthesis benchmark; PDF table/chart end-to-end extraction benchmark; frozen search snapshots; reviewer calibration.
 - Branch: research/evidence-integrity-appraisal-v1-2026-12-11; exact-head CI and full integration validation remain pending. No merge/deployment or scientific accuracy claim.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+The profile now keeps events and cluster count separate from total/analysed/effective sample size, flags attrition/exclusions without a universal cutoff, and maps relevant observational exposure studies to ROBINS-E. Post-publication status requires a DOI-matched source and timestamp for a complete input attestation; the attestation is explicitly not independent verification and does not automatically exclude the paper. Regression suite: 15 local passes including 100 synthetic records; no scientific accuracy claim.
