@@ -275,3 +275,8 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 - **Implementation added; validation pending:** reproducibility manifests, evidence integrity checks, conservative causal policy, domain-level appraisal validation, estimand alignment, DOI-held-out split/leakage audit, adjudication and adjudicated-only evaluation.
 - **Still open:** real-paper independent expert adjudication, DOI-held-out test labels, calibration and accuracy reporting, external domain coverage and scientific acceptance thresholds.
 - **Guardrail:** no model Gatekeeper output or synthetic fixture is scientific ground truth. Abstract-only analysis is not full-text review.
+
+
+## Assurance validation refinement — 2026-12-11
+
+The Scientific Assurance UI now requires a DOI split manifest to label results as held-out test evaluation. Real-adjudicated rows also need DOI identity and at least two reviewer records. Without these conditions the evaluator labels results as pilot/non-held-out and does not set scientific acceptance eligibility. Real-paper expert-labelled data remain an external dependency.
