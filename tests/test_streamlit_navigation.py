@@ -1,4 +1,4 @@
-"""Offline Streamlit app smoke across all eight user-visible sections."""
+"""Offline Streamlit app smoke across all nine user-visible sections."""
 import shutil
 from pathlib import Path
 
