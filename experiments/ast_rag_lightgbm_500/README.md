@@ -20,7 +20,7 @@ The CI workflow is hosted on the repository default branch and runs against this
 
 ## Promotion gate
 
-The experiment recommends retaining the approach only if held-out nDCG@5 improves by at least 0.03 over TF-IDF **and** at least 0.02 over the lexical-only LightGBM ablation, counterevidence coverage@5 does not regress, and AST parse success is at least 99%. Otherwise the output decision is `DISCARD_FROM_PRODUCTION_ROADMAP`.
+The experiment runs six seeds and requires a component to pass in at least 80% of them. AST retrieval must improve held-out nDCG@5 by at least 0.03 over TF-IDF. AST+LightGBM must additionally improve by at least 0.02 over the lexical-only LightGBM ablation. Every run must preserve counterevidence coverage, achieve at least 99% AST parse success, and have zero task-family overlap. See `RESULTS_2026-12-11.md` for the measured outcome.
 
 ## Interpretation limits
 
