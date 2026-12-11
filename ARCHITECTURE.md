@@ -163,3 +163,8 @@ Uploaded-PDF causal propositions flow through deterministic evidence-ID, exact-q
 ## Final provenance and alignment refinements — 2026-12-11
 
 The assurance validator now requires source hashes, validates optional character offsets and fails closed on malformed claim objects or incomplete Gatekeeper flags. Uploaded-PDF claims are passed through the deterministic policy before presentation. Study-level review now gathers estimand-defining descriptors and reports pairwise alignment separately from study-level directional synthesis.
+
+
+## Reviewer trust and DOI validation — 2026-12-11
+
+The DOI split service validates DOI syntax before assignment and canonicalizes DOI identity for leakage checks. Reviewer adjudication retains reviewer IDs and explicit qualification, independence and conflict-of-interest attestations. A distinct attested third reviewer is required to resolve disagreement. The application records attestations; it does not independently verify reviewer credentials.
