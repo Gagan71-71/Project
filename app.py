@@ -1022,15 +1022,21 @@ elif page=="Scientific Assurance":
             height=150)
         split_manifest_json = st.text_area("Frozen DOI split manifest (required for held-out scientific test scope)", key="assurance_benchmark_split",
             placeholder='Paste the JSON downloaded from the DOI-held-out split step.', height=100)
+        reviewer_record_json = st.text_area("Independent reviewer adjudication record (required for scientific acceptance)", key="assurance_benchmark_reviewers",
+            placeholder='Paste the JSON downloaded from the independent reviewer adjudication step.', height=100)
         if st.button("Evaluate scientific benchmark", key="run_scientific_benchmark", disabled=not cases_json.strip()):
             try:
                 cases = json.loads(cases_json)
                 split_manifest = json.loads(split_manifest_json) if split_manifest_json.strip() else None
+                reviewer_record = json.loads(reviewer_record_json) if reviewer_record_json.strip() else None
                 if not isinstance(cases, list):
                     raise ValueError("Benchmark input must be a JSON array.")
                 if split_manifest is not None and not isinstance(split_manifest, dict):
                     raise ValueError("DOI split manifest must be a JSON object.")
-                st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(cases, split_manifest=split_manifest)
+                if reviewer_record is not None and not isinstance(reviewer_record, dict):
+                    raise ValueError("Reviewer adjudication record must be a JSON object.")
+                st.session_state["assurance_benchmark_result"] = evaluate_adjudicated_cases(
+                    cases, split_manifest=split_manifest, reviewer_adjudication=reviewer_record)
             except Exception as exc:
                 st.error(f"Benchmark evaluation failed: {type(exc).__name__}: {exc}")
         benchmark_result = st.session_state.get("assurance_benchmark_result")
