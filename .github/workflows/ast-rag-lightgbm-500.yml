@@ -3,7 +3,7 @@ name: AST RAG LightGBM 500-query experiment
 on:
   push:
     branches:
-      - experiment/ast-rag-lightgbm-500
+      - feature/evidence-integrity-appraisal-v1-2026-12-11
   pull_request:
     branches:
       - feature/evidence-integrity-appraisal-v1-2026-12-11
