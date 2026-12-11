@@ -444,3 +444,8 @@ Implementation commit(s) on `repair/formidable-integrated-ci-classifier-2026-12-
 Feature branch `feature/formidable-scientific-assurance-2026-12-11` is based on the passing integrated candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`. It adds the assurance module, dedicated tests, a Streamlit Scientific Assurance page and the framework document.
 
 **Validation status: PENDING.** The new exact-head CI run must complete before reporting test counts or a release-gate pass. Existing PR #49 green runs validate only SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`, not this feature branch. No scientific accuracy claim is made.
+
+
+## Assurance wiring status — 2026-12-11
+
+The feature branch now includes uploaded-PDF deterministic policy display, DOI-manifest-gated benchmark eligibility, reviewer-count gating and appraisal validation UI. These are implementation facts only. Exact-head CI is pending; no test pass or scientific acceptance is claimed for this branch yet.
