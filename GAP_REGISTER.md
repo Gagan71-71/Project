@@ -280,3 +280,12 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 ## Assurance validation refinement — 2026-12-11
 
 The Scientific Assurance UI now requires a DOI split manifest to label results as held-out test evaluation. Real-adjudicated rows also need DOI identity and at least two reviewer records. Without these conditions the evaluator labels results as pilot/non-held-out and does not set scientific acceptance eligibility. Real-paper expert-labelled data remain an external dependency.
+
+
+## Final implementation refinements — 2026-12-11
+
+- Source hash is mandatory and must be a valid SHA-256; optional character offsets must match the exact quote.
+- Incomplete Gatekeeper flags and malformed claim objects cannot become eligible.
+- Uploaded-PDF workflow now surfaces deterministic provenance/policy status.
+- Cross-study UI now exposes reviewer-confirmed estimand alignment fields.
+- **Pending:** final-head CI, external independent expert adjudication and real-paper benchmark execution.
