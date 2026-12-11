@@ -135,3 +135,8 @@ The held-out test set must be frozen before tuning. Numeric scientific threshold
 - Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
 - Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
 - Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
+
+
+## Final scientific acceptance controls — 2026-12-11
+
+Scientific acceptance eligibility now requires a real-adjudicated case set; every DOI in the frozen test split; at least two reviewers with recorded qualification, independence and conflict-of-interest disclosure attestations; a reviewer-agreement report; exact quote/evidence-ID/source-hash/page validation against supplied source passages; and complete confidence values for calibration. Distinct reviewer IDs are not proof of independence or expertise; attestations are recorded declarations, not external identity verification. Multi-reviewer agreement reports pairwise Cohen's kappa/observed agreement where overlap permits.
