@@ -23,7 +23,7 @@ def _paper_text(p):
     )
     return " ".join(str(x or "") for x in (
         p.get("title"), p.get("abstract"), " ".join(p.get("keywords") or []),
-        p.get("full_text"), p.get("venue"), p.get("publication_type"), proposition_text
+        p.get("full_text"), proposition_text
     ))
 
 def bm25_scores(query, papers, k1=1.5, b=0.75):
