@@ -5,7 +5,11 @@ import math
 
 _DESIGN_FRAMEWORKS = {
     "randomized_trial": "RoB 2",
+    "cluster_randomized_trial": "RoB 2 (cluster-randomized variant)",
+    "cluster_trial": "RoB 2 (cluster-randomized variant)",
     "nonrandomized_intervention": "ROBINS-I",
+    "cohort_study": "ROBINS-E (if evaluating effects of exposures)",
+    "case_control": "ROBINS-E (if evaluating effects of exposures)",
     "systematic_review": "AMSTAR 2 / ROBIS",
     "diagnostic_accuracy": "QUADAS-2",
     "prediction_model": "PROBAST",
@@ -32,7 +36,7 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
             errors.append(f"{key}_must_be_nonnegative_integer")
     if isinstance(n_total, int) and not isinstance(n_total, bool) and isinstance(n_analysed, int) and not isinstance(n_analysed, bool):
         if n_analysed > n_total: errors.append("analysed_sample_exceeds_total")
-        if n_total > 0 and n_analysed / n_total < .5: warnings.append("high_attrition_or_exclusion_fraction_requires_review")
+        if n_total > 0 and n_analysed < n_total: warnings.append("attrition_or_exclusions_present_review_reasons_and_missingness")
     if design in {"cluster_randomized_trial", "cluster_trial", "survey_complex_sampling"} and n_effective is None:
         warnings.append("design_effective_sample_size_not_supplied")
     sample = {"total": n_total, "analysed": n_analysed, "effective": n_effective, "used_as_quality_weight": False}
@@ -75,14 +79,23 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
     elif effect is not None: warnings.append("effect_estimate_without_uncertainty_interval")
 
     retraction = study.get("retraction_status") or "unknown"
-    if retraction not in {"retracted", "not_retracted", "correction_or_expression_of_concern", "unknown"}:
+    if not isinstance(retraction, str) or retraction not in {"retracted", "not_retracted", "correction_or_expression_of_concern", "unknown"}:
         errors.append("invalid_retraction_status")
         retraction = "unknown"
-    verified = study.get("retraction_verified") is True and bool(str(study.get("retraction_source") or "").strip())
-    if retraction in {"retracted", "correction_or_expression_of_concern"} and not verified:
-        warnings.append("retraction_or_postpublication_status_requires_source_verification")
+    source_record_complete = (
+        study.get("retraction_verified") is True
+        and bool(str(study.get("retraction_source") or "").strip())
+        and bool(str(study.get("retraction_checked_at") or "").strip())
+        and bool(study.get("doi"))
+        and str(study.get("retraction_source_doi") or "").strip().casefold()
+            == str(study.get("doi") or "").strip().casefold()
+    )
+    if retraction in {"retracted", "correction_or_expression_of_concern"} and not source_record_complete:
+        warnings.append("retraction_or_postpublication_status_requires_source_identity_timestamp_and_human_confirmation")
     if retraction == "unknown": warnings.append("postpublication_status_unknown_not_equivalent_to_not_retracted")
-    hard_stop = retraction == "retracted" and verified
+    # This is an input attestation, not independent verification by this module.
+    source_attested = retraction == "retracted" and source_record_complete
+    hard_stop = False
 
     risk = study.get("risk_of_bias")
     risk_info = {"framework_recommendation": framework, "provided_framework": study.get("risk_of_bias_framework"),
@@ -92,7 +105,7 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
         else:
             bad = []
             for domain, level in risk.items():
-                if not isinstance(domain, str) or not domain.strip() or level not in _RISK_LEVELS: bad.append(str(domain))
+                if not isinstance(domain, str) or not domain.strip() or not isinstance(level, str) or level not in _RISK_LEVELS: bad.append(str(domain))
                 else: risk_info["domains"][domain] = level
             if bad: errors.append("invalid_risk_of_bias_domains:" + ",".join(bad))
             elif risk:
@@ -107,14 +120,18 @@ def build_evidence_integrity_profile(study: dict[str, Any]) -> dict[str, Any]:
     if not study.get("doi") and not study.get("paper_id"): warnings.append("stable_source_identity_missing")
 
     status = ("invalid_record" if errors else
-        "verified_retracted_source_exclude_from_positive_evidence_pool" if hard_stop else
+        "source_attested_retraction_requires_human_confirmation" if source_attested else
         "requires_human_appraisal" if risk_info["status"] == "not_appraised" or design == "unknown" else
         "profiled_not_scientifically_validated")
     return {"valid": not errors, "status": status, "errors": errors, "warnings": warnings, "flags": flags,
         "study_design": design, "recommended_appraisal_framework": framework, "sample_size": sample,
         "citation_metrics": citation, "p_value_diagnostics": p_info, "effect_and_precision": effect_info,
-        "postpublication_status": {"status": retraction, "verified": verified,
-            "source": study.get("retraction_source") if verified else None, "hard_stop": hard_stop},
+        "postpublication_status": {"status": retraction, "source_record_complete": source_record_complete,
+            "source_attestation": "input_claim_not_independently_verified" if source_record_complete else "incomplete_or_unknown",
+            "source": study.get("retraction_source") if source_record_complete else None,
+            "checked_at": study.get("retraction_checked_at") if source_record_complete else None,
+            "source_doi": study.get("retraction_source_doi") if source_record_complete else None,
+            "positive_evidence_inclusion_block_candidate": source_attested, "automatic_exclusion": False},
         "risk_of_bias": risk_info, "preregistration": prereg, "universal_quality_score": None,
         "evidence_weight": None,
         "scoring_policy": "No universal scalar score. Keep design-specific risk of bias, precision, sample-size context and source status separate."}
