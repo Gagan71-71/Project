@@ -178,3 +178,8 @@ Benchmark evaluation is now wired to source passage records and an independent r
 ## Source DOI binding — 2026-12-11
 
 For DOI-bearing claims, source evidence records must carry the same canonical DOI. Exact quote and hash matches from another paper are rejected. Uploaded-PDF workflows without DOI continue to use file/source identity and hashes.
+
+
+## Test harness incident — 2026-12-11
+
+The assurance module exposes `verify_reproducibility_manifest`; the new test imported a different symbol name, causing collection-time ImportError on Python 3.11/3.12. The test import was corrected. The implementation itself was not changed. Await fresh full regression on the repaired exact SHA.
