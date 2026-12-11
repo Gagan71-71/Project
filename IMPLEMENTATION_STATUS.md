@@ -392,3 +392,8 @@ Added batch `assess_causal_claims` and wired it into the uploaded-PDF workflow. 
 ## Final feature-branch integration note — 2026-12-11
 
 Further hardened provenance validation to require a well-formed 64-character source SHA-256 and to validate optional character offsets. Batch policy now fails closed on malformed claim objects and incomplete Gatekeeper flags. Uploaded-PDF causal claims are shown with deterministic provenance/policy results. Evidence Lab includes reviewer-entered estimand-defining context and pairwise alignment output. New exact-head validation is pending on final commit `091711c0010f372b7e958a996e58120c8b397f9b`.
+
+
+## Reviewer and DOI safeguards — 2026-12-11
+
+DOI split generation now rejects malformed identifiers. Reviewer adjudication records per-reviewer qualification, independence and conflict-of-interest disclosure attestations; disagreement resolution requires a distinct attested third reviewer. Benchmark scientific-acceptance eligibility requires those fields for every included case. Exact-head validation pending.
