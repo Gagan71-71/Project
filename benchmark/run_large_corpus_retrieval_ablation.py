@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from sycophancy_search.engine import run_search, _candidate_search_text, identity
 from sycophancy_search.ranker import score_papers
 from sycophancy_search.universal_intelligence import diversify_rank
+from sycophancy_search.secure_egress import configured_public_egress_proxy, SecureEgressError
 
 TOPIC_FILE = ROOT / "benchmark/topic_suite/topic_suite_100_v1.csv"
 PROVIDERS = ["OpenAlex", "Crossref", "Semantic Scholar"]
@@ -215,6 +216,27 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
     topics = read_topics(args.limit)
+    try:
+        # Fail before model downloads or 300 futile provider calls if the operator
+        # has not configured the repository's required public egress proxy.
+        configured_public_egress_proxy()
+    except SecureEgressError as exc:
+        report = {
+            "experiment": "paired_real_corpus_retrieval_ablation_v1",
+            "run_id": run_id,
+            "status": "BLOCKED_EGRESS_CONFIGURATION",
+            "topic_count": len(topics),
+            "topics_with_candidates": 0,
+            "provider_errors_total": 0,
+            "egress_preflight": {"configured": False, "reason": str(exc)},
+            "required_environment_secret": "SYCO_PUBLIC_EGRESS_PROXY",
+            "message": "Configure an approved public egress proxy as a GitHub Actions secret, then rerun. The benchmark does not bypass the application's outbound network guard.",
+            "runtime_seconds": round(time.perf_counter() - started_all, 2),
+        }
+        (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2), flush=True)
+        raise SystemExit(2)
+
     embeddings, rerankers, model_status = load_models()
 
     system_names = ["bm25_strict"]
@@ -373,10 +395,19 @@ def main() -> None:
     report = {
         "experiment": "paired_real_corpus_retrieval_ablation_v1",
         "run_id": run_id,
-        "status": "AWAITING_BLIND_HUMAN_ADJUDICATION" if topics_with_candidates else "NO_PROVIDER_CANDIDATES",
+        "status": (
+            "AWAITING_BLIND_HUMAN_ADJUDICATION"
+            if topics_with_candidates >= math.ceil(0.80 * len(topics))
+            else "INSUFFICIENT_PROVIDER_COVERAGE"
+            if topics_with_candidates > 0
+            else "PROVIDER_ACCESS_FAILED"
+            if provider_error_total
+            else "NO_PROVIDER_CANDIDATES"
+        ),
         "topic_count": len(topics),
         "topics_with_candidates": topics_with_candidates,
         "provider_errors_total": provider_error_total,
+        "egress_preflight": {"configured": True, "proxy_value_exposed": False},
         "providers": args.providers,
         "embedding_models_requested": {key: spec["model"] for key, spec in EMBEDDING_SPECS.items()},
         "reranker_models_requested": RERANKER_SPECS,
@@ -417,6 +448,8 @@ def main() -> None:
     }
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2), flush=True)
+    if report["status"] != "AWAITING_BLIND_HUMAN_ADJUDICATION":
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
