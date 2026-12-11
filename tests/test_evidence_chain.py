@@ -54,7 +54,7 @@ def test_boolean_offsets_rejected_as_integer():
 
 
 def test_path_requires_connected_hops_and_reviewed_spans():
-    evidence = {"e1": _source(), "e2": _source(attributed_claim_ids=["claim-c"])}
+    evidence = {"e1": _source(), "e2": _source(attributed_claim_ids=["claim-c"], reviewed_relationship="contextualizes")}
     claims = {"claim-a": {}, "claim-b": {}, "claim-c": {}}
     path = {"start_claim_id": "claim-a", "end_claim_id": "claim-c", "steps": [
         {"from_claim_id": "claim-a", "to_claim_id": "claim-b", "evidence_id": "e1", "relationship": "supports"},
@@ -189,11 +189,11 @@ def test_synthesis_rejects_confidence_interval_drift():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"confidence_interval": [0.10, 0.30]}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
+    assert result["reason"] == "semantic_field_mismatch"
 
 
 def test_synthesis_rejects_effect_unit_swap():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"effect_unit": "odds ratio"}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
+    assert result["reason"] == "semantic_field_mismatch"
