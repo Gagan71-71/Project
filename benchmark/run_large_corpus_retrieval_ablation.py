@@ -351,10 +351,16 @@ def main() -> None:
                         "year": paper.get("year", ""),
                         "venue": paper.get("venue", ""),
                         "abstract": paper.get("abstract", ""),
-                        "human_label_0_1_2": "",
-                        "reviewer_a": "",
-                        "reviewer_b": "",
+                        # Two independent reviewers, then a third person
+                        # adjudicates disagreements. Labels: 0 irrelevant,
+                        # 1 adjacent, 2 directly relevant. Counter-evidence:
+                        # yes/no. Scored by score_large_corpus_adjudication.py.
+                        "reviewer_a_label_0_1_2": "",
+                        "reviewer_a_counterevidence_yes_no": "",
+                        "reviewer_b_label_0_1_2": "",
+                        "reviewer_b_counterevidence_yes_no": "",
                         "adjudicated_label_0_1_2": "",
+                        "adjudicated_counterevidence_yes_no": "",
                         "reviewer_notes": "",
                     }
 
@@ -378,7 +384,10 @@ def main() -> None:
         write_csv(out / "topic_manifest.csv", topic_manifest)
 
     write_csv(out / "rankings.csv", rankings)
-    write_csv(out / "blind_adjudication_pool.csv", list(blind_candidates.values()))
+    # Order by the opaque blind id within each topic so row order cannot reveal
+    # which system surfaced a record (insertion order would list BM25 first).
+    write_csv(out / "blind_adjudication_pool.csv", sorted(
+        blind_candidates.values(), key=lambda row: (row["topic_id"], row["blind_paper_id"])))
 
     system_summary = {}
     for system_name in system_names:
