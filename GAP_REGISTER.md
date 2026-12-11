@@ -304,3 +304,8 @@ Scientific acceptance remains blocked unless every test case is source-grounded 
 ## DOI source identity safeguard — 2026-12-11
 
 The benchmark evaluator rejects missing/mismatched source DOI for each case. This closes the path where a valid quotation/hash from another paper could be misattributed to the held-out paper.
+
+
+## Validation gap update — 2026-12-11
+
+Resolved in test code: reproducibility manifest verifier import mismatch caused Python 3.11/3.12 collection errors. Commit `643eb317d16e3a5a538b990f7465623982ce1799` changes the test to import the exported `verify_reproducibility_manifest`. Fresh exact-head full matrix pending.
