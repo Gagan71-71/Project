@@ -140,3 +140,8 @@ The held-out test set must be frozen before tuning. Numeric scientific threshold
 ## Final scientific acceptance controls — 2026-12-11
 
 Scientific acceptance eligibility now requires a real-adjudicated case set; every DOI in the frozen test split; at least two reviewers with recorded qualification, independence and conflict-of-interest disclosure attestations; a reviewer-agreement report; exact quote/evidence-ID/source-hash/page validation against supplied source passages; and complete confidence values for calibration. Distinct reviewer IDs are not proof of independence or expertise; attestations are recorded declarations, not external identity verification. Multi-reviewer agreement reports pairwise Cohen's kappa/observed agreement where overlap permits.
+
+
+## Source-to-DOI identity binding — 2026-12-11
+
+Benchmark evidence validation now also requires the source passage DOI to match the case DOI. A quote/hash match from a different paper cannot satisfy source-grounding acceptance. The DOI is checked alongside evidence ID, exact quotation, SHA-256 and page locator.
