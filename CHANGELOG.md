@@ -333,3 +333,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Made malformed claim objects and incomplete Gatekeeper assessments fail closed.
 - Added claim-level deterministic assurance display to uploaded-PDF causal workflow.
 - Added reviewer-entered estimand-level alignment to Evidence Lab cross-study comparison.
+
+
+## 2026-12-11 — Scientific benchmark integrity
+
+- Reject malformed DOI identifiers before held-out split assignment.
+- Record reviewer qualification, independence and conflict-of-interest disclosure attestations.
+- Require a distinct attested third reviewer to resolve disagreement.
+- Gate scientific acceptance eligibility on complete reviewer attestations for every held-out real-paper case.
