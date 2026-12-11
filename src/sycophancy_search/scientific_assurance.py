@@ -409,6 +409,7 @@ def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
     causal_gold = {"direct_causal", "empirical_effect", "causal_effect_estimate"}
     noncausal_gold = {"association", "association_correlation", "null_no_effect", "hypothesis_speculation",
                       "reverse_direction", "insufficient_or_ambiguous"}
+    noncausal_gold_count = sum(1 for x in usable if x["gold_label"] in noncausal_gold)
     false_upgrades = sum(1 for x in usable if x["gold_label"] in noncausal_gold and x["predicted_label"] in causal_gold)
     confidence_rows = []
     for row in usable:
@@ -435,7 +436,8 @@ def evaluate_adjudicated_cases(cases: list[dict[str, Any]]) -> dict[str, Any]:
         "dataset_type": "real_adjudicated" if all(x.get("dataset_type") == "real_adjudicated" for x in usable) else "mixed_or_synthetic",
         "case_count": len(usable), "accuracy": correct / len(usable), "macro_f1": macro_f1,
         "per_class": per_class, "confusion_matrix": matrix,
-        "false_causal_upgrade_rate": false_upgrades / len(usable),
+        "false_causal_upgrade_rate": false_upgrades / noncausal_gold_count if noncausal_gold_count else None,
+        "noncausal_gold_case_count": noncausal_gold_count,
         "false_causal_upgrade_count": false_upgrades,
         "calibration": calibration,
         "grounding": {
