@@ -160,3 +160,8 @@ The benchmark gate now requires source-record validation of each evidence ID, qu
 ## Source-to-paper identity — 2026-12-11
 
 Real-paper benchmark grounding must bind each evidence passage to the case DOI, in addition to exact evidence ID, quote, SHA-256 and page locator. Evidence borrowed from a different paper is rejected.
+
+
+## Validation incident — reproducibility verifier import — 2026-12-11
+
+The first full-regression attempt on the assurance candidate exposed a test collection error: the test module imported `validate_reproducibility_manifest`, while the implemented public function is `verify_reproducibility_manifest`. This was a test harness symbol mismatch, not a product runtime defect. The test import was corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. Fresh exact-head CI is pending; prior-head results are not reused.
