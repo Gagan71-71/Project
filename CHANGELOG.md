@@ -341,3 +341,10 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Record reviewer qualification, independence and conflict-of-interest disclosure attestations.
 - Require a distinct attested third reviewer to resolve disagreement.
 - Gate scientific acceptance eligibility on complete reviewer attestations for every held-out real-paper case.
+
+
+## 2026-12-11 — Scientific acceptance integrity gates
+
+- Validate benchmark case evidence IDs, exact quotes, SHA-256 and page locators against supplied source records.
+- Require frozen DOI-held-out test membership, real adjudication, reviewer qualification/independence/COI attestations, reviewer agreement reporting and complete calibration inputs before scientific acceptance eligibility.
+- Support pairwise reviewer agreement reporting when multiple reviewer pairs overlap.
