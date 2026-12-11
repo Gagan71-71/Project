@@ -26,6 +26,13 @@ def test_h_index_fwci_never_change_profile_status():
     b=build_evidence_integrity_profile(record(h_index=900,fwci=100))
     assert a["status"]==b["status"]
 
+def test_bibliometric_metrics_are_explicitly_limited_to_context():
+    p=build_evidence_integrity_profile(record(h_index=500,fwci=12.5))
+    assert p["citation_metrics"]["used_as_quality_weight"] is False
+    assert "not a study- or claim-level validity measure" in p["citation_metrics"]["h_index_warning"]
+    assert "highly cited outliers can dominate" in p["citation_metrics"]["fwci_warning"]
+
+
 def test_single_p_value_is_not_p_hacking_evidence():
     p=build_evidence_integrity_profile(record(p_value=.049))
     assert p["p_value_diagnostics"]["near_0_05_threshold"]
@@ -51,7 +58,7 @@ def test_unknown_retraction_is_not_clean_status():
     assert "postpublication_status_unknown_not_equivalent_to_not_retracted" in p["warnings"]
 
 def test_frameworks_are_design_specific():
-    expected={"randomized_trial":"RoB 2","nonrandomized_intervention":"ROBINS-I","systematic_review":"AMSTAR 2 / ROBIS","diagnostic_accuracy":"QUADAS-2","prediction_model":"PROBAST","qualitative":"CASP / JBI qualitative checklist","case_report":"JBI case-report checklist"}
+    expected={"randomized_trial":"RoB 2","nonrandomized_intervention":"ROBINS-I","systematic_review":"AMSTAR 2 (methodological quality) and ROBIS (risk of bias; complementary, not interchangeable)","diagnostic_accuracy":"QUADAS-2","prediction_model":"PROBAST","qualitative":"CASP / JBI qualitative checklist","case_report":"JBI case-report checklist"}
     for design, framework in expected.items():
         assert build_evidence_integrity_profile(record(study_design=design))["recommended_appraisal_framework"]==framework
 
