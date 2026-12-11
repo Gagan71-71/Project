@@ -166,3 +166,34 @@ def test_synthesis_cannot_select_stronger_causal_source_and_ignore_association()
         "evidence_ids": ["e1", "e2"], "semantic_facts": {"causal_status": "causal"}
     }, {"e1": association, "e2": causal})
     assert result["reason"] == "causal_strength_upgrade"
+
+
+def test_synthesis_rejects_field_missing_from_one_cited_source():
+    first = _source()
+    second = _source()
+    second["semantic_facts"] = {k: v for k, v in second["semantic_facts"].items() if k != "population"}
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1", "e2"], "semantic_facts": {"population": "adults"}
+    }, {"e1": first, "e2": second})
+    assert result["reason"] == "source_field_unannotated_or_incomplete"
+
+
+def test_synthesis_rejects_unrecognized_semantic_field():
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1"], "semantic_facts": {"certainty": "definitive"}
+    }, {"e1": _source()})
+    assert result["reason"] == "unknown_semantic_fields"
+
+
+def test_synthesis_rejects_confidence_interval_drift():
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1"], "semantic_facts": {"confidence_interval": [0.10, 0.30]}
+    }, {"e1": _source()})
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
+
+
+def test_synthesis_rejects_effect_unit_swap():
+    result = validate_synthesis_assertion({
+        "evidence_ids": ["e1"], "semantic_facts": {"effect_unit": "odds ratio"}
+    }, {"e1": _source()})
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
