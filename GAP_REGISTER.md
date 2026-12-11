@@ -309,3 +309,8 @@ The benchmark evaluator rejects missing/mismatched source DOI for each case. Thi
 ## Validation gap update — 2026-12-11
 
 Resolved in test code: reproducibility manifest verifier import mismatch caused Python 3.11/3.12 collection errors. Commit `643eb317d16e3a5a538b990f7465623982ce1799` changes the test to import the exported `verify_reproducibility_manifest`. Fresh exact-head full matrix pending.
+
+
+## Validation gap update — Gatekeeper fixture — 2026-12-11
+
+Resolved in tests: two hedged/negated parametrized fixtures omitted required Gatekeeper flags, so the correct fail-closed result was `pending_review`. Updated the fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`. Production policy is unchanged. Fresh exact-head validation pending.
