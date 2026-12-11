@@ -178,3 +178,16 @@ Compare baseline lexical/semantic retrieval against hybrid retrieval with graph 
 
 ### Scientific review
 At least two independent domain reviewers should adjudicate the real-paper subset, with disagreements resolved by a third reviewer. Report inter-rater agreement and confidence intervals. Freeze thresholds before evaluating the final build.
+
+
+## 9. Executable assurance implementation (2026-12-11)
+
+The application implements the protocol helpers in `src/sycophancy_search/scientific_assurance.py` and exposes them in the Scientific Assurance workspace:
+- `assign_doi_heldout_splits` canonicalizes DOI identities and assigns every record for a DOI to one deterministic split; records without DOI are rejected.
+- `validate_doi_split_leakage` verifies that a canonical DOI does not appear in more than one split.
+- `adjudicate_reviewer_labels` requires at least two distinct reviewer IDs, preserves disagreements, supports a third-reviewer decision and reports Cohen's kappa for two paired reviewers.
+- `evaluate_adjudicated_cases` excludes pending/unadjudicated labels, reports per-class metrics and false causal upgrades, and computes optional Brier/ECE only when probability-like confidence values are supplied.
+- A result is eligible to be labelled a DOI-held-out scientific test result only when every real-adjudicated case has a DOI assigned to the frozen test split and at least two reviewers are recorded. Otherwise it is explicitly a pilot/non-held-out evaluation.
+- The PDF causal workflow now displays deterministic provenance and abstention policy output. It distinguishes full-text availability from human full-text review and does not present model review as independent expert validation.
+
+These controls support an evaluation process; they do not provide a real-paper gold set or prove the system's accuracy. The held-out test set must be frozen before tuning.
