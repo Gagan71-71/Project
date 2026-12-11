@@ -325,3 +325,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Distinguished full-text availability from human full-text/limitations review.
 - Added frozen DOI split-manifest validation and a minimum two-reviewer condition for held-out scientific acceptance eligibility.
 - Added domain-specific appraisal validation to the Scientific Assurance workspace.
+
+
+## 2026-12-11 — Assurance integration hardening
+
+- Added mandatory source SHA-256 validation and optional character-offset checks.
+- Made malformed claim objects and incomplete Gatekeeper assessments fail closed.
+- Added claim-level deterministic assurance display to uploaded-PDF causal workflow.
+- Added reviewer-entered estimand-level alignment to Evidence Lab cross-study comparison.
