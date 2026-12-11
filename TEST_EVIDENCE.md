@@ -474,3 +474,8 @@ Benchmark cases now require the cited evidence record's canonical DOI to match t
 ## CI incident and repair — 2026-12-11
 
 On candidate SHA `b07f972c9df80fb1ee30c55e4b24a92e8a9538e7`, Python 3.11 and 3.12 failed at collection because the assurance test imported the wrong verifier symbol. Logs confirmed `ImportError: cannot import name 'validate_reproducibility_manifest'`; the module exports `verify_reproducibility_manifest`. Test import/calls corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This was deterministic test wiring, not an application failure. Fresh exact-head validation is pending.
+
+
+## Gatekeeper fixture failure and repair — 2026-12-11
+
+Python 3.13 reported two failures: hedged and negated test cases supplied partial Gatekeeper dictionaries, but production policy correctly required all three booleans and returned `pending_review`. Corrected test fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`; retained the incomplete-assessment negative test. The app benchmark placeholder was also corrected to include case evidence ID/quote/hash/page and source DOI. Fresh exact-head CI is pending.
