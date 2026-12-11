@@ -291,3 +291,8 @@ Test exact quote/evidence-ID/hash/page validation for every benchmark case; malf
 ## DOI-to-source provenance tests — 2026-12-11
 
 Test that benchmark evidence records with a missing DOI or a DOI different from the case DOI fail grounding, even when the quotation and SHA-256 otherwise match.
+
+
+## Regression test harness incident — 2026-12-11
+
+Observed: Python 3.11 and 3.12 full regression failed during collection with ImportError for `validate_reproducibility_manifest`. Root cause: the test referenced the wrong public function name; implementation exports `verify_reproducibility_manifest`. Fix: corrected test import/calls in `643eb317d16e3a5a538b990f7465623982ce1799`. Re-run focused assurance suite and full matrix on the final exact SHA; do not retry the prior run blindly.
