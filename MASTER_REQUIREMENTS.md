@@ -155,3 +155,8 @@ DOI splits reject malformed DOI identifiers. Held-out scientific acceptance requ
 ## Scientific acceptance gating — 2026-12-11
 
 The benchmark gate now requires source-record validation of each evidence ID, quote, SHA-256 and page; frozen DOI test assignment; real-adjudicated labels; two or more attested reviewers; reviewer agreement reporting; and complete confidence coverage for calibration. No missing component can be treated as passed.
+
+
+## Source-to-paper identity — 2026-12-11
+
+Real-paper benchmark grounding must bind each evidence passage to the case DOI, in addition to exact evidence ID, quote, SHA-256 and page locator. Evidence borrowed from a different paper is rejected.
