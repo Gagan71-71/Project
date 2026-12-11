@@ -1,0 +1,10 @@
+ID,Gate,Severity,Status,Finding,Required closure evidence
+V17-001,Citation integrity,Critical,Blocked,Live Crossref/DataCite and publisher DNS/network calls fail in this environment,Successful live registry and allowlisted URL runs with archived responses and timestamps
+V17-002,Licensing,High,Partial,Offline parser fixtures pass but live Nature publisher page fetch is NOT_VERIFIED due DNS failure,Successful live publisher/repository metadata capture plus manual third-party credit-line review
+V17-003,Retrieval quality,Critical,Blocked,131-record pooled human review file has 131 unreviewed records; 12 seed labels are provisional,Two complete independent reviewer sheets; all disagreements adjudicated; Cohen kappa and pooled metrics
+V17-004,External AI comparison,High,Not run,No OpenAI Anthropic or Gemini credentials/model IDs configured,Identical frozen-case runs with model IDs latency usage cost and human adjudication
+V17-005,UI and browser,High,Not run,Streamlit unavailable; Playwright browser binaries unavailable; system Chromium navigation blocked by administrator policy,Streamlit journey tests on Chromium WebKit Firefox plus Safari and Edge OS-specific checks
+V17-006,Live scale,High,Not run,Available link inventory contains 235 unique URLs,At least 10000 unique real HTTPS URLs and successful live throughput report
+V17-007,Security,High,Open,DNS preflight and HTTP/browser connection perform separate DNS resolutions; DNS rebinding TOCTOU remains,Pin validated destination IP to actual connection or enforce destination policy through controlled egress proxy; rerun SSRF tests
+V17-008,Security/licensing,Medium,Open,Publisher licence parser is an evidence extractor and cannot establish rights in third-party figures/tables,Manual rights review and retained credit-line evidence for each included third-party item
+V17-009,Environment,Low,Open,pip check reports moviepy 2.2.1 requires Pillow below 12 but environment has Pillow 12.3.0,Clean lockfile/environment install with pip check passing

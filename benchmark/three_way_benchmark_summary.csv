@@ -1,0 +1,4 @@
+platform,records,mean_common_relevance_score,median_common_relevance_score,mean_screen_confidence,direct_count,adjacent_count,irrelevant_count,direct_pct,abstract_or_takeaway_present,doi_present,url_present,title_only_or_no_abstract,exact_title_duplicate_excess,duplicate_doi_excess,legacy_screening_label_coverage,independent_gold_metric_status
+Engine v2.2,57,65.54,68.91,0.862,54,0,3,94.7,43,56,57,14,5,0,0,unavailable_no_independent_blind_gold_manifest
+Consensus,50,61.73,63.0,0.802,46,2,2,92.0,45,50,50,5,0,0,50,unavailable_no_independent_blind_gold_manifest
+Scopus,133,25.75,14.76,0.56,35,3,95,26.3,0,125,133,133,0,0,133,unavailable_no_independent_blind_gold_manifest

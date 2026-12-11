@@ -1,0 +1,66 @@
+# Python environments and bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Test, lint and type-check caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Generated package/build artifacts
+build/
+dist/
+*.egg-info/
+
+# Runtime logs and local application state
+*.log
+data/workspace/
+data/extraction_cache/
+data/monitor_logs/
+
+# Credentials and local secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.aws/
+.ssh/
+.azure/
+.kube/
+.config/gcloud/
+.netrc
+.npmrc
+.pypirc
+.git-credentials
+secrets/
+secrets.*
+*_secrets.*
+credentials*
+*credential*
+*.pem
+*.key
+*.p12
+*.pfx
+*.asc
+*.secret
+*.secrets
+*.tfstate*
+kubeconfig
+id_rsa*
+id_ed25519*
+
+# Existing application output directory is a local artifact area.
+outputs/*
+!outputs/.gitkeep
+
+# Browser E2E artefacts and workspace-adjacent generated state.
+test-results/
+data/research_maps/
+data/pdf_cache/

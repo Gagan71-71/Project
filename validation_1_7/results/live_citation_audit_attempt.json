@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.0",
+  "run_mode": "live_network_attempt",
+  "started_unix": 1795631880,
+  "elapsed_seconds": 20.05,
+  "input_file": "benchmark/input/engine_results_57.csv",
+  "records_checked": 5,
+  "allowlisted_hosts_from_input": [
+    "doi.org",
+    "proceedings.iclr.cc"
+  ],
+  "doi_status_counts": {
+    "unknown_network_error": 5
+  },
+  "url_status_counts": {
+    "unknown_or_rejected": 5
+  },
+  "records": [
+    {
+      "row": 1,
+      "title": "SycEval: Evaluating LLM Sycophancy",
+      "doi": "10.1609/aies.v8i1.36598",
+      "doi_result": {
+        "doi_status": "unknown_network_error",
+        "doi": "10.1609/aies.v8i1.36598",
+        "error": "ConnectionError"
+      },
+      "url": "https://doi.org/10.1609/aies.v8i1.36598",
+      "url_normalized": "https://doi.org/10.1609/aies.v8i1.36598",
+      "url_status": "unknown_or_rejected",
+      "url_check": {
+        "url": "https://doi.org/10.1609/aies.v8i1.36598",
+        "http_status": null,
+        "http_state": "unknown_or_rejected",
+        "error": "DNS resolution failed: gaierror",
+        "final_url": "https://doi.org/10.1609/aies.v8i1.36598",
+        "redirects": [],
+        "elapsed_ms": 5005
+      }
+    },
+    {
+      "row": 2,
+      "title": "Programmed to please: the moral and epistemic harms of AI sycophancy",
+      "doi": "10.1007/s43681-026-01007-4",
+      "doi_result": {
+        "doi_status": "unknown_network_error",
+        "doi": "10.1007/s43681-026-01007-4",
+        "error": "ConnectionError"
+      },
+      "url": "https://doi.org/10.1007/s43681-026-01007-4",
+      "url_normalized": "https://doi.org/10.1007/s43681-026-01007-4",
+      "url_status": "unknown_or_rejected",
+      "url_check": {
+        "url": "https://doi.org/10.1007/s43681-026-01007-4",
+        "http_status": null,
+        "http_state": "unknown_or_rejected",
+        "error": "DNS resolution failed: gaierror",
+        "final_url": "https://doi.org/10.1007/s43681-026-01007-4",
+        "redirects": [],
+        "elapsed_ms": 5006
+      }
+    },
+    {
+      "row": 3,
+      "title": "Towards Understanding Sycophancy in Language Models",
+      "doi": "10.48550/arxiv.2310.13548",
+      "doi_result": {
+        "doi_status": "unknown_network_error",
+        "doi": "10.48550/arxiv.2310.13548",
+        "error": "ConnectionError"
+      },
+      "url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/0105f7972202c1d4fb817da9f21a9663-Abstract-Conference.html",
+      "url_normalized": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/0105f7972202c1d4fb817da9f21a9663-Abstract-Conference.html",
+      "url_status": "unknown_or_rejected",
+      "url_check": {
+        "url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/0105f7972202c1d4fb817da9f21a9663-Abstract-Conference.html",
+        "http_status": null,
+        "http_state": "unknown_or_rejected",
+        "error": "DNS resolution failed: gaierror",
+        "final_url": "https://proceedings.iclr.cc/paper_files/paper/2024/hash/0105f7972202c1d4fb817da9f21a9663-Abstract-Conference.html",
+        "redirects": [],
+        "elapsed_ms": 5008
+      }
+    },
+    {
+      "row": 4,
+      "title": "When Truth Is Overridden: Uncovering the Internal Origins of Sycophancy in Large Language Models",
+      "doi": "10.1609/aaai.v40i39.40645",
+      "doi_result": {
+        "doi_status": "unknown_network_error",
+        "doi": "10.1609/aaai.v40i39.40645",
+        "error": "ConnectionError"
+      },
+      "url": "https://doi.org/10.1609/aaai.v40i39.40645",
+      "url_normalized": "https://doi.org/10.1609/aaai.v40i39.40645",
+      "url_status": "unknown_or_rejected",
+      "url_check": {
+        "url": "https://doi.org/10.1609/aaai.v40i39.40645",
+        "http_status": null,
+        "http_state": "unknown_or_rejected",
+        "error": "DNS resolution failed: gaierror",
+        "final_url": "https://doi.org/10.1609/aaai.v40i39.40645",
+        "redirects": [],
+        "elapsed_ms": 5004
+      }
+    },
+    {
+      "row": 5,
+      "title": "Measuring Sycophancy of Language Models in Multi-turn Dialogues",
+      "doi": "10.18653/v1/2025.findings-emnlp.121",
+      "doi_result": {
+        "doi_status": "unknown_network_error",
+        "doi": "10.18653/v1/2025.findings-emnlp.121",
+        "error": "ConnectionError"
+      },
+      "url": "https://doi.org/10.18653/v1/2025.findings-emnlp.121",
+      "url_normalized": "https://doi.org/10.18653/v1/2025.findings-emnlp.121",
+      "url_status": "unknown_or_rejected",
+      "url_check": {
+        "url": "https://doi.org/10.18653/v1/2025.findings-emnlp.121",
+        "http_status": null,
+        "http_state": "unknown_or_rejected",
+        "error": "DNS resolution failed: gaierror",
+        "final_url": "https://doi.org/10.18653/v1/2025.findings-emnlp.121",
+        "redirects": [],
+        "elapsed_ms": 10013
+      }
+    }
+  ],
+  "interpretation": "A live registry response with title match is evidence of DOI identity. Network errors are unknown. HTTP reachability is not proof of article identity or CORS."
+}

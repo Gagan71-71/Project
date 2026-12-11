@@ -1,0 +1,77 @@
+{
+  "mode": "fixture_or_saved_HTML_parse",
+  "records": 4,
+  "results": [
+    {
+      "case_id": "LIC-PAGE-01",
+      "url": "https://publisher.example/article/ccby",
+      "declared_evidence": [
+        "https://creativecommons.org/licenses/by/4.0/"
+      ],
+      "licence_state": "NO_KNOWN_BLOCKER",
+      "declared_licences": [
+        "CC-BY-4.0"
+      ],
+      "conditions": [
+        "ATTRIBUTION_REQUIRED"
+      ],
+      "third_party_material_review_flag": true,
+      "third_party_review_note": "Manual figure/table/image credit-line review required; this parser does not establish rights.",
+      "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+    },
+    {
+      "case_id": "LIC-PAGE-02",
+      "url": "https://repository.example/item/ccbync",
+      "declared_evidence": [
+        "https://creativecommons.org/licenses/by-nc/4.0/"
+      ],
+      "licence_state": "NO_KNOWN_BLOCKER",
+      "declared_licences": [
+        "CC-BY-NC-4.0"
+      ],
+      "conditions": [
+        "ATTRIBUTION_REQUIRED",
+        "NONCOMMERCIAL_ONLY"
+      ],
+      "third_party_material_review_flag": false,
+      "third_party_review_note": "No obvious credit-line phrase detected; absence is not proof of no third-party material.",
+      "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+    },
+    {
+      "case_id": "LIC-PAGE-03",
+      "url": "https://repository.example/item/ccbyncnd",
+      "declared_evidence": [
+        "CC BY-NC-ND 4.0"
+      ],
+      "licence_state": "NO_KNOWN_BLOCKER",
+      "declared_licences": [
+        "CC-BY-NC-ND-4.0"
+      ],
+      "conditions": [
+        "ATTRIBUTION_REQUIRED",
+        "NONCOMMERCIAL_ONLY",
+        "NO_SHARING_OF_ADAPTED_VERSIONS"
+      ],
+      "third_party_material_review_flag": true,
+      "third_party_review_note": "Manual figure/table/image credit-line review required; this parser does not establish rights.",
+      "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+    },
+    {
+      "case_id": "LIC-PAGE-04",
+      "url": "https://publisher.example/article/unknown",
+      "declared_evidence": [],
+      "licence_state": "UNKNOWN_HOLD",
+      "declared_licences": [],
+      "conditions": [],
+      "third_party_material_review_flag": false,
+      "third_party_review_note": "No obvious credit-line phrase detected; absence is not proof of no third-party material.",
+      "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+    }
+  ],
+  "live_fetch_evidence": [],
+  "limitations": [
+    "Fixture mode parses saved HTML; live mode fetches only explicitly allowlisted HTTPS publisher/repository hosts and archives URL, timestamp, response headers and HTML hash.",
+    "A publisher page statement is not legal clearance. Third-party rights require human inspection.",
+    "Live mode requires explicit exact-host allowlisting and validates every redirect host."
+  ]
+}

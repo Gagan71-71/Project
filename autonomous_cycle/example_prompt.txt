@@ -1,0 +1,1 @@
+Improve semantic evidence alignment and contradiction detection. Preserve provenance and fail closed when evidence is insufficient.

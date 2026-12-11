@@ -1,0 +1,52 @@
+{
+  "run_id": "20261125_035036",
+  "started_local": "2026-11-25T03:50:57.450399+00:00",
+  "overall_status": "checks_passed",
+  "stages": [
+    {
+      "stage": "Full regression suite",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 14.4,
+      "log": "full_regression_suite.log"
+    },
+    {
+      "stage": "Python compilation",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 0.6,
+      "log": "python_compilation.log"
+    },
+    {
+      "stage": "Corpus format and metadata sweep",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 0.7,
+      "log": "corpus_format_and_metadata_sweep.log"
+    },
+    {
+      "stage": "PRI tests",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 1.6,
+      "log": "pri_tests.log"
+    },
+    {
+      "stage": "IASR tests",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 1.6,
+      "log": "iasr_tests.log"
+    },
+    {
+      "stage": "Citation integrity and map tests",
+      "status": "passed",
+      "return_code": 0,
+      "seconds": 1.7,
+      "log": "citation_integrity_and_map_tests.log"
+    }
+  ],
+  "production_changes": "none",
+  "scope": "Offline regression, feature tests, compile check and synthetic data-format/metadata QA. Live provider smoke is optional and disabled by default.",
+  "quality_caveat": "Passing software tests does not establish literature recall, relevance, semantic alignment, citation support or completeness."
+}

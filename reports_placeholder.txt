@@ -1,0 +1,1 @@
+Build notes for Validation 1.2 are recorded in docs/COMPETITIVE_FEATURE_GAP_AUDIT_2026-11-25.md and docs/CITATION_GRAPH_1_2.md.
