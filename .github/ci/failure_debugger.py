@@ -81,7 +81,7 @@ _INFRA = [
 ]
 _SYNTHETIC_SELFTEST = re.compile(
     r"(?:deliberate synthetic failure for the CI self-test|synthetic persistent failure for CI self-test|"
-    r"tests?/test_qa_selftest_(?:synthetic|persistent)\\.py::)", re.I)
+    r"tests?/test_qa_selftest_(?:synthetic|persistent)\.py::)", re.I)
 
 _DEPENDENCY = [
     r"No matching distribution found",
