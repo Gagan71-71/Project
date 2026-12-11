@@ -4,7 +4,8 @@ This experiment is intentionally separate from production retrieval. It compares
 
 1. TF-IDF lexical retrieval baseline.
 2. AST-aware structural scoring.
-3. AST-derived features plus a LightGBM LambdaRank reranker.
+3. Lexical-only LightGBM LambdaRank ablation.
+4. AST-derived features plus a LightGBM LambdaRank reranker.
 
 ## Run
 
@@ -19,7 +20,7 @@ The CI workflow is hosted on the repository default branch and runs against this
 
 ## Promotion gate
 
-The experiment recommends retaining the approach only if held-out nDCG@5 improves by at least 0.03 over lexical TF-IDF, counterevidence coverage@5 does not regress, and AST parse success is at least 99%. Otherwise the output decision is `DISCARD_FROM_PRODUCTION_ROADMAP`.
+The experiment recommends retaining the approach only if held-out nDCG@5 improves by at least 0.03 over TF-IDF **and** at least 0.02 over the lexical-only LightGBM ablation, counterevidence coverage@5 does not regress, and AST parse success is at least 99%. Otherwise the output decision is `DISCARD_FROM_PRODUCTION_ROADMAP`.
 
 ## Interpretation limits
 
