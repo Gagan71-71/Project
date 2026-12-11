@@ -286,3 +286,8 @@ The uploaded-PDF causal display now runs deterministic provenance/policy checks.
 ## Final feature head and validation note — 2026-12-11
 
 Current branch: `feature/formidable-scientific-assurance-2026-12-11`; current head: `091711c0010f372b7e958a996e58120c8b397f9b`; PR #50 stacked on PR #49/#45. Uploaded-PDF claim assurance is wired into the UI; Evidence Lab now includes reviewer-entered estimand alignment; benchmark eligibility requires frozen DOI test membership and two-reviewer records; source hashes and optional offsets are validated. Exact-head run [48701205304](https://github.com/Gagan71-71/Project/actions/runs/48701205304) is pending. Older runs from earlier heads were superseded/cancelled and are not current evidence. No merge/deploy.
+
+
+## DOI and independent reviewer safeguards — 2026-12-11
+
+The DOI split service rejects malformed DOI strings and checks canonical DOI leakage. Reviewer adjudication records qualification, independence and conflict-of-interest disclosure attestations; disagreements require a distinct attested third reviewer. Scientific acceptance eligibility is gated on all real-adjudicated test cases being in the frozen DOI test split and having at least two reviewers with these attestations. The app records attestations but does not externally authenticate reviewer identity or credentials. Latest code/documentation commits require fresh exact-head CI; do not reuse earlier candidate runs.
