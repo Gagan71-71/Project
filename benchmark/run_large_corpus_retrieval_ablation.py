@@ -337,11 +337,13 @@ def main() -> None:
                     }
 
         provider_summary = retrieval.get("provider_summary", [])
+        candidate_pool_hash = hashlib.sha256("\\n".join(sorted(identity(paper) for paper in papers)).encode("utf-8")).hexdigest()
         topic_manifest.append({
             "topic_id": topic["topic_id"], "query": query,
             "domain": topic.get("domain", ""),
             "status": "retrieved" if papers else ("provider_error" if retrieval.get("errors") else "empty"),
             "candidate_count": len(papers),
+            "candidate_pool_sha256": candidate_pool_hash,
             "provider_records_before_merge": retrieval.get("retrieval_counts", {}).get("provider_records_before_merge", 0),
             "provider_errors": retrieval.get("errors", []),
             "provider_summary": provider_summary,
