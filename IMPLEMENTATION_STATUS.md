@@ -360,3 +360,10 @@ The debugger and repair workflows live on `main` (workflow_run and dispatch only
 - CI status for latest branch head must be read from GitHub Actions; do not infer pass from code presence.
 
 - Follow-up integration: query-time search attaches graph projections to papers and merges them into a multi-paper result graph; New Research exposes evidence-path search. Added engine regression coverage for graph availability in live search results.
+
+
+## CI failure-classification hardening — 2026-12-11
+
+Added a distinct `synthetic_test_failure` class for explicit CI self-test markers and dedicated synthetic fixture paths. It is evaluated before broad network/assertion heuristics, outranks transient infrastructure in aggregate classification, and is excluded from retry/repair allowlists. Regression coverage added for the deliberate assertion, marker-plus-network signature, and mixed synthetic/transient job outcomes.
+
+**Status:** implementation committed to the isolated Formidable repair branch. Exact-head QA is pending; no pass is claimed yet.

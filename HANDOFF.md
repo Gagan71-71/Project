@@ -259,3 +259,10 @@ Activation (owner):
 - Validation: inspect latest PR #45 head checks and resolve any failures before marking software acceptance complete.
 - Do not merge or deploy without explicit authorization.
 - Scientific validation, formal meta-analysis, full appraisal instruments, cohort resolution and production readiness remain open.
+
+
+## Formidable CI classifier repair — 2026-12-11
+
+A dedicated `synthetic_test_failure` category now handles deliberate CI self-test assertions. It is checked before network and generic assertion rules, wins over transient-looking failures in multi-job aggregation, and is not eligible for retry or automated repair. Regression tests cover the observed Issue #40 false-positive and precedence cases.
+
+**Handoff status:** isolated implementation and documentation are committed; final exact-head CI evidence is pending. Do not merge or deploy based on this handoff alone. Scientific acceptance remains independent DOI-held-out expert adjudication, real-paper citation/evidence checks, calibration and accuracy reporting.

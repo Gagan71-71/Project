@@ -399,3 +399,8 @@ Audit of the CI/automation workflows:
 - Serialization validates schema and edge endpoints before accepting graph JSON.
 - Traversal is bounded to 1–8 hops and defaults to causal relationship classes only.
 - Remaining review: inspect exact-head CI/security scan and validate untrusted graph payload limits and large-graph resource bounds before production.
+
+
+## CI automation safety review — 2026-12-11
+
+The CI debugger now treats explicit synthetic self-test markers as untrusted fixture evidence and routes them to human review only. They are excluded from both automatic transient retry and coding-agent repair. This narrows the automation action surface and prevents test-owned deliberate failures from authorizing a code-writing agent. This change does not change the separate trust boundary: workflow_run executes trusted default-branch debugger code, not the failing branch's code.

@@ -300,3 +300,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added graph edge/path display and graph-specific test coverage.
 - Added conservative lexical handling for common negated causal statements.
 - Updated causal graph benchmark protocol and project status records.
+
+
+## 2026-12-11 — CI failure debugger hardening
+
+- Added explicit `synthetic_test_failure` classification for deliberate CI self-test markers and known synthetic fixture paths.
+- Prevented intentional synthetic failures from being retried as infrastructure or dispatched to the optional repair agent.
+- Added regression tests for single-job and multi-job precedence.
+- Exact-head validation is pending.

@@ -248,3 +248,14 @@ Debugger unit tests: `python -m pytest -q .github/ci` (24 tests; also run in CI)
 - Negated causal language adversarial cases.
 - Integration test verifies graph creation during Gatekeeper adjudication.
 - Execute focused tests, complete Python matrix, Streamlit AppTest, browser E2E, static/security checks and package validation on exact PR head.
+
+
+## Failure debugger regression additions — 2026-12-11
+
+Add and run the following exact-head tests:
+1. The deliberate `tests/test_qa_selftest_synthetic.py` assertion marker maps to `synthetic_test_failure`.
+2. A synthetic marker remains non-retryable when the same log also contains a network-reset signature.
+3. A synthetic failure in one job outranks a transient-looking failure in another job, preventing a run-level retry.
+4. Existing product-frame, test-collection, dependency, configuration and true-transient classifications remain unchanged.
+
+The release gate remains the focused debugger suite plus full Python 3.11/3.12/3.13, app integration, browser, static/security and package validation.
