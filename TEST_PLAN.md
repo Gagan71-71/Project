@@ -276,3 +276,8 @@ Add exact-head coverage for batch PDF claim provenance/policy; abstract source s
 ## Final-head tests — 2026-12-11
 
 Final head `091711c0010f372b7e958a996e58120c8b397f9b` includes additional tests for missing/malformed source hashes, character offset mismatch, incomplete Gatekeeper assessment and batch policy boundaries. Verify the uploaded-PDF policy display and reviewer-entered estimand alignment via Streamlit AppTest, then require the complete exact-head matrix.
+
+
+## DOI and reviewer attestation tests — 2026-12-11
+
+Cover malformed DOI rejection, canonical DOI leakage, reviewer metadata completeness, repeated-reviewer conflicts, distinct third-reviewer adjudication, and scientific acceptance ineligibility when any case lacks qualification/independence/COI attestations.
