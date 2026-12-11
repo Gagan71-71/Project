@@ -294,3 +294,8 @@ The Scientific Assurance UI now requires a DOI split manifest to label results a
 ## Scientific reviewer safeguards — 2026-12-11
 
 The held-out benchmark now requires valid DOI syntax, no DOI split leakage, real-adjudicated labels, two or more reviewers per case and explicit reviewer qualification/independence/COI-disclosure attestations. A distinct attested third reviewer is required for disagreements. External verification of reviewer identity/credentials and the real-paper gold set remain external dependencies.
+
+
+## Scientific acceptance gates tightened — 2026-12-11
+
+Scientific acceptance remains blocked unless every test case is source-grounded against supplied evidence records, every DOI belongs to the frozen test split, real adjudication and reviewer attestations are present, reviewer agreement is reported, and calibration inputs cover every case. The feature branch still requires exact-head CI validation and an external real-paper gold set.
