@@ -62,6 +62,22 @@ def test_frameworks_are_design_specific():
     for design, framework in expected.items():
         assert build_evidence_integrity_profile(record(study_design=design))["recommended_appraisal_framework"]==framework
 
+def test_cohort_appraisal_requires_question_type():
+    unknown = build_evidence_integrity_profile(record(study_design="cohort_study"))
+    exposure = build_evidence_integrity_profile(record(study_design="cohort_study", question_type="exposure_effect"))
+    intervention = build_evidence_integrity_profile(record(study_design="cohort_study", question_type="intervention_effect"))
+    assert unknown["recommended_appraisal_framework"] is None
+    assert "cohort_question_type_required_to_select_robins_i_or_robins_e" in unknown["warnings"]
+    assert exposure["recommended_appraisal_framework"] == "ROBINS-E (follow-up cohort exposure effects)"
+    assert intervention["recommended_appraisal_framework"] == "ROBINS-I (non-randomized intervention effects)"
+
+
+def test_case_control_does_not_auto_select_robins_e_follow_up_tool():
+    profile = build_evidence_integrity_profile(record(study_design="case_control", question_type="exposure_effect"))
+    assert profile["recommended_appraisal_framework"] is None
+    assert "case_control_robins_e_variant_not_assumed_manual_framework_selection_required" in profile["warnings"]
+
+
 def test_domain_risk_judgements_are_not_averaged():
     p=build_evidence_integrity_profile(record(risk_of_bias={"confounding":"serious","missing_data":"low"}))
     assert p["risk_of_bias"]["domains"]=={"confounding":"serious","missing_data":"low"}
