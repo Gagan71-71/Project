@@ -268,10 +268,32 @@ def main():
     test_scores = model.predict(np.asarray([r["features"] for r in test], dtype=float))
     for row, score in zip(test, test_scores):
         row["lgbm_score"] = float(score)
-    # All metrics are computed only on held-out query IDs.
+
+    # Ablation: same LightGBM objective and query groups, but only lexical features.
+    # This isolates whether AST-derived features add value beyond a learned lexical ranker.
+    lexical_ranker = LGBMRanker(
+        objective="lambdarank", metric="ndcg", n_estimators=120,
+        learning_rate=0.04, num_leaves=15, max_depth=-1,
+        min_child_samples=20, reg_lambda=2.0, random_state=args.seed,
+        verbosity=-1,
+    )
+    lexical_ranker.fit(
+        np.asarray([[r["features"][0], r["features"][7]] for r in train], dtype=float),
+        np.asarray([r["label"] for r in train], dtype=int),
+        group=train_groups,
+        feature_name=["lexical_overlap", "jaccard"],
+    )
+    lexical_scores = lexical_ranker.predict(
+        np.asarray([[r["features"][0], r["features"][7]] for r in test], dtype=float)
+    )
+    for row, score in zip(test, lexical_scores):
+        row["lexical_lgbm_score"] = float(score)
+
+    # All metrics are computed only on held-out task families.
     metrics = {
         "lexical_tfidf": evaluate(rows, "lexical_tfidf", test_ids),
         "ast_aware": evaluate(rows, "ast_score", test_ids),
+        "lexical_plus_lightgbm": evaluate(test, "lexical_lgbm_score", test_ids),
         "ast_plus_lightgbm": evaluate(test, "lgbm_score", test_ids),
     }
     parse_rate = float(np.mean([r["parse_valid"] for r in rows]))
@@ -279,9 +301,15 @@ def main():
     candidate = metrics["ast_plus_lightgbm"]
     delta = candidate["ndcg_at_5"] - baseline["ndcg_at_5"]
     counter_delta = candidate["counterevidence_coverage_at_5"] - baseline["counterevidence_coverage_at_5"]
-    # Promotion is deliberately conservative: both relevance and counterevidence
-    # coverage must improve, with near-complete parser reliability.
-    keep = delta >= 0.03 and counter_delta >= 0.0 and parse_rate >= 0.99
+    ast_gain_over_learned_lexical = (
+        candidate["ndcg_at_5"] - metrics["lexical_plus_lightgbm"]["ndcg_at_5"]
+    )
+    # Require AST features to beat both the plain lexical baseline and an equally
+    # learned lexical-only ranker; preserve counterevidence and parser reliability.
+    keep = (
+        delta >= 0.03 and ast_gain_over_learned_lexical >= 0.02
+        and counter_delta >= 0.0 and parse_rate >= 0.99
+    )
     elapsed = time.perf_counter() - started
     report = {
         "experiment": "AST-aware RAG + LightGBM LambdaRank",
@@ -295,9 +323,10 @@ def main():
         "metrics_heldout_only": metrics,
         "ndcg_at_5_delta_vs_lexical": round(delta, 6),
         "counterevidence_coverage_delta_vs_lexical": round(counter_delta, 6),
+        "ast_ndcg_gain_vs_lexical_lightgbm": round(ast_gain_over_learned_lexical, 6),
         "elapsed_seconds": round(elapsed, 3),
         "decision": "KEEP_FOR_REAL_CORPUS_PILOT" if keep else "DISCARD_FROM_PRODUCTION_ROADMAP",
-        "decision_rule": "Keep only if held-out nDCG@5 improves >=0.03, counterevidence coverage does not regress, and AST parse success >=99%.",
+        "decision_rule": "Keep only if held-out nDCG@5 improves >=0.03 over TF-IDF and >=0.02 over a lexical-only LightGBM ablation, counterevidence coverage does not regress, and AST parse success >=99%.",
         "limitations": [
             "Synthetic source code and labels are generated from templates.",
             "This evaluates code-bearing retrieval, not ordinary prose-only scholarly RAG.",
