@@ -83,6 +83,10 @@ def test_provenance_requires_known_id_exact_quote_hash_and_locator():
                                      full_text_available=True)["reason"] == "source_hash_mismatch"
     assert validate_claim_provenance(claim(page=9), {"page-4": source()},
                                      full_text_available=True)["reason"] == "page_locator_mismatch"
+    assert validate_claim_provenance(claim(doi="10.1000/a"), {"page-4": source()},
+                                     full_text_available=True)["reason"] == "source_doi_missing"
+    assert validate_claim_provenance(claim(doi="10.1000/a"), {"page-4": {**source(), "doi": "10.1000/b"}},
+                                     full_text_available=True)["reason"] == "source_doi_mismatch"
 
     assert validate_claim_provenance(claim(source_sha256=None), {"page-4": source()},
                                      full_text_available=True)["reason"] == "claim_source_hash_missing_or_malformed"
@@ -260,8 +264,8 @@ def test_same_reviewer_cannot_submit_conflicting_labels():
 def test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois():
     quote = "A randomized trial found that intervention X reduced outcome Y by 12%."
     evidence = [
-        {"evidence_id": "E1", "text": quote, "source_sha256": "a" * 64, "page": 4, "section": "results"},
-        {"evidence_id": "E2", "text": quote, "source_sha256": "b" * 64, "page": 4, "section": "results"},
+        {"evidence_id": "E1", "doi": "10.1000/a", "text": quote, "source_sha256": "a" * 64, "page": 4, "section": "results"},
+        {"evidence_id": "E2", "doi": "10.1000/b", "text": quote, "source_sha256": "b" * 64, "page": 4, "section": "results"},
     ]
     cases = [
         {"case_id": "C1", "adjudication_status": "adjudicated", "gold_label": "association",
