@@ -120,3 +120,6 @@ Local isolated execution: **12 passed**. This is software-behaviour evidence onl
 ## 7. Release boundary
 
 This work is an additive research branch stacked on the DOI-provenance repair branch. It does not merge, deploy, replace existing causal policies or alter any scientific acceptance threshold. Keep it separate until exact-head CI, review and integration compatibility checks pass.
+
+
+Validation mirror branch: feature/evidence-integrity-appraisal-v1-2026-12-11. This branch carries the same implementation tree and exists to exercise the repository's feature/** push QA trigger; the stacked research PR remains #56.
