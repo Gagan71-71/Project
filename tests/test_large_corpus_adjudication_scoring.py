@@ -61,6 +61,7 @@ def test_kappa_perfect_and_chance_agreement():
 
 
 def test_no_resolved_labels_blocks_scoring(tmp_path):
+    (tmp_path / "report.json").write_text(json.dumps({"status": "AWAITING_BLIND_HUMAN_ADJUDICATION"}))
     _write(tmp_path / "rankings.csv", ["topic_id", "system", "rank", "blind_paper_id"],
            [{"topic_id": "T001", "system": "bm25_strict", "rank": 1, "blind_paper_id": "x"}])
     _write(tmp_path / "blind_adjudication_pool.csv", SHEET_FIELDS,
@@ -73,6 +74,7 @@ def test_no_resolved_labels_blocks_scoring(tmp_path):
 
 
 def test_end_to_end_scoring_reports_coverage_and_withholds_verdict(tmp_path):
+    (tmp_path / "report.json").write_text(json.dumps({"status": "AWAITING_BLIND_HUMAN_ADJUDICATION"}))
     rankings, sheet = [], []
     for t in range(1, 13):
         topic = f"T{t:03d}"
@@ -96,3 +98,21 @@ def test_end_to_end_scoring_reports_coverage_and_withholds_verdict(tmp_path):
     assert rows["bm25_strict"]["ndcg_at_k_complete_topics"] == 1.0
     assert rows["minilm_dense"]["verdict_vs_bm25"] == "worse"
     assert summary["inter_rater"]["cohen_kappa"] == 1.0
+
+
+def test_scoring_refuses_ineligible_benchmark_status(tmp_path):
+    (tmp_path / "report.json").write_text(json.dumps({"status": "INSUFFICIENT_PROVIDER_COVERAGE"}))
+    _write(tmp_path / "rankings.csv", ["topic_id", "system", "rank", "blind_paper_id"],
+           [{"topic_id": "T001", "system": "bm25_strict", "rank": 1, "blind_paper_id": "x"}])
+    _write(tmp_path / "blind_adjudication_pool.csv", SHEET_FIELDS, [])
+    proc = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+    assert proc.returncode == 4
+    summary = json.loads((tmp_path / "adjudication_summary.json").read_text())
+    assert summary["status"] == "BLOCKED_BENCHMARK_NOT_ELIGIBLE"
+
+
+def test_k_must_be_positive(tmp_path):
+    proc = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), "--k", "0"],
+                          capture_output=True, text=True)
+    assert proc.returncode == 2
+    assert "must be at least 1" in proc.stderr
