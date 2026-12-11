@@ -64,3 +64,26 @@ def test_relevance_tier_remains_primary_over_model_score(monkeypatch):
     monkeypatch.setattr(mod, "score_papers", lambda *args, **kwargs: [dict(row) for row in rows])
     result = mod.ranked_variant([], "query", top_k=3)
     assert [row["title"] for row in result] == ["Direct", "Adjacent", "Irrelevant"]
+
+
+def test_topic_offset_selects_disjoint_shards_covering_the_suite():
+    shards = [mod.read_topics(25, offset) for offset in (0, 25, 50, 75)]
+    ids = [row["topic_id"] for shard in shards for row in shard]
+    assert len(ids) == 100 and len(set(ids)) == 100
+    assert ids == [row["topic_id"] for row in mod.read_topics(100)]
+
+
+def test_topic_offset_outside_suite_is_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        mod.read_topics(30, 80)
+
+
+def test_cached_revision_reads_hub_ref(tmp_path, monkeypatch):
+    from huggingface_hub import constants
+    ref = tmp_path / "models--org--name" / "refs"
+    ref.mkdir(parents=True)
+    (ref / "main").write_text("a" * 40)
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    assert mod.cached_revision("org/name") == "a" * 40
+    assert mod.cached_revision("org/missing") is None

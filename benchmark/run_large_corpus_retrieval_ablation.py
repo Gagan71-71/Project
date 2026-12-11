@@ -15,6 +15,7 @@ import os
 import platform
 import statistics
 import sys
+import re
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -54,14 +55,32 @@ RERANKER_SPECS = {
 }
 
 
-def read_topics(limit: int) -> list[dict[str, str]]:
+def read_topics(limit: int, offset: int = 0) -> list[dict[str, str]]:
     with TOPIC_FILE.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     if len(rows) != 100:
         raise ValueError(f"Expected 100 frozen topics, found {len(rows)}")
     if len({row["topic_id"] for row in rows}) != 100:
         raise ValueError("Topic IDs are not unique")
-    return rows[:limit]
+    if offset < 0 or limit < 1 or offset + limit > len(rows):
+        raise ValueError("Topic offset/limit must select a range inside the frozen 100-topic suite")
+    return rows[offset:offset + limit]
+
+
+def cached_revision(model_name: str) -> str | None:
+    """Commit hash of the locally cached Hugging Face snapshot, if any.
+
+    Sentence-Transformers does not reliably expose _commit_hash, which left
+    every revision as null. The hub cache records the resolved commit in
+    refs/main, so record that for reproducibility.
+    """
+    try:
+        from huggingface_hub import constants
+        ref = Path(constants.HF_HUB_CACHE) / ("models--" + model_name.replace("/", "--")) / "refs" / "main"
+        value = ref.read_text(encoding="utf-8").strip()
+        return value if re.fullmatch(r"[0-9a-f]{40}", value) else None
+    except Exception:
+        return None
 
 
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -102,7 +121,7 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             config = getattr(config, "config", None)
             status["embeddings"][key] = {
                 "model": spec["model"], "status": "loaded",
-                "revision": getattr(config, "_commit_hash", None),
+                "revision": getattr(config, "_commit_hash", None) or cached_revision(spec["model"]),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
         except Exception as exc:
@@ -118,8 +137,8 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             rerankers[key] = model
             status["rerankers"][key] = {
                 "model": model_name, "status": "loaded",
-                "revision": getattr(getattr(model, "model", None), "config", None)
-                    and getattr(model.model.config, "_commit_hash", None),
+                "revision": (getattr(getattr(getattr(model, "model", None), "config", None), "_commit_hash", None)
+                             or cached_revision(model_name)),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
         except Exception as exc:
@@ -200,6 +219,8 @@ def top10_jaccard(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--topic-offset", type=int, default=0,
+                        help="0-based start in the frozen suite, for sharded runs")
     parser.add_argument("--per-provider", type=int, default=100)
     parser.add_argument("--out", type=Path, default=ROOT / "benchmark/large_scale_v1/real_corpus_ablation")
     parser.add_argument("--providers", nargs="+", default=PROVIDERS)
@@ -208,6 +229,8 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.limit <= 100:
         raise SystemExit("--limit must be between 1 and 100")
+    if not 0 <= args.topic_offset <= 100 - args.limit:
+        raise SystemExit("--topic-offset + --limit must stay within the 100-topic suite")
     if args.per_provider < 10 or args.pool_per_system < 5:
         raise SystemExit("Use at least 10 records/provider and 5 pooled records/system")
 
@@ -215,7 +238,7 @@ def main() -> None:
     out = args.out / run_id
     out.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
-    topics = read_topics(args.limit)
+    topics = read_topics(args.limit, args.topic_offset)
     try:
         # Fail before model downloads or 300 futile provider calls if the operator
         # has not configured the repository's required public egress proxy.
@@ -226,6 +249,8 @@ def main() -> None:
             "run_id": run_id,
             "status": "BLOCKED_EGRESS_CONFIGURATION",
             "topic_count": len(topics),
+        "topic_offset": args.topic_offset,
+        "topic_ids": [topic["topic_id"] for topic in topics],
             "topics_with_candidates": 0,
             "provider_errors_total": 0,
             "egress_preflight": {"configured": False, "reason": str(exc)},
@@ -414,6 +439,8 @@ def main() -> None:
             else "NO_PROVIDER_CANDIDATES"
         ),
         "topic_count": len(topics),
+        "topic_offset": args.topic_offset,
+        "topic_ids": [topic["topic_id"] for topic in topics],
         "topics_with_candidates": topics_with_candidates,
         "provider_errors_total": provider_error_total,
         "egress_preflight": {"configured": True, "proxy_value_exposed": False},
