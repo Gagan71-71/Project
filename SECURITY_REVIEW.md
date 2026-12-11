@@ -404,3 +404,10 @@ Audit of the CI/automation workflows:
 ## CI automation safety review — 2026-12-11
 
 The CI debugger now treats explicit synthetic self-test markers as untrusted fixture evidence and routes them to human review only. They are excluded from both automatic transient retry and coding-agent repair. This narrows the automation action surface and prevents test-owned deliberate failures from authorizing a code-writing agent. This change does not change the separate trust boundary: workflow_run executes trusted default-branch debugger code, not the failing branch's code.
+
+
+## Scientific assurance trust boundaries — 2026-12-11
+
+The new manifest serializer strips credential-like metadata keys (API keys, tokens, passwords, secrets, authorization and credential fields) before hashing/export. It does not accept secrets as a feature input. Source hashes and exact quotations are used for integrity, not to establish truth. Uploaded papers remain untrusted data; model output is untrusted until deterministic schema/provenance checks pass.
+
+The causal policy never emits a scientific verdict; its strongest positive state is eligibility for human scientific review. Abstract-only scope remains explicit. Benchmark evaluation requires `adjudication_status=adjudicated`, and synthetic fixture labels must remain tagged as synthetic. DOI split validation prevents canonical DOI duplication across held-out splits.
