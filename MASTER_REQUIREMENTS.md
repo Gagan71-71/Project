@@ -165,3 +165,8 @@ Real-paper benchmark grounding must bind each evidence passage to the case DOI, 
 ## Validation incident — reproducibility verifier import — 2026-12-11
 
 The first full-regression attempt on the assurance candidate exposed a test collection error: the test module imported `validate_reproducibility_manifest`, while the implemented public function is `verify_reproducibility_manifest`. This was a test harness symbol mismatch, not a product runtime defect. The test import was corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. Fresh exact-head CI is pending; prior-head results are not reused.
+
+
+## Gatekeeper fixture validation incident — 2026-12-11
+
+A later Python 3.13 regression run found two test-fixture failures: hedged/negated cases supplied incomplete Gatekeeper flags, while the policy correctly failed closed to `pending_review` unless all three boolean flags were present. Updated the fixtures to include all flags and retained the separate regression proving incomplete assessments remain pending. Test fix commit: `5d42c22078118363be640157d123f4c2f3e547a8`. Benchmark input examples also now show DOI-bound source records and required case evidence fields. Fresh exact-head CI pending.
