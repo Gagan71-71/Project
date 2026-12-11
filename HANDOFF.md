@@ -281,3 +281,8 @@ Implemented seven capabilities: evidence integrity; causal discrimination; cross
 ## Scientific assurance integration refinement — 2026-12-11
 
 The uploaded-PDF causal display now runs deterministic provenance/policy checks. The Scientific Assurance workspace now validates domain appraisal records and supports DOI split manifest-gated evaluation. A benchmark result is marked scientific-acceptance eligible only when all included cases are real-adjudicated, DOI identities belong to the supplied frozen test split and at least two reviewers are recorded per case. Human review remains separate from model Gatekeeper review. Exact-head CI is pending.
+
+
+## Final feature head and validation note — 2026-12-11
+
+Current branch: `feature/formidable-scientific-assurance-2026-12-11`; current head: `091711c0010f372b7e958a996e58120c8b397f9b`; PR #50 stacked on PR #49/#45. Uploaded-PDF claim assurance is wired into the UI; Evidence Lab now includes reviewer-entered estimand alignment; benchmark eligibility requires frozen DOI test membership and two-reviewer records; source hashes and optional offsets are validated. Exact-head run [48701205304](https://github.com/Gagan71-71/Project/actions/runs/48701205304) is pending. Older runs from earlier heads were superseded/cancelled and are not current evidence. No merge/deploy.
