@@ -296,3 +296,8 @@ The DOI split service rejects malformed DOI strings and checks canonical DOI lea
 ## Final scientific acceptance gate — 2026-12-11
 
 Benchmark evaluation now validates every case's evidence ID, exact quote, SHA-256 and page locator against supplied source passage records. Scientific acceptance requires real-adjudicated labels, frozen DOI test membership, at least two reviewers with qualification/independence/COI attestations, reviewer agreement reporting, and complete probability-like confidence coverage for calibration. Missing any gate leaves the result at pilot/non-accepted. Reviewer attestations are declarations, not external identity verification. Exact-head CI is pending; no merge/deploy.
+
+
+## DOI source binding — 2026-12-11
+
+The benchmark source record must carry the same canonical DOI as the test case. Missing/mismatched source DOI fails grounding and scientific acceptance, even if text/quote/hash otherwise match.
