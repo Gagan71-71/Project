@@ -1,0 +1,58 @@
+name: Tailscale infrastructure smoke (no Semantic Scholar key)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tailscale-infrastructure-smoke
+  cancel-in-progress: false
+
+jobs:
+  infrastructure-smoke:
+    name: OIDC, tagged tailnet, Squid and ACL verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MAC_TAILSCALE_IP: 100.115.174.34
+      PROXY_PORT: "3128"
+      IDENTITY_GATE: enforce
+      SKIP_SEMANTIC_SCHOLAR_CHECK: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: fix/formidable-real-corpus-release-gates-2026-12-12
+          persist-credentials: false
+
+      - name: Join the private Tailscale network with OIDC
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          tags: tag:ci
+          hostname: gh-ci-infra-${{ github.run_id }}-${{ github.run_attempt }}
+          ping: ${{ env.MAC_TAILSCALE_IP }}
+          timeout: 2m
+          retry: "3"
+
+      - name: Verify Tailscale identity, Mac reachability, Squid and ACL allow/deny rules
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: |
+          set -euo pipefail
+          bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" infrastructure-smoke.json
+
+      - name: Upload infrastructure diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tailscale-infrastructure-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: infrastructure-smoke.json
+          if-no-files-found: warn
+          retention-days: 14
