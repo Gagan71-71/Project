@@ -28,6 +28,7 @@ from sycophancy_search.scientific_assurance import (
     adjudicate_reviewer_labels,
     assign_doi_heldout_splits,
     evaluate_adjudicated_cases,
+    validate_claim_provenance,
     validate_doi_split_leakage,
     _canonical_doi,
 )
@@ -162,6 +163,13 @@ def packet(args: argparse.Namespace) -> None:
             raise SystemExit(f"Case {case_id}: source evidence missing or DOI mismatch.")
         quote = str(case.get("exact_quote") or "")
         source_text = str(source.get("text") or "")
+        provenance = validate_claim_provenance(
+            case, {evidence_id: source},
+            full_text_available=case.get("full_text_available") is True,
+            analysis_scope=str(case.get("analysis_scope") or "full_text"),
+        )
+        if not provenance.get("valid"):
+            raise SystemExit(f"Case {case_id}: source provenance failed ({provenance.get('reason')}).")
         if not quote or quote not in source_text:
             raise SystemExit(f"Case {case_id}: exact quote is not present in source evidence.")
         rows.append({
@@ -244,6 +252,8 @@ def evaluate(args: argparse.Namespace) -> None:
             label = str(row.get("label") or "").strip()
             if label not in LABELS:
                 raise SystemExit(f"Invalid third-reviewer label for case {row.get('case_id')}.")
+            if row["case_id"] in adjudications:
+                raise SystemExit(f"Duplicate third-reviewer adjudication for case {row['case_id']}.")
             adjudications[row["case_id"]] = {
                 "reviewer_id": row.get("reviewer_id"), "label": label,
                 "qualified_expert": truth(row.get("qualified_expert")),
