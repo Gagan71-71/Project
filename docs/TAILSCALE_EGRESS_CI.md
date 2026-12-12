@@ -83,3 +83,70 @@ excludes zero.
 - Each shard verifies `SEMANTIC_SCHOLAR_API_KEY` is present before joining the tailnet, then performs an authenticated Semantic Scholar API request through Squid and requires HTTP 200 before retrieval. The key, proxy URL and response body are never printed. This prevents wasting multi-hour runs with missing/invalid credentials or a provider already rate-limiting unauthenticated traffic.
 - The benchmark still requires all shard-level provider-coverage gates and exact frozen-topic coverage. No coverage threshold is relaxed.
 - Owner-side checks remain mandatory: bind Squid only to `100.115.174.34:3128`, verify it is not publicly exposed, and perform a controlled DNS-rebinding test with a dedicated temporary hostname. CI cannot prove those host-side properties from inside the tailnet.
+
+## GitHub OIDC → Tailscale trust credential contract (2026-12-12)
+
+The Tailscale action calls `core.getIDToken(<TAILSCALE_OIDC_AUDIENCE>)`, then
+`tailscale up --client-id=<TAILSCALE_OIDC_CLIENT_ID>?preauthorized=true&ephemeral=true
+--id-token=<JWT> --advertise-tags=tag:ci`. `tailscaled` exchanges the JWT at
+`POST https://api.tailscale.com/api/v2/oauth/token-exchange`, then creates a
+single-use, ephemeral, pre-authorized `tag:ci` auth key with
+`POST /api/v2/tailnet/-/keys` (source: tailscale v1.104.4
+`feature/identityfederation/identityfederation.go`). Tailscale accepts the
+exchange only if every value below matches:
+
+| Item | Required value |
+|---|---|
+| Credential type | OpenID Connect, issuer **GitHub** |
+| Issuer URL | `https://token.actions.githubusercontent.com` |
+| Subject (exact, no wildcard) | `repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12` |
+| Scope | Keys → Auth Keys → **Write** only (no Devices Write, no other scopes) |
+| Tags | `tag:ci` (and `tag:ci` must have a `tagOwners` entry in the policy file) |
+| `TAILSCALE_OIDC_CLIENT_ID` | the credential's Client ID |
+| `TAILSCALE_OIDC_AUDIENCE` | the credential's Audience, which Tailscale generates as `api.tailscale.com/<that same Client ID>` |
+
+GitHub builds `sub` from the *triggering* ref. It becomes
+`repo:…:environment:<name>` if the job sets `environment:`, and
+`repo:…:pull_request` for pull_request events, and changes completely if a
+repository OIDC subject template is customised. None of these apply to the two
+workflows today (push / workflow_dispatch, no environments, no reusable
+workflows), but a `workflow_dispatch` started from any branch other than the
+trusted one produces a different `sub` and is correctly refused.
+
+### Pre-flight diagnostic
+
+`scripts/ci/tailscale_oidc_preflight.py` runs immediately before every
+Tailscale join. It requests the same GitHub ID token the action will request
+and fails, naming the check, if: a secret is missing or malformed; the
+audience secret is not `api.tailscale.com/<client ID secret>`; `iss` is not
+GitHub's; `sub` differs from `TAILSCALE_TRUST_SUBJECT` (it prints the actual
+`sub`, which is public for this public repo, plus the likely cause); the token
+`aud` differs from the audience secret; or the token is expired. It never
+prints the token, the client ID or the audience, and it refuses a broad
+expected subject (`*`, `repo:*`, `repo:<owner>/<repo>:*`). Results go to the
+step summary and `tailscale-oidc-preflight*.json`. Tests:
+`tests/test_tailscale_oidc_preflight.py`.
+
+If the pre-flight passes and `tailscale up` still returns
+`403 Unauthorized`, the mismatch is inside Tailscale, which deliberately
+withholds the reason from the API response. Open **Settings → Trust
+credentials → (credential) → View**: the most recent exchange error is shown
+there and clears only after a successful exchange.
+
+### Run 48992172895 evidence
+
+| Attempt | Time (UTC) | Result |
+|---|---|---|
+| 1 (job 150689017858) | 15:34 | token exchange **403** |
+| 2 (job 150692548829) | 15:45 | token exchange **accepted**; key creation **404 not found** |
+| 3 (job 150693546874) | 15:48 | token exchange **403** |
+
+All three attempts were reruns of the same push event on the same commit and
+branch, with no environment, so GitHub issued tokens with the same `iss`,
+`sub` and `aud`. Tailscale accepted that token once and rejected it before and
+after, so the change was outside the repository: the trust credential (or the
+two secrets) changed between 15:34–15:45 and again between 15:45–15:48. The
+404 on key creation after a successful exchange indicates the credential in
+effect at 15:45 could not create the requested `tag:ci` auth key (scope or tag
+configuration); Tailscale does not document that status, so confirm on the
+credential's View page.

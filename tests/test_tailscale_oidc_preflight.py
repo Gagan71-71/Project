@@ -1,0 +1,147 @@
+"""Tests for scripts/ci/tailscale_oidc_preflight.py (no network)."""
+from __future__ import annotations
+
+import base64
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+_PATH = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "tailscale_oidc_preflight.py"
+_spec = importlib.util.spec_from_file_location("tailscale_oidc_preflight", _PATH)
+pf = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = pf
+_spec.loader.exec_module(pf)
+
+CID = "kExampleClientID123"
+AUD = "api.tailscale.com/" + CID
+SUB = "repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12"
+NOW = 1_800_000_000
+
+
+def _jwt(claims: dict) -> str:
+    enc = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    return f"{enc({'alg': 'RS256'})}.{enc(claims)}.c2ln"
+
+
+def _claims(**over):
+    c = {"iss": pf.GITHUB_ISSUER, "sub": SUB, "aud": AUD, "iat": NOW - 5, "exp": NOW + 300,
+         "ref": "refs/heads/x", "event_name": "push"}
+    c.update(over)
+    return c
+
+
+def _env(**over):
+    e = {"TS_OIDC_CLIENT_ID": CID, "TS_OIDC_AUDIENCE": AUD, "TS_EXPECTED_SUBJECT": SUB}
+    e.update(over)
+    return e
+
+
+def _status(checks):
+    return {c.id: c.status for c in checks}
+
+
+def test_all_pass(capsys):
+    checks, ctx = pf.run(_env(), fetch=lambda a: _jwt(_claims()), now=NOW)
+    assert all(c.status == "PASS" for c in checks), checks
+    assert ctx["event_name"] == "push"
+
+
+def test_fetch_uses_secret_audience():
+    seen = []
+    pf.run(_env(TS_OIDC_AUDIENCE=f"  {AUD}\n"), fetch=lambda a: seen.append(a) or _jwt(_claims()), now=NOW)
+    assert seen == [AUD]
+
+
+@pytest.mark.parametrize("aud_secret, reason", [
+    (CID, "equals the client ID"),
+    ("https://example.com", "does not start"),
+    ("api.tailscale.com/kOtherClient", "different client ID"),
+])
+def test_audience_secret_mismatch_detected_without_leaking(aud_secret, reason):
+    checks = pf.check_secret_shape(CID, aud_secret)
+    bad = next(c for c in checks if c.id == "audience_matches_client_id")
+    assert bad.status == "FAIL" and reason in bad.detail
+    assert CID not in bad.detail and aud_secret not in bad.detail
+
+
+def test_missing_secrets_stop_before_token_request():
+    called = []
+    checks, _ = pf.run(_env(TS_OIDC_CLIENT_ID=""), fetch=lambda a: called.append(a), now=NOW)
+    assert _status(checks)["client_id_present"] == "FAIL" and not called
+
+
+def test_query_in_client_id_rejected():
+    assert _status(pf.check_secret_shape(CID + "?x=1", AUD + "?x=1"))["client_id_has_no_query"] == "FAIL"
+
+
+@pytest.mark.parametrize("sub, hint", [
+    ("repo:Gagan71-71/Project:ref:refs/heads/main", ""),
+    ("repo:Gagan71-71/Project:environment:prod", "environment"),
+    ("repo:Gagan71-71/Project:pull_request", "pull_request"),
+    ("repo_owner_id:1:repo:Gagan71-71/Project", "customised"),
+    ("repo:gagan71-71/project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12", ""),
+])
+def test_subject_mismatch_reported_with_cause(sub, hint):
+    checks = pf.check_claims(_claims(sub=sub), expected_issuer=pf.GITHUB_ISSUER,
+                             expected_subject=SUB, audience=AUD, now=NOW)
+    c = next(c for c in checks if c.id == "subject_matches_trust_credential")
+    assert c.status == "FAIL" and sub in c.detail and hint in c.detail
+
+
+def test_subject_wildcard_semantics():
+    assert pf.subject_matches("repo:o/r:ref:refs/heads/*", "repo:o/r:ref:refs/heads/a/b")
+    assert not pf.subject_matches("repo:o/r:ref:refs/heads/a?", "repo:o/r:ref:refs/heads/ab")
+    assert pf.subject_matches("repo:o/r:ref:refs/heads/a?", "repo:o/r:ref:refs/heads/a?")
+
+
+@pytest.mark.parametrize("subject", ["*", "repo:*", "repo:Gagan71-71/Project:*"])
+def test_broad_expected_subject_refused(subject):
+    checks, _ = pf.run(_env(TS_EXPECTED_SUBJECT=subject), fetch=lambda a: _jwt(_claims()), now=NOW)
+    assert _status(checks).get("expected_subject_not_broad") == "FAIL"
+
+
+def test_issuer_audience_and_expiry_failures():
+    checks = pf.check_claims(_claims(iss="https://evil", aud=["x"], exp=NOW + 10),
+                             expected_issuer=pf.GITHUB_ISSUER, expected_subject=SUB, audience=AUD, now=NOW)
+    s = _status(checks)
+    assert s["issuer_matches"] == s["token_audience_matches_secret"] == s["token_time_valid"] == "FAIL"
+    assert AUD not in json.dumps([c.detail for c in checks])
+
+
+def test_token_request_error_reported():
+    def boom(a):
+        raise RuntimeError("ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN not set")
+    checks, _ = pf.run(_env(), fetch=boom, now=NOW)
+    assert _status(checks)["github_id_token_issued"] == "FAIL"
+
+
+def test_malformed_token():
+    checks, _ = pf.run(_env(), fetch=lambda a: "not-a-jwt", now=NOW)
+    assert _status(checks)["id_token_decodes"] == "FAIL"
+
+
+def test_main_never_writes_token_or_secrets(tmp_path, monkeypatch, capsys):
+    token = _jwt(_claims())
+    for k, v in _env().items():
+        monkeypatch.setenv(k, v)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    out = tmp_path / "pre.json"
+    assert pf.main(["x", str(out)], fetch=lambda a: token, now=NOW) == 0
+    printed = capsys.readouterr().out
+    assert f"::add-mask::{token}" in printed  # masked before anything else could echo it
+    printed = printed.replace(f"::add-mask::{token}", "")
+    for blob in (printed, out.read_text(), summary.read_text()):
+        assert token not in blob and CID not in blob and AUD not in blob
+
+
+def test_main_fails_closed_on_subject_mismatch(monkeypatch, capsys):
+    for k, v in _env().items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    bad = _jwt(_claims(sub="repo:Gagan71-71/Project:ref:refs/heads/main"))
+    assert pf.main(["x"], fetch=lambda a: bad, now=NOW) == 1
+    assert "subject_matches_trust_credential" in capsys.readouterr().out

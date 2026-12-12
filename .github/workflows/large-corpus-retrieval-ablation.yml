@@ -37,6 +37,7 @@ on:
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
+      - scripts/ci/tailscale_oidc_preflight.py
       - benchmark/run_large_corpus_retrieval_ablation.py
       - benchmark/merge_large_corpus_shards.py
       - benchmark/score_large_corpus_adjudication.py
@@ -66,6 +67,9 @@ env:
   # node. A user-owned/untagged key is not an acceptable substitute because
   # it bypasses the intended tag-scoped ACL boundary.
   TAILNET_IDENTITY_GATE: enforce
+  # Subject of the Tailscale trust credential (exact match, no wildcard). Runs
+  # triggered from any other ref are refused by the OIDC pre-flight.
+  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
 
 jobs:
   plan:
@@ -149,6 +153,15 @@ jobs:
           python -m pip install --retries 5 --timeout 60 --upgrade pip
           python -m pip install --retries 5 --timeout 60 --index-url https://download.pytorch.org/whl/cpu torch
           python -m pip install --retries 5 --timeout 60 -e ".[semantic]"
+
+      - name: Pre-flight GitHub OIDC claims against the Tailscale trust credential
+        if: steps.cache.outputs.cache-hit != 'true'
+        timeout-minutes: 2
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: ${{ env.TAILSCALE_TRUST_SUBJECT }}
+        run: python3 scripts/ci/tailscale_oidc_preflight.py "$RESULTS_DIR/tailscale-oidc-preflight-models.json"
 
       - name: Join the private Tailscale network
         if: steps.cache.outputs.cache-hit != 'true'
@@ -269,7 +282,15 @@ jobs:
           fi
           echo "Authenticated provider configuration present."
 
-      # ---- 2. Join the tailnet.
+      # ---- 2. Join the tailnet (after checking the OIDC claims it will present).
+      - name: Pre-flight GitHub OIDC claims against the Tailscale trust credential
+        timeout-minutes: 2
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: ${{ env.TAILSCALE_TRUST_SUBJECT }}
+        run: python3 scripts/ci/tailscale_oidc_preflight.py "$RESULTS_DIR/tailscale-oidc-preflight-s${{ matrix.index }}.json"
+
       - name: Join the private Tailscale network
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
