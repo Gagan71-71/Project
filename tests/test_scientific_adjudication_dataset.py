@@ -63,7 +63,7 @@ def test_freeze_and_blind_packet_omit_model_outputs(tmp_path):
     split_path, packet_path = tmp_path / "split.json", tmp_path / "packet.csv"
     _jsonl(cases_path, cases)
     _jsonl(evidence_path, evidence)
-    mod.freeze(argparse.Namespace(cases=cases_path, output=split_path, salt="test-salt-v1"))
+    mod.freeze(argparse.Namespace(cases=cases_path, evidence=evidence_path, output=split_path, salt="test-salt-v1"))
     split = json.loads(split_path.read_text())
     assert split["leakage_audit"]["valid"] is True
     assert split["manifest_sha256"] == mod.hashlib.sha256(
@@ -85,7 +85,13 @@ def test_split_manifest_tampering_is_detected(tmp_path):
     quote = "A randomized trial found that intervention X reduced outcome Y by 12%."
     cases_path, split_path = tmp_path / "cases.jsonl", tmp_path / "split.json"
     _jsonl(cases_path, [_case("case-1", "10.1000/1", "e1", quote)])
-    mod.freeze(argparse.Namespace(cases=cases_path, output=split_path, salt="tamper-test"))
+    evidence_path = tmp_path / "evidence.jsonl"
+    _jsonl(evidence_path, [{
+        "evidence_id": "e1", "doi": "10.1000/1", "text": quote,
+        "source_sha256": "a" * 64, "document_sha256": "a" * 64,
+        "page": 4, "section": "results",
+    }])
+    mod.freeze(argparse.Namespace(cases=cases_path, evidence=evidence_path, output=split_path, salt="tamper-test"))
     split = json.loads(split_path.read_text())
     split["assignments"]["10.1000/1"] = "test"
     assert not mod.verify_split_manifest(split)
