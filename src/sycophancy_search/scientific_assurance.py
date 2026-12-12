@@ -495,7 +495,8 @@ def evaluate_adjudicated_cases(
     evidence_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate adjudicated labels and explicitly verify any claimed DOI-held-out test scope."""
-    usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
+    usable = [x for x in cases if isinstance(x, dict)
+              and x.get("adjudication_status") in {"adjudicated", "adjudicated_by_third_reviewer"}
               and x.get("gold_label") and x.get("predicted_label")]
     if not usable:
         return {"status": "no_adjudicated_cases", "case_count": 0, "metrics": {},

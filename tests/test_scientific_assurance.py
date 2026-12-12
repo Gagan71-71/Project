@@ -350,3 +350,41 @@ def test_model_gatekeeper_status_without_required_flags_cannot_be_eligible():
     )
     assert result["decision"] == "abstain"
     assert result["status"] == "pending_review"
+
+
+
+def test_third_reviewer_adjudicated_cases_are_included_in_scientific_metrics():
+    evidence = source()
+    case = claim(
+        case_id="case-third-review",
+        adjudication_status="adjudicated_by_third_reviewer",
+        gold_label="direct_causal",
+        predicted_label="direct_causal",
+        dataset_type="real_adjudicated",
+        confidence=0.9,
+        full_text_available=True,
+        analysis_scope="full_text",
+    )
+    reviewer_adjudication = {
+        "adjudicated": [{
+            "case_id": "case-third-review",
+            "reviewer_count": 3,
+            "reviewer_qualification_recorded": True,
+            "reviewer_independence_attested": True,
+            "conflict_of_interest_declared": True,
+        }],
+        "reviewer_agreement": {
+            "paired_case_count": 1,
+            "observed_agreement": 0.5,
+            "cohen_kappa": 0.0,
+        },
+    }
+    result = evaluate_adjudicated_cases(
+        [case],
+        split_manifest={"assignments": {"10.1000/a": "test"}},
+        reviewer_adjudication=reviewer_adjudication,
+        evidence_records=[evidence],
+    )
+    assert result["case_count"] == 1
+    assert result["dataset_type"] == "real_adjudicated"
+    assert result["scientific_acceptance_eligible"] is True

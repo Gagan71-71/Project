@@ -508,3 +508,13 @@ The observed Python 3.13 failures confirm the intended guardrail: a Gatekeeper s
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — scientific dataset and benchmark security controls
+
+- Reviewer packets exclude model predictions, model confidence and system identity to reduce evaluation leakage.
+- Split manifests bind canonical DOI assignments, exact case IDs and evidence-source SHA-256; post-freeze changes are rejected.
+- Exact quote, DOI, source hash, page, section and offsets are validated before packet export.
+- Reviewer identifiers should be pseudonymous; contact details, credentials and confidential PDFs must remain in access-controlled storage, not the public repository.
+- Qualification, independence and COI fields are attestations only; the research owner must verify them independently.
+- Benchmark egress now uses a tag-scoped ephemeral Tailscale OAuth identity and authenticated provider preflight in PR #85; secrets remain repository-managed and are not committed.
+- Model configuration and prompt contents are hashed, not copied into the public evaluation output; secrets must not be placed in those files. Reproducibility metadata stores only identifiers, hashes and non-secret run parameters.

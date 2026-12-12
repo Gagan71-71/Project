@@ -232,3 +232,13 @@ A later Python 3.13 regression run found two test-fixture failures: hedged/negat
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — independent scientific dataset requirements
+
+- Freeze DOI-grouped train/development/test assignments before model evaluation; preserve a content-addressed manifest binding case IDs, canonical DOI mapping and the source-evidence file hash.
+- Export blinded test packets containing only the claim and source context; exclude model labels, model confidence and system identity.
+- Require two distinct primary reviewers per test case, explicit qualification basis, independence and COI disclosure attestations, rationale and confidence.
+- Require a distinct third reviewer only for disagreements; retain unresolved and unreviewed cases and block scientific acceptance until every test case is resolved.
+- Validate exact DOI, quotation, source SHA-256, page, section and character offsets before packet export and evaluation.
+- Reviewer attestations are not external credential verification. Real cases and labels must be supplied by independent humans; synthetic fixtures remain engineering tests only.
+- Record model ID, model-configuration SHA-256, exact prompt SHA-256, code revision, software versions, run timestamp and random seed in a content-addressed reproducibility manifest; never store prompt secrets or raw credentials.

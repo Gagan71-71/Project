@@ -363,3 +363,14 @@ Test complete boolean flag payloads for hedged, negated and reverse-direction Ga
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — scientific adjudication dataset tests
+
+- Verify frozen split manifest integrity, canonical DOI mapping, case membership, evidence-file SHA-256 and no DOI leakage.
+- Verify blind packet redaction of predicted labels, confidence and system identity.
+- Verify exact DOI/quote/hash/page/section/offset checks before packet export.
+- Verify two distinct primary reviewers, explicit qualifications, independence, COI declaration, rationale and confidence.
+- Verify duplicate reviewer submissions are rejected and third reviewers are distinct and used only for disagreements.
+- Verify third-reviewer-resolved cases contribute to metrics; unresolved and unreviewed test cases block acceptance.
+- Run the full Python 3.11/3.12/3.13, focused causal, Streamlit, Chromium, static/security and package matrix on the exact final commit.
+- Verify model/config/prompt hashes, software version, code revision, random seed and model-run timestamp are retained in the content-addressed reproducibility manifest without storing prompt/config contents.
