@@ -54,7 +54,7 @@ def test_boolean_offsets_rejected_as_integer():
 
 
 def test_path_requires_connected_hops_and_reviewed_spans():
-    evidence = {"e1": _source(), "e2": _source(attributed_claim_ids=["claim-c"])}
+    evidence = {"e1": _source(), "e2": _source(attributed_claim_ids=["claim-c"], reviewed_relationship="contextualizes")}
     claims = {"claim-a": {}, "claim-b": {}, "claim-c": {}}
     path = {"start_claim_id": "claim-a", "end_claim_id": "claim-c", "steps": [
         {"from_claim_id": "claim-a", "to_claim_id": "claim-b", "evidence_id": "e1", "relationship": "supports"},
@@ -103,7 +103,7 @@ def test_synthesis_rejects_population_swap():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"population": "children"}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch"
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
 
 
 def test_synthesis_rejects_causal_upgrade_from_association():
@@ -117,21 +117,21 @@ def test_synthesis_rejects_reversed_direction():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"direction": "b_to_a"}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch"
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
 
 
 def test_synthesis_rejects_polarity_flip():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"polarity": "negative"}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch"
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
 
 
 def test_synthesis_rejects_numeric_drift():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"effect_value": 1.2}
     }, {"e1": _source()})
-    assert result["reason"] == "semantic_field_mismatch"
+    assert result["reason"] == "semantic_field_mismatch_or_source_disagreement"
 
 
 def test_synthesis_rejects_missing_reviewed_annotation():
@@ -140,7 +140,7 @@ def test_synthesis_rejects_missing_reviewed_annotation():
     result = validate_synthesis_assertion({
         "evidence_ids": ["e1"], "semantic_facts": {"population": "adults"}
     }, {"e1": source})
-    assert result["reason"] == "source_field_unannotated"
+    assert result["reason"] == "source_field_unannotated_or_incomplete"
 
 
 def test_synthesis_rejects_unknown_evidence():
