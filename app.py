@@ -21,6 +21,8 @@ from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, e
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
 from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal, align_study_contexts)
+from sycophancy_search.evidence_integrity_profile import build_evidence_integrity_profile, summarize_sample_size_distribution
+from sycophancy_search.dataset_provenance import build_dataset_provenance_manifest, verify_dataset_provenance_manifest
 from sycophancy_search.causal_ingestion import SYSTEM_PROMPT as CAUSAL_EXTRACTION_PROMPT, GATEKEEPER_SYSTEM_PROMPT
 from sycophancy_search.citation_graph import build_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
@@ -323,6 +325,12 @@ if page=="New Research":
                             st.caption(f"Page {page_number} · {table.get('row_count')} rows · {table.get('column_count')} columns")
                             st.dataframe(table.get("rows", []), use_container_width=True, hide_index=True)
                 st.caption("Page-level evidence chunks are prepared for scientific evidence analysis.")
+                uploaded_pdf_doi = st.text_input(
+                    "Paper DOI (required for causal-review eligibility)",
+                    key=f"causal_pdf_doi_{str(extracted.get('file_sha256') or 'upload')[:24]}",
+                    help=("Enter the DOI identifying this uploaded paper. This is uploader-supplied metadata, "
+                          "not external DOI verification; independent reviewers must confirm it matches the PDF."),
+                )
 
                 # Causal extraction is a separate, provenance-checked pass. It never
                 # upgrades a paper to causal proof and persists only accepted, quoted claims.
@@ -338,6 +346,11 @@ if page=="New Research":
                         causal_result = adjudicate_causal_propositions(
                             causal_client, causal_result, extracted.get("pages", []), paper_id=causal_paper_id
                         )
+                        # Bind every extracted claim to the DOI supplied for this PDF.
+                        # The DOI remains uploader-supplied and must be independently checked by reviewers.
+                        for causal_claim in causal_result.get("causal_propositions", []):
+                            if isinstance(causal_claim, dict):
+                                causal_claim["doi"] = uploaded_pdf_doi.strip()
                         st.session_state["causal_ingestion_result"] = causal_result
                         st.session_state["causal_ingestion_source_sha256"] = extracted.get("file_sha256")
                     except Exception as exc:
@@ -364,6 +377,8 @@ if page=="New Research":
                                 **page,
                                 "evidence_id": page.get("evidence_id") or page.get("chunk_id") or derived_id,
                                 "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
+                                "section": page.get("section") or "unknown",
+                                "doi": uploaded_pdf_doi.strip(),
                             })
                     full_text_available = (
                         len(assurance_pages) == int(extracted.get("page_count") or 0)
@@ -949,6 +964,127 @@ elif page=="Scientific Assurance":
                                    source_refs=[x.get("identity") for x in manifest.get("source_documents", [])])
                 st.success("Manifest saved as a project artifact.")
 
+    with st.expander("2. Dataset source and transformation provenance", expanded=True):
+        hierarchical_result = st.session_state.get("hierarchical_result") or {}
+        hierarchical_bytes = st.session_state.get("hierarchical_upload_bytes") or []
+        mapped_documents = hierarchical_result.get("documents", [])
+        st.caption("Build a dataset-level lineage manifest from the multi-PDF collection already extracted in this session. Original source retrieval time and licensing remain unknown unless independently supplied; the app records upload/ingestion time separately.")
+        if not mapped_documents or len(mapped_documents) != len(hierarchical_bytes):
+            st.info("Analyse a multi-PDF collection in the document collection workflow first. Its uploaded bytes and page-level extraction results will appear here.")
+        else:
+            st.write(f"Current collection: {len(mapped_documents)} source PDFs.")
+            if st.button("Build dataset provenance manifest", key="build_dataset_provenance"):
+                try:
+                    from datetime import datetime, timezone
+                    ingested_at = datetime.now(timezone.utc).isoformat()
+                    sources = []
+                    records = []
+                    total_pages = 0
+                    for index, (doc, raw_bytes) in enumerate(zip(mapped_documents, hierarchical_bytes)):
+                        source_hash = hashlib.sha256(raw_bytes).hexdigest()
+                        source_id = "upload-" + source_hash
+                        sources.append({
+                            "source_id": source_id,
+                            "origin_type": "user_upload",
+                            "source_uri": None,
+                            "retrieved_at": None,
+                            "source_time_status": "unknown",
+                            "ingested_at": ingested_at,
+                            "retrieval_method": "streamlit_user_upload",
+                            "provider": "user_supplied",
+                            "file_name": str(doc.get("file_name") or f"uploaded-{index + 1}.pdf"),
+                            "media_type": "application/pdf",
+                            "sha256": source_hash,
+                            "byte_size": len(raw_bytes),
+                            "license_status": "not_assessed",
+                            "access_scope": "user_uploaded_for_analysis",
+                        })
+                        pages = doc.get("pages", [])
+                        total_pages += len(pages)
+                        for page in pages:
+                            page_text = str(page.get("text") or "")
+                            if not page_text:
+                                continue
+                            page_hash = hashlib.sha256(page_text.encode("utf-8")).hexdigest()
+                            page_number = page.get("page")
+                            records.append({
+                                "record_id": f"{source_hash}:page:{page_number}",
+                                "source_id": source_id,
+                                "source_locator": f"pdf_page:{page_number}",
+                                "source_record_sha256": page_hash,
+                                "record_sha256": page_hash,
+                                "transformation_event_ids": ["pdf-extraction"],
+                            })
+                    dataset_payload = {
+                        "sources": [{"source_id": row["source_id"], "sha256": row["sha256"]} for row in sources],
+                        "records": records,
+                    }
+                    dataset_hash = hashlib.sha256(json.dumps(
+                        dataset_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                    ).encode("utf-8")).hexdigest()
+                    parameters = {
+                        "workflow": "hierarchical_multi_pdf_extraction",
+                        "ocr_requested": bool(st.session_state.get("hierarchical_ocr", False)),
+                        "page_record_policy": "nonempty_extracted_page_text",
+                    }
+                    parameters_hash = hashlib.sha256(json.dumps(
+                        parameters, sort_keys=True, separators=(",", ":")
+                    ).encode("utf-8")).hexdigest()
+                    event = {
+                        "event_id": "pdf-extraction",
+                        "operation": "extract_pdf_pages_and_build_evidence_records",
+                        "executed_at": ingested_at,
+                        "code_revision": os.environ.get("GITHUB_SHA") or "not_recorded",
+                        "input_sha256": [row["sha256"] for row in sources],
+                        "output_sha256": dataset_hash,
+                        "parameters_sha256": parameters_hash,
+                        "records_in": total_pages,
+                        "records_out": len(records),
+                        "records_excluded": max(total_pages - len(records), 0),
+                    }
+                    dataset_manifest = build_dataset_provenance_manifest(
+                        dataset_id="pdf-corpus-" + dataset_hash[:16],
+                        dataset_name="Uploaded multi-PDF research corpus",
+                        sources=sources,
+                        transformations=[event],
+                        records=records,
+                        final_dataset_sha256=dataset_hash,
+                        created_at=ingested_at,
+                        metadata={"research_question": st.session_state.get("hierarchical_query") or "",
+                                  "extraction_warnings": [
+                                      warning for doc in mapped_documents
+                                      for warning in (doc.get("extraction_warnings") or [])
+                                  ]},
+                    )
+                    st.session_state["dataset_provenance_manifest"] = dataset_manifest
+                except Exception as exc:
+                    st.error(f"Dataset provenance manifest failed: {type(exc).__name__}: {exc}")
+            dataset_manifest = st.session_state.get("dataset_provenance_manifest")
+            if dataset_manifest:
+                verification = verify_dataset_provenance_manifest(dataset_manifest)
+                st.metric("Dataset manifest SHA-256", dataset_manifest["manifest_sha256"])
+                st.caption("Manifest integrity: " + ("valid" if verification["valid"] else "invalid"))
+                st.json({"sources": verification.get("source_count"),
+                         "transformations": verification.get("transformation_count"),
+                         "page_records": verification.get("record_count"),
+                         "final_dataset_sha256": dataset_manifest["final_dataset_sha256"],
+                         "limitations": dataset_manifest["limitations"]})
+                st.download_button(
+                    "Download dataset provenance manifest",
+                    json.dumps(dataset_manifest, ensure_ascii=False, indent=2),
+                    file_name="formidable-dataset-provenance.json",
+                    mime="application/json",
+                )
+                dataset_pid = project_picker("Save dataset manifest to project")
+                if st.button("Persist dataset manifest in project", key="persist_dataset_provenance",
+                             disabled=not dataset_pid or not verification["valid"]):
+                    STORE.add_artifact(
+                        dataset_pid, "dataset_provenance_manifest",
+                        "Dataset source and transformation provenance", dataset_manifest,
+                        source_refs=[source["sha256"] for source in dataset_manifest["sources"]],
+                    )
+                    st.success("Dataset provenance manifest saved to the selected project.")
+
     with st.expander("2. DOI-held-out dataset split", expanded=False):
         st.caption("All records sharing a DOI are assigned to the same split. Records without DOI are excluded from this DOI-held-out evaluation.")
         split_json = st.text_area("Paper records as JSON", key="assurance_split_records",
@@ -995,6 +1131,40 @@ elif page=="Scientific Assurance":
                 st.json(adjudication["unresolved"])
             st.download_button("Download adjudication record", json.dumps(adjudication, indent=2),
                                file_name="independent-review-adjudication.json", mime="application/json")
+
+    with st.expander("5. Evidence integrity profile (non-scalar diagnostics)", expanded=False):
+        st.caption("Describe study design, sample-size context, effect precision, bibliometric context and post-publication status separately. No universal study-quality score is calculated.")
+        profile_json = st.text_area("Study record as JSON", key="assurance_evidence_profile",
+            placeholder='{"doi":"10.1000/example","study_design":"randomized_trial","sample_size_total":500,"sample_size_analysed":470,"effective_sample_size":470,"effect_estimate":0.72,"confidence_interval_lower":0.61,"confidence_interval_upper":0.85,"p_value":0.021,"h_index":42,"fwci":1.4,"retraction_status":"unknown"}', height=130)
+        if st.button("Build evidence integrity profile", key="build_evidence_profile", disabled=not profile_json.strip()):
+            try:
+                profile_record = json.loads(profile_json)
+                st.session_state["assurance_evidence_profile_result"] = build_evidence_integrity_profile(profile_record)
+            except Exception as exc:
+                st.error(f"Evidence profile failed: {type(exc).__name__}: {exc}")
+        profile_result = st.session_state.get("assurance_evidence_profile_result")
+        if profile_result:
+            if not profile_result.get("valid"):
+                st.error("Invalid study record; correct the reported fields before appraisal.")
+            else:
+                st.write("Profile status:", profile_result["status"])
+                st.write("Recommended appraisal framework:", profile_result["recommended_appraisal_framework"] or "Manual selection required")
+                st.json(profile_result)
+                st.download_button("Download evidence integrity profile", json.dumps(profile_result, indent=2),
+                    file_name="evidence-integrity-profile.json", mime="application/json")
+        distribution_json = st.text_area("Corpus sample-size records as JSON (optional)", key="assurance_sample_distribution",
+            placeholder='[{"sample_size_analysed":120},{"sample_size_analysed":850},{"sample_size_analysed":4300}]', height=80)
+        if st.button("Summarize sample-size distribution", key="summarize_sample_distribution", disabled=not distribution_json.strip()):
+            try:
+                distribution_records = json.loads(distribution_json)
+                if not isinstance(distribution_records, list):
+                    raise ValueError("Input must be a JSON array.")
+                st.session_state["assurance_sample_distribution_result"] = summarize_sample_size_distribution(distribution_records)
+            except Exception as exc:
+                st.error(f"Sample-size summary failed: {type(exc).__name__}: {exc}")
+        distribution_result = st.session_state.get("assurance_sample_distribution_result")
+        if distribution_result:
+            st.json(distribution_result)
 
     with st.expander("5. Validate a domain-specific study appraisal", expanded=False):
         st.caption("Record design-specific, evidence-backed domain judgements. This validator deliberately does not calculate a universal study-quality score.")

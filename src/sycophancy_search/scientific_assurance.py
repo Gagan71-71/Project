@@ -182,12 +182,17 @@ def validate_claim_provenance(
     if not source:
         return {"valid": False, "reason": "unknown_evidence_id", "evidence_id": evidence_id}
     claim_doi = _canonical_doi(claim.get("doi"))
-    if claim_doi:
-        source_doi = _canonical_doi(source.get("doi"))
-        if not source_doi:
-            return {"valid": False, "reason": "source_doi_missing", "evidence_id": evidence_id}
-        if source_doi != claim_doi:
-            return {"valid": False, "reason": "source_doi_mismatch", "evidence_id": evidence_id}
+    source_doi = _canonical_doi(source.get("doi"))
+    if not claim_doi:
+        return {"valid": False, "reason": "claim_doi_missing", "evidence_id": evidence_id}
+    if not _valid_doi(claim_doi):
+        return {"valid": False, "reason": "claim_doi_invalid", "evidence_id": evidence_id}
+    if not source_doi:
+        return {"valid": False, "reason": "source_doi_missing", "evidence_id": evidence_id}
+    if not _valid_doi(source_doi):
+        return {"valid": False, "reason": "source_doi_invalid", "evidence_id": evidence_id}
+    if source_doi != claim_doi:
+        return {"valid": False, "reason": "source_doi_mismatch", "evidence_id": evidence_id}
     quote = claim.get("exact_quote")
     source_text = str(source.get("text") or source.get("passage") or "")
     if not isinstance(quote, str) or not quote.strip() or quote not in source_text:
@@ -200,16 +205,36 @@ def validate_claim_provenance(
         return {"valid": False, "reason": "claim_source_hash_missing_or_malformed", "evidence_id": evidence_id}
     if claim_hash != expected_hash:
         return {"valid": False, "reason": "source_hash_mismatch", "evidence_id": evidence_id}
-    start = source_text.find(quote)
-    if claim.get("char_start") is not None and claim.get("char_start") != start:
-        return {"valid": False, "reason": "character_start_mismatch", "evidence_id": evidence_id}
-    if claim.get("char_end") is not None and claim.get("char_end") != start + len(quote):
-        return {"valid": False, "reason": "character_end_mismatch", "evidence_id": evidence_id}
-    page = source.get("page")
-    if claim.get("page") is not None and page is not None and claim.get("page") != page:
-        return {"valid": False, "reason": "page_locator_mismatch", "evidence_id": evidence_id}
     scope = str(analysis_scope or "").casefold()
-    is_abstract = scope in {"abstract", "abstract_only", "abstract-only"} or str(source.get("section") or "").casefold() == "abstract"
+    is_abstract = scope in {"abstract", "abstract_only", "abstract-only"}
+    page = source.get("page")
+    section = str(source.get("section") or "").strip()
+    if not is_abstract:
+        if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+            return {"valid": False, "reason": "source_page_missing_or_invalid", "evidence_id": evidence_id}
+        if isinstance(claim.get("page"), bool) or not isinstance(claim.get("page"), int):
+            return {"valid": False, "reason": "claim_page_missing_or_invalid", "evidence_id": evidence_id}
+        if claim.get("page") != page:
+            return {"valid": False, "reason": "page_locator_mismatch", "evidence_id": evidence_id}
+        claim_section = str(claim.get("section") or "").strip()
+        if not section or section.casefold() == "unknown" or not claim_section or claim_section.casefold() == "unknown":
+            return {"valid": False, "reason": "section_locator_missing", "evidence_id": evidence_id}
+        if claim_section.casefold() != section.casefold():
+            return {"valid": False, "reason": "section_locator_mismatch", "evidence_id": evidence_id}
+        start, end = claim.get("char_start"), claim.get("char_end")
+        if (isinstance(start, bool) or not isinstance(start, int) or start < 0
+                or isinstance(end, bool) or not isinstance(end, int) or end <= start):
+            return {"valid": False, "reason": "character_offsets_missing_or_invalid", "evidence_id": evidence_id}
+        if source_text[start:end] != quote:
+            return {"valid": False, "reason": "character_span_mismatch", "evidence_id": evidence_id}
+    else:
+        start = source_text.find(quote)
+        if claim.get("char_start") is not None and claim.get("char_start") != start:
+            return {"valid": False, "reason": "character_start_mismatch", "evidence_id": evidence_id}
+        if claim.get("char_end") is not None and claim.get("char_end") != start + len(quote):
+            return {"valid": False, "reason": "character_end_mismatch", "evidence_id": evidence_id}
+        if section and section.casefold() != "abstract":
+            return {"valid": False, "reason": "abstract_section_identity_mismatch", "evidence_id": evidence_id}
     if is_abstract:
         return {"valid": True, "reason": "quote_valid_abstract_source", "evidence_id": evidence_id,
                 "full_text_available": bool(full_text_available),

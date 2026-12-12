@@ -209,3 +209,30 @@ The evaluator now validates each benchmark case's evidence ID, exact quote, SHA-
 ## Source identity gate — 2026-12-11
 
 For each DOI-held-out real-paper benchmark case, every supplied source passage must carry the same canonical DOI as the case. Evidence IDs, exact quotations, source SHA-256 and page locators are checked against the passage record. A valid quotation or hash from a different paper is a provenance failure. Reviewer agreement and complete probability-like confidence coverage are required before scientific acceptance eligibility is reported.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening
+
+Uploaded-PDF eligibility requires valid, matching DOI identity on claim and source evidence, exact quote and source SHA-256, a matching positive page number, matching non-unknown section, and exact character offsets that slice to the quote. Missing or inconsistent provenance abstains. The uploaded-PDF UI's DOI is uploader-supplied metadata, not external verification; independent reviewers must confirm document identity. Abstract-only analysis remains separately scoped and does not imply page/offset or full-text review. New regressions cover missing/malformed/mismatched DOI, page, section and offsets. Exact-head CI is pending; no pass is claimed.
+
+
+## Evidence Integrity appraisal benchmark extension — 2026-12-11
+
+Do not use the supplied universal weighted score as a target label: the uploaded synthetic benchmark constructs ground_truth_quality from nearly the same inputs as evidence_weight (observed Spearman 0.9964378851 on the uploaded CSV), so the high correlation is circular. H-index/FWCI, sample size and a single p-value must not be treated as claim-level validity weights. Add independent reviewer labels by study design and preserve framework-specific risk-of-bias domains. Synthetic test families must independently vary design, sample size, attrition, events, clustering/effective N, effect estimates/CI, missingness, preregistration, selective reporting and verified post-publication status. Split by DOI and cohort; never split passages from the same work across folds. Synthetic cases test code invariants only; scientific accuracy requires a frozen, real-paper, independently adjudicated gold set.
+
+The new Evidence Integrity Profile is a deterministic descriptive layer. It returns no universal quality score or evidence weight. It flags malformed records, preserves separate sample-size and effect-precision fields, treats H-index/FWCI as bibliometric context, treats p-value threshold proximity as a review cue rather than p-hacking proof, and requires a source to mark a retraction as verified. It does not replace RoB 2, ROBINS-I, QUADAS-2, PROBAST, AMSTAR 2 or ROBIS appraisal workflows.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+The profile now keeps events and cluster count separate from total/analysed/effective sample size, flags attrition/exclusions without a universal cutoff, and maps relevant observational exposure studies to ROBINS-E. Post-publication status requires a DOI-matched source and timestamp for a complete input attestation; the attestation is explicitly not independent verification and does not automatically exclude the paper. Regression suite: 15 local passes including 100 synthetic records; no scientific accuracy claim.
+
+
+## Appraisal framework and bibliometric interpretation — 2026-12-11
+
+Tool selection is design- and question-specific: RoB 2 is result-specific for randomized trials and has a cluster-randomized variant; ROBINS-I is for non-randomized interventions; ROBINS-E is for non-randomized exposures; QUADAS-2 for diagnostic accuracy; PROBAST for prediction models. AMSTAR 2 (methodological quality) and ROBIS (risk of bias) are complementary, not interchangeable, for systematic reviews. Record the exact tool version/date; ROBINS-I v2 guidance has been revised and remains subject to change. H-index is author-career context, not study validity. FWCI is normalized citation attention, not internal validity, and should be interpreted cautiously for an individual paper or small set because outliers can dominate. Updated local software suite: 16 passing tests, including 100 synthetic records; no scientific accuracy claim.
+
+
+## Question-specific appraisal routing — 2026-12-11
+
+ROBINS-E is recommended only for follow-up cohort studies evaluating exposure effects. For a cohort study, require explicit question_type: exposure_effect selects the ROBINS-E follow-up cohort variant; intervention_effect selects ROBINS-I; absent/other question type abstains from automatic framework selection. Do not automatically assign ROBINS-E to case-control studies; manual tool selection is required because the case-control variant is not assumed available. This is only a framework recommendation, not a completed signalling-question appraisal. Local profile suite: 18 passing tests, including 100 adversarial synthetic records; no scientific accuracy claim.
