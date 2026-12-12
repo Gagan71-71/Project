@@ -487,3 +487,4 @@ Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper 
 - Added reviewer and adjudication templates plus operating instructions.
 - Prior code head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 tests, 28 skipped and 33 subtests; Python 3.13 and Chromium were cancelled after a subsequent commit. The later DOI-to-case mapping integrity change is on code head 42d3eb9a3f9a57f710543b1234cbb33989d938ce; a fresh full exact-head matrix is required. Do not mark release green yet.
 - Real DOI cases, reviewer identities/qualifications, COI verification and human labels remain outstanding external inputs.
+- Reproducibility manifest now binds model ID/config hash, exact prompt hash, software/package version, code revision, random seed and model-run timestamp; only hashes, not prompt/config contents, are written to output.
