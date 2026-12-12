@@ -240,7 +240,10 @@ def verify_dataset_provenance_manifest(manifest: Any) -> dict[str, Any]:
     final_hash = manifest.get("final_dataset_sha256")
     if not isinstance(final_hash, str) or not _HASH.fullmatch(final_hash):
         errors.append("final_dataset_sha256_invalid")
-    elif transformations and final_hash != transformations[-1].get("output_sha256"):
+    elif transformations and (
+        not isinstance(transformations[-1], dict)
+        or final_hash != transformations[-1].get("output_sha256")
+    ):
         errors.append("final_dataset_hash_not_last_transformation_output")
     elif not transformations and final_hash not in source_hashes:
         errors.append("final_dataset_hash_not_in_source_snapshots")
