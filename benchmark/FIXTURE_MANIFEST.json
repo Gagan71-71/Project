@@ -53,13 +53,13 @@
     "data/gold_labels.csv": "2894f883433e0e60d0d2c64fda2fc7c7374abf444ca20a62d3a2b44d71c8d2a0",
     "data/seed_papers.csv": "d93a4ae8fb9c128ca6dd23f22925bb77d1e37b05b8266d98abb0ad27a9874a0f",
     "data/system_results_example.csv": "b8193a05db2f4541d1cafcd32abba67c0cdec68e49ee41c79fc540d6e81b99eb",
-    "benchmark/prepare_scientific_adjudication_dataset.py": "b1765ef130ad40fbb3fd2e18b46158745f6b15f2d49c82d8264a23b5ac0dbe1d",
-    "benchmark/scientific_assurance_dataset/README.md": "e4375dd2e7b83241e4818ef7096d8b7d95bc475f02e069a40c51cb7472450112",
+    "benchmark/prepare_scientific_adjudication_dataset.py": "d29425e7cb2005038615b5935acd45ab61f61df67652f63dc33ee6d0461a53f1",
+    "benchmark/scientific_assurance_dataset/README.md": "2bd95f3a4dccd51bbe99481b58f94b1695c153ddeb055d958e0c1bb07407fe19",
     "benchmark/scientific_assurance_dataset/reviews.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
     "benchmark/scientific_assurance_dataset/adjudications.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a"
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Harden independent adjudication workflow and reviewer templates",
-  "updated_at": "2026-12-12T05:33:00Z"
+  "update_reason": "Add model and prompt reproducibility hashes to adjudication dataset",
+  "updated_at": "2026-12-12T05:36:00Z"
 }
