@@ -241,3 +241,4 @@ A later Python 3.13 regression run found two test-fixture failures: hedged/negat
 - Require a distinct third reviewer only for disagreements; retain unresolved and unreviewed cases and block scientific acceptance until every test case is resolved.
 - Validate exact DOI, quotation, source SHA-256, page, section and character offsets before packet export and evaluation.
 - Reviewer attestations are not external credential verification. Real cases and labels must be supplied by independent humans; synthetic fixtures remain engineering tests only.
+- Record model ID, model-configuration SHA-256, exact prompt SHA-256, code revision, software versions, run timestamp and random seed in a content-addressed reproducibility manifest; never store prompt secrets or raw credentials.
