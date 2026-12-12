@@ -136,7 +136,21 @@ def verify_case_membership(cases: dict[str, dict[str, Any]], split: dict[str, An
     if split.get("case_count") != len(cases):
         return False
     digest = hashlib.sha256("\n".join(sorted(cases)).encode()).hexdigest()
-    return digest == split.get("case_id_set_sha256")
+    if digest != split.get("case_id_set_sha256"):
+        return False
+    frozen_dois = split.get("case_doi_map")
+    current_dois = {case_id: _canonical_doi(row.get("doi")) for case_id, row in cases.items()}
+    if not isinstance(frozen_dois, dict) or frozen_dois != current_dois:
+        return False
+    assignments = split.get("assignments", {})
+    split_case_ids = split.get("case_ids_by_split", {})
+    mapped = {
+        case_id: split_name
+        for split_name, case_ids in split_case_ids.items()
+        for case_id in case_ids
+    }
+    expected = {case_id: assignments.get(doi) for case_id, doi in frozen_dois.items()}
+    return mapped == expected and all(value in {"train", "development", "test"} for value in expected.values())
 
 
 def verify_evidence_snapshot(path: Path, split: dict[str, Any]) -> bool:
@@ -184,6 +198,10 @@ def freeze(args: argparse.Namespace) -> None:
     split.pop("records_by_split", None)
     split["frozen_at_utc"] = datetime.now(timezone.utc).isoformat()
     split["case_count"] = len(cases)
+    split["case_doi_map"] = {
+        str(row["case_id"]): _canonical_doi(row.get("doi"))
+        for row in cases
+    }
     split["evidence_input_sha256"] = hashlib.sha256(args.evidence.read_bytes()).hexdigest()
     split["case_id_set_sha256"] = hashlib.sha256(
         "\n".join(sorted(str(row["case_id"]) for row in cases)).encode()
