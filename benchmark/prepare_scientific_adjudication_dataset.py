@@ -93,6 +93,36 @@ def truth(value: Any) -> bool:
     return str(value or "").strip().lower() in {"true", "yes", "y", "1"}
 
 
+def validate_human_review_row(row: dict[str, str], *, label: str) -> dict[str, Any]:
+    reviewer_id = str(row.get("reviewer_id") or "").strip()
+    rationale = str(row.get("rationale") or "").strip()
+    if not reviewer_id or not rationale:
+        raise SystemExit(f"{label}: reviewer_id and rationale are required.")
+    try:
+        confidence = float(row.get("confidence_0_to_1", ""))
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"{label}: confidence_0_to_1 must be numeric.") from exc
+    if not 0.0 <= confidence <= 1.0:
+        raise SystemExit(f"{label}: confidence_0_to_1 must be in [0, 1].")
+    for field in ("qualified_expert", "independence_attested", "conflict_of_interest_declared"):
+        value = str(row.get(field) or "").strip().lower()
+        if value not in {"true", "false", "yes", "no", "y", "n", "1", "0"}:
+            raise SystemExit(f"{label}: {field} must be an explicit yes/no attestation.")
+    qualified = truth(row.get("qualified_expert"))
+    qualification_basis = str(row.get("qualification_basis") or "").strip()
+    if qualified and not qualification_basis:
+        raise SystemExit(f"{label}: qualification_basis is required when qualified_expert is true.")
+    return {
+        "reviewer_id": reviewer_id,
+        "label": str(row.get("label") or "").strip(),
+        "qualified_expert": qualified,
+        "independence_attested": truth(row.get("independence_attested")),
+        "conflict_of_interest_declared": truth(row.get("conflict_of_interest_declared")),
+        "confidence_0_to_1": confidence,
+        "rationale": rationale,
+    }
+
+
 def verify_split_manifest(split: dict[str, Any]) -> bool:
     supplied = split.get("manifest_sha256")
     if not supplied:
@@ -263,33 +293,51 @@ def evaluate(args: argparse.Namespace) -> None:
     for row in read_csv(args.reviews):
         if row.get("case_id") not in test_ids:
             continue
-        label = str(row.get("label") or "").strip()
+        validated = validate_human_review_row(row, label=f"Review {row.get('case_id')}")
+        label = validated["label"]
         if label not in LABELS:
             raise SystemExit(f"Invalid or missing reviewer label for case {row.get('case_id')}.")
         reviews.append({
             "case_id": row.get("case_id"),
-            "reviewer_id": row.get("reviewer_id"),
+            "reviewer_id": validated["reviewer_id"],
             "label": label,
-            "qualified_expert": truth(row.get("qualified_expert")),
-            "independence_attested": truth(row.get("independence_attested")),
-            "conflict_of_interest_declared": truth(row.get("conflict_of_interest_declared")),
+            "qualified_expert": validated["qualified_expert"],
+            "independence_attested": validated["independence_attested"],
+            "conflict_of_interest_declared": validated["conflict_of_interest_declared"],
         })
     adjudications: dict[str, Any] = {}
     if args.adjudications.is_file():
         for row in read_csv(args.adjudications):
             if row.get("case_id") not in test_ids:
                 continue
-            label = str(row.get("label") or "").strip()
+            validated = validate_human_review_row(row, label=f"Third-reviewer adjudication {row.get('case_id')}")
+            label = validated["label"]
             if label not in LABELS:
                 raise SystemExit(f"Invalid third-reviewer label for case {row.get('case_id')}.")
             if row["case_id"] in adjudications:
                 raise SystemExit(f"Duplicate third-reviewer adjudication for case {row['case_id']}.")
             adjudications[row["case_id"]] = {
-                "reviewer_id": row.get("reviewer_id"), "label": label,
-                "qualified_expert": truth(row.get("qualified_expert")),
-                "independence_attested": truth(row.get("independence_attested")),
-                "conflict_of_interest_declared": truth(row.get("conflict_of_interest_declared")),
+                "reviewer_id": validated["reviewer_id"], "label": label,
+                "qualified_expert": validated["qualified_expert"],
+                "independence_attested": validated["independence_attested"],
+                "conflict_of_interest_declared": validated["conflict_of_interest_declared"],
             }
+    primary_ids_by_case: dict[str, set[str]] = {}
+    primary_labels_by_case: dict[str, list[str]] = {}
+    for row in reviews:
+        primary_ids_by_case.setdefault(row["case_id"], set()).add(row["reviewer_id"])
+        primary_labels_by_case.setdefault(row["case_id"], []).append(row["label"])
+    for case_id, reviewer_ids in primary_ids_by_case.items():
+        if len(reviewer_ids) > 2:
+            raise SystemExit(f"Case {case_id}: exactly two primary reviewers are permitted.")
+    for case_id, adjudication in adjudications.items():
+        primary_ids = primary_ids_by_case.get(case_id, set())
+        if len(primary_ids) != 2:
+            raise SystemExit(f"Case {case_id}: third-reviewer adjudication requires two primary reviewers.")
+        if adjudication["reviewer_id"] in primary_ids:
+            raise SystemExit(f"Case {case_id}: third reviewer must be distinct from both primary reviewers.")
+        if len(set(primary_labels_by_case.get(case_id, []))) == 1:
+            raise SystemExit(f"Case {case_id}: third-reviewer adjudication is only permitted for a disagreement.")
     reviewer_result = adjudicate_reviewer_labels(reviews, adjudications=adjudications)
     gold_by_id = {row["case_id"]: row for row in reviewer_result["adjudicated"]}
     unresolved_ids = {str(row.get("case_id")) for row in reviewer_result.get("unresolved", [])}
