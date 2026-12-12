@@ -75,7 +75,7 @@ env:
   # Subject of the Tailscale trust credential (exact match, no wildcard), in
   # GitHub's immutable-ID format: repo:OWNER@OWNER_ID/REPO@REPO_ID:ref:<ref>. Runs
   # triggered from any other ref are refused by the OIDC pre-flight.
-  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
+  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12
 
 jobs:
   plan:
