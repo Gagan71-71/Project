@@ -386,7 +386,7 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 
 | ID | Gap / requirement | Classification | Status | Closure condition |
 |---|---|---|---|---|
-| G-21 | Runner must authenticate as a tag-scoped ephemeral CI node | Network security | Open (owner action) | Configure `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` for an OAuth client with `auth_keys` write scope and `tag:ci`; workflow enforces identity; identity check PASS |
+| G-21 | Runner must authenticate as a tag-scoped ephemeral CI node | Network security | Open (owner action) | Configure `TAILSCALE_OIDC_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` for a GitHub OIDC federated identity with `auth_keys` write scope and `tag:ci`; workflow enforces identity; identity check PASS |
 | G-22 | Squid exposure outside the tailnet | Network security | Not tested from CI | On the Mac, 3128 listens only on 100.115.174.34 (`lsof -nP -iTCP:3128 -sTCP:LISTEN`) |
 | G-23 | DNS rebinding through an allowlisted name resolving to a private address | Network security | Not tested | Controlled test name or Squid `dst` private-range denial confirmed for allowlisted domains |
 | G-24 | Semantic Scholar unauthenticated rate limit (429) removes one of three providers | External data coverage | Open | Add `SEMANTIC_SCHOLAR_API_KEY` secret; provider records > 0 per topic |
@@ -406,7 +406,7 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 
 ## 2026-12-12 — Formidable real-corpus release hardening
 
-- **G-21 — runner identity:** workflow now uses the Tailscale OAuth client inputs and explicitly requests `tags: tag:ci`; `TAILNET_IDENTITY_GATE: enforce` blocks any untagged identity. Owner must configure `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` for a client with `auth_keys` write scope and permission to create `tag:ci` nodes. No credential is committed.
+- **G-21 — runner identity:** workflow now uses the Tailscale OAuth client inputs and explicitly requests `tags: tag:ci`; `TAILNET_IDENTITY_GATE: enforce` blocks any untagged identity. Owner must configure `TAILSCALE_OIDC_CLIENT_ID` and `TAILSCALE_OIDC_AUDIENCE` for a GitHub OIDC federated identity with `auth_keys` write scope and permission to create `tag:ci` nodes. No long-lived Tailscale client secret is stored.
 - **Provider preflight:** every shard fails fast if `SEMANTIC_SCHOLAR_API_KEY` is absent, then validates an authenticated Semantic Scholar API request through Squid and requires HTTP 200 before retrieval. Credentials and proxy URL are never printed. This addresses known unauthenticated HTTP 429s without relaxing coverage thresholds.
 - **Benchmark host availability:** the existing per-topic proxy liveness guard remains blocking and returns `PROXY_UNREACHABLE`; the Mac must remain awake, online and running Squid throughout the study.
 - **G-22 — listener/public exposure:** still requires owner-side verification that Squid binds only to `100.115.174.34:3128` and is not exposed on LAN/public interfaces. CI inside the tailnet cannot prove public non-reachability.
