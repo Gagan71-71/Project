@@ -144,6 +144,9 @@ def verify_case_membership(cases: dict[str, dict[str, Any]], split: dict[str, An
         return False
     assignments = split.get("assignments", {})
     split_case_ids = split.get("case_ids_by_split", {})
+    flattened_ids = [case_id for case_ids in split_case_ids.values() for case_id in case_ids]
+    if len(flattened_ids) != len(cases) or len(set(flattened_ids)) != len(cases):
+        return False
     mapped = {
         case_id: split_name
         for split_name, case_ids in split_case_ids.items()
