@@ -250,3 +250,15 @@ The policy requires all Gatekeeper boolean flags before eligibility. Two tests s
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — scientific adjudication data flow
+
+The dataset workflow is a separate, deterministic pipeline:
+
+1. Candidate cases and exact source records are frozen by canonical DOI, case-ID set and evidence-file SHA-256.
+2. The frozen test subset is exported to a blind packet after deterministic source provenance validation. Prediction, confidence and system identity are omitted.
+3. Two independent reviewers submit labels and attestations. Disagreements route to a distinct third reviewer.
+4. The evaluator reconciles labels, reports agreement and unresolved cases, revalidates provenance and scores only frozen test DOI cases.
+5. Any missing test-case adjudication blocks scientific acceptance. Reviewer identity and credential verification remain an external governance responsibility.
+
+The CLI lives at benchmark/prepare_scientific_adjudication_dataset.py; templates and operating guidance live under benchmark/scientific_assurance_dataset/.
