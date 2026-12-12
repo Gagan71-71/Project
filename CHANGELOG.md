@@ -438,3 +438,4 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Added strict review intake, two-reviewer/third-reviewer rules, source provenance checks and complete test-case adjudication gate.
 - Included third-reviewer-resolved cases in scientific metrics.
 - Added empty reviewer/adjudication templates and operating documentation. No real cases or human labels were fabricated.
+- Added content-addressed model/prompt/config/software/code-revision/seed metadata to the scientific evaluation outputs.
