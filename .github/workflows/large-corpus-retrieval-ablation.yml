@@ -33,6 +33,7 @@ on:
   push:
     branches:
       - fix/tailscale-egress-proxy-benchmark-2026-12-11
+      - fix/formidable-real-corpus-release-gates-2026-12-12
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
@@ -61,11 +62,10 @@ env:
   # Keyed on the model set, not the benchmark file, so code edits do not force
   # ~2 GB of re-downloads through the home proxy. Bump on any model change.
   HF_CACHE_KEY: hf-models-v1-minilm-l6-bge-base-e5-base-msmarco-l6-bge-reranker-base
-  # TEMPORARY "warn": runs 48863585356 and 48864215563 showed the current
-  # TAILSCALE_AUTHKEY is not a tag:ci key (runner joins untagged and acts as
-  # the key owner). Squid allow/deny checks remain blocking. Set to "enforce"
-  # once the secret holds an ephemeral, pre-approved auth key tagged tag:ci.
-  TAILNET_IDENTITY_GATE: warn
+  # Fail closed: the runner must join as an ephemeral, pre-approved tag:ci
+  # node. A user-owned/untagged key is not an acceptable substitute because
+  # it bypasses the intended tag-scoped ACL boundary.
+  TAILNET_IDENTITY_GATE: enforce
 
 jobs:
   plan:
@@ -247,6 +247,19 @@ jobs:
 
       - name: Prepare results directory
         run: mkdir -p "$RESULTS_DIR"
+
+      # Require authenticated Semantic Scholar access before spending hours
+      # on a multi-shard retrieval run. The API key is never printed.
+      - name: Verify authenticated provider configuration
+        env:
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SEMANTIC_SCHOLAR_API_KEY:-}" ]]; then
+            echo "::error::SEMANTIC_SCHOLAR_API_KEY is required for the real-corpus benchmark. Configure the repository secret; do not lower the provider-coverage gate."
+            exit 1
+          fi
+          echo "Authenticated provider configuration present."
 
       # ---- 2. Join the tailnet.
       - name: Join the private Tailscale network
