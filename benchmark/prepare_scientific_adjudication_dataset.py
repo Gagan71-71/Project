@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib.metadata
 import json
 import secrets
 import sys
@@ -28,6 +29,7 @@ from sycophancy_search.scientific_assurance import (
     adjudicate_reviewer_labels,
     assign_doi_heldout_splits,
     evaluate_adjudicated_cases,
+    build_reproducibility_manifest,
     validate_claim_provenance,
     validate_doi_split_leakage,
     _canonical_doi,
@@ -389,6 +391,38 @@ def evaluate(args: argparse.Namespace) -> None:
         reviewer_adjudication=reviewer_result,
         evidence_records=evidence,
     )
+    model_config_sha256 = hashlib.sha256(args.model_config.read_bytes()).hexdigest()
+    prompt_text = args.prompt_file.read_text(encoding="utf-8")
+    prompt_sha256 = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
+    if not args.model_id.strip() or not args.research_question.strip():
+        raise SystemExit("model_id and research_question are required for reproducibility.")
+    if len(args.code_revision) < 40 or any(ch not in "0123456789abcdef" for ch in args.code_revision.lower()):
+        raise SystemExit("code_revision must be a full hexadecimal commit SHA.")
+    paper_by_doi = {}
+    for row in test_cases:
+        doi = _canonical_doi(row.get("doi"))
+        paper_by_doi.setdefault(doi, {"doi": doi, "title": row.get("paper_title", "")})
+    source_documents = [{
+        "doi": _canonical_doi(row.get("doi")),
+        "sha256": row.get("source_sha256") or row.get("document_sha256"),
+        "access_scope": "full_text" if row.get("page") else "unspecified",
+    } for row in evidence]
+    try:
+        package_version = importlib.metadata.version("sycophancy-ai-research-search")
+    except importlib.metadata.PackageNotFoundError:
+        package_version = "unknown"
+    reproducibility = build_reproducibility_manifest(
+        research_question=args.research_question,
+        papers=list(paper_by_doi.values()),
+        evidence_rows=evidence,
+        source_documents=source_documents,
+        model={"model_id": args.model_id, "config_sha256": model_config_sha256},
+        prompts={"evaluation_prompt": prompt_text},
+        parameters={"model_run_started_at": args.model_run_started_at, "evaluation_scope": "doi_heldout_test"},
+        software_versions={"python": sys.version.split()[0], "package": package_version},
+        code_revision=args.code_revision,
+        random_seed=args.random_seed,
+    )
     all_test_cases_adjudicated = len(scored_cases) == len(test_cases)
     result["all_test_cases_adjudicated"] = all_test_cases_adjudicated
     result["test_case_count"] = len(test_cases)
@@ -398,6 +432,7 @@ def evaluate(args: argparse.Namespace) -> None:
     write_json(args.output / "reviewer_adjudication.json", reviewer_result)
     write_jsonl(args.output / "heldout_adjudicated_cases.jsonl", scored_cases)
     write_json(args.output / "scientific_evaluation.json", result)
+    write_json(args.output / "reproducibility_manifest.json", reproducibility)
     write_json(args.output / "dataset_manifest.json", {
         "schema_version": "formidable-scientific-adjudication-dataset-v1",
         "dataset_type": "real_adjudicated",
@@ -405,6 +440,12 @@ def evaluate(args: argparse.Namespace) -> None:
         "test_doi_count": len({str(row.get("doi", "")).lower() for row in test_cases}),
         "split_manifest_sha256": split.get("manifest_sha256"),
         "model_run_started_at": args.model_run_started_at,
+        "model_id": args.model_id,
+        "model_config_sha256": model_config_sha256,
+        "prompt_sha256": prompt_sha256,
+        "code_revision": args.code_revision,
+        "random_seed": args.random_seed,
+        "reproducibility_manifest_sha256": reproducibility.get("manifest_sha256"),
         "review_input_sha256": hashlib.sha256(args.reviews.read_bytes()).hexdigest(),
         "case_input_sha256": hashlib.sha256(args.cases.read_bytes()).hexdigest(),
         "evidence_input_sha256": hashlib.sha256(args.evidence.read_bytes()).hexdigest(),
@@ -449,6 +490,15 @@ def main() -> None:
     p_eval.add_argument("--split-manifest", type=Path, required=True)
     p_eval.add_argument("--model-run-started-at", required=True,
                         help="ISO-8601 timestamp of the model run; must be later than split freeze")
+    p_eval.add_argument("--model-id", required=True)
+    p_eval.add_argument("--model-config", type=Path, required=True,
+                        help="Exact model configuration file; only its SHA-256 is recorded")
+    p_eval.add_argument("--prompt-file", type=Path, required=True,
+                        help="Exact evaluation prompt; only its SHA-256 is recorded")
+    p_eval.add_argument("--research-question", required=True)
+    p_eval.add_argument("--code-revision", required=True,
+                        help="Full hexadecimal Git commit SHA for the evaluated system")
+    p_eval.add_argument("--random-seed", type=int, required=True)
     p_eval.add_argument("--output", type=Path, required=True)
     p_eval.set_defaults(func=evaluate)
     args = parser.parse_args()
