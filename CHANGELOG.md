@@ -430,3 +430,11 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — scientific adjudication dataset workflow
+
+- Added DOI-held-out split freezing bound to case membership and evidence-source SHA-256.
+- Added blind reviewer packet export that omits system predictions and confidence.
+- Added strict review intake, two-reviewer/third-reviewer rules, source provenance checks and complete test-case adjudication gate.
+- Included third-reviewer-resolved cases in scientific metrics.
+- Added empty reviewer/adjudication templates and operating documentation. No real cases or human labels were fabricated.
