@@ -116,6 +116,9 @@ jobs:
     # Downloads every model once, through Squid, after the security gate, and
     # caches them so shards run offline with identical revisions.
     needs: plan
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -152,8 +155,8 @@ jobs:
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
           tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-models
           ping: ${{ env.MAC_TAILSCALE_IP }}
@@ -198,6 +201,9 @@ jobs:
 
   shard:
     needs: [plan, prepare-models]
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
@@ -268,8 +274,8 @@ jobs:
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
           tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-s${{ matrix.index }}
           ping: ${{ env.MAC_TAILSCALE_IP }}
