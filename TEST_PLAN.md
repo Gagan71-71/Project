@@ -373,3 +373,4 @@ Test complete boolean flag payloads for hedged, negated and reverse-direction Ga
 - Verify duplicate reviewer submissions are rejected and third reviewers are distinct and used only for disagreements.
 - Verify third-reviewer-resolved cases contribute to metrics; unresolved and unreviewed test cases block acceptance.
 - Run the full Python 3.11/3.12/3.13, focused causal, Streamlit, Chromium, static/security and package matrix on the exact final commit.
+- Verify model/config/prompt hashes, software version, code revision, random seed and model-run timestamp are retained in the content-addressed reproducibility manifest without storing prompt/config contents.
