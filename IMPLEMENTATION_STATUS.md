@@ -485,5 +485,5 @@ Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper 
 - Implemented in draft PR #86: freeze DOI split, export blinded packet, validate human review and third-reviewer adjudication, verify source snapshot and score held-out cases.
 - Added third-reviewer case inclusion to scientific metrics and complete test-case coverage as an acceptance gate.
 - Added reviewer and adjudication templates plus operating instructions.
-- Software QA on the previous exact head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17: Python 3.11 and 3.12 each passed 929 tests, 28 skipped and 33 subtests; full matrix was cancelled after a newer commit. Latest exact head is undergoing a fresh complete matrix. Do not mark release green yet.
+- Prior code head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 tests, 28 skipped and 33 subtests; Python 3.13 and Chromium were cancelled after a subsequent commit. The later DOI-to-case mapping integrity change is on code head 42d3eb9a3f9a57f710543b1234cbb33989d938ce; a fresh full exact-head matrix is required. Do not mark release green yet.
 - Real DOI cases, reviewer identities/qualifications, COI verification and human labels remain outstanding external inputs.
