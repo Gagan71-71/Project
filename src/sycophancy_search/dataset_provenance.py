@@ -148,10 +148,24 @@ def verify_dataset_provenance_manifest(manifest: Any) -> dict[str, Any]:
             errors.append(prefix + "_id_duplicate")
         else:
             source_ids.add(sid)
-        if not _valid_source_uri(source.get("source_uri")):
-            errors.append(prefix + "_source_uri_invalid_or_credential_bearing")
-        if not _timestamp(source.get("retrieved_at")):
-            errors.append(prefix + "_retrieved_at_invalid_or_timezone_missing")
+        origin_type = source.get("origin_type")
+        if origin_type not in {"remote_source", "user_upload", "local_file"}:
+            errors.append(prefix + "_origin_type_invalid")
+        source_uri = source.get("source_uri")
+        if origin_type == "remote_source":
+            if not _valid_source_uri(source_uri):
+                errors.append(prefix + "_source_uri_invalid_or_credential_bearing")
+            if not _timestamp(source.get("retrieved_at")):
+                errors.append(prefix + "_retrieved_at_invalid_or_timezone_missing")
+        else:
+            if source_uri is not None and not _valid_source_uri(source_uri):
+                errors.append(prefix + "_source_uri_invalid_or_credential_bearing")
+            if source.get("retrieved_at") is not None and not _timestamp(source.get("retrieved_at")):
+                errors.append(prefix + "_retrieved_at_invalid")
+            if source.get("retrieved_at") is None and source.get("source_time_status") != "unknown":
+                errors.append(prefix + "_source_time_status_must_be_unknown")
+        if not _timestamp(source.get("ingested_at")):
+            errors.append(prefix + "_ingested_at_invalid_or_timezone_missing")
         if not isinstance(source.get("retrieval_method"), str) or not source["retrieval_method"].strip():
             errors.append(prefix + "_retrieval_method_missing")
         if not isinstance(source.get("file_name"), str) or not source["file_name"].strip():
