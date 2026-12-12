@@ -56,7 +56,7 @@ workflow** (defaults: 100 topics, 100 records per provider per topic).
 |---|---|
 | Create a Tailscale OAuth client with the writable `auth_keys` scope, restricted to `tag:ci`. Store its ID in `TAILSCALE_OAUTH_CLIENT_ID` and secret in `TAILSCALE_OAUTH_CLIENT_SECRET` GitHub repository secrets. The workflow requests `tags: tag:ci`; the action creates an ephemeral node and logs it out after the run. The workflow hard-enforces `TAILNET_IDENTITY_GATE: enforce`. | Run 48863585356 showed the prior runner joined **untagged**, acting as the key owner rather than using the intended tag-scoped ACL. |
 | On the Mac: `sudo lsof -nP -iTCP:3128 -sTCP:LISTEN` should show only `100.115.174.34:3128` (not `*:3128`). | Squid must not be an open proxy on the LAN or the internet. This cannot be tested from inside the tailnet. |
-| Configure repository secret `SEMANTIC_SCHOLAR_API_KEY` with a valid provider key. The workflow now fails fast when it is absent; provider 429s remain visible and cannot be counted as complete coverage. | The prior full run recorded provider-side 429s and partial coverage. |
+| Configure repository secret `SEMANTIC_SCHOLAR_API_KEY` with a valid provider key. The workflow fails fast when it is absent and makes an authenticated Semantic Scholar API request through the restricted proxy; anything other than HTTP 200 stops before retrieval. Provider failures during the actual run remain visible and cannot be counted as complete coverage. | The prior full run recorded provider-side 429s and partial coverage. |
 | Keep the Mac awake, online in Tailscale and running Squid for the full run (`caffeinate -dimsu` in a terminal). | The full 100-topic run can take hours. |
 | Remove stale `gh-ci-*` machines in the Tailscale admin console if they appear. | Untagged, non-ephemeral keys can leave devices behind after runs. |
 
@@ -80,6 +80,6 @@ excludes zero.
 ## Release gate changes — 2026-12-12
 
 - The workflow now sets `TAILNET_IDENTITY_GATE: enforce`; untagged/user-owned auth keys stop the run before retrieval. This is intentionally fail-closed. Configure `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` using an OAuth client with `auth_keys` write scope and permission to create `tag:ci` nodes before expecting the smoke or full study to pass.
-- Each shard now verifies `SEMANTIC_SCHOLAR_API_KEY` is present before joining the tailnet or starting retrieval. The value is never printed. This prevents wasting multi-hour runs with a provider already known to rate-limit unauthenticated traffic.
+- Each shard verifies `SEMANTIC_SCHOLAR_API_KEY` is present before joining the tailnet, then performs an authenticated Semantic Scholar API request through Squid and requires HTTP 200 before retrieval. The key, proxy URL and response body are never printed. This prevents wasting multi-hour runs with missing/invalid credentials or a provider already rate-limiting unauthenticated traffic.
 - The benchmark still requires all shard-level provider-coverage gates and exact frozen-topic coverage. No coverage threshold is relaxed.
 - Owner-side checks remain mandatory: bind Squid only to `100.115.174.34:3128`, verify it is not publicly exposed, and perform a controlled DNS-rebinding test with a dedicated temporary hostname. CI cannot prove those host-side properties from inside the tailnet.
