@@ -26,7 +26,7 @@ One JSON object per claim-level case. Required fields:
 - `dataset_type`: `real_adjudicated` only for genuine source-grounded human-review cases.
 - `research_question`, `claim_text`: blinded reviewer context.
 - `predicted_label`: system prediction, not shown in the blind packet.
-- `confidence`: calibrated-probability-like model confidence in [0,1], with documented semantics.
+- `confidence`: calibrated-probability-like model confidence in [0,1], with documented semantics. The evaluation command also records model ID, model-config hash, exact prompt hash, code revision and random seed.
 - `evidence_id`, `exact_quote`, `source_sha256`, `page`, `section`, `char_start`, `char_end`.
 - `full_text_available`, `analysis_scope`.
 
@@ -72,6 +72,12 @@ python benchmark/prepare_scientific_adjudication_dataset.py evaluate \
   --adjudications data/scientific_assurance/adjudications.csv \
   --split-manifest data/scientific_assurance/doi_split_manifest.json \
   --model-run-started-at 2026-12-12T12:00:00Z \
+  --model-id YOUR_MODEL_ID \
+  --model-config configs/evaluation-model.yaml \
+  --prompt-file prompts/scientific-evaluation.txt \
+  --research-question "Causal claim classification on held-out DOI cases" \
+  --code-revision FULL_GIT_COMMIT_SHA \
+  --random-seed 20261212 \
   --output artifacts/scientific_assurance_evaluation
 ```
 
@@ -82,7 +88,8 @@ Replace the example timestamp with the recorded start time of the actual model r
 - `reviewer_adjudication.json`: reviewer agreement, resolved labels and unresolved disagreements.
 - `heldout_adjudicated_cases.jsonl`: test-only cases with adjudicated labels.
 - `scientific_evaluation.json`: per-class metrics, confusion matrix, false causal-upgrade rate, grounding and calibration.
-- `dataset_manifest.json`: input SHA-256 hashes and acceptance status.
+- `dataset_manifest.json`: input SHA-256 hashes, model/prompt/config hashes, code revision and acceptance status.
+- `reproducibility_manifest.json`: content-addressed model, prompt, software, paper and evidence provenance.
 
 Scientific acceptance eligibility remains false unless all existing gates pass: real-adjudicated test cases, frozen DOI test membership, two qualified independent reviewers with COI declarations, reviewer agreement, exact evidence provenance, and complete confidence values. This is still not external verification of credentials or proof of corpus-wide accuracy.
 
