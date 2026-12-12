@@ -87,3 +87,17 @@ def test_cached_revision_reads_hub_ref(tmp_path, monkeypatch):
     monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
     assert mod.cached_revision("org/name") == "a" * 40
     assert mod.cached_revision("org/missing") is None
+
+
+def test_proxy_reachable_detects_listening_and_closed_ports():
+    import socket
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    port = server.getsockname()[1]
+    try:
+        assert mod.proxy_reachable(f"http://127.0.0.1:{port}", attempts=1)
+    finally:
+        server.close()
+    assert not mod.proxy_reachable(f"http://127.0.0.1:{port}", attempts=1, timeout=1)
+    assert not mod.proxy_reachable("not-a-url", attempts=1)

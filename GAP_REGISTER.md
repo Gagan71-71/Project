@@ -395,3 +395,10 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 | G-27 | Blind sheet row order revealed which system surfaced records; label columns ambiguous; no scorer for adjudicated labels | Scientific validity | Closed in branch | Identity-neutral order, explicit two-reviewer + adjudicator columns, `score_large_corpus_adjudication.py` with condensed-list metrics and judged@k coverage |
 | G-28 | Other workflows reference actions by mutable tag; `cloud-engineering-agent.yml` passes an input the Codex action does not define | CI supply chain / correctness | Open | Pin to full SHAs; correct or remove the input |
 | G-29 | Sibling branch `fix/tailscale-egress-proxy-main-2026-12-11` still has the duplicate proxy env keys | CI correctness | Open | Apply the same one-spelling fix if that branch is kept |
+
+### 2026-12-12 update — full 100-topic run 48880445895
+
+- All 5 shards passed the egress gate and processed all 20 of their topics, but only 48/100 topics received provider records (10,600 raw records, 8,920 unique, 194 provider errors). Each shard correctly reported `INSUFFICIENT_PROVIDER_COVERAGE` (exit 2).
+- Cause: the proxy host went offline at about 22:30–22:45 UTC. From then on, every shard's topics took a constant ~326 s (request timeouts across OpenAlex, Crossref and Semantic Scholar at once). Smoke run 48886101756 then failed at the Tailscale join step because 100.115.174.34 did not answer ping at 22:45–22:49 UTC. This was a proxy-host outage, not a provider outage and not a Squid policy failure.
+- The merge job (run from commit e5befc3) labelled the merged result as awaiting adjudication despite shard coverage failures; fixed by c52c5bd (merge now refuses ineligible shards).
+- G-30 (new, addressed in branch): the benchmark now checks the proxy TCP endpoint before each topic and stops with `PROXY_UNREACHABLE`, so a host outage is not recorded as provider errors or spent as ~5 min of timeouts per topic. Closure: a full rerun with the Mac kept awake completes with ≥80% topic coverage in every shard.

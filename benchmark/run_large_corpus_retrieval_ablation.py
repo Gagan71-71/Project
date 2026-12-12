@@ -16,11 +16,13 @@ import platform
 import statistics
 import sys
 import re
+import socket
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -65,6 +67,29 @@ def read_topics(limit: int, offset: int = 0) -> list[dict[str, str]]:
     if offset < 0 or limit < 1 or offset + limit > len(rows):
         raise ValueError("Topic offset/limit must select a range inside the frozen 100-topic suite")
     return rows[offset:offset + limit]
+
+
+def proxy_reachable(proxy_url: str, attempts: int = 3, wait_seconds: float = 10.0,
+                    timeout: float = 5.0) -> bool:
+    """TCP check that the egress proxy still accepts connections.
+
+    Run 48880445895 lost the proxy host mid-run; every later topic then spent
+    ~326 s in provider timeouts that were logged as provider errors. Checking
+    the proxy first lets the run stop with an explicit PROXY_UNREACHABLE status
+    instead of mislabelling an infrastructure outage as provider failure.
+    """
+    parts = urlsplit(proxy_url)
+    if not parts.hostname:
+        return False
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    for attempt in range(attempts):
+        try:
+            with socket.create_connection((parts.hostname, port), timeout=timeout):
+                return True
+        except OSError:
+            if attempt + 1 < attempts:
+                time.sleep(wait_seconds)
+    return False
 
 
 def cached_revision(model_name: str) -> str | None:
@@ -242,7 +267,7 @@ def main() -> None:
     try:
         # Fail before model downloads or 300 futile provider calls if the operator
         # has not configured the repository's required public egress proxy.
-        configured_public_egress_proxy()
+        egress_proxy_url = configured_public_egress_proxy()
     except SecureEgressError as exc:
         report = {
             "experiment": "paired_real_corpus_retrieval_ablation_v1",
@@ -279,9 +304,17 @@ def main() -> None:
     raw_candidate_total = 0
     unique_candidate_total = 0
     provider_error_total = 0
+    proxy_unreachable_topic: str | None = None
+    topics_attempted = 0
 
     for topic_index, topic in enumerate(topics, 1):
         query = topic["query"]
+        if egress_proxy_url and not proxy_reachable(egress_proxy_url):
+            proxy_unreachable_topic = topic["topic_id"]
+            print(f"Egress proxy stopped accepting connections before {proxy_unreachable_topic}; "
+                  "stopping (status PROXY_UNREACHABLE). Remaining topics were not attempted.", flush=True)
+            break
+        topics_attempted += 1
         topic_started = time.perf_counter()
         print(f"[{topic_index}/{len(topics)}] {topic['topic_id']} {query}", flush=True)
         retrieval = run_search(
@@ -430,7 +463,9 @@ def main() -> None:
         "experiment": "paired_real_corpus_retrieval_ablation_v1",
         "run_id": run_id,
         "status": (
-            "AWAITING_BLIND_HUMAN_ADJUDICATION"
+            "PROXY_UNREACHABLE"
+            if proxy_unreachable_topic
+            else "AWAITING_BLIND_HUMAN_ADJUDICATION"
             if topics_with_candidates >= math.ceil(0.80 * len(topics))
             else "INSUFFICIENT_PROVIDER_COVERAGE"
             if topics_with_candidates > 0
@@ -442,6 +477,8 @@ def main() -> None:
         "topic_offset": args.topic_offset,
         "topic_ids": [topic["topic_id"] for topic in topics],
         "topics_with_candidates": topics_with_candidates,
+        "topics_attempted": topics_attempted,
+        "proxy_unreachable_before_topic": proxy_unreachable_topic,
         "provider_errors_total": provider_error_total,
         "egress_preflight": {"configured": True, "proxy_value_exposed": False},
         "providers": args.providers,
