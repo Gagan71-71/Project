@@ -285,6 +285,26 @@ jobs:
           IDENTITY_GATE: ${{ env.TAILNET_IDENTITY_GATE }}
         run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification.json"
 
+      # Validate the key through the same restricted proxy before retrieval.
+      # Capture only the HTTP status; never print the key, response body or proxy URL.
+      - name: Verify authenticated Semantic Scholar API access
+        timeout-minutes: 1
+        env:
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --proxy "$SYCO_PUBLIC_EGRESS_PROXY" \
+            --output /dev/null --write-out '%{http_code}' \
+            --header "x-api-key: $SEMANTIC_SCHOLAR_API_KEY" \
+            'https://api.semanticscholar.org/graph/v1/paper/search?query=machine%20learning&limit=1')"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Authenticated Semantic Scholar preflight returned HTTP ${status}; verify the key, provider availability and restricted proxy. Retrieval was not started."
+            exit 1
+          fi
+          echo "Authenticated Semantic Scholar API preflight passed."
+
       # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
       #         (the provider client ignores ambient proxy variables). Models
       #         load offline from the shared cache: identical revisions in
