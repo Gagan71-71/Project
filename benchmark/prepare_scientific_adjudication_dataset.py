@@ -102,6 +102,17 @@ def verify_split_manifest(split: dict[str, Any]) -> bool:
     return actual == supplied
 
 
+def verify_case_membership(cases: dict[str, dict[str, Any]], split: dict[str, Any]) -> bool:
+    if split.get("case_count") != len(cases):
+        return False
+    digest = hashlib.sha256("\\n".join(sorted(cases)).encode()).hexdigest()
+    return digest == split.get("case_id_set_sha256")
+
+
+def verify_evidence_snapshot(path: Path, split: dict[str, Any]) -> bool:
+    return hashlib.sha256(path.read_bytes()).hexdigest() == split.get("evidence_input_sha256")
+
+
 def unique_cases(cases: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     by_id: dict[str, dict[str, Any]] = {}
     for row in cases:
@@ -117,6 +128,22 @@ def freeze(args: argparse.Namespace) -> None:
         raise SystemExit(f"Refusing to overwrite frozen split manifest: {args.output}")
     cases = read_jsonl(args.cases)
     unique_cases(cases)
+    evidence = read_jsonl(args.evidence)
+    evidence_by_id = {str(row.get("evidence_id") or ""): row for row in evidence}
+    if len(evidence_by_id) != len(evidence) or "" in evidence_by_id:
+        raise SystemExit("Evidence records must have unique, non-empty evidence_id values.")
+    for case in cases:
+        evidence_id = str(case.get("evidence_id") or "")
+        source = evidence_by_id.get(evidence_id)
+        if not source:
+            raise SystemExit(f"Case {case.get('case_id')}: source evidence {evidence_id!r} is missing.")
+        provenance = validate_claim_provenance(
+            case, {evidence_id: source},
+            full_text_available=case.get("full_text_available") is True,
+            analysis_scope=str(case.get("analysis_scope") or "full_text"),
+        )
+        if not provenance.get("valid"):
+            raise SystemExit(f"Case {case.get('case_id')}: source provenance failed ({provenance.get('reason')}).")
     split = assign_doi_heldout_splits(cases, salt=args.salt or secrets.token_hex(16))
     if split.get("rejected_records"):
         raise SystemExit(json.dumps({"status": "SPLIT_REFUSED", "rejected_records": split["rejected_records"]}, indent=2))
@@ -127,6 +154,7 @@ def freeze(args: argparse.Namespace) -> None:
     split.pop("records_by_split", None)
     split["frozen_at_utc"] = datetime.now(timezone.utc).isoformat()
     split["case_count"] = len(cases)
+    split["evidence_input_sha256"] = hashlib.sha256(args.evidence.read_bytes()).hexdigest()
     split["case_id_set_sha256"] = hashlib.sha256(
         "\n".join(sorted(str(row["case_id"]) for row in cases)).encode()
     ).hexdigest()
@@ -148,8 +176,9 @@ def packet(args: argparse.Namespace) -> None:
     cases = unique_cases(read_jsonl(args.cases))
     evidence = read_jsonl(args.evidence)
     split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
-    if not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid"):
-        raise SystemExit("Blinded packet refused: DOI split manifest failed integrity/leakage validation.")
+    if (not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid")
+            or not verify_case_membership(cases, split) or not verify_evidence_snapshot(args.evidence, split)):
+        raise SystemExit("Blinded packet refused: split manifest, case membership or source snapshot failed integrity/leakage validation.")
     assignments = split.get("assignments", {})
     evidence_by_id = {str(x.get("evidence_id") or ""): x for x in evidence}
     rows = []
@@ -209,8 +238,9 @@ def evaluate(args: argparse.Namespace) -> None:
     cases = unique_cases(read_jsonl(args.cases))
     evidence = read_jsonl(args.evidence)
     split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
-    if not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid"):
-        raise SystemExit("Evaluation refused: DOI split manifest failed integrity/leakage validation.")
+    if (not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid")
+            or not verify_case_membership(cases, split) or not verify_evidence_snapshot(args.evidence, split)):
+        raise SystemExit("Evaluation refused: split manifest, case membership or source snapshot failed integrity/leakage validation.")
     frozen_at = datetime.fromisoformat(str(split.get("frozen_at_utc", "")).replace("Z", "+00:00"))
     model_started = datetime.fromisoformat(args.model_run_started_at.replace("Z", "+00:00"))
     if frozen_at.tzinfo is None or model_started.tzinfo is None:
@@ -327,6 +357,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p_freeze = sub.add_parser("freeze", help="Freeze DOI-grouped splits before model evaluation")
     p_freeze.add_argument("--cases", type=Path, required=True)
+    p_freeze.add_argument("--evidence", type=Path, required=True)
     p_freeze.add_argument("--output", type=Path, required=True)
     p_freeze.add_argument("--salt")
     p_freeze.set_defaults(func=freeze)
