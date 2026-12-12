@@ -117,7 +117,7 @@ def test_final_dataset_hash_must_be_in_lineage():
     manifest = fixture_manifest()
     manifest["final_dataset_sha256"] = h("untracked final")
     result = verify_dataset_provenance_manifest(manifest)
-    assert "final_dataset_hash_not_in_transformation_chain" in result["errors"]
+    assert "final_dataset_hash_not_last_transformation_output" in result["errors"]
 
 
 def test_duplicate_source_ids_are_rejected():
