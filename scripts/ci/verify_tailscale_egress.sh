@@ -217,7 +217,7 @@ IDENTITY_GATE="${IDENTITY_GATE:-enforce}"
 if [[ "$IDENTITY_GATE" == warn ]]; then
   fail_count="$(jq '[.checks[] | select(.status=="FAIL" and .id!="runner_identity_tag")] | length' "$OUT")"
   if [[ -s "$RESULTS.identity" ]]; then
-    echo "::warning::Runner joined the tailnet without tag:ci (user-owned auth key). Replace TAILSCALE_AUTHKEY with a tag:ci key, then set TAILNET_IDENTITY_GATE to enforce."
+    echo "::warning::Runner joined the tailnet without tag:ci. Configure the GitHub OIDC federated identity for tag:ci and keep TAILNET_IDENTITY_GATE=enforce."
   fi
 else
   fail_count="$(jq '[.checks[] | select(.status=="FAIL")] | length' "$OUT")"
