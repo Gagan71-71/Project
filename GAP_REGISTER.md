@@ -407,7 +407,7 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 ## 2026-12-12 — Formidable real-corpus release hardening
 
 - **G-21 — runner identity:** workflow now uses the Tailscale OAuth client inputs and explicitly requests `tags: tag:ci`; `TAILNET_IDENTITY_GATE: enforce` blocks any untagged identity. Owner must configure `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET` for a client with `auth_keys` write scope and permission to create `tag:ci` nodes. No credential is committed.
-- **Provider preflight:** every shard now fails fast if `SEMANTIC_SCHOLAR_API_KEY` is absent, before joining the tailnet or starting the multi-hour retrieval. This addresses known unauthenticated HTTP 429s without relaxing coverage thresholds.
+- **Provider preflight:** every shard fails fast if `SEMANTIC_SCHOLAR_API_KEY` is absent, then validates an authenticated Semantic Scholar API request through Squid and requires HTTP 200 before retrieval. Credentials and proxy URL are never printed. This addresses known unauthenticated HTTP 429s without relaxing coverage thresholds.
 - **Benchmark host availability:** the existing per-topic proxy liveness guard remains blocking and returns `PROXY_UNREACHABLE`; the Mac must remain awake, online and running Squid throughout the study.
 - **G-22 — listener/public exposure:** still requires owner-side verification that Squid binds only to `100.115.174.34:3128` and is not exposed on LAN/public interfaces. CI inside the tailnet cannot prove public non-reachability.
 - **G-23 — DNS rebinding:** still requires a controlled temporary hostname that is allowlisted only for the test and resolves at Squid to a private IP; expect an explicit Squid ACL denial. Do not use a production provider hostname.
