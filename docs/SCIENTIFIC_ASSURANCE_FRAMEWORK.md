@@ -176,3 +176,31 @@ Tool selection is design- and question-specific: RoB 2 is result-specific for ra
 ## Question-specific appraisal routing — 2026-12-11
 
 ROBINS-E is recommended only for follow-up cohort studies evaluating exposure effects. For a cohort study, require explicit question_type: exposure_effect selects the ROBINS-E follow-up cohort variant; intervention_effect selects ROBINS-I; absent/other question type abstains from automatic framework selection. Do not automatically assign ROBINS-E to case-control studies; manual tool selection is required because the case-control variant is not assumed available. This is only a framework recommendation, not a completed signalling-question appraisal. Local profile suite: 18 passing tests, including 100 adversarial synthetic records; no scientific accuracy claim.
+
+
+## Dataset-level source and transformation provenance — 2026-12-12
+
+Dataset provenance is a separate layer from paper/claim provenance. The new
+`src/sycophancy_search/dataset_provenance.py` module provides a content-addressed
+manifest for source snapshots, transformation events, record-level lineage and
+the final dataset hash. It records source URI/provider, retrieval method and
+timezone-aware timestamp, original filename/media type/size/hash, explicit
+license-status and access-scope fields, code revision, parameter hash, input and
+output hashes, record counts, exclusions and per-record source locators.
+
+The verifier fails closed on missing or duplicate identifiers, malformed hashes,
+credential-bearing source URLs, missing timezones, disconnected transformation
+inputs, unlinked record lineage, inconsistent record counts and a final hash that
+does not match the last transformation output. Secret-like metadata keys are
+excluded from serialized manifests.
+
+A valid manifest establishes integrity and traceability of the supplied records;
+it does not establish source authenticity, license correctness, completeness of
+operator disclosure, representativeness or scientific validity. Unknown license
+and access states must remain explicitly unknown. This is additive to the
+existing DOI-bound PDF and claim/evidence provenance path; it does not replace it.
+
+See `docs/RESEARCH_INPUT_AUDIT_AND_DATASET_PROVENANCE.md` for the audit of the
+uploaded Evidence Integrity and causal-engine research assets and the explicit
+adoption/rejection decisions. The new dataset-provenance tests require fresh
+exact-head CI; no pass is claimed before that run completes.
