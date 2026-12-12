@@ -376,3 +376,29 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+
+## 2026-12-11 — Tailscale egress CI for the large-corpus benchmark (PR #84)
+
+- Root cause of zero-job runs 48854837078, 48854879775, 48855431102 and 48858791111: the benchmark step's `env` held `HTTPS_PROXY`/`https_proxy` and `HTTP_PROXY`/`http_proxy`. GitHub compares env names case-insensitively, rejected the workflow file as having duplicate keys, and recorded a failed run with no jobs on every push. Reproduced in isolation (probe run 48860914063); third-party and tag-pinned action probes ran normally, so repository Actions policy was not the cause. The earlier 16:50 UTC zero-job runs were a separate defect: `${{ runner.temp }}` in job-level `env`. `Workflow lint` (actionlint) now runs on workflow changes.
+- Verified on hosted runners (runs 48863585356, 48864215563): Tailscale join and Mac reachability PASS (path DERP-relayed, not direct); Squid port reachable; OpenAlex, Crossref, Hugging Face API and HF large-file CDN reachable through Squid; all 17 denial checks PASS with Squid's own `ERR_ACCESS_DENIED` (unapproved domains, suffix/lookalike names, RFC1918, loopback v4/v6, proxy self-loop, tailnet CGNAT, link-local and cloud metadata v4/v6, CONNECT to :8443 and :80, HTTP to :25). Semantic Scholar returned HTTP 429 through an allowed tunnel (provider rate limit, not a proxy failure).
+- 5-topic end-to-end run 48864215563 succeeded: 1,000 provider records, 829 unique candidates, 10 ranking systems loaded and ranked, 160-record blind pool. Semantic Scholar contributed no records (5 provider errors, rate limit).
+
+| ID | Gap / requirement | Classification | Status | Closure condition |
+|---|---|---|---|---|
+| G-21 | CI runner joins the tailnet untagged (`TAILSCALE_AUTHKEY` is not a `tag:ci` key), so it acts as the key owner and the `tag:ci → Mac:3128` ACL is not what grants access | Network security | Open (owner action) | Replace the secret with an ephemeral, pre-approved `tag:ci` key or OAuth client; set `TAILNET_IDENTITY_GATE: enforce`; identity check PASS |
+| G-22 | Squid exposure outside the tailnet | Network security | Not tested from CI | On the Mac, 3128 listens only on 100.115.174.34 (`lsof -nP -iTCP:3128 -sTCP:LISTEN`) |
+| G-23 | DNS rebinding through an allowlisted name resolving to a private address | Network security | Not tested | Controlled test name or Squid `dst` private-range denial confirmed for allowlisted domains |
+| G-24 | Semantic Scholar unauthenticated rate limit (429) removes one of three providers | External data coverage | Open | Add `SEMANTIC_SCHOLAR_API_KEY` secret; provider records > 0 per topic |
+| G-25 | 100 topics x 10 rankers ≈ 340 s/topic exceeds one 6-hour job | Benchmark operations | Addressed (sharded workflow) | Full dispatch completes all shards and merge reports 0 missing topics |
+| G-26 | Model revisions recorded as null; models not pinned to a revision | Reproducibility / supply chain | Improved | Revisions now captured from the hub cache and shards run offline from one cache; pin explicit revisions in `EMBEDDING_SPECS`/`RERANKER_SPECS` to close |
+| G-27 | Blind sheet row order revealed which system surfaced records; label columns ambiguous; no scorer for adjudicated labels | Scientific validity | Closed in branch | Identity-neutral order, explicit two-reviewer + adjudicator columns, `score_large_corpus_adjudication.py` with condensed-list metrics and judged@k coverage |
+| G-28 | Other workflows reference actions by mutable tag; `cloud-engineering-agent.yml` passes an input the Codex action does not define | CI supply chain / correctness | Open | Pin to full SHAs; correct or remove the input |
+| G-29 | Sibling branch `fix/tailscale-egress-proxy-main-2026-12-11` still has the duplicate proxy env keys | CI correctness | Open | Apply the same one-spelling fix if that branch is kept |
+
+### 2026-12-12 update — full 100-topic run 48880445895
+
+- All 5 shards passed the egress gate and processed all 20 of their topics, but only 48/100 topics received provider records (10,600 raw records, 8,920 unique, 194 provider errors). Each shard correctly reported `INSUFFICIENT_PROVIDER_COVERAGE` (exit 2).
+- Cause: the proxy host went offline at about 22:30–22:45 UTC. From then on, every shard's topics took a constant ~326 s (request timeouts across OpenAlex, Crossref and Semantic Scholar at once). Smoke run 48886101756 then failed at the Tailscale join step because 100.115.174.34 did not answer ping at 22:45–22:49 UTC. This was a proxy-host outage, not a provider outage and not a Squid policy failure.
+- The merge job (run from commit e5befc3) labelled the merged result as awaiting adjudication despite shard coverage failures; fixed by c52c5bd (merge now refuses ineligible shards).
+- G-30 (new, addressed in branch): the benchmark now checks the proxy TCP endpoint before each topic and stops with `PROXY_UNREACHABLE`, so a host outage is not recorded as provider errors or spent as ~5 min of timeouts per topic. Closure: a full rerun with the Mac kept awake completes with ≥80% topic coverage in every shard.

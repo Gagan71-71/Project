@@ -15,11 +15,14 @@ import os
 import platform
 import statistics
 import sys
+import re
+import socket
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -54,14 +57,55 @@ RERANKER_SPECS = {
 }
 
 
-def read_topics(limit: int) -> list[dict[str, str]]:
+def read_topics(limit: int, offset: int = 0) -> list[dict[str, str]]:
     with TOPIC_FILE.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     if len(rows) != 100:
         raise ValueError(f"Expected 100 frozen topics, found {len(rows)}")
     if len({row["topic_id"] for row in rows}) != 100:
         raise ValueError("Topic IDs are not unique")
-    return rows[:limit]
+    if offset < 0 or limit < 1 or offset + limit > len(rows):
+        raise ValueError("Topic offset/limit must select a range inside the frozen 100-topic suite")
+    return rows[offset:offset + limit]
+
+
+def proxy_reachable(proxy_url: str, attempts: int = 3, wait_seconds: float = 10.0,
+                    timeout: float = 5.0) -> bool:
+    """TCP check that the egress proxy still accepts connections.
+
+    Run 48880445895 lost the proxy host mid-run; every later topic then spent
+    ~326 s in provider timeouts that were logged as provider errors. Checking
+    the proxy first lets the run stop with an explicit PROXY_UNREACHABLE status
+    instead of mislabelling an infrastructure outage as provider failure.
+    """
+    parts = urlsplit(proxy_url)
+    if not parts.hostname:
+        return False
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    for attempt in range(attempts):
+        try:
+            with socket.create_connection((parts.hostname, port), timeout=timeout):
+                return True
+        except OSError:
+            if attempt + 1 < attempts:
+                time.sleep(wait_seconds)
+    return False
+
+
+def cached_revision(model_name: str) -> str | None:
+    """Commit hash of the locally cached Hugging Face snapshot, if any.
+
+    Sentence-Transformers does not reliably expose _commit_hash, which left
+    every revision as null. The hub cache records the resolved commit in
+    refs/main, so record that for reproducibility.
+    """
+    try:
+        from huggingface_hub import constants
+        ref = Path(constants.HF_HUB_CACHE) / ("models--" + model_name.replace("/", "--")) / "refs" / "main"
+        value = ref.read_text(encoding="utf-8").strip()
+        return value if re.fullmatch(r"[0-9a-f]{40}", value) else None
+    except Exception:
+        return None
 
 
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -102,7 +146,7 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             config = getattr(config, "config", None)
             status["embeddings"][key] = {
                 "model": spec["model"], "status": "loaded",
-                "revision": getattr(config, "_commit_hash", None),
+                "revision": getattr(config, "_commit_hash", None) or cached_revision(spec["model"]),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
         except Exception as exc:
@@ -118,8 +162,8 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             rerankers[key] = model
             status["rerankers"][key] = {
                 "model": model_name, "status": "loaded",
-                "revision": getattr(getattr(model, "model", None), "config", None)
-                    and getattr(model.model.config, "_commit_hash", None),
+                "revision": (getattr(getattr(getattr(model, "model", None), "config", None), "_commit_hash", None)
+                             or cached_revision(model_name)),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
         except Exception as exc:
@@ -200,6 +244,8 @@ def top10_jaccard(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--topic-offset", type=int, default=0,
+                        help="0-based start in the frozen suite, for sharded runs")
     parser.add_argument("--per-provider", type=int, default=100)
     parser.add_argument("--out", type=Path, default=ROOT / "benchmark/large_scale_v1/real_corpus_ablation")
     parser.add_argument("--providers", nargs="+", default=PROVIDERS)
@@ -208,6 +254,8 @@ def main() -> None:
     args = parser.parse_args()
     if not 1 <= args.limit <= 100:
         raise SystemExit("--limit must be between 1 and 100")
+    if not 0 <= args.topic_offset <= 100 - args.limit:
+        raise SystemExit("--topic-offset + --limit must stay within the 100-topic suite")
     if args.per_provider < 10 or args.pool_per_system < 5:
         raise SystemExit("Use at least 10 records/provider and 5 pooled records/system")
 
@@ -215,17 +263,19 @@ def main() -> None:
     out = args.out / run_id
     out.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
-    topics = read_topics(args.limit)
+    topics = read_topics(args.limit, args.topic_offset)
     try:
         # Fail before model downloads or 300 futile provider calls if the operator
         # has not configured the repository's required public egress proxy.
-        configured_public_egress_proxy()
+        egress_proxy_url = configured_public_egress_proxy()
     except SecureEgressError as exc:
         report = {
             "experiment": "paired_real_corpus_retrieval_ablation_v1",
             "run_id": run_id,
             "status": "BLOCKED_EGRESS_CONFIGURATION",
             "topic_count": len(topics),
+        "topic_offset": args.topic_offset,
+        "topic_ids": [topic["topic_id"] for topic in topics],
             "topics_with_candidates": 0,
             "provider_errors_total": 0,
             "egress_preflight": {"configured": False, "reason": str(exc)},
@@ -254,9 +304,17 @@ def main() -> None:
     raw_candidate_total = 0
     unique_candidate_total = 0
     provider_error_total = 0
+    proxy_unreachable_topic: str | None = None
+    topics_attempted = 0
 
     for topic_index, topic in enumerate(topics, 1):
         query = topic["query"]
+        if egress_proxy_url and not proxy_reachable(egress_proxy_url):
+            proxy_unreachable_topic = topic["topic_id"]
+            print(f"Egress proxy stopped accepting connections before {proxy_unreachable_topic}; "
+                  "stopping (status PROXY_UNREACHABLE). Remaining topics were not attempted.", flush=True)
+            break
+        topics_attempted += 1
         topic_started = time.perf_counter()
         print(f"[{topic_index}/{len(topics)}] {topic['topic_id']} {query}", flush=True)
         retrieval = run_search(
@@ -351,10 +409,16 @@ def main() -> None:
                         "year": paper.get("year", ""),
                         "venue": paper.get("venue", ""),
                         "abstract": paper.get("abstract", ""),
-                        "human_label_0_1_2": "",
-                        "reviewer_a": "",
-                        "reviewer_b": "",
+                        # Two independent reviewers, then a third person
+                        # adjudicates disagreements. Labels: 0 irrelevant,
+                        # 1 adjacent, 2 directly relevant. Counter-evidence:
+                        # yes/no. Scored by score_large_corpus_adjudication.py.
+                        "reviewer_a_label_0_1_2": "",
+                        "reviewer_a_counterevidence_yes_no": "",
+                        "reviewer_b_label_0_1_2": "",
+                        "reviewer_b_counterevidence_yes_no": "",
                         "adjudicated_label_0_1_2": "",
+                        "adjudicated_counterevidence_yes_no": "",
                         "reviewer_notes": "",
                     }
 
@@ -378,7 +442,10 @@ def main() -> None:
         write_csv(out / "topic_manifest.csv", topic_manifest)
 
     write_csv(out / "rankings.csv", rankings)
-    write_csv(out / "blind_adjudication_pool.csv", list(blind_candidates.values()))
+    # Order by the opaque blind id within each topic so row order cannot reveal
+    # which system surfaced a record (insertion order would list BM25 first).
+    write_csv(out / "blind_adjudication_pool.csv", sorted(
+        blind_candidates.values(), key=lambda row: (row["topic_id"], row["blind_paper_id"])))
 
     system_summary = {}
     for system_name in system_names:
@@ -396,7 +463,9 @@ def main() -> None:
         "experiment": "paired_real_corpus_retrieval_ablation_v1",
         "run_id": run_id,
         "status": (
-            "AWAITING_BLIND_HUMAN_ADJUDICATION"
+            "PROXY_UNREACHABLE"
+            if proxy_unreachable_topic
+            else "AWAITING_BLIND_HUMAN_ADJUDICATION"
             if topics_with_candidates >= math.ceil(0.80 * len(topics))
             else "INSUFFICIENT_PROVIDER_COVERAGE"
             if topics_with_candidates > 0
@@ -405,7 +474,11 @@ def main() -> None:
             else "NO_PROVIDER_CANDIDATES"
         ),
         "topic_count": len(topics),
+        "topic_offset": args.topic_offset,
+        "topic_ids": [topic["topic_id"] for topic in topics],
         "topics_with_candidates": topics_with_candidates,
+        "topics_attempted": topics_attempted,
+        "proxy_unreachable_before_topic": proxy_unreachable_topic,
         "provider_errors_total": provider_error_total,
         "egress_preflight": {"configured": True, "proxy_value_exposed": False},
         "providers": args.providers,
