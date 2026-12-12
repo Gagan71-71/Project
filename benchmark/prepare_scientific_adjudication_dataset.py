@@ -262,6 +262,12 @@ def evaluate(args: argparse.Namespace) -> None:
             }
     reviewer_result = adjudicate_reviewer_labels(reviews, adjudications=adjudications)
     gold_by_id = {row["case_id"]: row for row in reviewer_result["adjudicated"]}
+    unresolved_ids = {str(row.get("case_id")) for row in reviewer_result.get("unresolved", [])}
+    for case_id in sorted(test_ids - set(gold_by_id) - unresolved_ids):
+        reviewer_result["unresolved"].append({
+            "case_id": case_id,
+            "reason": "no_reviewer_submissions",
+        })
     scored_cases = []
     for case in test_cases:
         gold = gold_by_id.get(str(case["case_id"]))
@@ -279,6 +285,11 @@ def evaluate(args: argparse.Namespace) -> None:
         reviewer_adjudication=reviewer_result,
         evidence_records=evidence,
     )
+    all_test_cases_adjudicated = len(scored_cases) == len(test_cases)
+    result["all_test_cases_adjudicated"] = all_test_cases_adjudicated
+    result["test_case_count"] = len(test_cases)
+    if not all_test_cases_adjudicated:
+        result["scientific_acceptance_eligible"] = False
     args.output.mkdir(parents=True, exist_ok=True)
     write_json(args.output / "reviewer_adjudication.json", reviewer_result)
     write_jsonl(args.output / "heldout_adjudicated_cases.jsonl", scored_cases)
