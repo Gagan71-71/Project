@@ -158,3 +158,221 @@ G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final resear
 
 ## CI follow-up — 2026-12-03
 - G-XX: Runtime cleanup subprocesses must inherit the private descriptor used as `/dev/fd/N` cwd. The Security Platform Python 3.11/3.12/3.13 runs exposed missing `pass_fds` propagation. Corrected `_runtime_cli`; regression coverage is the existing timeout cleanup test. Closure awaits fresh CI on the corrected commit.
+
+
+## Causal study-level synthesis milestone — 2026-12-09
+
+- **Implemented on feature branch:** deterministic study-level aggregation now collapses repeated passages/reports sharing one `study_id`, retains within-study directional disagreement as `mixed`, rejects missing study identity, and prevents records with a shared known `cohort_id` from being counted as independent studies.
+- **Conservative independence rule:** distinct known cohort identifiers permit a pairwise independent-study *candidate* comparison; missing cohort identifiers remain `independence_unverified_candidate`. Distinct IDs are not proof of zero sample overlap.
+- **Still open:** cohort identity resolution/overlap detection from bibliographic and methods data; full UI workflow integration; design-specific risk-of-bias appraisal; statistical synthesis/heterogeneity models; real-paper adjudication.
+- **Validation:** six new deterministic tests were added. CI execution is pending; no pass is claimed until the branch workflow completes.
+
+
+## Causal study-level synthesis — validation update — 2026-12-09
+
+- **Software regression closure for this bounded branch change:** PR CI run [48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835) passed: focused causal tests 43 passed; full suite 807 passed, 27 skipped, 1 warning on each Python 3.11/3.12/3.13 job; compile/package, wheel build and isolated install smoke passed.
+- **Still open:** automatic cohort overlap/linkage, full user-facing study-comparison/report integration, design-specific appraisal, formal heterogeneity/meta-analysis methods and real-paper independent expert validation. Passing synthetic/software tests does not close scientific validation.
+
+## Causal study-level synthesis and appraisal routing — 2026-12-09
+
+- Implemented on PR #25: repeated records with the same study ID collapse; within-study opposing directions remain mixed; invalid directions are rejected; contradictory cohort IDs within one study exclude that study pending identity review.
+- Shared known cohort IDs are treated as dependent; unknown cohort IDs are not assumed independent. Distinct IDs remain only a provisional independence signal, not proof of non-overlap.
+- Evidence Lab UI now requires reviewer-confirmed direction and cohort identity; comparison is exportable and can be saved to a project artifact.
+- Narrow framework routing selects RoB 2 for randomized intervention studies and ROBINS-I for non-randomized intervention studies. It selects guidance only; it does not perform appraisal or issue judgments.
+- Still open: automated cohort resolution/overlap detection; complete signalling-question instruments and human adjudication; appraisal coverage for other designs/questions; multi-study effect synthesis/heterogeneity; DOI-held-out expert gold validation.
+- Earlier PR head passed 807 tests / 27 skips / 33 subtests on Python 3.11–3.13 and 43 focused causal tests. New UI, mapping, validation and framework-routing changes require fresh CI on the current head.
+- Guidance: Cochrane RoB 2 https://www.cochrane.org/learn/courses-and-resources/cochrane-methodology/risk-bias/about-risk-bias-2-rob-2 ; Cochrane ROBINS-I https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-25 .
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
+
+
+## Current-head CI validation — 2026-12-10
+
+- PR #26 branch head before this documentation-only update: ec6f1966d83c301ea7976491830d1e50fc6bf5ba.
+- GitHub Actions run [48439516212](https://github.com/Gagan71-71/Project/actions/runs/48439516212) completed successfully. Python 3.11, 3.12 and 3.13 each: **821 passed, 27 skipped, 33 subtests passed**, with one existing PyMuPDF/fitz deprecation warning.
+- Focused causal retrieval tests: **43 passed**.
+- Compile/package checks, wheel build, isolated wheel installation and import/entry-point smoke checks succeeded in all three Python jobs.
+- The new Streamlit AppTest exercises the Evidence Lab workflow with synthetic, explicitly supplied study records: reviewer direction/cohort inputs, synthesis action and pairwise result assertion. This is UI integration testing with synthetic records, not a real-PDF scientific validation.
+- Evidence artifacts uploaded: research-workspace-python-3.11-evidence, research-workspace-python-3.12-evidence and research-workspace-python-3.13-evidence.
+- No live scholarly API or model calls were made. Real-paper accuracy, cohort overlap resolution, human appraisal judgments, native macOS/Windows and browser-engine E2E remain open.
+
+
+## Multi-study corpus UI continuation — 2026-12-10
+
+- Evidence Lab now accepts two or more PDFs in one corpus upload, extracts each document separately, preserves each file digest and page/evidence records, and presents reviewer inputs for every study.
+- Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
+- AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
+- The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Causal query-time integration — 2026-12-09
+
+- Implemented on the release-candidate branch: optional bounded extraction of causal propositions from retrieved abstracts is now connected to the New Research search path; the separate Gatekeeper pass is wired before causal directional ranking; claims and provenance are shown and saved with results.
+- Integrity rule: only Gatekeeper-reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence directional ranking. Association, null, hypothesis, insufficient and pending claims do not receive a causal boost.
+- Validation pending: new tests have been added, but fresh CI on the current release-candidate head has not yet completed. Previous 821-pass evidence applies to an earlier head only.
+- Still open: DOI-held-out independent expert adjudication; real-paper accuracy and calibration; automated cohort overlap resolution; complete design-specific appraisal instruments; formal multi-study statistical heterogeneity/meta-analysis; native Chromium/WebKit E2E and native macOS/Windows validation. Abstract-only extraction does not close full-text evidence coverage.
+
+
+- PDF causal extraction now also receives the separate Gatekeeper pass using the cited page/chunk as local context. This closes the prior gap where uploaded-PDF propositions were quote-validated but not contextually adjudicated. Fresh regression validation is still pending.
+
+
+- Mixed forward/reverse propositions within one paper now cause directional-ranking abstention rather than a forced winner. The new deterministic test is pending fresh CI validation.
+
+
+- CI reproducibility: ubuntu-latest drifted to a hosted image where the apt package tesseract-ocr was unavailable to the job. Workflows are now pinned to ubuntu-24.04; exact-head rerun pending.
+
+
+- Native Playwright browser smoke has been added to the Formidable Build CI definition. It remains unverified until the workflow is activated and the exact release-candidate head passes.
+
+
+- Native Chromium smoke is now part of the existing Research Workspace CI as well as the Formidable Build CI definition; fresh browser execution remains pending.
+
+
+- Software regression is now verified on the integrated application source: 53 focused causal tests and 831 full-suite passes per Python 3.11/3.12/3.13, with wheel/install smoke checks and artifacts. Native Chromium E2E remains pending.
+- The Formidable Build CI and workflow_run failure debugger are prepared in PR #29/#34 but are not active until the corresponding workflow PR is approved and merged.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+| Gap | Status | Owner action |
+|---|---|---|
+| Scheduled QA not verified | Open — schedules execute only from `main`. The previous hourly cron produced one scheduled run ([48298584896](https://github.com/Gagan71-71/Project/actions/runs/48298584896)) in ~26 h. | Merge the main PR, then confirm a `schedule` run appears at :07 or :37 |
+| Debugger/repair not active | Open — `main` still runs the previous responder (comments on #21) | Merge the main PR |
+| Repair agent enabled mode untested | Open — no Anthropic credential secret; previous agent stopped with "CLAUDE_CODE_OAUTH_TOKEN is not set" ([48454572603](https://github.com/Gagan71-71/Project/actions/runs/48454572603)) | Add `ANTHROPIC_API_KEY`, set `ENABLE_CLAUDE_REPAIR=true`, re-run the repair self-test |
+| Integration branch lacks the causal modules | Open — QA at `feature/causal-evidence-intelligence-2026-12-08` tip `b85e4d9` fails (missing `sycophancy_search.causal_propositions`, SHA-1 bandit findings) ([48451381535](https://github.com/Gagan71-71/Project/actions/runs/48451381535)) | Merge PR #34, then set `QA_TARGET_BRANCH` to the integration branch |
+| Classifier is heuristic | Accepted — categories are marked provisional; an assertion failing inside a test is labelled product_code_defect even when the test was wrong (e.g. incident #36) | Human confirms root cause before closing |
+| `cloud-engineering-agent.yml` | Pre-existing — actionlint: `permission-profile` is not an input of `openai/codex-action@v1` | Fix or retire (dispatch-only, out of scope) |
+| Obsolete PRs #20, #26, #27, #28, #29, #30 | Not merged; #29 superseded by the main PR | Close after review |
+| Scientific validation | Out of scope — synthetic tests prove software behaviour only | Expert-adjudicated evaluation set |
+
+## 2026-12-10 update — remaining scientific/product gaps
+- Critical: independent DOI-held-out expert-adjudicated validation, Gatekeeper calibration and real-paper provenance review.
+- High: ontology-backed entity resolution and alias management; temporal causal links; mediation/moderation and feedback-loop analysis.
+- High: formal random-effects meta-analysis with estimand compatibility, tau-squared, I-squared, prediction intervals, sensitivity analysis and dependence handling.
+- High: automatic cohort overlap resolution and complete result-level risk-of-bias assessment.
+- High: validated DML/CATE, IV and survival estimators with diagnostics and inference; V7 reference estimators were not adopted.
+- High: ontology-backed entity resolution and alias management; current graph merges only exact case/whitespace-normalized entity labels.
+- Critical: exact-head CI on PR #45, followed by integration QA; no merge or deployment has occurred.
+
+
+## CI classifier gap update — 2026-12-11
+
+- **Resolved in code, awaiting exact-head validation:** deliberate synthetic assertion fixtures were previously misclassified as `product_code_defect`.
+- **Guardrail:** synthetic self-test failures are classified separately and cannot consume the transient retry or invoke the repair agent.
+- **Remaining gate:** focused debugger tests and the full exact-head release matrix must pass before this item is accepted.
+
+
+## Scientific assurance workstream update — 2026-12-11
+
+- **Implementation added; validation pending:** reproducibility manifests, evidence integrity checks, conservative causal policy, domain-level appraisal validation, estimand alignment, DOI-held-out split/leakage audit, adjudication and adjudicated-only evaluation.
+- **Still open:** real-paper independent expert adjudication, DOI-held-out test labels, calibration and accuracy reporting, external domain coverage and scientific acceptance thresholds.
+- **Guardrail:** no model Gatekeeper output or synthetic fixture is scientific ground truth. Abstract-only analysis is not full-text review.
+
+
+## Assurance validation refinement — 2026-12-11
+
+The Scientific Assurance UI now requires a DOI split manifest to label results as held-out test evaluation. Real-adjudicated rows also need DOI identity and at least two reviewer records. Without these conditions the evaluator labels results as pilot/non-held-out and does not set scientific acceptance eligibility. Real-paper expert-labelled data remain an external dependency.
+
+
+## Final implementation refinements — 2026-12-11
+
+- Source hash is mandatory and must be a valid SHA-256; optional character offsets must match the exact quote.
+- Incomplete Gatekeeper flags and malformed claim objects cannot become eligible.
+- Uploaded-PDF workflow now surfaces deterministic provenance/policy status.
+- Cross-study UI now exposes reviewer-confirmed estimand alignment fields.
+- **Pending:** final-head CI, external independent expert adjudication and real-paper benchmark execution.
+
+
+## Scientific reviewer safeguards — 2026-12-11
+
+The held-out benchmark now requires valid DOI syntax, no DOI split leakage, real-adjudicated labels, two or more reviewers per case and explicit reviewer qualification/independence/COI-disclosure attestations. A distinct attested third reviewer is required for disagreements. External verification of reviewer identity/credentials and the real-paper gold set remain external dependencies.
+
+
+## Scientific acceptance gates tightened — 2026-12-11
+
+Scientific acceptance remains blocked unless every test case is source-grounded against supplied evidence records, every DOI belongs to the frozen test split, real adjudication and reviewer attestations are present, reviewer agreement is reported, and calibration inputs cover every case. The feature branch still requires exact-head CI validation and an external real-paper gold set.
+
+
+## DOI source identity safeguard — 2026-12-11
+
+The benchmark evaluator rejects missing/mismatched source DOI for each case. This closes the path where a valid quotation/hash from another paper could be misattributed to the held-out paper.
+
+
+## Validation gap update — 2026-12-11
+
+Resolved in test code: reproducibility manifest verifier import mismatch caused Python 3.11/3.12 collection errors. Commit `643eb317d16e3a5a538b990f7465623982ce1799` changes the test to import the exported `verify_reproducibility_manifest`. Fresh exact-head full matrix pending.
+
+
+## Validation gap update — Gatekeeper fixture — 2026-12-11
+
+Resolved in tests: two hedged/negated parametrized fixtures omitted required Gatekeeper flags, so the correct fail-closed result was `pending_review`. Updated the fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`. Production policy is unchanged. Fresh exact-head validation pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening (isolated repair branch)
+
+- Code now requires a valid DOI on both the uploaded-PDF claim and its source evidence record, with canonical identity equality. Missing, malformed or mismatched DOI metadata abstains.
+- For page-grounded PDF claims, eligibility now requires matching positive page number, non-unknown section identity, and exact character start/end offsets whose source slice equals the exact quote. Missing or inconsistent locators abstain.
+- The uploaded-PDF UI collects the DOI as uploader-supplied metadata and binds it to claim/evidence records. This is not external DOI verification; independent reviewers must confirm that the DOI identifies the uploaded document. Reviewer attestations remain declarations, not external credential checks.
+- Abstract-only scope remains distinct: it requires DOI/source identity, exact quote and source hash, but does not claim PDF page/offset or full-text review.
+- Regression coverage added for missing/malformed DOI, DOI mismatch, missing/unknown/mismatched section, missing page/offsets and incorrect quote spans. Synthetic tests are software evidence only.
+- Branch: `repair/causal-provenance-doi-locator-2026-12-11`. Commits: `9c93cf430f2cd3cc991cca20f44a3cf26033f4d1` (policy), `fb0d73fec762424c0f86c3263375d49ea35ffb0d` (tests), `b948ea3fa11403809c66d762750f32c7b6209249` (uploaded-PDF DOI binding). Exact-head CI is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity research and first implementation slice
+
+- Audited the uploaded Evidence Integrity pipeline, both code versions, 100-row synthetic benchmark, paywall queue and report. The proposed universal score is rejected: the CSV target is constructed from substantially the same inputs/formula, producing Spearman 0.9964378851 with the score; this is circular synthetic agreement, not expert scientific validity.
+- H-index and FWCI are bibliometric context only; sample size is contextual and design-dependent; a single p-value near .05 is not a p-hacking diagnosis. No universal evidence weight is emitted.
+- Added a deterministic multidimensional profile with design-specific appraisal-framework recommendations, total/analysed/effective sample-size context, effect/CI validation, source-backed post-publication status, and domain-level reviewer risk-of-bias fields. Added a corpus size-distribution diagnostic that never reweights studies.
+- Added Scientific Assurance UI access to the profile. Added 12 tests including 100 adversarial synthetic records. Local isolated run: 12 passed. Synthetic results are software evidence only, not scientific acceptance.
+- Rejected the uploaded v2 behaviour that forwards Elsevier/Wiley TDM tokens to Crossref/OpenAlex. Publisher credentials must be isolated to their authorized endpoints. Paywall sample rows contain synthetic metadata and must not be represented as real contact/license information.
+- Open research gaps: expert-labelled appraisal benchmark; framework-specific signalling questions; verified retraction feed; safe provider-specific metadata client; multi-hop primary-source attribution; semantic synthesis benchmark; PDF table/chart end-to-end extraction benchmark; frozen search snapshots; reviewer calibration.
+- Branch: `research/evidence-integrity-appraisal-v1-2026-12-11`; exact-head CI and full integration validation remain pending. No merge/deployment or scientific accuracy claim.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+- Expanded profile validation to separate event and cluster counts, avoid arbitrary 50% attrition thresholding, recommend ROBINS-E for relevant exposure studies, and require DOI-matched source identity plus timestamp for retraction source attestation.
+- A retraction source record is explicitly an input attestation, not independent verification. The profile does not automatically exclude papers; it surfaces a candidate block for human confirmation.
+- Updated adversarial regression suite: 15 tests pass locally, including 100 synthetic records. Synthetic tests remain software evidence only. Exact-head GitHub QA is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity test-fixture incident
+
+- PR #57 combined exact head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request run 48730690537: static/security job failed at Compile all Python sources. Python reported a literal backslash-n in tests/test_evidence_integrity_profile.py line 11 (fixture string), a test-file syntax defect; debugger classifier job passed. No product-code defect was established by this run.
+- Fixed the fixture newline in isolated branch commit 7a0ced3051206d4543d054a54dd16b5367f3affb. Earlier head's failure is not retried or counted as a pass. Fresh exact-head validation is required; no pass is claimed.
+
+
+## 2026-12-11 — Appraisal and bibliometric interpretation refinement
+
+- Clarified framework distinctions: result-specific RoB 2 (with cluster variant), ROBINS-I for non-randomized interventions, ROBINS-E for non-randomized exposures, QUADAS-2, PROBAST; AMSTAR 2 and ROBIS are complementary, not interchangeable.
+- FWCI is normalized citation attention, not internal validity, and is cautioned for individual papers/small sets; H-index remains author-career context only.
+- Local isolated regression suite now has 16 passing tests, including 100 adversarial synthetic records. This is software evidence only; exact-head full QA remains required.
+
+
+## 2026-12-11 — Held-out benchmark fixture regression
+
+- Exact head 9782835bfd90292b82004289273bb0cdfb5d50a4, push run 48731081746, Python 3.13 full regression: 897 passed, 28 skipped, 1 failed. Failure: test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois asserted grounding_complete, but its synthetic claim fixtures omitted section and exact character offsets now required by the strict PDF provenance validator.
+- The production validator's fail-closed requirement is correct; no production policy was weakened. Fixed both synthetic claim fixtures with matching section and exact quote offsets in commit 795c44576b60e08b207d7afc4d0e19a43e2c29b9.
+- On that exact head, static/security, app integration (43 tests), focused causal/Gatekeeper (91 tests), debugger classifier and package/wheel jobs passed; Python 3.11/3.12 and Chromium were still running at inspection. Artifacts and SHA-256 digests were inspected. Fresh CI on the corrected head is required; no full-matrix pass is claimed.
+
+
+## 2026-12-11 — Question-specific appraisal routing correction
+
+- Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
+- This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
