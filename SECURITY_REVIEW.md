@@ -517,3 +517,4 @@ The observed Python 3.13 failures confirm the intended guardrail: a Gatekeeper s
 - Reviewer identifiers should be pseudonymous; contact details, credentials and confidential PDFs must remain in access-controlled storage, not the public repository.
 - Qualification, independence and COI fields are attestations only; the research owner must verify them independently.
 - Benchmark egress now uses a tag-scoped ephemeral Tailscale OAuth identity and authenticated provider preflight in PR #85; secrets remain repository-managed and are not committed.
+- Model configuration and prompt contents are hashed, not copied into the public evaluation output; secrets must not be placed in those files. Reproducibility metadata stores only identifiers, hashes and non-secret run parameters.
