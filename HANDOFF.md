@@ -382,3 +382,4 @@ The Python 3.13 run failed two parametrized tests because hedged/negated fixture
 4. Collect completed reviews.csv; obtain a distinct third reviewer for every disagreement and complete adjudications.csv.
 5. Run the evaluate command with the actual model-run start timestamp. Review unresolved cases, coverage, provenance, agreement, per-class metrics and calibration.
 6. Scientific acceptance remains blocked until all test cases are adjudicated and reviewer qualifications/COI are independently verified.
+7. Supply the model ID, exact config file, exact prompt file, full code commit SHA, research question and random seed to the evaluation command; verify the generated reproducibility manifest hashes match the run artifacts.
