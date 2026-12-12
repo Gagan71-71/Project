@@ -145,3 +145,41 @@ def test_main_fails_closed_on_subject_mismatch(monkeypatch, capsys):
     bad = _jwt(_claims(sub="repo:Gagan71-71/Project:ref:refs/heads/main"))
     assert pf.main(["x"], fetch=lambda a: bad, now=NOW) == 1
     assert "subject_matches_trust_credential" in capsys.readouterr().out
+
+
+IMMUTABLE_SUB = "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12"
+
+
+def test_immutable_subject_vs_name_based_credential_explained():
+    # Run 48994209920: GitHub issued the immutable-ID sub, credential held the name-based one.
+    checks = pf.check_claims(_claims(sub=IMMUTABLE_SUB), expected_issuer=pf.GITHUB_ISSUER,
+                             expected_subject=SUB, audience=AUD, now=NOW)
+    c = next(c for c in checks if c.id == "subject_matches_trust_credential")
+    assert c.status == "FAIL" and "immutable-ID subject format" in c.detail and IMMUTABLE_SUB in c.detail
+
+
+def test_immutable_subject_exact_match_passes():
+    checks = pf.check_claims(_claims(sub=IMMUTABLE_SUB), expected_issuer=pf.GITHUB_ISSUER,
+                             expected_subject=IMMUTABLE_SUB, audience=AUD, now=NOW)
+    assert all(c.status == "PASS" for c in checks)
+
+
+@pytest.mark.parametrize("sub", [
+    "repo:Gagan71-71@999/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12",
+    "repo:Gagan71-71@353003840/Project@1:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12",
+    "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main",
+])
+def test_immutable_subject_wrong_ids_or_branch_rejected(sub):
+    checks = pf.check_claims(_claims(sub=sub), expected_issuer=pf.GITHUB_ISSUER,
+                             expected_subject=IMMUTABLE_SUB, audience=AUD, now=NOW)
+    assert next(c for c in checks if c.id == "subject_matches_trust_credential").status == "FAIL"
+
+
+def test_workflows_pin_the_exact_immutable_subject():
+    root = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    for name in ("tailscale-infrastructure-smoke.yml", "large-corpus-retrieval-ablation.yml"):
+        text = (root / name).read_text()
+        assert f"TAILSCALE_TRUST_SUBJECT: {IMMUTABLE_SUB}\n" in text, name
+        assert "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c" in text
+        assert "IDENTITY_GATE: enforce" in text or "TAILNET_IDENTITY_GATE: enforce" in text
+        assert "tags: tag:ci" in text

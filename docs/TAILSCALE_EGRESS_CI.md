@@ -99,11 +99,20 @@ exchange only if every value below matches:
 |---|---|
 | Credential type | OpenID Connect, issuer **GitHub** |
 | Issuer URL | `https://token.actions.githubusercontent.com` |
-| Subject (exact, no wildcard) | `repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12` |
+| Subject (exact, no wildcard) | `repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12` |
 | Scope | Keys → Auth Keys → **Write** only (no Devices Write, no other scopes) |
 | Tags | `tag:ci` (and `tag:ci` must have a `tagOwners` entry in the policy file) |
 | `TAILSCALE_OIDC_CLIENT_ID` | the credential's Client ID |
 | `TAILSCALE_OIDC_AUDIENCE` | the credential's Audience, which Tailscale generates as `api.tailscale.com/<that same Client ID>` |
+
+**Immutable subject format.** This repository was created on 2026-11-28,
+after GitHub made immutable subject claims the default for new repositories,
+so GitHub's default `sub` is `repo:OWNER@OWNER_ID/REPO@REPO_ID:ref:<ref>`
+(owner ID 353003840, repository ID 1475972552), not the name-only
+`repo:Gagan71-71/Project:ref:<ref>` shown in older examples. A trust
+credential holding the name-only subject never matches. The IDs never change
+on rename or transfer, so the immutable form is a tighter binding than the
+name-only one.
 
 GitHub builds `sub` from the *triggering* ref. It becomes
 `repo:…:environment:<name>` if the job sets `environment:`, and
@@ -141,12 +150,26 @@ there and clears only after a successful exchange.
 | 2 (job 150692548829) | 15:45 | token exchange **accepted**; key creation **404 not found** |
 | 3 (job 150693546874) | 15:48 | token exchange **403** |
 
-All three attempts were reruns of the same push event on the same commit and
-branch, with no environment, so GitHub issued tokens with the same `iss`,
-`sub` and `aud`. Tailscale accepted that token once and rejected it before and
-after, so the change was outside the repository: the trust credential (or the
-two secrets) changed between 15:34–15:45 and again between 15:45–15:48. The
-404 on key creation after a successful exchange indicates the credential in
-effect at 15:45 could not create the requested `tag:ci` auth key (scope or tag
-configuration); Tailscale does not document that status, so confirm on the
-credential's View page.
+**Root cause (run 48994209920, commit 1b168f0, pre-flight on a real runner):**
+every check passed (secrets present and paired, audience =
+`api.tailscale.com/<client ID>`, issuer, token audience, expiry) except the
+subject. GitHub issued
+`sub=repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12`;
+the trust credential is configured with the name-only
+`repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12`.
+Tailscale compares the subject literally, so it returns 403.
+
+All three attempts of run 48992172895 were reruns of the same push on the same
+commit and branch, so GitHub issued tokens with the same `sub`. Attempt 2's
+successful exchange therefore means the credential's Subject briefly matched
+that token (it was presumably edited between 15:34 and 15:48 UTC) and then
+stopped matching. The 404 on key creation in that window means the credential
+in effect then could not create the requested `tag:ci` auth key (scope or tag
+configuration at that moment). Tailscale does not document that status; its
+configuration audit log for 15:34–15:48 UTC shows the edits.
+
+**Fix (Tailscale admin, owner action):** edit the existing trust credential
+and set Subject to exactly
+`repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12`.
+Leave everything else unchanged: issuer GitHub, scope Auth Keys Write only,
+tag `tag:ci`, same client ID and audience. No wildcard is needed or allowed.

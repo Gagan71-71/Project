@@ -30,6 +30,7 @@ import binascii
 import fnmatch
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -37,6 +38,9 @@ import urllib.request
 from dataclasses import asdict, dataclass
 
 GITHUB_ISSUER = "https://token.actions.githubusercontent.com"
+# GitHub's immutable subject format (default for repositories created after
+# mid-2026): repo:OWNER@OWNER_ID/REPO@REPO_ID:...
+_IMMUTABLE_REPO = re.compile(r"^repo:([^@/:]+)@\d+/([^@/:]+)@\d+:")
 # Tailscale generates the audience of a federated identity as
 # "api.tailscale.com/<client ID>" (all issuers except Azure).
 TAILSCALE_AUDIENCE_PREFIX = "api.tailscale.com/"
@@ -129,7 +133,14 @@ def check_claims(claims: dict, *, expected_issuer: str, expected_subject: str,
     detail = f"sub={sub or '<missing>'}"
     if not ok:
         detail += f" expected={expected_subject}"
-        if ":environment:" in sub:
+        sub_named = _IMMUTABLE_REPO.sub(r"repo:\1/\2:", sub)
+        exp_named = _IMMUTABLE_REPO.sub(r"repo:\1/\2:", expected_subject)
+        if sub_named != sub and exp_named == expected_subject and subject_matches(expected_subject, sub_named):
+            detail += (" (GitHub issues the immutable-ID subject format for this repository; "
+                       "set the trust credential Subject to the sub shown, exactly)")
+        elif sub_named == sub and exp_named != expected_subject and subject_matches(exp_named, sub):
+            detail += " (token uses the name-only subject format; expected the immutable-ID format)"
+        elif ":environment:" in sub:
             detail += " (job uses a GitHub environment, which replaces ref in sub)"
         elif sub.endswith(":pull_request"):
             detail += " (pull_request events do not carry the branch ref in sub)"
