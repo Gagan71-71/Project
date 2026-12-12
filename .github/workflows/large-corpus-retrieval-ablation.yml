@@ -373,7 +373,9 @@ jobs:
 
   merge:
     needs: [plan, shard]
-    if: always() && needs.plan.result == 'success'
+    # Never run aggregation when model preparation or any shard failed/skipped.
+    # This prevents a secondary "no shard report" failure from masking the root cause.
+    if: always() && needs.plan.result == 'success' && needs.shard.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
