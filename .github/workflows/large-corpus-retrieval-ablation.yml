@@ -50,6 +50,9 @@ on:
       - src/sycophancy_search/ranker.py
       - tests/test_semantic_scholar_rate_limit.py
       - tests/test_ranker_model_cache_policy.py
+      - tests/test_engine_model_cache_wiring.py
+      - tests/test_tailscale_oidc_preflight.py
+      - src/sycophancy_search/engine.py
 
 permissions:
   contents: read
@@ -75,7 +78,10 @@ env:
   # Subject of the Tailscale trust credential (exact match, no wildcard), in
   # GitHub's immutable-ID format: repo:OWNER@OWNER_ID/REPO@REPO_ID:ref:<ref>. Runs
   # triggered from any other ref are refused by the OIDC pre-flight.
-  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12
+  # This value mirrors the credential configured in Tailscale (the authority).
+  # Never edit it to the current branch: that makes the pre-flight self-confirming
+  # while Tailscale still returns 403 (runs 49004246771, 49037832626).
+  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
 
 jobs:
   plan:
@@ -264,7 +270,7 @@ jobs:
 
       - name: Run benchmark unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py
 
       - name: Restore Hugging Face model cache (exact)
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3

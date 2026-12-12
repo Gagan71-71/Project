@@ -140,6 +140,12 @@ def check_claims(claims: dict, *, expected_issuer: str, expected_subject: str,
                        "set the trust credential Subject to the sub shown, exactly)")
         elif sub_named == sub and exp_named != expected_subject and subject_matches(exp_named, sub):
             detail += " (token uses the name-only subject format; expected the immutable-ID format)"
+        elif (":ref:" in sub and ":ref:" in expected_subject
+              and sub.split(":ref:", 1)[0] == expected_subject.split(":ref:", 1)[0]):
+            detail += (" (this run's ref is not the ref bound in the Tailscale trust credential;"
+                       " do NOT edit TAILSCALE_TRUST_SUBJECT to this branch: that only makes this"
+                       " check agree with itself and Tailscale still answers 403. Run from the"
+                       " trusted ref, or have the tailnet owner bind this ref)")
         elif ":environment:" in sub:
             detail += " (job uses a GitHub environment, which replaces ref in sub)"
         elif sub.endswith(":pull_request"):
