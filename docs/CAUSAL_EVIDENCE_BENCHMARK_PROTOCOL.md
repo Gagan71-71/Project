@@ -156,3 +156,83 @@ A green software gate does not imply a green scientific gate. A synthetic benchm
 ## 9. Evidence status
 
 At document creation, this protocol is specified but no new causal benchmark has been executed. Existing evidence-intelligence fixtures and historical validation results are not relabelled as causal-engine validation.
+
+
+## 8. Causal graph and linguistic adversarial evaluation (V1)
+
+The graph projection must be evaluated separately from scientific correctness.
+
+### Graph integrity metrics
+- Provenance completeness: proportion of accepted edges with paper ID, evidence ID, exact quotation and source hash.
+- Unsupported-edge rate: accepted edges without an exact source span (target: 0).
+- Ineligible-edge rate: pending, failed, unreviewed, hedged, negated or reverse-ambiguous claims entering the causal edge set (target: 0).
+- Relationship leakage: association/null/hypothesis edges traversed as causal by default (target: 0).
+- Determinism: identical source claims and schema version produce byte-identical canonical graph JSON.
+- Path evidence completeness: every returned path edge resolves to a retained claim and source passage.
+
+### Linguistic adversarial slices
+Freeze a human-reviewed set covering positive causation, negation, double negation, litotes, association, null findings, hypothesis, reverse causality, bidirectionality, subgroup-only claims, mediation, moderation, conditional effects and causal language in limitations. Report per-class precision/recall and confusion matrix. Do not use synthetic pass rates as estimates of real-world scientific accuracy.
+
+### Retrieval evaluation
+Compare baseline lexical/semantic retrieval against hybrid retrieval with graph expansion using frozen questions and DOI-held-out papers. Report Recall@10, Precision@10, nDCG@10, MRR, evidence-span precision, unsupported path rate and direction accuracy. Use blinded relevance and proposition annotations; keep unjudged records distinct from irrelevant records.
+
+### Scientific review
+At least two independent domain reviewers should adjudicate the real-paper subset, with disagreements resolved by a third reviewer. Report inter-rater agreement and confidence intervals. Freeze thresholds before evaluating the final build.
+
+
+## 9. Executable assurance implementation (2026-12-11)
+
+The application implements the protocol helpers in `src/sycophancy_search/scientific_assurance.py` and exposes them in the Scientific Assurance workspace:
+- `assign_doi_heldout_splits` canonicalizes DOI identities and assigns every record for a DOI to one deterministic split; records without DOI are rejected.
+- `validate_doi_split_leakage` verifies that a canonical DOI does not appear in more than one split.
+- `adjudicate_reviewer_labels` requires at least two distinct reviewer IDs, preserves disagreements, supports a third-reviewer decision and reports Cohen's kappa for two paired reviewers.
+- `evaluate_adjudicated_cases` excludes pending/unadjudicated labels, reports per-class metrics and false causal upgrades, and computes optional Brier/ECE only when probability-like confidence values are supplied.
+- A result is eligible to be labelled a DOI-held-out scientific test result only when every real-adjudicated case has a DOI assigned to the frozen test split and at least two reviewers are recorded. Otherwise it is explicitly a pilot/non-held-out evaluation.
+- The PDF causal workflow now displays deterministic provenance and abstention policy output. It distinguishes full-text availability from human full-text review and does not present model review as independent expert validation.
+
+These controls support an evaluation process; they do not provide a real-paper gold set or prove the system's accuracy. The held-out test set must be frozen before tuning.
+
+
+## Independent reviewer and DOI integrity hardening — 2026-12-11
+
+- DOI-held-out splits reject malformed DOI strings in addition to missing DOI values and audit canonical DOI leakage.
+- Each primary reviewer must explicitly attest qualified-expert status, independence and conflict-of-interest disclosure. A disagreement can be resolved only by a distinct third reviewer who supplies the same attestations.
+- Scientific acceptance eligibility requires real-adjudicated cases, valid frozen test-split DOI membership, at least two reviewers per case, recorded qualification, independence attestation and conflict-of-interest disclosure.
+- Distinct reviewer IDs alone are not treated as proof of independence or expertise; the attestation is a protocol record, not external identity verification.
+
+
+## Evidence and reviewer acceptance controls — 2026-12-11
+
+The evaluator now validates each benchmark case's evidence ID, exact quote, SHA-256 and page locator against supplied source passage records. Held-out scientific acceptance requires frozen DOI test membership, complete source grounding, a reviewer adjudication record with two or more attested reviewers, reported reviewer agreement, and complete probability-like confidence values for calibration. If any condition is missing, results remain pilot/non-accepted.
+
+
+## Source identity gate — 2026-12-11
+
+For each DOI-held-out real-paper benchmark case, every supplied source passage must carry the same canonical DOI as the case. Evidence IDs, exact quotations, source SHA-256 and page locators are checked against the passage record. A valid quotation or hash from a different paper is a provenance failure. Reviewer agreement and complete probability-like confidence coverage are required before scientific acceptance eligibility is reported.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening
+
+Uploaded-PDF eligibility requires valid, matching DOI identity on claim and source evidence, exact quote and source SHA-256, a matching positive page number, matching non-unknown section, and exact character offsets that slice to the quote. Missing or inconsistent provenance abstains. The uploaded-PDF UI's DOI is uploader-supplied metadata, not external verification; independent reviewers must confirm document identity. Abstract-only analysis remains separately scoped and does not imply page/offset or full-text review. New regressions cover missing/malformed/mismatched DOI, page, section and offsets. Exact-head CI is pending; no pass is claimed.
+
+
+## Evidence Integrity appraisal benchmark extension — 2026-12-11
+
+Do not use the supplied universal weighted score as a target label: the uploaded synthetic benchmark constructs ground_truth_quality from nearly the same inputs as evidence_weight (observed Spearman 0.9964378851 on the uploaded CSV), so the high correlation is circular. H-index/FWCI, sample size and a single p-value must not be treated as claim-level validity weights. Add independent reviewer labels by study design and preserve framework-specific risk-of-bias domains. Synthetic test families must independently vary design, sample size, attrition, events, clustering/effective N, effect estimates/CI, missingness, preregistration, selective reporting and verified post-publication status. Split by DOI and cohort; never split passages from the same work across folds. Synthetic cases test code invariants only; scientific accuracy requires a frozen, real-paper, independently adjudicated gold set.
+
+The new Evidence Integrity Profile is a deterministic descriptive layer. It returns no universal quality score or evidence weight. It flags malformed records, preserves separate sample-size and effect-precision fields, treats H-index/FWCI as bibliometric context, treats p-value threshold proximity as a review cue rather than p-hacking proof, and requires a source to mark a retraction as verified. It does not replace RoB 2, ROBINS-I, QUADAS-2, PROBAST, AMSTAR 2 or ROBIS appraisal workflows.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+The profile now keeps events and cluster count separate from total/analysed/effective sample size, flags attrition/exclusions without a universal cutoff, and maps relevant observational exposure studies to ROBINS-E. Post-publication status requires a DOI-matched source and timestamp for a complete input attestation; the attestation is explicitly not independent verification and does not automatically exclude the paper. Regression suite: 15 local passes including 100 synthetic records; no scientific accuracy claim.
+
+
+## Appraisal framework and bibliometric interpretation — 2026-12-11
+
+Tool selection is design- and question-specific: RoB 2 is result-specific for randomized trials and has a cluster-randomized variant; ROBINS-I is for non-randomized interventions; ROBINS-E is for non-randomized exposures; QUADAS-2 for diagnostic accuracy; PROBAST for prediction models. AMSTAR 2 (methodological quality) and ROBIS (risk of bias) are complementary, not interchangeable, for systematic reviews. Record the exact tool version/date; ROBINS-I v2 guidance has been revised and remains subject to change. H-index is author-career context, not study validity. FWCI is normalized citation attention, not internal validity, and should be interpreted cautiously for an individual paper or small set because outliers can dominate. Updated local software suite: 16 passing tests, including 100 synthetic records; no scientific accuracy claim.
+
+
+## Question-specific appraisal routing — 2026-12-11
+
+ROBINS-E is recommended only for follow-up cohort studies evaluating exposure effects. For a cohort study, require explicit question_type: exposure_effect selects the ROBINS-E follow-up cohort variant; intervention_effect selects ROBINS-I; absent/other question type abstains from automatic framework selection. Do not automatically assign ROBINS-E to case-control studies; manual tool selection is required because the case-control variant is not assumed available. This is only a framework recommendation, not a completed signalling-question appraisal. Local profile suite: 18 passing tests, including 100 adversarial synthetic records; no scientific accuracy claim.

@@ -146,7 +146,19 @@ def classify_relationship_text(text: str) -> dict[str, Any]:
         return {"relationship_type": RelationshipType.INSUFFICIENT.value,
                 "signals": ["empty_text"], "requires_gatekeeper": True}
     reverse_or_direction = bool(re.search(r"\b(reverse causation|reverse causal|bidirectional|reciprocal)\b", value))
-    null = bool(re.search(r"\b(no (?:significant )?(?:effect|association|difference)|did not (?:cause|affect|increase|reduce)|not associated|failed to (?:increase|reduce|change))\b", value))
+    # Negated causal predicates must not be classified as positive causal evidence.
+    # Keep this lexical pass conservative; complex scope/double-negation is escalated
+    # to the contextual Gatekeeper rather than guessed here.
+    negated_causal = bool(re.search(
+        r"\b(?:does not|do not|did not|will not|would not|cannot|can't|doesn't|don't|didn't)\s+"
+        r"(?:cause|affect|increase|reduce|decrease|prevent|trigger|induce)\b|"
+        r"\bnot\s+(?:cause|caused|causing|increase|increased|reduce|reduced|affect|affected)\b",
+        value,
+    ))
+    null = negated_causal or bool(re.search(
+        r"\b(no (?:significant )?(?:effect|association|difference)|did not (?:cause|affect|increase|reduce)|"
+        r"not associated|failed to (?:increase|reduce|change)|no causal effect)\b", value
+    ))
     association = bool(re.search(r"\b(associated with|correlated with|correlation|co-occurred|moved in tandem|linked to)\b", value))
     hypothesis = bool(re.search(r"\b(may|might|could|possibly|potentially|hypothes(?:is|ized)|speculat|warrants further investigation|cannot rule out)\b", value))
     causal = bool(re.search(r"\b(caus(?:e|es|ed|ing)|induces?|trigger(?:s|ed|ing)?|leads? to|result(?:s|ed|ing) in|inhibits?|prevents?|increases?|reduces?|decreases?)\b", value))
