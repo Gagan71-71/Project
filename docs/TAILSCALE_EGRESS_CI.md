@@ -56,7 +56,8 @@ workflow** (defaults: 100 topics, 100 records per provider per topic).
 |---|---|
 | Replace `TAILSCALE_AUTHKEY` with an auth key created with **Tags: `tag:ci`**, **Ephemeral**, **Pre-approved**, or use a Tailscale OAuth client restricted to `tag:ci`. The workflow now hard-enforces `TAILNET_IDENTITY_GATE: enforce`; an untagged key intentionally fails before retrieval. | Run 48863585356 showed the runner joins **untagged**, so it acts as the key owner, and the `tag:ci → Mac:3128` ACL is not what grants access. |
 | On the Mac: `sudo lsof -nP -iTCP:3128 -sTCP:LISTEN` should show only `100.115.174.34:3128` (not `*:3128`). | Squid must not be an open proxy on the LAN or the internet. This cannot be tested from inside the tailnet. |
-| Configure repository secret `SEMANTIC_SCHOLAR_API_KEY` with a valid provider key. The workflow now fails fast when it is absent; provider 429s remain visible and cannot be counted as complete coverage. | The prior full run recorded provider-side 429s and partial coverage. |\n| Keep the Mac awake, online in Tailscale and running Squid for the full run (`caffeinate -dimsu` in a terminal). | The full 100-topic run can take hours. |
+| Configure repository secret `SEMANTIC_SCHOLAR_API_KEY` with a valid provider key. The workflow now fails fast when it is absent; provider 429s remain visible and cannot be counted as complete coverage. | The prior full run recorded provider-side 429s and partial coverage. |
+| Keep the Mac awake, online in Tailscale and running Squid for the full run (`caffeinate -dimsu` in a terminal). | The full 100-topic run can take hours. |
 | Remove stale `gh-ci-*` machines in the Tailscale admin console if they appear. | Untagged, non-ephemeral keys can leave devices behind after runs. |
 
 ## After the run: human relevance judgments
