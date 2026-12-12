@@ -98,8 +98,16 @@ def test_split_manifest_tampering_is_detected(tmp_path):
 
 
 
-def test_frozen_case_membership_rejects_added_or_removed_cases():
-    frozen = {"case_count": 1, "case_id_set_sha256": mod.hashlib.sha256(b"case-1").hexdigest()}
-    assert mod.verify_case_membership({"case-1": {}}, frozen)
+def test_frozen_case_membership_rejects_added_removed_or_reassigned_cases():
+    cases = {"case-1": {"doi": "10.1000/a"}}
+    frozen = {
+        "case_count": 1,
+        "case_id_set_sha256": mod.hashlib.sha256(b"case-1").hexdigest(),
+        "case_doi_map": {"case-1": "10.1000/a"},
+        "assignments": {"10.1000/a": "test"},
+        "case_ids_by_split": {"train": [], "development": [], "test": ["case-1"]},
+    }
+    assert mod.verify_case_membership(cases, frozen)
+    assert not mod.verify_case_membership({"case-1": {"doi": "10.1000/b"}}, frozen)
     assert not mod.verify_case_membership({"case-1": {}, "case-2": {}}, frozen)
     assert not mod.verify_case_membership({}, frozen)
