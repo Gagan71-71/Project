@@ -44,7 +44,7 @@ REVIEW_FIELDS = [
     "conflict_of_interest_declared", "conflict_details",
 ]
 ADJUDICATION_FIELDS = [
-    "case_id", "reviewer_id", "label", "rationale",
+    "case_id", "reviewer_id", "label", "confidence_0_to_1", "rationale",
     "qualified_expert", "qualification_basis", "independence_attested",
     "conflict_of_interest_declared", "conflict_details",
 ]
@@ -324,7 +324,12 @@ def evaluate(args: argparse.Namespace) -> None:
             }
     primary_ids_by_case: dict[str, set[str]] = {}
     primary_labels_by_case: dict[str, list[str]] = {}
+    seen_primary_submissions: set[tuple[str, str]] = set()
     for row in reviews:
+        submission = (row["case_id"], row["reviewer_id"])
+        if submission in seen_primary_submissions:
+            raise SystemExit(f"Case {row['case_id']}: duplicate submission from reviewer {row['reviewer_id']}.")
+        seen_primary_submissions.add(submission)
         primary_ids_by_case.setdefault(row["case_id"], set()).add(row["reviewer_id"])
         primary_labels_by_case.setdefault(row["case_id"], []).append(row["label"])
     for case_id, reviewer_ids in primary_ids_by_case.items():
