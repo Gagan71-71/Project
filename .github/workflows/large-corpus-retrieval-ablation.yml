@@ -33,6 +33,7 @@ on:
   push:
     branches:
       - fix/tailscale-egress-proxy-benchmark-2026-12-11
+      - fix/formidable-real-corpus-release-gates-2026-12-12
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
@@ -61,11 +62,10 @@ env:
   # Keyed on the model set, not the benchmark file, so code edits do not force
   # ~2 GB of re-downloads through the home proxy. Bump on any model change.
   HF_CACHE_KEY: hf-models-v1-minilm-l6-bge-base-e5-base-msmarco-l6-bge-reranker-base
-  # TEMPORARY "warn": runs 48863585356 and 48864215563 showed the current
-  # TAILSCALE_AUTHKEY is not a tag:ci key (runner joins untagged and acts as
-  # the key owner). Squid allow/deny checks remain blocking. Set to "enforce"
-  # once the secret holds an ephemeral, pre-approved auth key tagged tag:ci.
-  TAILNET_IDENTITY_GATE: warn
+  # Fail closed: the runner must join as an ephemeral, pre-approved tag:ci
+  # node. A user-owned/untagged key is not an acceptable substitute because
+  # it bypasses the intended tag-scoped ACL boundary.
+  TAILNET_IDENTITY_GATE: enforce
 
 jobs:
   plan:
@@ -116,6 +116,9 @@ jobs:
     # Downloads every model once, through Squid, after the security gate, and
     # caches them so shards run offline with identical revisions.
     needs: plan
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -152,7 +155,9 @@ jobs:
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-models
           ping: ${{ env.MAC_TAILSCALE_IP }}
           timeout: 2m
@@ -196,6 +201,9 @@ jobs:
 
   shard:
     needs: [plan, prepare-models]
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
@@ -248,12 +256,27 @@ jobs:
       - name: Prepare results directory
         run: mkdir -p "$RESULTS_DIR"
 
+      # Require authenticated Semantic Scholar access before spending hours
+      # on a multi-shard retrieval run. The API key is never printed.
+      - name: Verify authenticated provider configuration
+        env:
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SEMANTIC_SCHOLAR_API_KEY:-}" ]]; then
+            echo "::error::SEMANTIC_SCHOLAR_API_KEY is required for the real-corpus benchmark. Configure the repository secret; do not lower the provider-coverage gate."
+            exit 1
+          fi
+          echo "Authenticated provider configuration present."
+
       # ---- 2. Join the tailnet.
       - name: Join the private Tailscale network
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-s${{ matrix.index }}
           ping: ${{ env.MAC_TAILSCALE_IP }}
           timeout: 2m
@@ -267,6 +290,26 @@ jobs:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           IDENTITY_GATE: ${{ env.TAILNET_IDENTITY_GATE }}
         run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification.json"
+
+      # Validate the key through the same restricted proxy before retrieval.
+      # Capture only the HTTP status; never print the key, response body or proxy URL.
+      - name: Verify authenticated Semantic Scholar API access
+        timeout-minutes: 1
+        env:
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --proxy "$SYCO_PUBLIC_EGRESS_PROXY" \
+            --output /dev/null --write-out '%{http_code}' \
+            --header "x-api-key: $SEMANTIC_SCHOLAR_API_KEY" \
+            'https://api.semanticscholar.org/graph/v1/paper/search?query=machine%20learning&limit=1')"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Authenticated Semantic Scholar preflight returned HTTP ${status}; verify the key, provider availability and restricted proxy. Retrieval was not started."
+            exit 1
+          fi
+          echo "Authenticated Semantic Scholar API preflight passed."
 
       # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
       #         (the provider client ignores ambient proxy variables). Models
