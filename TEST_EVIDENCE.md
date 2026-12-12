@@ -545,6 +545,6 @@ Python 3.13 reported two failures: hedged and negated test cases supplied partia
 ## 2026-12-12 — DOI-held-out adjudication workflow evidence
 
 - Added tests for blinded packet redaction, split-manifest tampering, frozen case membership/DOI reassignment and third-reviewer metric inclusion.
-- Prior exact head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 passed, 28 skipped and 33 subtests on each version. Static/security, focused causal, Streamlit, debugger and package checks also passed.
-- That run's Python 3.13 and Chromium jobs were cancelled when a newer code commit arrived. The latest head requires a fresh complete exact-head run; no complete green claim is made.
+- Prior code head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 passed, 28 skipped and 33 subtests on each version. Static/security, focused causal, Streamlit, debugger and package checks also passed.
+- That run's Python 3.13 and Chromium jobs were cancelled when a newer code commit arrived. The later DOI-to-case mapping integrity change is on code head 42d3eb9a3f9a57f710543b1234cbb33989d938ce; the complete matrix must rerun on the current PR head. No complete green claim is made.
 - Human scientific acceptance is not demonstrated: dataset templates are empty and no independent reviewer adjudication has been supplied.
