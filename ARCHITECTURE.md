@@ -262,3 +262,4 @@ The dataset workflow is a separate, deterministic pipeline:
 5. Any missing test-case adjudication blocks scientific acceptance. Reviewer identity and credential verification remain an external governance responsibility.
 
 The CLI lives at benchmark/prepare_scientific_adjudication_dataset.py; templates and operating guidance live under benchmark/scientific_assurance_dataset/.
+The evaluation output also contains a content-addressed reproducibility manifest binding model ID/configuration hash, exact prompt hash, software version, code revision, random seed and run timestamp. Raw prompt/config contents are not copied into the output.
