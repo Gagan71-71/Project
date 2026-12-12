@@ -152,7 +152,9 @@ jobs:
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-models
           ping: ${{ env.MAC_TAILSCALE_IP }}
           timeout: 2m
@@ -266,7 +268,9 @@ jobs:
         timeout-minutes: 6
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TAILSCALE_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TAILSCALE_OAUTH_CLIENT_SECRET }}
+          tags: tag:ci
           hostname: gh-ci-${{ github.run_id }}-${{ github.run_attempt }}-s${{ matrix.index }}
           ping: ${{ env.MAC_TAILSCALE_IP }}
           timeout: 2m
