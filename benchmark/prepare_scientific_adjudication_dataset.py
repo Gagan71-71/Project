@@ -105,7 +105,7 @@ def verify_split_manifest(split: dict[str, Any]) -> bool:
 def verify_case_membership(cases: dict[str, dict[str, Any]], split: dict[str, Any]) -> bool:
     if split.get("case_count") != len(cases):
         return False
-    digest = hashlib.sha256("\\n".join(sorted(cases)).encode()).hexdigest()
+    digest = hashlib.sha256("\n".join(sorted(cases)).encode()).hexdigest()
     return digest == split.get("case_id_set_sha256")
 
 
