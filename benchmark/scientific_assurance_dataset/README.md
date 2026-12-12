@@ -54,6 +54,7 @@ From the repository root:
 # 1. Freeze DOI groups before model evaluation. Do not overwrite the manifest.
 python benchmark/prepare_scientific_adjudication_dataset.py freeze \
   --cases data/scientific_assurance/cases.jsonl \
+  --evidence data/scientific_assurance/evidence.jsonl \
   --output data/scientific_assurance/doi_split_manifest.json
 
 # 2. Export a blind packet containing test-split source context, not predictions.
