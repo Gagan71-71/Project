@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""Prepare and validate a DOI-held-out, independently adjudicated dataset.
+
+Commands:
+  freeze   Freeze DOI-grouped splits before model evaluation.
+  packet   Export a blinded reviewer packet (never includes model predictions).
+  evaluate Validate human reviews/adjudication and score only eligible test cases.
+
+Inputs are human/source records. This tool never invents papers, labels, reviewers,
+qualifications, confidence values, or adjudication decisions.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import secrets
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from sycophancy_search.scientific_assurance import (
+    adjudicate_reviewer_labels,
+    assign_doi_heldout_splits,
+    evaluate_adjudicated_cases,
+    validate_doi_split_leakage,
+)
+
+LABELS = {
+    "direct_causal", "empirical_effect", "causal_effect_estimate",
+    "association", "association_correlation", "null_no_effect",
+    "hypothesis_speculation", "reverse_direction", "insufficient_or_ambiguous",
+}
+REVIEW_FIELDS = [
+    "case_id", "reviewer_id", "label", "confidence_0_to_1", "rationale",
+    "qualified_expert", "qualification_basis", "independence_attested",
+    "conflict_of_interest_declared", "conflict_details",
+]
+ADJUDICATION_FIELDS = [
+    "case_id", "reviewer_id", "label", "rationale",
+    "qualified_expert", "qualification_basis", "independence_attested",
+    "conflict_of_interest_declared", "conflict_details",
+]
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows = []
+    with path.open(encoding="utf-8") as handle:
+        for line_no, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise SystemExit(f"{path}:{line_no}: invalid JSON: {exc}") from exc
+            if not isinstance(row, dict):
+                raise SystemExit(f"{path}:{line_no}: each JSONL row must be an object")
+            rows.append(row)
+    return rows
+
+
+def write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        return list(csv.DictReader(handle))
+
+
+def write_csv(path: Path, fields: list[str], rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def truth(value: Any) -> bool:
+    return str(value or "").strip().lower() in {"true", "yes", "y", "1"}
+
+
+def unique_cases(cases: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    by_id: dict[str, dict[str, Any]] = {}
+    for row in cases:
+        case_id = str(row.get("case_id") or "").strip()
+        if not case_id or case_id in by_id:
+            raise SystemExit("Every case needs a unique, non-empty case_id.")
+        by_id[case_id] = row
+    return by_id
+
+
+def freeze(args: argparse.Namespace) -> None:
+    if args.output.exists():
+        raise SystemExit(f"Refusing to overwrite frozen split manifest: {args.output}")
+    cases = read_jsonl(args.cases)
+    unique_cases(cases)
+    split = assign_doi_heldout_splits(cases, salt=args.salt or secrets.token_hex(16))
+    if split.get("rejected_records"):
+        raise SystemExit(json.dumps({"status": "SPLIT_REFUSED", "rejected_records": split["rejected_records"]}, indent=2))
+    split["case_ids_by_split"] = {
+        name: [str(cases[i]["case_id"]) for i in indices]
+        for name, indices in split["records_by_split"].items()
+    }
+    split.pop("records_by_split", None)
+    split["frozen_at_utc"] = datetime.now(timezone.utc).isoformat()
+    split["case_count"] = len(cases)
+    split["case_id_set_sha256"] = hashlib.sha256(
+        "\n".join(sorted(str(row["case_id"]) for row in cases)).encode()
+    ).hexdigest()
+    split["leakage_audit"] = validate_doi_split_leakage(split)
+    canonical = json.dumps(split, sort_keys=True, separators=(",", ":")).encode()
+    split["manifest_sha256"] = hashlib.sha256(canonical).hexdigest()
+    write_json(args.output, split)
+    print(json.dumps({
+        "status": "FROZEN",
+        "manifest": str(args.output),
+        "doi_group_count": len(split["assignments"]),
+        "case_counts": {k: len(v) for k, v in split["case_ids_by_split"].items()},
+        "manifest_sha256": split["manifest_sha256"],
+        "warning": "Freeze and archive this manifest before generating or tuning model predictions.",
+    }, indent=2))
+
+
+def packet(args: argparse.Namespace) -> None:
+    cases = unique_cases(read_jsonl(args.cases))
+    evidence = read_jsonl(args.evidence)
+    split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
+    if not validate_doi_split_leakage(split).get("valid"):
+        raise SystemExit("Blinded packet refused: DOI split manifest failed leakage validation.")
+    assignments = split.get("assignments", {})
+    evidence_by_id = {str(x.get("evidence_id") or ""): x for x in evidence}
+    rows = []
+    for case_id, case in sorted(cases.items()):
+        doi = str(case.get("doi") or "").strip().lower()
+        if assignments.get(doi) != "test":
+            continue
+        evidence_id = str(case.get("evidence_id") or "")
+        source = evidence_by_id.get(evidence_id)
+        if not source or str(source.get("doi") or "").strip().lower() != doi:
+            raise SystemExit(f"Case {case_id}: source evidence missing or DOI mismatch.")
+        quote = str(case.get("exact_quote") or "")
+        source_text = str(source.get("text") or "")
+        if not quote or quote not in source_text:
+            raise SystemExit(f"Case {case_id}: exact quote is not present in source evidence.")
+        rows.append({
+            "case_id": case_id,
+            "doi": doi,
+            "research_question": case.get("research_question", ""),
+            "claim_text": case.get("claim_text", ""),
+            "evidence_id": evidence_id,
+            "exact_quote": quote,
+            "source_text": source_text,
+            "page": source.get("page", ""),
+            "section": source.get("section", ""),
+            "reviewer_id": "",
+            "label": "",
+            "confidence_0_to_1": "",
+            "rationale": "",
+            "qualified_expert": "",
+            "qualification_basis": "",
+            "independence_attested": "",
+            "conflict_of_interest_declared": "",
+            "conflict_details": "",
+        })
+    if not rows:
+        raise SystemExit("No test-split cases with DOI-matched exact source quotations were found.")
+    fields = list(rows[0])
+    write_csv(args.output, fields, rows)
+    print(json.dumps({
+        "status": "BLINDED_PACKET_EXPORTED",
+        "case_count": len(rows),
+        "output": str(args.output),
+        "excluded_fields": ["predicted_label", "model_confidence", "model_name", "system_identity"],
+        "instruction": "Distribute identical packet copies independently; do not reveal model outputs or reviewer identities to other reviewers.",
+    }, indent=2))
+
+
+def evaluate(args: argparse.Namespace) -> None:
+    cases = unique_cases(read_jsonl(args.cases))
+    evidence = read_jsonl(args.evidence)
+    split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
+    if not validate_doi_split_leakage(split).get("valid"):
+        raise SystemExit("Evaluation refused: DOI split manifest failed leakage validation.")
+    frozen_at = datetime.fromisoformat(str(split.get("frozen_at_utc", "")).replace("Z", "+00:00"))
+    model_started = datetime.fromisoformat(args.model_run_started_at.replace("Z", "+00:00"))
+    if model_started <= frozen_at:
+        raise SystemExit("Held-out evaluation refused: model run must start after the DOI split was frozen.")
+    assignments = split.get("assignments", {})
+    test_cases = []
+    for case_id, case in cases.items():
+        doi = str(case.get("doi") or "").strip().lower()
+        if assignments.get(doi) == "test":
+            if case.get("dataset_type") != "real_adjudicated":
+                raise SystemExit(f"Case {case_id}: dataset_type must be explicitly real_adjudicated.")
+            test_cases.append(case)
+    if not test_cases:
+        raise SystemExit("No DOI-held-out test cases found.")
+    test_ids = {str(row["case_id"]) for row in test_cases}
+
+    reviews = []
+    for row in read_csv(args.reviews):
+        if row.get("case_id") not in test_ids:
+            continue
+        label = str(row.get("label") or "").strip()
+        if label not in LABELS:
+            raise SystemExit(f"Invalid or missing reviewer label for case {row.get('case_id')}.")
+        reviews.append({
+            "case_id": row.get("case_id"),
+            "reviewer_id": row.get("reviewer_id"),
+            "label": label,
+            "qualified_expert": truth(row.get("qualified_expert")),
+            "independence_attested": truth(row.get("independence_attested")),
+            "conflict_of_interest_declared": truth(row.get("conflict_of_interest_declared")),
+        })
+    adjudications: dict[str, Any] = {}
+    if args.adjudications.is_file():
+        for row in read_csv(args.adjudications):
+            if row.get("case_id") not in test_ids:
+                continue
+            label = str(row.get("label") or "").strip()
+            if label not in LABELS:
+                raise SystemExit(f"Invalid third-reviewer label for case {row.get('case_id')}.")
+            adjudications[row["case_id"]] = {
+                "reviewer_id": row.get("reviewer_id"), "label": label,
+                "qualified_expert": truth(row.get("qualified_expert")),
+                "independence_attested": truth(row.get("independence_attested")),
+                "conflict_of_interest_declared": truth(row.get("conflict_of_interest_declared")),
+            }
+    reviewer_result = adjudicate_reviewer_labels(reviews, adjudications=adjudications)
+    gold_by_id = {row["case_id"]: row for row in reviewer_result["adjudicated"]}
+    scored_cases = []
+    for case in test_cases:
+        gold = gold_by_id.get(str(case["case_id"]))
+        if not gold:
+            continue
+        scored = dict(case)
+        scored.update({
+            "gold_label": gold["gold_label"],
+            "adjudication_status": gold["adjudication_status"],
+        })
+        scored_cases.append(scored)
+    result = evaluate_adjudicated_cases(
+        scored_cases,
+        split_manifest=split,
+        reviewer_adjudication=reviewer_result,
+        evidence_records=evidence,
+    )
+    args.output.mkdir(parents=True, exist_ok=True)
+    write_json(args.output / "reviewer_adjudication.json", reviewer_result)
+    write_jsonl(args.output / "heldout_adjudicated_cases.jsonl", scored_cases)
+    write_json(args.output / "scientific_evaluation.json", result)
+    write_json(args.output / "dataset_manifest.json", {
+        "schema_version": "formidable-scientific-adjudication-dataset-v1",
+        "dataset_type": "real_adjudicated",
+        "case_count": len(scored_cases),
+        "test_doi_count": len({str(row.get("doi", "")).lower() for row in test_cases}),
+        "split_manifest_sha256": split.get("manifest_sha256"),
+        "model_run_started_at": args.model_run_started_at,
+        "review_input_sha256": hashlib.sha256(args.reviews.read_bytes()).hexdigest(),
+        "case_input_sha256": hashlib.sha256(args.cases.read_bytes()).hexdigest(),
+        "evidence_input_sha256": hashlib.sha256(args.evidence.read_bytes()).hexdigest(),
+        "scientific_acceptance_eligible": result.get("scientific_acceptance_eligible") is True,
+        "limitations": [
+            "Reviewer qualification, independence and conflict declarations are attestations, not externally verified credentials.",
+            "A DOI split manifest does not prove absence of tuning leakage unless it was frozen before model evaluation.",
+            "Only adjudicated cases with valid source provenance contribute to metrics.",
+        ],
+    })
+    print(json.dumps({
+        "status": result.get("status"),
+        "case_count": result.get("case_count", 0),
+        "unresolved_cases": len(reviewer_result.get("unresolved", [])),
+        "scientific_acceptance_eligible": result.get("scientific_acceptance_eligible", False),
+        "output": str(args.output),
+    }, indent=2))
+    if result.get("case_count", 0) == 0:
+        raise SystemExit(3)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_freeze = sub.add_parser("freeze", help="Freeze DOI-grouped splits before model evaluation")
+    p_freeze.add_argument("--cases", type=Path, required=True)
+    p_freeze.add_argument("--output", type=Path, required=True)
+    p_freeze.add_argument("--salt")
+    p_freeze.set_defaults(func=freeze)
+    p_packet = sub.add_parser("packet", help="Export a blinded human-review packet")
+    p_packet.add_argument("--cases", type=Path, required=True)
+    p_packet.add_argument("--evidence", type=Path, required=True)
+    p_packet.add_argument("--split-manifest", type=Path, required=True)
+    p_packet.add_argument("--output", type=Path, required=True)
+    p_packet.set_defaults(func=packet)
+    p_eval = sub.add_parser("evaluate", help="Validate adjudication and score held-out test cases")
+    p_eval.add_argument("--cases", type=Path, required=True)
+    p_eval.add_argument("--evidence", type=Path, required=True)
+    p_eval.add_argument("--reviews", type=Path, required=True)
+    p_eval.add_argument("--adjudications", type=Path, required=True)
+    p_eval.add_argument("--split-manifest", type=Path, required=True)
+    p_eval.add_argument("--model-run-started-at", required=True,
+                        help="ISO-8601 timestamp of the model run; must be later than split freeze")
+    p_eval.add_argument("--output", type=Path, required=True)
+    p_eval.set_defaults(func=evaluate)
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
