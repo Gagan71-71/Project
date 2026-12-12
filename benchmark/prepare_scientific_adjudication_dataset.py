@@ -29,6 +29,7 @@ from sycophancy_search.scientific_assurance import (
     assign_doi_heldout_splits,
     evaluate_adjudicated_cases,
     validate_doi_split_leakage,
+    _canonical_doi,
 )
 
 LABELS = {
@@ -91,6 +92,15 @@ def truth(value: Any) -> bool:
     return str(value or "").strip().lower() in {"true", "yes", "y", "1"}
 
 
+def verify_split_manifest(split: dict[str, Any]) -> bool:
+    supplied = split.get("manifest_sha256")
+    if not supplied:
+        return False
+    payload = {key: value for key, value in split.items() if key != "manifest_sha256"}
+    actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return actual == supplied
+
+
 def unique_cases(cases: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     by_id: dict[str, dict[str, Any]] = {}
     for row in cases:
@@ -137,18 +147,18 @@ def packet(args: argparse.Namespace) -> None:
     cases = unique_cases(read_jsonl(args.cases))
     evidence = read_jsonl(args.evidence)
     split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
-    if not validate_doi_split_leakage(split).get("valid"):
-        raise SystemExit("Blinded packet refused: DOI split manifest failed leakage validation.")
+    if not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid"):
+        raise SystemExit("Blinded packet refused: DOI split manifest failed integrity/leakage validation.")
     assignments = split.get("assignments", {})
     evidence_by_id = {str(x.get("evidence_id") or ""): x for x in evidence}
     rows = []
     for case_id, case in sorted(cases.items()):
-        doi = str(case.get("doi") or "").strip().lower()
+        doi = _canonical_doi(case.get("doi"))
         if assignments.get(doi) != "test":
             continue
         evidence_id = str(case.get("evidence_id") or "")
         source = evidence_by_id.get(evidence_id)
-        if not source or str(source.get("doi") or "").strip().lower() != doi:
+        if not source or _canonical_doi(source.get("doi")) != doi:
             raise SystemExit(f"Case {case_id}: source evidence missing or DOI mismatch.")
         quote = str(case.get("exact_quote") or "")
         source_text = str(source.get("text") or "")
@@ -191,16 +201,18 @@ def evaluate(args: argparse.Namespace) -> None:
     cases = unique_cases(read_jsonl(args.cases))
     evidence = read_jsonl(args.evidence)
     split = json.loads(args.split_manifest.read_text(encoding="utf-8"))
-    if not validate_doi_split_leakage(split).get("valid"):
-        raise SystemExit("Evaluation refused: DOI split manifest failed leakage validation.")
+    if not verify_split_manifest(split) or not validate_doi_split_leakage(split).get("valid"):
+        raise SystemExit("Evaluation refused: DOI split manifest failed integrity/leakage validation.")
     frozen_at = datetime.fromisoformat(str(split.get("frozen_at_utc", "")).replace("Z", "+00:00"))
     model_started = datetime.fromisoformat(args.model_run_started_at.replace("Z", "+00:00"))
+    if frozen_at.tzinfo is None or model_started.tzinfo is None:
+        raise SystemExit("Both split-freeze and model-run timestamps must include a timezone.")
     if model_started <= frozen_at:
         raise SystemExit("Held-out evaluation refused: model run must start after the DOI split was frozen.")
     assignments = split.get("assignments", {})
     test_cases = []
     for case_id, case in cases.items():
-        doi = str(case.get("doi") or "").strip().lower()
+        doi = _canonical_doi(case.get("doi"))
         if assignments.get(doi) == "test":
             if case.get("dataset_type") != "real_adjudicated":
                 raise SystemExit(f"Case {case_id}: dataset_type must be explicitly real_adjudicated.")
