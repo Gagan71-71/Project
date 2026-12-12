@@ -367,7 +367,8 @@ jobs:
 
   merge:
     needs: [plan, shard]
-    if: always() && needs.plan.result == 'success'
+    # Avoid a secondary missing-artifact failure when model preparation or a shard fails.
+    if: always() && needs.plan.result == 'success' && needs.shard.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
