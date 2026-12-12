@@ -95,6 +95,11 @@ def truth(value: Any) -> bool:
     return str(value or "").strip().lower() in {"true", "yes", "y", "1"}
 
 
+# Explicit "no conflict" statements. Anything else in conflict_details is a
+# disclosed conflict. Free text is never echoed (it may hold personal data).
+NO_CONFLICT_STATEMENTS = {"none", "no conflict", "no conflicts", "none declared"}
+
+
 def validate_human_review_row(row: dict[str, str], *, label: str) -> dict[str, Any]:
     reviewer_id = str(row.get("reviewer_id") or "").strip()
     rationale = str(row.get("rationale") or "").strip()
@@ -110,6 +115,18 @@ def validate_human_review_row(row: dict[str, str], *, label: str) -> dict[str, A
         value = str(row.get(field) or "").strip().lower()
         if value not in {"true", "false", "yes", "no", "y", "n", "1", "0"}:
             raise SystemExit(f"{label}: {field} must be an explicit yes/no attestation.")
+    # conflict_of_interest_declared means "a COI declaration was completed"; it
+    # does not mean "no conflict". The declaration's content is conflict_details.
+    # Previously that column was never read, so a reviewer who disclosed a real
+    # conflict still counted as independent and could set the gold label.
+    conflict_details = str(row.get("conflict_details") or "").strip()
+    if truth(row.get("conflict_of_interest_declared")) and not conflict_details:
+        raise SystemExit(f"{label}: conflict_details must say 'none' or describe the conflict "
+                         "when conflict_of_interest_declared is true.")
+    if conflict_details and conflict_details.lower() not in NO_CONFLICT_STATEMENTS:
+        raise SystemExit(f"{label}: reviewer {reviewer_id} disclosed a conflict of interest and cannot "
+                         "label this case. Assign a different, unconflicted reviewer "
+                         "(details withheld from output).")
     qualified = truth(row.get("qualified_expert"))
     qualification_basis = str(row.get("qualification_basis") or "").strip()
     if qualified and not qualification_basis:

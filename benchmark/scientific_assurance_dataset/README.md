@@ -40,7 +40,7 @@ Use `reviews.template.csv`. One row per reviewer per case. Allowed labels:
 
 `direct_causal`, `empirical_effect`, `causal_effect_estimate`, `association`, `association_correlation`, `null_no_effect`, `hypothesis_speculation`, `reverse_direction`, `insufficient_or_ambiguous`.
 
-The qualification, independence and COI fields must be explicit true/false values. Do not use one reviewer ID for two different people or share review files before submission.
+The qualification, independence and COI fields must be explicit true/false values. `conflict_of_interest_declared` records that a declaration was completed; `conflict_details` is its content and must be exactly `none` (or `no conflict`, `no conflicts`, `none declared`) for an unconflicted reviewer. Any other text is treated as a disclosed conflict and the evaluation stops so the case can be reassigned; the text itself is never printed. Do not use one reviewer ID for two different people or share review files before submission.
 
 ### `adjudications.csv`
 

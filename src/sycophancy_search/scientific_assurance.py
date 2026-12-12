@@ -225,6 +225,11 @@ def validate_claim_provenance(
         if (isinstance(start, bool) or not isinstance(start, int) or start < 0
                 or isinstance(end, bool) or not isinstance(end, int) or end <= start):
             return {"valid": False, "reason": "character_offsets_missing_or_invalid", "evidence_id": evidence_id}
+        # Python slicing clamps an out-of-range end, so a span ending past the
+        # source would still "match" a quote at the end of the text. Require the
+        # recorded span to be exactly the quote's length and inside the source.
+        if end > len(source_text) or end - start != len(quote):
+            return {"valid": False, "reason": "character_span_mismatch", "evidence_id": evidence_id}
         if source_text[start:end] != quote:
             return {"valid": False, "reason": "character_span_mismatch", "evidence_id": evidence_id}
     else:

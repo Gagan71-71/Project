@@ -388,3 +388,18 @@ def test_third_reviewer_adjudicated_cases_are_included_in_scientific_metrics():
     assert result["case_count"] == 1
     assert result["dataset_type"] == "real_adjudicated"
     assert result["scientific_acceptance_eligible"] is True
+
+
+def test_character_span_past_end_of_source_is_rejected():
+    # Regression: source_text[start:end] clamps end, so a span running past the
+    # source used to validate whenever the quote ended the source text.
+    from sycophancy_search.scientific_assurance import validate_claim_provenance
+    quote = "Intervention X reduced outcome Y."
+    source = {"e1": {"evidence_id": "e1", "doi": "10.1000/1", "text": "Results. " + quote,
+                     "source_sha256": "b" * 64, "page": 2, "section": "results"}}
+    claim = {"evidence_id": "e1", "doi": "10.1000/1", "exact_quote": quote, "source_sha256": "b" * 64,
+             "page": 2, "section": "results", "char_start": 9, "char_end": 9 + len(quote)}
+    assert validate_claim_provenance(claim, source, full_text_available=True)["valid"] is True
+    for bad_end in (9 + len(quote) + 1, 9 + len(quote) + 500):
+        result = validate_claim_provenance({**claim, "char_end": bad_end}, source, full_text_available=True)
+        assert result == {"valid": False, "reason": "character_span_mismatch", "evidence_id": "e1"}
