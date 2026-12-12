@@ -151,7 +151,11 @@ if [[ -n "$PROXY" ]]; then
   }
   allowed openalex      "https://api.openalex.org/works?per-page=1"
   allowed crossref      "https://api.crossref.org/works?rows=1"
-  allowed semanticscholar "https://api.semanticscholar.org/graph/v1/paper/search?query=retrieval&limit=1"
+  if [[ "${SKIP_SEMANTIC_SCHOLAR_CHECK:-0}" == "1" ]]; then
+    record allow semanticscholar "Semantic Scholar connectivity check deferred until API key is available" NOT_TESTED "infrastructure-only smoke; no authenticated provider claim"
+  else
+    allowed semanticscholar "https://api.semanticscholar.org/graph/v1/paper/search?query=retrieval&limit=1"
+  fi
   allowed huggingface_api "https://huggingface.co/api/models/sentence-transformers/all-MiniLM-L6-v2"
   # Large-file path: follows the redirect to HF's download CDN, fetches 1 byte.
   allowed huggingface_lfs "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/model.safetensors" -L --range 0-0
