@@ -95,3 +95,11 @@ def test_split_manifest_tampering_is_detected(tmp_path):
     split = json.loads(split_path.read_text())
     split["assignments"]["10.1000/1"] = "test"
     assert not mod.verify_split_manifest(split)
+
+
+
+def test_frozen_case_membership_rejects_added_or_removed_cases():
+    frozen = {"case_count": 1, "case_id_set_sha256": mod.hashlib.sha256(b"case-1").hexdigest()}
+    assert mod.verify_case_membership({"case-1": {}}, frozen)
+    assert not mod.verify_case_membership({"case-1": {}, "case-2": {}}, frozen)
+    assert not mod.verify_case_membership({}, frozen)
