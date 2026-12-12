@@ -541,3 +541,10 @@ Python 3.13 reported two failures: hedged and negated test cases supplied partia
 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-12 — DOI-held-out adjudication workflow evidence
+
+- Added tests for blinded packet redaction, split-manifest tampering, frozen case membership/DOI reassignment and third-reviewer metric inclusion.
+- Prior exact head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 passed, 28 skipped and 33 subtests on each version. Static/security, focused causal, Streamlit, debugger and package checks also passed.
+- That run's Python 3.13 and Chromium jobs were cancelled when a newer code commit arrived. The latest head requires a fresh complete exact-head run; no complete green claim is made.
+- Human scientific acceptance is not demonstrated: dataset templates are empty and no independent reviewer adjudication has been supplied.
