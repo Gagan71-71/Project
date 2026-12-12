@@ -20,9 +20,11 @@ def fixture_manifest():
         dataset_name="Example corpus",
         sources=[{
             "source_id": "source-001",
+            "origin_type": "remote_source",
             "source_uri": "https://example.org/dataset.csv",
             "provider": "example",
             "retrieved_at": "2026-12-12T12:00:00Z",
+            "ingested_at": "2026-12-12T12:00:01Z",
             "retrieval_method": "direct_download",
             "file_name": "dataset.csv",
             "media_type": "text/csv",
@@ -147,11 +149,30 @@ def test_manifest_requires_timezone_aware_created_at():
         build_dataset_provenance_manifest(
             dataset_id="d", dataset_name="D",
             sources=[{
-                "source_id": "s", "source_uri": "https://example.org/a",
-                "retrieved_at": "2026-12-12T12:00:00Z", "retrieval_method": "download",
+                "source_id": "s", "origin_type": "remote_source", "source_uri": "https://example.org/a",
+                "retrieved_at": "2026-12-12T12:00:00Z", "ingested_at": "2026-12-12T12:00:01Z",
+                "retrieval_method": "download",
                 "file_name": "a.csv", "sha256": h("a"), "byte_size": 1,
                 "license_status": "unknown", "access_scope": "public",
             }],
             transformations=[], records=[], final_dataset_sha256=h("a"),
             created_at="2026-12-12T12:00:00",
         )
+
+
+
+def test_user_uploaded_source_can_preserve_unknown_origin_and_retrieval_time():
+    source_hash = h("uploaded pdf")
+    manifest = build_dataset_provenance_manifest(
+        dataset_id="upload-corpus", dataset_name="User uploaded corpus",
+        sources=[{
+            "source_id": "upload-001", "origin_type": "user_upload", "source_uri": None,
+            "retrieved_at": None, "source_time_status": "unknown",
+            "ingested_at": "2026-12-12T12:00:00Z", "retrieval_method": "application_upload",
+            "file_name": "paper.pdf", "media_type": "application/pdf",
+            "sha256": source_hash, "byte_size": 100,
+            "license_status": "not_assessed", "access_scope": "user_uploaded_for_analysis",
+        }],
+        transformations=[], records=[], final_dataset_sha256=source_hash,
+    )
+    assert verify_dataset_provenance_manifest(manifest)["valid"] is True
