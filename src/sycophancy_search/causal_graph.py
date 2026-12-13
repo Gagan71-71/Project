@@ -48,13 +48,18 @@ def _reviewed_claim(claim: dict[str, Any]) -> bool:
 
 def build_causal_graph(
     claims: Iterable[dict[str, Any]], *, paper_id: str,
-    source_sha256: str | None = None,
+    source_sha256: str | None = None, study_design: str | None = None,
 ) -> dict[str, Any]:
     """Build a deterministic graph from reviewed claims with exact evidence lineage.
 
     Association/null/hypothesis records are retained as non-causal edge types but
     are excluded from directed causal traversal by default. Pending, failed,
     unreviewed, hedged, negated, reverse-ambiguous and ungrounded claims are omitted.
+
+    ``study_design`` (paper-level, e.g. from the quote-validated Global Anchor) and a
+    per-claim ``study_design`` / ``temporal_evidence`` are carried onto edges verbatim
+    so that :mod:`causal_structure` can assess temporal ordering. Missing design
+    metadata is recorded as ``"unknown"``; it is never inferred.
     """
     if not _text(paper_id):
         raise ValueError("paper_id is required")
@@ -104,6 +109,9 @@ def build_causal_graph(
             "caveats": list(claim.get("caveats") or []),
             "population": claim.get("population") or "unknown",
             "timeframe": claim.get("timeframe") or "unknown",
+            "study_design": _text(claim.get("study_design") or study_design) or "unknown",
+            "temporal_evidence": dict(claim["temporal_evidence"])
+                if isinstance(claim.get("temporal_evidence"), dict) else None,
             "effect_measure": claim.get("effect_measure") or None,
             "effect_estimate": claim.get("effect_estimate") if isinstance(
                 claim.get("effect_estimate"), (int, float)) else None,
