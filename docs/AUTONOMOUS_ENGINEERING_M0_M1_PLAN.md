@@ -45,7 +45,51 @@ The GitHub comparison of `main...cde7516...` reports a divergent history (818 co
 3. Keep control-plane planning and implementation work on a separate branch.
 4. Before any integration to `main`, produce an explicit branch reconciliation plan and review the actual diffs and required checks. Do not attempt a blind merge of the full application history.
 
-### 2.3 Existing components found on the selected baseline
+#
+
+## 2.6 Mandatory release integration and reconciliation policy
+
+**This release gate takes precedence over any direct feature-to-`main` integration.** Every release gets its own dedicated hotfix/integration branch. The branch is the release's integration candidate, not a shortcut around QA.
+
+### Branch lifecycle
+
+1. **Create a release hotfix branch** from the current protected `main` tip, using `hotfix/<release-id>` (for example, `hotfix/2026.12.1`). Record the exact starting SHA and release manifest. Do not reuse a prior release's branch.
+2. **Build the feature manifest.** Enumerate every feature intended for that release, its PR, source branch, exact latest commit SHA, dependency order, owner, and acceptance tests. "Latest" means the latest reviewed/eligible commit at the release freeze, not an unreviewed moving branch tip.
+3. **Integrate all approved features into the hotfix branch.** Merge feature branches in dependency order, preserving provenance and resolving conflicts explicitly. Include the latest eligible versions of all features in the release scope, not merely the features that happen to have been merged to `main`. Do not include abandoned, draft, experimental, or blocked work unless explicitly promoted into the release manifest.
+4. **Freeze the candidate.** Record the final integrated tree SHA and manifest. No silent source changes after the freeze; any change invalidates the prior release validation and restarts the required gates.
+5. **Run the complete release gate on the hotfix branch.** This includes full regression across supported Python versions, package/build/install checks, static analysis and dependency/security scans, application integration, Chromium E2E (plus other supported browser/platform gates), evidence/provenance integrity, causal/scientific acceptance tests, and required real-corpus/provider/network checks. Separate software correctness from scientific validity. Missing required evidence is a blocked gate, not a pass.
+6. **Repair only on the same release hotfix branch or a clearly linked repair branch.** Every repair must be traceable to a failure, include a regression test where appropriate, and rerun affected tests plus the full release gate. The release candidate SHA changes whenever code changes.
+7. **Reconcile with `main` only after the frozen candidate passes.** Open a dedicated PR from `hotfix/<release-id>` to `main`, review the complete diff and commit graph, ensure the base `main` has not moved unexpectedly, and rerun required checks against the exact merge candidate. Merge only after required human approval and branch protections pass. If `main` moved or conflicts arise, update/reconcile the hotfix branch and rerun affected and full required gates; never force-push or blindly overwrite `main`.
+8. **Tag and close the release** only after the approved reconciliation merge. Preserve the release manifest, exact SHAs, test run IDs, benchmark evidence, approvals, and reconciliation record.
+
+### Release manifest (required per release)
+
+Store under `releases/<release-id>/`:
+
+- `RELEASE_MANIFEST.json`: release ID, creation time, base `main` SHA, included feature PRs/branches/SHAs, dependency order, exclusions and reasons, owner/approvals.
+- `INTEGRATION_LOG.md`: each merge/cherry-pick, source SHA, resulting SHA, conflict resolutions and provenance.
+- `RELEASE_CANDIDATE.json`: frozen candidate SHA/tree, test matrix, workflow run IDs, pass/fail/blocked status.
+- `RECONCILIATION_RECORD.md`: main SHA before/after, final diff, merge commit, required approvals, tag and release result.
+
+### Hard rules
+
+- No feature is considered part of a release until it appears in the manifest and its exact SHA is integrated.
+- No release passes on a subset of the required feature set or on a stale feature version.
+- No failed, skipped-required, inconclusive, or unrun mandatory gate is interpreted as success.
+- No direct feature-branch merge to `main` bypasses the release hotfix branch.
+- A passing hotfix branch is necessary but not sufficient for reconciliation: the final diff, merge-base, branch protection and human approval must also be valid.
+- Do not reconcile this selected PR #86 baseline with `main` blindly. First resolve the current divergent branch graph through a release manifest and explicit integration sequence.
+- No merge/deploy authority is granted to the autonomous agent by this policy. The agent can prepare branches, manifests, test evidence and PRs; protected-branch reconciliation remains human-approved.
+
+### Release state machine
+
+`planned → hotfix_branch_created → manifest_frozen → features_integrated → candidate_frozen → release_validation_running → release_validation_passed → reconciliation_review → main_reconciled → tagged`
+
+Failure/stop states: `integration_conflict`, `validation_failed`, `required_evidence_missing`, `main_moved`, `human_review_required`, `release_abandoned`.
+
+No transition to `main_reconciled` is permitted unless the frozen candidate is green and the reconciliation PR is approved.
+
+## 2.3 Existing components found on the selected baseline
 
 - GitHub Actions workflows include Causal Engine Autonomous QA, Research Workspace CI, Security Platform CI, Browser E2E, and a paid Codex workflow.
 - `.github/ci/failure_debugger.py` and its tests provide failure classification logic.

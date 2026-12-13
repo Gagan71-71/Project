@@ -46,3 +46,19 @@ This file is normative for the initial control-plane milestones. A green model r
 ## Release gate
 
 M1 is not complete until all required criteria are tested on the exact candidate commit, test evidence is retained, and a human reviews the security model. Runtime repair remains disabled until the dry-run control plane is accepted.
+
+
+## Per-release hotfix integration gate
+
+- [ ] A unique `hotfix/<release-id>` branch is created from the exact current protected `main` SHA.
+- [ ] A release manifest lists every approved feature, PR, source branch, exact latest eligible SHA, dependencies and exclusions.
+- [ ] All approved release features are integrated into the hotfix branch in dependency order.
+- [ ] Integration provenance and conflict resolutions are recorded.
+- [ ] Candidate tree and commit SHA are frozen before release validation.
+- [ ] Full regression, build/package, security, application, browser, evidence-integrity and required scientific/real-corpus gates pass on the frozen candidate.
+- [ ] Any code change after freeze creates a new candidate SHA and restarts required validation.
+- [ ] A passing candidate receives a reviewed reconciliation PR to `main`.
+- [ ] Final diff, merge-base, current `main` tip, required checks and human approval are verified.
+- [ ] No direct feature-to-`main` merge bypasses the release hotfix branch.
+- [ ] Release manifest, integration log, candidate evidence and reconciliation record are retained.
+- [ ] Autonomous agent has no authority to merge to protected `main` or deploy.

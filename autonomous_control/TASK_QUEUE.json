@@ -3,6 +3,22 @@
   "queue_id": "autonomy-m0-m1",
   "tasks": [
     {
+      "id": "REL-00",
+      "milestone": "Release Governance",
+      "title": "Establish per-release hotfix integration and main reconciliation gate",
+      "status": "policy_accepted_pending_automation",
+      "priority": "critical",
+      "acceptance": [
+        "Create a unique hotfix/<release-id> branch from exact current main SHA for each release",
+        "Freeze a manifest of every approved feature PR and exact latest eligible SHA",
+        "Integrate features in dependency order with provenance and conflict records",
+        "Run the full release validation matrix on the frozen hotfix candidate",
+        "Block reconciliation if any required gate is failed, skipped, inconclusive or missing",
+        "Reconcile to main only through reviewed PR after candidate passes and human approval",
+        "Preserve manifest, integration log, test evidence and reconciliation record"
+      ]
+    },
+    {
       "id": "M0-01",
       "milestone": "M0",
       "title": "Inventory the Mac host and Ollama",

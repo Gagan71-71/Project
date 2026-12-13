@@ -44,10 +44,29 @@
     "github_actions_minutes_and_storage_quota",
     "claude_subscription_programmatic_auth_and_terms"
   ],
-  "last_updated": "2026-12-12",
+  "last_updated": "2026-12-13",
   "notes": [
     "Planning state only; no runtime event consumer or repair loop is enabled.",
     "No secrets or credential values belong in this file.",
-    "Do not merge or deploy."
-  ]
+    "Do not merge or deploy.",
+    "Every release must integrate all approved latest feature SHAs into a dedicated hotfix/<release-id> branch, pass the full release gate, then undergo explicit human-approved reconciliation with main."
+  ],
+  "release_policy": {
+    "branch_pattern": "hotfix/<release-id>",
+    "branch_purpose": "per-release integration and stabilization branch",
+    "base": "current protected main SHA at release start",
+    "required_feature_manifest": true,
+    "latest_feature_rule": "latest reviewed/eligible exact SHA at release freeze",
+    "full_release_gate_required": true,
+    "reconcile_main_only_after_green": true,
+    "human_approval_required": true,
+    "direct_feature_to_main_merge_allowed": false,
+    "autonomous_merge_allowed": false,
+    "release_artifacts": [
+      "RELEASE_MANIFEST.json",
+      "INTEGRATION_LOG.md",
+      "RELEASE_CANDIDATE.json",
+      "RECONCILIATION_RECORD.md"
+    ]
+  }
 }
