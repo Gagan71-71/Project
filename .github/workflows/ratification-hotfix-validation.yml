@@ -57,7 +57,9 @@ jobs:
           wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
           test -n "$wheel"
           python -m zipfile -t "$wheel"
-          python scripts/verify_wheel_licensing.py
+          mkdir -p "$RUNNER_TEMP/wheel-smoke"
+          python -m pip install --no-deps --no-compile --target "$RUNNER_TEMP/wheel-smoke" "$wheel"
+          python scripts/verify_wheel_licensing.py "$RUNNER_TEMP/wheel-smoke"
 
   browser-e2e:
     name: Chromium browser E2E (hosted runner)
