@@ -8,6 +8,7 @@ import json, sqlite3
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 
 def _norm_openalex(value: str) -> str:
@@ -25,11 +26,17 @@ def _norm_openalex(value: str) -> str:
     return ""
 
 
+_DOI_PREFIXES = ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/",
+                 "https://www.doi.org/", "http://www.doi.org/", "doi.org/", "dx.doi.org/", "doi:")
+
+
 def _norm_doi(value: Any) -> str:
     doi = str(value or "").strip().lower()
-    for prefix in ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/"):
+    if "%2f" in doi:
+        doi = unquote(doi)
+    for prefix in _DOI_PREFIXES:
         if doi.startswith(prefix):
-            doi = doi[len(prefix):]
+            doi = doi[len(prefix):].strip()
             break
     return doi.strip().rstrip(".,; ")
 

@@ -51,6 +51,27 @@ def work_key(record_or_id: Any) -> str:
     return ""
 
 
+# Identifier namespaces each provider's fetcher accepts, in preference order.
+PROVIDER_FETCH_IDS: dict[str, tuple[tuple[str, str], ...]] = {
+    "openalex": (("openalex", "{}"),),
+    "semantic_scholar": (("s2", "{}"), ("doi", "DOI:{}"), ("pmid", "PMID:{}"), ("arxiv", "ARXIV:{}")),
+    "crossref": (("doi", "{}"),),
+}
+
+
+def default_fetch_id(provider: str, identifiers: dict[str, str]) -> str | None:
+    prefs = PROVIDER_FETCH_IDS.get(provider)
+    if prefs is None:  # unknown provider: hand over the primary identifier value
+        for ns in ("doi", "openalex", "s2", "pmid", "arxiv"):
+            if identifiers.get(ns):
+                return identifiers[ns]
+        return None
+    for ns, fmt in prefs:
+        if identifiers.get(ns):
+            return fmt.format(identifiers[ns])
+    return None
+
+
 def expand_citation_frontier(
     seeds: list[Any],
     fetch_page: Callable[[str, str, str | None], dict[str, Any]],
@@ -62,13 +83,17 @@ def expand_citation_frontier(
     max_requests: int = 50,
     max_pages_per_work: int = 5,
     max_consecutive_errors: int = 3,
-    fetch_id: Callable[[str], str] | None = None,
+    fetch_id: Callable[[dict[str, str]], str | None] | None = None,
 ) -> dict[str, Any]:
     """Breadth-first citation expansion bounded by depth, nodes, requests and pages.
 
-    ``seeds`` are identifier strings or records. ``fetch_id`` maps an internal
-    key (e.g. ``openalex:W123``) to the provider-specific identifier passed to
-    ``fetch_page``; by default the identifier value after the namespace is used.
+    ``seeds`` are identifier strings or records. ``fetch_id`` maps a node's
+    normalized identifiers (``{"doi": ..., "openalex": ...}``) to the
+    provider-specific identifier passed to ``fetch_page``; by default
+    :data:`PROVIDER_FETCH_IDS` is used. A node with no identifier the provider
+    accepts is marked ``incomplete_no_fetchable_identifier`` without a request.
+    Nodes are de-duplicated through an alias index over every identifier seen,
+    so the same work arriving with an extra DOI is not expanded twice.
     """
     directions = ("backward", "forward") if direction == "both" else (direction,)
     if any(d not in DIRECTIONS for d in directions):
@@ -80,7 +105,7 @@ def expand_citation_frontier(
     max_consecutive_errors = _bounded_int("max_consecutive_errors", max_consecutive_errors, 1, 100)
     if not callable(fetch_page):
         raise TypeError("fetch_page must be callable")
-    fetch_id = fetch_id or (lambda key: key.split(":", 1)[1])
+    fetch_id = fetch_id or (lambda ids: default_fetch_id(provider, ids))
 
     audit: list[dict[str, Any]] = []
     records: dict[str, dict[str, Any]] = {}
@@ -89,8 +114,27 @@ def expand_citation_frontier(
     counters = {"requests": 0, "results_seen": 0, "unidentifiable_results": 0,
                 "results_dropped_by_node_bound": 0, "edges_dropped_by_node_bound": 0,
                 "self_reference_results": 0, "duplicate_results": 0, "malformed_pages": 0,
-                "fetch_errors": 0, "cursor_repeats": 0, "page_bound_hits": 0, "invalid_seeds": 0}
+                "fetch_errors": 0, "cursor_repeats": 0, "page_bound_hits": 0, "invalid_seeds": 0,
+                "duplicate_seeds": 0, "no_fetchable_identifier": 0}
     stopped_reason = "frontier_exhausted"
+    alias: dict[str, str] = {}
+    node_ids: dict[str, dict[str, str]] = {}
+
+    def identifiers_of(obj: Any) -> dict[str, str]:
+        if isinstance(obj, str):
+            from .reconciliation import reference_descriptor
+            obj = reference_descriptor(obj)
+        return work_identifiers(obj) if isinstance(obj, dict) else {}
+
+    def lookup(ids: dict[str, str]) -> str | None:
+        hits = sorted({alias[f"{ns}:{v}"] for ns, v in ids.items() if f"{ns}:{v}" in alias})
+        return hits[0] if hits else None
+
+    def register(key: str, ids: dict[str, str]) -> None:
+        merged = node_ids.setdefault(key, {})
+        for ns, v in ids.items():
+            merged.setdefault(ns, v)
+            alias.setdefault(f"{ns}:{v}", key)
 
     frontier: list[str] = []
     for s in seeds or []:
@@ -99,15 +143,20 @@ def expand_citation_frontier(
             counters["invalid_seeds"] += 1
             audit.append({"event": "invalid_seed", "seed": str(s)[:200]})
             continue
-        if key in records:
+        seed_ids = identifiers_of(s)
+        existing = lookup(seed_ids)
+        if existing:
+            counters["duplicate_seeds"] += 1
+            register(existing, seed_ids)
             continue
         if len(records) >= max_nodes:
             counters["results_dropped_by_node_bound"] += 1
             audit.append({"event": "seed_dropped_by_node_bound", "work": key})
             continue
         rec = dict(s) if isinstance(s, dict) else {"id": s}
-        rec["expansion_provenance"] = {"role": "seed", "depth": 0, "provider": provider}
+        rec["expansion_provenance"] = {"role": "seed", "depth": 0, "provider": provider, "node_key": key}
         records[key] = rec
+        register(key, seed_ids)
         frontier.append(key)
 
     consecutive_errors = 0
@@ -120,6 +169,12 @@ def expand_citation_frontier(
                 cursor: str | None = None
                 seen_cursors: set[str] = set()
                 pages = 0
+                provider_id = fetch_id(dict(node_ids.get(work, {})))
+                if not provider_id:
+                    counters["no_fetchable_identifier"] += 1
+                    audit.append({"event": "no_fetchable_identifier", "work": work, "direction": d})
+                    work_status[status_key] = "incomplete_no_fetchable_identifier"
+                    continue
                 work_status[status_key] = "in_progress"
                 while True:
                     if counters["requests"] >= max_requests:
@@ -130,7 +185,7 @@ def expand_citation_frontier(
                     counters["requests"] += 1
                     pages += 1
                     try:
-                        page = fetch_page(fetch_id(work), d, cursor)
+                        page = fetch_page(provider_id, d, cursor)
                     except Exception as exc:  # fail closed; never surface raw messages (may contain secrets)
                         counters["fetch_errors"] += 1
                         consecutive_errors += 1
@@ -155,7 +210,8 @@ def expand_citation_frontier(
                     added = 0
                     for result in page["results"]:
                         counters["results_seen"] += 1
-                        key = work_key(result) if isinstance(result, dict) else ""
+                        rids = work_identifiers(result) if isinstance(result, dict) else {}
+                        key = lookup(rids) or (work_key(result) if rids else "")
                         if not key:
                             counters["unidentifiable_results"] += 1
                             audit.append({"event": "unidentifiable_result", "work": work, "direction": d,
@@ -173,12 +229,14 @@ def expand_citation_frontier(
                                 work_status[status_key] = "truncated_node_bound"
                                 continue
                             rec = dict(result)
-                            rec["expansion_provenance"] = {"role": "discovered", "depth": depth, "direction": d,
+                            rec["expansion_provenance"] = {"role": "discovered", "node_key": key, "depth": depth, "direction": d,
                                                            "discovered_from": work, "provider": provider, "page": pages}
                             records[key] = rec
+                            register(key, rids)
                             next_frontier.append(key)
                             added += 1
                         else:
+                            register(key, rids)
                             counters["duplicate_results"] += 1
                         pair = (work, key) if d == "backward" else (key, work)
                         edges.setdefault(pair, {"citing": pair[0], "cited": pair[1], "provider": provider,
@@ -248,7 +306,8 @@ def expand_citation_frontier(
 
 def expansion_observations(result: dict[str, Any]) -> list[dict[str, Any]]:
     """Convert expansion edges into reconciliation observations."""
-    by_key = {work_key(r): r for r in result.get("records", [])}
+    by_key = {r["expansion_provenance"]["node_key"]: r for r in result.get("records", [])
+              if isinstance(r.get("expansion_provenance"), dict) and r["expansion_provenance"].get("node_key")}
     out = []
     for e in result.get("edges", []):
         citing, cited = by_key.get(e["citing"]), by_key.get(e["cited"])

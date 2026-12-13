@@ -83,7 +83,8 @@ def _affiliations(item: dict[str, Any]) -> set[str]:
 def _author_items(record: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Return author items or None when the record supplies no author list."""
     for field in ("authorships", "authors", "author"):
-        if field not in record or record[field] in (None, ""):
+        # An empty list is "no author data", not "a work with zero authors".
+        if field not in record or record[field] in (None, "", [], ()):
             continue
         raw = record[field]
         if isinstance(raw, str):
