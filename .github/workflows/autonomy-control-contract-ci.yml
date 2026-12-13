@@ -50,5 +50,5 @@ jobs:
           python -m pip install --disable-pip-version-check pytest jsonschema
       - name: Validate JSON schema and event boundary
         run: |
-          python -m pytest -q tests/autonomous_control/test_event_contract.py
+          python -m pytest -q tests/autonomous_control
           python -m compileall -q autonomous_control
