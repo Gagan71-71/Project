@@ -196,8 +196,10 @@
       "base": "main",
       "draft": false,
       "role": "legacy_integrated_release_candidate",
-      "status": "non_draft_but_stale_diverged_from_current_main_323_ahead_28_behind",
-      "include": false
+      "status": "integrated_into_hotfix",
+      "include": true,
+      "integration_commit": "e1d22cda7110201fdd5d293e689795ef73957580",
+      "integration_pr": 94
     },
     {
       "pr": 5,
@@ -240,8 +242,15 @@
       "include": false
     }
   ],
-  "integration_order": [],
-  "integration_status": "inventory_created_no_feature_branches_merged",
+  "integration_order": [
+    "PR #11 consolidated application foundation"
+  ],
+  "integration_status": "partial_integration",
   "validation_status": "not_started",
-  "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation"
+  "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation",
+  "notes": [
+    "PR #94 merged into the hotfix branch using a merge commit; source PR #11 head SHA remains recorded above.",
+    "PR #86 selected baseline is the next application layer but its direct integration PR is not mergeable due divergent changes and requires explicit conflict resolution.",
+    "No full release validation or ratification has occurred."
+  ]
 }
