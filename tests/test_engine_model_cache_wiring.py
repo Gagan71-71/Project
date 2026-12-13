@@ -87,6 +87,7 @@ def test_failed_model_load_is_not_cached(monkeypatch):
     monkeypatch.setitem(sys.modules, "sentence_transformers",
                         SimpleNamespace(SentenceTransformer=Flaky))
     monkeypatch.setenv("EMBEDDING_MODEL", "flaky")
+    monkeypatch.delenv("DISABLE_EMBEDDINGS", raising=False)
     ranker._load_semantic_model.cache_clear()
     try:
         assert engine._semantic_scores("q", PAPERS) == [0.0, 0.0]  # existing fallback
