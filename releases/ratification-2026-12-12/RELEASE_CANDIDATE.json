@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "release_id": "ratification-2026-12-12",
+  "branch": "hotfix/ratification-2026-12-12",
+  "base_main_sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9",
+  "candidate_sha": null,
+  "tree_sha": null,
+  "state": "inventory_pending",
+  "validation": {
+    "status": "not_started",
+    "required_gates": [],
+    "results": []
+  },
+  "ratification": {
+    "eligible": false,
+    "reason": "Feature set not yet promoted; branch protection not verified; candidate tree not frozen."
+  },
+  "deployment": {
+    "authorized": false
+  }
+}
