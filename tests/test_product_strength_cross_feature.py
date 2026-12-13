@@ -958,8 +958,6 @@ def test_held_model_failure_never_added_to_provider_errors(monkeypatch):
 # G. Adversarial review: defects (pinned, strict xfail)
 # =============================================================================
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-1: engine.identity strips DOI punctuation, so distinct DOIs "
-                                       "collide and one paper is silently merged away (engine.py:13-15; text.py:32-36)")
 @pytest.mark.parametrize("doi_a,doi_b", [("10.1002/14651858.CD001.pub2", "10.1002/14651858.CD001pub2"),
                                          ("10.1234/5678", "10.12345/678"),
                                          ("10.5555/a.bc", "10.5555/ab.c")])

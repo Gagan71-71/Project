@@ -6,12 +6,17 @@ from .ranker import score_papers, _load_semantic_model, _load_cross_encoder_mode
 from .causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from .causal_graph import merge_causal_graphs
 from .causal_structure import analyze_causal_structure
+from .systematic_review import _dedup_doi
 from .text import content_words, normalize, tokenize, CORE_TERMS, AI_TERMS
 from .link_validation import verify_live_candidate, norm_title
 from .research_dimensions import build_dimension_query_plan, dimension_coverage
 
 def identity(p):
-    doi = normalize(p.get("doi", "")).replace(" ", "")
+    # DOI identity must keep its punctuation: normalize() is a text tokenizer
+    # that turned "/" and "." into spaces, so 10.1234/5678 and 10.12345/678
+    # collided and one paper was silently merged away (DEFECT-1). Use the same
+    # canonical DOI as the systematic-review dedup so both count records alike.
+    doi = _dedup_doi(p.get("doi", ""))
     if doi: return "doi:" + doi
     for key in ("openalex_id", "semantic_scholar_id"):
         if p.get(key): return key + ":" + str(p[key])
