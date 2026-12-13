@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "project": "autonomous-engineering-control-plane",
+  "status": "planning_prepared",
+  "current_milestone": "M0",
+  "next_milestone": "M0-local-infrastructure-inventory",
+  "repository": "Gagan71-71/Project",
+  "application_baseline": {
+    "pull_request": 86,
+    "branch": "research/scientific-adjudication-dataset-kit-2026-12-12",
+    "commit": "cde7516d87973c1d62e4ff37453803484a3bc0c3",
+    "pr_state": "open",
+    "pr_draft": true,
+    "pr_base_branch": "feature/evidence-integrity-appraisal-v1-2026-12-11",
+    "pr_base_sha": "bd4f03df40c27f75abcfeee6ffc2d14508ed68fc",
+    "exact_head_qa_run": 49040243085,
+    "exact_head_qa_jobs": "11/11_success"
+  },
+  "planning_branch": "engineering/autonomy-control-plane-m0-m1-2026-12-12",
+  "decisions": {
+    "orchestration": "cloud_github_actions_event_driven",
+    "ollama_host": "same_mac_as_tailscale_and_squid",
+    "claude_qa": "risk_triggered_disabled_until_no_cost_auth_is_verified",
+    "additional_api_budget": 0,
+    "autonomy": "complete_and_commit_milestones_within_approved_boundaries",
+    "merge_allowed": false,
+    "deploy_allowed": false,
+    "paid_codex_allowed": false
+  },
+  "limits": {
+    "max_repairs_per_failure_fingerprint": 2,
+    "max_concurrent_repairs_per_branch": 1,
+    "require_reproduction_before_patch": true,
+    "require_focused_and_full_regression": true,
+    "human_review_for_security_or_scientific_acceptance": true
+  },
+  "unknowns": [
+    "mac_host_inventory",
+    "ollama_version_and_models",
+    "tailscale_acl_and_device_identity",
+    "squid_policy_and_dns_rebinding_controls",
+    "self_hosted_runner_identity_and_isolation",
+    "github_branch_protection_and_required_checks",
+    "github_actions_minutes_and_storage_quota",
+    "claude_subscription_programmatic_auth_and_terms"
+  ],
+  "last_updated": "2026-12-12",
+  "notes": [
+    "Planning state only; no runtime event consumer or repair loop is enabled.",
+    "No secrets or credential values belong in this file.",
+    "Do not merge or deploy."
+  ]
+}
