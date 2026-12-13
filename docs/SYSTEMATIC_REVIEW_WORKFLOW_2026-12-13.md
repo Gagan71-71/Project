@@ -71,3 +71,63 @@ Specification clarification found by tests: two records with the same DOI and ti
 - Only the "databases and registers" PRISMA 2020 template is covered. "Other sources" (citation searching, websites) and the updated-review template are not modelled, and neither are records excluded by automation tools before screening.
 - The study-level collation (`study_id`) is caller-supplied and not verified.
 - The `app.py` UI still calls the legacy functions and does not expose protocol registration, the human duplicate decisions, `screen_stage` or the export.
+
+## Defect fixes 2026-12-13
+
+### DEFECT-15 (medium): export leaked credential values
+
+* **Root cause.** The export relied on `scientific_assurance._safe_metadata`,
+  which removed keys matching `api.?key|token|password|secret|authorization|credential`
+  and never looked at values. `passwd` and `aws_access_key_id` were not in the
+  list. Credentials carried *inside* values (URL userinfo, `?access_token=`)
+  were never examined, and the URL of a DOI-less record also became the
+  manifest `identity`. Two redactors existed (this one and the model-diagnostics
+  one) with different coverage, and neither was a superset of the other.
+* **Fix.** `_safe_metadata` now delegates to the shared helper
+  `secret_redaction.redact_secrets`, which is also used by model diagnostics.
+  Secret-named keys are dropped (case/separator-insensitive: `passwd`,
+  `Client-Secret`, `aws_access_key_id`, `session_token`, `cookie`, ...), and
+  every string at any depth is scrubbed of secret-shaped substrings. Only the
+  secret substring is replaced, so titles such as "Token-level secret sharing"
+  and DOIs are kept. `build_reproducibility_manifest` scrubs `identity`, `doi`
+  and `title`, and the CSV writer (`_csv_safe`) scrubs every cell.
+* **Tests.** The four `test_defect15_sr_export_leaks_credentials` cases pass
+  normally (strict xfail removed). The new file adds 7 export cases (nested
+  keys, header values, a URL that becomes the manifest identity), a check that
+  legitimate titles/DOIs/URLs survive, and a manifest self-verification check.
+
+### DEFECT-16 (medium): PRISMA trusted hand-edited screening statuses
+
+* **Root cause.** `build_prisma_2020_flow` and `export_systematic_review` read
+  each screening row's `status` as given. Screening output is plain JSON, and
+  the only integrity binding was on the protocol (hash chain). The rule that
+  turns decisions into a status existed only inline in `screen_stage`, so
+  nothing downstream could recompute it. Setting every `status` to `"include"`
+  in a stage with zero decisions produced a complete, reconciled PRISMA flow
+  and a `complete` export.
+* **Fix.** The dual-review resolution rule is factored into
+  `_resolve_screening_status`, used by `screen_stage` and by the new public
+  `verify_screening_stage(stage)`. The verifier re-derives every row's status,
+  `final_decision`, `exclusion_reason`, `resolved_by` and `adjudicator_id`
+  from its recorded `decisions`. It also checks the stage `counts`, that rows
+  cover exactly `eligible_record_ids`, and that `not_retrieved` appears only on
+  full text, with a reason and no decisions. `build_prisma_2020_flow` (each
+  stage, right after its coverage checks) and `export_systematic_review` (before
+  PRISMA) raise `SystematicReviewError` on any mismatch. The error names the
+  record, the stored status and the derived status.
+* **Tests.** `test_defect16_forged_screening_status_yields_complete_prisma_export`
+  now passes normally (strict xfail removed). The new file adds 13 cases:
+  * forged includes with zero decisions, including forged counts;
+  * a single reviewer, an unresolved conflict and AI-only primaries forged to
+    include;
+  * a status that contradicts unanimous decisions;
+  * invalid decision values, tampering with counts only, `not_retrieved` forged
+    on title/abstract, and an edited exclusion reason;
+  * valid flows that must still be complete (including adjudication, exclusions
+    and not-retrieved) and an honest in-progress flow.
+* **Remaining limitation.** The verifier checks that statuses follow from the
+  recorded decisions. It cannot detect forged decision rows (e.g. two
+  fabricated human reviewers appended to a row), because the reviewer registry
+  is not embedded in the stage output. Detecting that needs a signed or
+  externally anchored decision log, the same trust boundary as the protocol
+  hash chain.

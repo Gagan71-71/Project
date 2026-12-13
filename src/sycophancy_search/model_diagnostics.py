@@ -24,6 +24,8 @@ import re
 import threading
 from typing import Any, Iterable
 
+from .secret_redaction import redact_text as _redact_secrets_in_text
+
 LOGGER = logging.getLogger("sycophancy_search.models")
 
 SEMANTIC = "semantic_embedding"
@@ -38,17 +40,9 @@ _MAX_MESSAGE = 160
 _warned: set[tuple[str, str]] = set()
 _warned_lock = threading.Lock()
 
-# Order matters: credentials and URLs before generic paths.
+# Secrets are removed first by the shared helper (secret_redaction.redact_text);
+# these patterns then hide file-system locations.
 _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
-    # scheme://user:password@host -> scheme://<redacted>@host
-    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@]+@"), r"\1<redacted>@"),
-    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer <redacted>"),
-    (re.compile(r"\bhf_[A-Za-z0-9]{6,}"), "<redacted-token>"),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{6,}"), "<redacted-token>"),
-    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{6,}"), "<redacted-token>"),
-    (re.compile(r"\bAKIA[0-9A-Z]{12,}"), "<redacted-token>"),
-    (re.compile(r"(?i)\b(token|api[_-]?key|secret|password|passwd|authorization|access[_-]?key)"
-                r"(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)"), r"\1\2<redacted>"),
     # Windows absolute paths and UNC shares.
     (re.compile(r"(?i)\b[a-z]:[\\/][^\s'\"<>|]*"), "<path>"),
     (re.compile(r"\\\\[^\s'\"<>|]+"), "<path>"),
@@ -87,6 +81,7 @@ def sanitize_text(text: Any, max_len: int = _MAX_MESSAGE) -> str:
     value = _safe_str(text)
     for home in _home_strings():
         value = value.replace(home, "<home>")
+    value = _redact_secrets_in_text(value)
     for pattern, replacement in _REDACTIONS:
         value = pattern.sub(replacement, value)
     value = re.sub(r"<home>[^\s'\"<>|,;)]*", "<path>", value)
