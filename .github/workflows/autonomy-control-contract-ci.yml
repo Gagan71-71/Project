@@ -1,0 +1,54 @@
+name: Autonomy Control Contract CI
+
+on:
+  push:
+    branches:
+      - engineering/autonomy-control-plane-m0-m1-2026-12-12
+    paths:
+      - "autonomous_control/**"
+      - "tests/autonomous_control/**"
+      - "pyproject.toml"
+      - ".github/workflows/autonomy-control-contract-ci.yml"
+  pull_request:
+    branches:
+      - research/scientific-adjudication-dataset-kit-2026-12-12
+    paths:
+      - "autonomous_control/**"
+      - "tests/autonomous_control/**"
+      - "pyproject.toml"
+      - ".github/workflows/autonomy-control-contract-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autonomy-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract-tests:
+    name: Event contract — Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out exact revision without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install isolated contract-test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check pytest jsonschema
+      - name: Validate JSON schema and event boundary
+        run: |
+          python -m pytest -q tests/autonomous_control/test_event_contract.py
+          python -m compileall -q autonomous_control
