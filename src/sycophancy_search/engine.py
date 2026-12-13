@@ -1,6 +1,7 @@
 import csv, json, os, re, time
 from pathlib import Path
 from .providers import search_all, _get
+from . import ranker
 from .ranker import score_papers
 from .causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
 from .causal_graph import merge_causal_graphs
@@ -131,10 +132,9 @@ def _semantic_scores(query, papers):
     """Optional local sentence-transformers semantic retrieval; graceful fallback."""
     if os.getenv("DISABLE_EMBEDDINGS","").lower() in ("1","true","yes"): return [0.0]*len(papers)
     try:
-        from sentence_transformers import SentenceTransformer
         import numpy as np
         model_name = os.getenv("EMBEDDING_MODEL","sentence-transformers/all-MiniLM-L6-v2")
-        model = SentenceTransformer(model_name)
+        model = ranker._load_semantic_model(model_name)
         texts = [_candidate_search_text(p) for p in papers]
         qv = model.encode([query], normalize_embeddings=True)[0]
         dv = model.encode(texts, normalize_embeddings=True)
@@ -146,8 +146,7 @@ def _cross_encoder_scores(query, papers, top_indices=None):
     """Optional local cross-encoder scores for a shortlist; 0 for non-shortlisted docs."""
     scores = [0.0]*len(papers)
     try:
-        from sentence_transformers import CrossEncoder
-        model = CrossEncoder(os.getenv("RERANKER_MODEL","cross-encoder/ms-marco-MiniLM-L-6-v2"))
+        model = ranker._load_cross_encoder_model(os.getenv("RERANKER_MODEL","cross-encoder/ms-marco-MiniLM-L-6-v2"))
         indices = top_indices if top_indices is not None else range(min(30,len(papers)))
         pairs = [(query, _candidate_search_text(papers[i])[:4000]) for i in indices]
         vals = model.predict(pairs)
