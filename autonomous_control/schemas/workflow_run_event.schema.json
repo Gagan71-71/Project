@@ -5,87 +5,41 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema_version",
-    "event_id",
-    "source_event",
-    "repository",
-    "workflow_name",
-    "workflow_path",
-    "run_id",
-    "run_attempt",
-    "status",
-    "conclusion",
-    "head_branch",
-    "head_sha",
-    "html_url",
+    "schema_version", "event_id", "source_event", "repository",
+    "workflow_name", "workflow_path", "run_id", "run_attempt",
+    "status", "conclusion", "head_branch", "head_sha", "html_url",
     "completed_at"
   ],
   "properties": {
-    "schema_version": {
-      "const": 1
-    },
+    "schema_version": {"const": 1},
     "event_id": {
       "type": "string",
       "maxLength": 300,
       "pattern": "^Gagan71-71/Project:[1-9][0-9]*:[1-9][0-9]*$"
     },
-    "source_event": {
-      "const": "workflow_run"
-    },
-    "repository": {
-      "const": "Gagan71-71/Project"
-    },
-    "workflow_name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-    },
+    "source_event": {"const": "workflow_run"},
+    "repository": {"const": "Gagan71-71/Project"},
+    "workflow_name": {"type": "string", "minLength": 1, "maxLength": 200},
     "workflow_path": {
       "type": "string",
       "maxLength": 300,
-      "pattern": "^\\\\.github/workflows/.+\\\\.ya?ml$"
+      "pattern": "^\\.github/workflows/.+\\.ya?ml$"
     },
-    "run_id": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "run_attempt": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "status": {
-      "const": "completed"
-    },
+    "run_id": {"type": "integer", "minimum": 1},
+    "run_attempt": {"type": "integer", "minimum": 1},
+    "status": {"const": "completed"},
     "conclusion": {
-      "enum": [
-        "success",
-        "failure",
-        "cancelled",
-        "timed_out",
-        "action_required",
-        "neutral",
-        "skipped",
-        "stale"
-      ]
+      "enum": ["success", "failure", "cancelled", "timed_out",
+        "action_required", "neutral", "skipped", "stale"]
     },
-    "head_branch": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 255
-    },
-    "head_sha": {
-      "type": "string",
-      "pattern": "^[0-9a-f]{40}$"
-    },
+    "head_branch": {"type": "string", "minLength": 1, "maxLength": 255},
+    "head_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
     "html_url": {
       "type": "string",
       "format": "uri",
-      "pattern": "^https://github\\\\.com/"
+      "maxLength": 500,
+      "pattern": "^https://github\\.com/"
     },
-    "completed_at": {
-      "type": "string",
-      "format": "date-time",
-      "maxLength": 40
-    }
+    "completed_at": {"type": "string", "format": "date-time", "maxLength": 40}
   }
 }
