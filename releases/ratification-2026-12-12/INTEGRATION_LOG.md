@@ -37,3 +37,15 @@
 - Tree resolution: selected PR #86 tree is canonical for common application and shared CI files. The hotfix-only failure responder, repair workflow, Mac diagnostic workflows, hosted ratification validation workflow, Claude repair instructions and four release artifacts are carried forward.
 - Result: integration PR opened; full hosted validation is running. This is not yet merged into the hotfix branch.
 - No scientific ratification, `main` reconciliation or deployment is implied.
+
+## Integration 2 — PR #97 completed
+
+- Source branch: `research/scientific-adjudication-dataset-kit-2026-12-12`
+- Exact source SHA: `cde7516d87973c1d62e4ff37453803484a3bc0c3`
+- Integration PR: [#97](https://github.com/Gagan71-71/Project/pull/97)
+- Source integration commit: `d764bae1a94ef18b065f766ba83565efec742d12`
+- Hotfix merge commit: `c40b17a4172d93a8602c218b1faadc8a9f8c770f`
+- Final merge tree: `9f3910f64105aa7221cd779384201156561a5d99`
+- Validation: [Actions run #49079540495](https://github.com/Gagan71-71/Project/actions/runs/49079540495) passed all six jobs. The tested PR head tree and final merge tree are identical.
+- The selected application baseline is now integrated into the hotfix. Additional latest feature branches and the complete release gates remain outstanding.
+- No scientific ratification, `main` reconciliation or deployment is implied.
