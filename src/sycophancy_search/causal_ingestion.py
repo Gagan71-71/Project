@@ -377,14 +377,29 @@ def adjudicate_causal_propositions(
     # Build a provenance-preserving graph projection only after Gatekeeper review.
     # The graph is derived data; the proposition extraction remains canonical.
     from .causal_graph import build_causal_graph
+    from .causal_structure import analyze_causal_structure
     graph = build_causal_graph(
         adjudicated, paper_id=str(paper_id),
         source_sha256=extraction.get("source_sha256"),
+        study_design=profile.study_design,
+    )
+    structural_claims = extraction.get("structural_claims")
+    # Claim-level temporal/direction/cycle/mediation/moderation report. Structural
+    # (mediation/moderation) records are only validated when explicitly supplied;
+    # they are never derived by composing graph edges.
+    causal_structure = analyze_causal_structure(
+        graph,
+        structural_claims=structural_claims if isinstance(structural_claims, list) else (),
+        source_texts=source_lookup if source_lookup is not None else {
+            str(row.get("evidence_id")): source_text
+            for row in adjudicated if isinstance(row, dict) and row.get("evidence_id")
+        },
     )
     return {
         **extraction,
         "causal_propositions": adjudicated,
         "causal_graph": graph,
+        "causal_structure": causal_structure,
         "gatekeeper_summary": {
             "requested": True,
             "processed": processed,
