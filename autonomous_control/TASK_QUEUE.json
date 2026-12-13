@@ -22,7 +22,7 @@
       "id": "M0-01",
       "milestone": "M0",
       "title": "Inventory the Mac host and Ollama",
-      "status": "blocked_on_local_host_access",
+      "status": "blocked_on_user_running_read_only_host_inventory",
       "priority": "critical",
       "acceptance": [
         "Record macOS version and architecture",
@@ -35,7 +35,7 @@
       "id": "M0-02",
       "milestone": "M0",
       "title": "Verify Tailscale and Squid security posture",
-      "status": "blocked_on_local_host_access",
+      "status": "blocked_on_host_and_network_inventory",
       "priority": "critical",
       "acceptance": [
         "Verify tailnet device identity and ACL scope",
@@ -48,7 +48,7 @@
       "id": "M0-03",
       "milestone": "M0",
       "title": "Audit self-hosted runner trust boundary",
-      "status": "pending",
+      "status": "pending_runner_identity_inventory",
       "priority": "critical",
       "acceptance": [
         "Identify whether the macOS ARM64 runner is the same Mac",
@@ -61,7 +61,7 @@
       "id": "M0-04",
       "milestone": "M0",
       "title": "Verify GitHub repository controls and quotas",
-      "status": "pending_admin_review",
+      "status": "pending_repository_admin_review",
       "priority": "high",
       "acceptance": [
         "Review branch protection/rulesets and required checks",
@@ -74,7 +74,7 @@
       "id": "M0-05",
       "milestone": "M0",
       "title": "Create baseline test and benchmark inventory",
-      "status": "pending",
+      "status": "pending_baseline_test_inventory",
       "priority": "high",
       "acceptance": [
         "Pin all commands to the selected SHA",
@@ -87,7 +87,7 @@
       "id": "M1-01",
       "milestone": "M1",
       "title": "Define and validate the workflow-completion event schema",
-      "status": "planned",
+      "status": "implemented_pending_local_and_CI_validation",
       "priority": "high",
       "acceptance": [
         "Versioned schema with repository, workflow, run, attempt, branch and exact SHA",
