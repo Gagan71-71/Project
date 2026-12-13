@@ -970,8 +970,6 @@ def test_defect1_engine_merges_distinct_dois(monkeypatch, doi_a, doi_b):
     assert len(res["papers"]) == 2 == sr.deduplicate_records(rows)["unique_records"]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-2: sanitize_text misses snake/upper-case-prefixed credential "
-                                       "keys and Basic auth (model_diagnostics.py:50)")
 @pytest.mark.parametrize("raw", [
     "GET https://hub.example.org/m?access_token=SECRETVAL123 failed",
     "HUGGING_FACE_HUB_TOKEN=SECRETVAL123 rejected",
@@ -1112,9 +1110,6 @@ def test_defect14_degraded_engine_run_indistinguishable_after_intake(monkeypatch
     assert strip(clean["key"]) != strip(degraded["key"])
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-15: SR export strips only some credential key names and never "
-                                       "scrubs credential values in URLs (scientific_assurance.py:56; "
-                                       "systematic_review.py:1167,1171-1173)")
 @pytest.mark.parametrize("field,value", [("passwd", "SECRETVAL-pw"), ("aws_access_key_id", "AKIASECRETVAL"),
                                          ("url", "https://alice:SECRETVAL@repo.example.org/x"),
                                          ("url", "https://repo.example.org/x?access_token=SECRETVAL")])
@@ -1126,8 +1121,6 @@ def test_defect15_sr_export_leaks_credentials(field, value):
     assert "SECRETVAL" not in _blob(ex["json_text"], ex["csv"], ex["manifest"])
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-16: PRISMA/export trust each screening row's 'status' without "
-                                       "re-deriving it from recorded decisions (systematic_review.py:1003-1012,1118-1123)")
 def test_defect16_forged_screening_status_yields_complete_prisma_export():
     papers = synth_records(4)
     p = protocol()

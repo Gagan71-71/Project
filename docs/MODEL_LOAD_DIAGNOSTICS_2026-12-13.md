@@ -174,3 +174,43 @@ monkeypatch.
   fingerprints differ; it does not yet read `invalid_systems` directly.
 * The 100-topic baseline runner records degradation but does not change topic
   status.
+
+## Defect fixes 2026-12-13
+
+### DEFECT-2 (high): credential spellings reached `run.json`
+
+* **Root cause.** The key/value pattern in `model_diagnostics._REDACTIONS` began
+  with `\b(token|api[_-]?key|secret|...)`. In a snake_case or upper-case name
+  (`access_token`, `HUGGING_FACE_HUB_TOKEN`, `OPENAI_API_KEY`, `client_secret`)
+  the keyword is preceded by `_`, which is a word character, so there is no
+  word boundary and nothing matched. For `Authorization: Basic X` the value
+  group consumed only the scheme word `Basic` and kept the credential. The
+  redactor was written against a handful of example strings and nothing
+  enumerated the spellings real libraries print; separately, the
+  systematic-review export had its own key-only redactor, so coverage drifted
+  between the two.
+* **Fix.** A single shared helper, `src/sycophancy_search/secret_redaction.py`
+  (`redact_text`, `redact_secrets`, `is_secret_key`), now holds all secret
+  rules. `sanitize_text` calls it before path scrubbing; `_REDACTIONS` keeps
+  only the path patterns. Coverage:
+  * `key=value` / `key: value` where the key *contains* a secret word, matched
+    with a non-alphanumeric lookbehind so `_`/`-` prefixes work
+    (`HUGGING_FACE_HUB_TOKEN=`, `client_secret=`, `aws_access_key_id=`,
+    `passwd=`, `private-key=`, `Cookie=`). Colon pairs with a bare word value
+    (`Secret: a survey of ...`) are left alone so prose survives.
+  * `Authorization` / `Proxy-Authorization` headers: the scheme
+    (Basic/Bearer/Digest/Token/...) *and* the credential are replaced.
+  * URL userinfo, credential query parameters (`access_token`, `key`, `sig`,
+    `X-Amz-Signature`, ...), bare `Bearer` tokens.
+  * Observation O-5 is closed too: bare JWTs (`eyJ...`), `glpat-`, `xoxb-`/
+    `xoxp-`, `github_pat_`, `sk_live_`/`sk_test_`, `AIza...`, `npm_`, `ASIA...`,
+    in addition to the existing `hf_`, `sk-`, `gh?_` and `AKIA` prefixes.
+    Prefix patterns require realistic lengths so `sk-learn` is not redacted.
+* **Tests.** The five `test_defect2_secret_in_model_error_reaches_saved_run`
+  cases in `tests/test_product_strength_cross_feature.py` now pass normally
+  (strict xfail removed). `tests/test_secret_redaction_and_prisma_fixes.py`
+  adds 27 secret formats checked through both `redact_text` and
+  `sanitize_text`, 13 benign prose/ID/DOI strings that must be returned
+  unchanged, key-name variants in both directions, and nesting.
+* **Remaining limitation.** Redaction is still pattern-based: an unknown token
+  format with no secret-named key next to it is not detected.

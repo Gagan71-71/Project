@@ -13,6 +13,8 @@ import math
 import re
 from typing import Any, Iterable
 
+from .secret_redaction import redact_secrets, redact_text
+
 
 SCHEMA_VERSION = "formidable-scientific-assurance-v1"
 CAUSAL_LABELS = frozenset({"direct_causal", "empirical_effect", "causal_effect_estimate"})
@@ -49,19 +51,12 @@ def _sha256(value: str | bytes) -> str:
 
 
 def _safe_metadata(value: Any) -> Any:
-    """Remove credential-like keys before manifest serialization."""
-    if isinstance(value, dict):
-        return {
-            str(k): _safe_metadata(v) for k, v in value.items()
-            if not re.search(r"(?:api.?key|token|password|secret|authorization|credential)", str(k), re.I)
-        }
-    if isinstance(value, (list, tuple)):
-        return [_safe_metadata(v) for v in value]
-    if value is None or isinstance(value, (str, int, float, bool)):
-        if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError("manifest metadata cannot contain non-finite numbers")
-        return value
-    return str(value)
+    """Drop credential-named keys and scrub secret-shaped values before serialization.
+
+    Delegates to the shared helper in :mod:`secret_redaction` (also used by model
+    diagnostics), so key-name and value coverage cannot drift apart again.
+    """
+    return redact_secrets(value, drop_secret_keys=True)
 
 
 def build_reproducibility_manifest(
@@ -89,9 +84,9 @@ def build_reproducibility_manifest(
         doi = str(row.get("doi") or "").strip()
         identity = doi or str(row.get("openalex_id") or row.get("url") or row.get("title") or "").strip()
         paper_rows.append({
-            "identity": identity,
-            "doi": doi or None,
-            "title": str(row.get("title") or ""),
+            "identity": redact_text(identity),
+            "doi": redact_text(doi) if doi else None,
+            "title": redact_text(str(row.get("title") or "")),
             "abstract_sha256": _sha256(str(row.get("abstract") or "")) if row.get("abstract") else None,
             "record_sha256": _sha256(_canonical_json(_safe_metadata(row))),
         })

@@ -152,6 +152,7 @@ from .scientific_assurance import (
     validate_claim_provenance,
     verify_reproducibility_manifest,
 )
+from .secret_redaction import redact_text as _redact_text
 
 PROTOCOL_SCHEMA_VERSION = "formidable-systematic-review-protocol-v1"
 WORKFLOW_SCHEMA_VERSION = "formidable-systematic-review-workflow-v1"
@@ -694,6 +695,130 @@ def _decision_error(row: dict[str, Any], registry: dict[str, dict[str, Any]], *,
     return None
 
 
+def _resolve_screening_status(rows: list[dict[str, Any]], stage: str, *, blocked_invalid: bool,
+                              reasons: list[str] | None) -> tuple[str, dict[str, Any]]:
+    """Derive one record's status from its accepted decisions under the dual-review rule.
+
+    Single source of truth for both :func:`screen_stage` and the integrity check
+    that PRISMA and the export run (:func:`verify_screening_stage`), so a stored
+    ``status`` can always be re-derived from the recorded ``decisions``.
+    Returns ``(status, fields)`` where ``fields`` holds final_decision,
+    exclusion_reason, resolved_by and (when applicable) exclusion_reasons_recorded
+    and adjudicator_id.
+    """
+    order = (lambda r: reasons.index(r) if reasons and r in reasons else len(reasons or ())) if reasons else str
+    fields: dict[str, Any] = {"final_decision": None, "exclusion_reason": None, "resolved_by": None}
+    primaries = [r for r in rows if r.get("role") == "primary"]
+    adjudicators = [r for r in rows if r.get("role") == "adjudicator"]
+    primary_keys = [r.get("reviewer_key") for r in primaries]
+    if blocked_invalid:
+        return "blocked_invalid_decision", fields
+    if len(primary_keys) != len(set(primary_keys)):
+        return "blocked_same_reviewer_repeated", fields
+    if len(primaries) < 2:
+        return ("awaiting_screening" if not primaries else "awaiting_second_reviewer"), fields
+    if not any(r.get("reviewer_type") == "human" for r in primaries):
+        return "requires_human_primary_reviewer", fields
+    if any(r.get("reviewer_key") in set(primary_keys) for r in adjudicators):
+        return "blocked_adjudicator_not_independent", fields
+    fields["_dual_reviewed"] = True
+    votes = {r.get("decision") for r in primaries}
+    primary_reasons = {r.get("exclusion_reason") for r in primaries if r.get("decision") == "exclude"}
+    needs_adjudication = len(votes) > 1 or (stage == "full_text" and votes == {"exclude"} and len(primary_reasons) > 1)
+    if not needs_adjudication:
+        final = next(iter(votes))
+        if final not in DECISIONS:
+            return "blocked_invalid_decision", {k: v for k, v in fields.items() if k != "_dual_reviewed"}
+        fields.update(final_decision=final, resolved_by="dual_review_agreement")
+        if final == "exclude":
+            ordered = sorted(primary_reasons, key=order)
+            fields["exclusion_reason"] = ordered[0] if len(primary_reasons) == 1 else None
+            fields["exclusion_reasons_recorded"] = ordered
+        return final, fields
+    adjudicator_votes = {(r.get("decision"), r.get("exclusion_reason")) for r in adjudicators}
+    if not adjudicators:
+        return ("conflict_requires_adjudication" if len(votes) > 1
+                else "exclusion_reason_conflict_requires_adjudication"), fields
+    if len({r.get("reviewer_key") for r in adjudicators}) != len(adjudicators) or len(adjudicator_votes) != 1:
+        return "blocked_adjudicators_disagree", fields
+    final, reason = adjudicator_votes.pop()
+    if final not in DECISIONS:
+        return "blocked_invalid_decision", {k: v for k, v in fields.items() if k != "_dual_reviewed"}
+    fields.update(final_decision=final, exclusion_reason=reason, resolved_by="third_reviewer_adjudication",
+                  adjudicator_id=adjudicators[0].get("reviewer_id"))
+    return final, fields
+
+
+def verify_screening_stage(screen: dict[str, Any]) -> list[str]:
+    """Re-derive every record's status from its recorded decisions; return mismatches (empty = consistent).
+
+    Screening output is plain JSON that can be edited between ``screen_stage`` and
+    PRISMA/export. Statuses are therefore never trusted as given: each one must
+    follow from that row's ``decisions`` under the same dual-review rule, and the
+    stage's ``counts``/``eligible_record_ids`` must agree with the rows.
+    """
+    errors: list[str] = []
+    if not isinstance(screen, dict):
+        return ["screening stage is not an object"]
+    stage = screen.get("stage")
+    if stage not in SCREENING_STAGES:
+        return [f"screening stage name {stage!r} is not one of {SCREENING_STAGES}"]
+    rows = screen.get("records")
+    if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
+        return [f"{stage}: records must be a list of objects"]
+    ids = [str(r.get("record_id")) for r in rows]
+    if len(ids) != len(set(ids)):
+        errors.append(f"{stage}: a record appears more than once")
+    if sorted(ids) != sorted(map(str, screen.get("eligible_record_ids") or [])):
+        errors.append(f"{stage}: screening rows do not cover exactly the eligible records")
+    invalid_records = {str(r.get("record_id")) for r in screen.get("invalid_decisions") or []
+                       if isinstance(r, dict) and r.get("record_id") is not None}
+    counts = {"include": 0, "exclude": 0, "not_retrieved": 0, "pending": 0}
+    for row in rows:
+        rid, recorded = str(row.get("record_id")), row.get("status")
+        decisions = row.get("decisions")
+        if not isinstance(decisions, list) or any(not isinstance(d, dict) for d in decisions):
+            errors.append(f"{stage}: record {rid} has no decision list")
+            continue
+        if any(d.get("role") not in {"primary", "adjudicator"} for d in decisions):
+            errors.append(f"{stage}: record {rid} has a decision with an invalid role")
+            continue
+        if recorded == "not_retrieved":
+            if stage != "full_text" or decisions or not str(row.get("not_retrieved_reason") or "").strip():
+                errors.append(f"{stage}: record {rid} is marked not_retrieved without a full-text "
+                              "not-retrieved report and reason (or with screening decisions)")
+            counts["not_retrieved"] += 1
+            continue
+        derived, fields = _resolve_screening_status(decisions, stage, blocked_invalid=rid in invalid_records,
+                                                    reasons=None)
+        fields.pop("_dual_reviewed", None)
+        if recorded != derived:
+            errors.append(f"{stage}: record {rid} has status {recorded!r} but its {len(decisions)} recorded "
+                          f"decision(s) resolve to {derived!r}")
+        else:
+            for key in ("final_decision", "exclusion_reason", "resolved_by", "adjudicator_id"):
+                if row.get(key) != fields.get(key):
+                    errors.append(f"{stage}: record {rid} field {key!r} does not follow from its decisions")
+                    break
+            else:
+                if "exclusion_reasons_recorded" in fields and \
+                        sorted(map(str, row.get("exclusion_reasons_recorded") or [])) != sorted(map(str, fields["exclusion_reasons_recorded"])):
+                    errors.append(f"{stage}: record {rid} exclusion reasons do not follow from its decisions")
+        counts[derived if derived in {"include", "exclude"} else "pending"] += 1
+    if screen.get("counts") != counts:
+        errors.append(f"{stage}: stage counts {screen.get('counts')!r} do not match counts re-derived from "
+                      f"decisions {counts!r}")
+    return errors
+
+
+def _require_consistent_screening(*stages: dict[str, Any] | None) -> None:
+    errors = [e for stage in stages if stage is not None for e in verify_screening_stage(stage)]
+    if errors:
+        shown = "; ".join(errors[:5]) + (f"; ... (+{len(errors) - 5} more)" if len(errors) > 5 else "")
+        raise SystematicReviewError("screening results are not consistent with recorded reviewer decisions "
+                                    "(statuses are re-derived, never trusted as given): " + shown)
+
+
 def screen_stage(protocol_record: dict[str, Any], stage: str, eligible_record_ids: list[str],
                  decisions: list[dict[str, Any]], reviewers: dict[str, dict[str, Any]], *,
                  not_retrieved: dict[str, str] | None = None) -> dict[str, Any]:
@@ -749,45 +874,18 @@ def screen_stage(protocol_record: dict[str, Any], stage: str, eligible_record_id
         base = {"record_id": rid, "stage": stage, "decisions": rows,
                 "ai_decision_count": sum(r["reviewer_type"] == "ai" for r in rows),
                 "final_decision": None, "exclusion_reason": None, "resolved_by": None}
-        primary_keys = [r["reviewer_key"] for r in primaries]
         if rid in not_retrieved:
             status = "not_retrieved"
             base.update(status=status, not_retrieved_reason=str(not_retrieved[rid]).strip())
             counts["not_retrieved"] += 1
             out_rows.append(base); continue
-        if rid in invalid_records:
-            status = "blocked_invalid_decision"
-        elif len(primary_keys) != len(set(primary_keys)):
-            status = "blocked_same_reviewer_repeated"
-        elif len(primaries) < 2:
-            status = "awaiting_screening" if not primaries else "awaiting_second_reviewer"
-        elif not any(r["reviewer_type"] == "human" for r in primaries):
-            status = "requires_human_primary_reviewer"
-        elif any(r["reviewer_key"] in set(primary_keys) for r in adjudicators):
-            status = "blocked_adjudicator_not_independent"
-        else:
-            votes = {r["decision"] for r in primaries}
-            primary_reasons = {r["exclusion_reason"] for r in primaries if r["decision"] == "exclude"}
-            needs_adjudication = len(votes) > 1 or (stage == "full_text" and votes == {"exclude"} and len(primary_reasons) > 1)
-            if not needs_adjudication:
-                final = votes.pop()
-                status, base["resolved_by"] = final, "dual_review_agreement"
-                base["final_decision"] = final
-                if final == "exclude":
-                    base["exclusion_reason"] = sorted(primary_reasons, key=reasons.index)[0] if len(primary_reasons) == 1 else None
-                    base["exclusion_reasons_recorded"] = sorted(primary_reasons, key=reasons.index)
-            else:
-                adjudicator_votes = {(r["decision"], r["exclusion_reason"]) for r in adjudicators}
-                if not adjudicators:
-                    status = "conflict_requires_adjudication" if len(votes) > 1 else "exclusion_reason_conflict_requires_adjudication"
-                elif len({r["reviewer_key"] for r in adjudicators}) != len(adjudicators) or len(adjudicator_votes) != 1:
-                    status = "blocked_adjudicators_disagree"
-                else:
-                    final, reason = adjudicator_votes.pop()
-                    status, base["resolved_by"] = final, "third_reviewer_adjudication"
-                    base.update(final_decision=final, exclusion_reason=reason, adjudicator_id=adjudicators[0]["reviewer_id"])
+        status, resolution = _resolve_screening_status(rows, stage, blocked_invalid=rid in invalid_records,
+                                                       reasons=reasons)
+        base.update(resolution)
+        if resolution.get("_dual_reviewed"):
             for r in primaries:
                 agreement_input.append({"case_id": rid, "reviewer_id": r["reviewer_key"], "label": r["decision"]})
+        base.pop("_dual_reviewed", None)
         base["status"] = status
         if status in {"include", "exclude"}:
             counts[status] += 1
@@ -986,6 +1084,7 @@ def build_prisma_2020_flow(dedup: dict[str, Any], title_abstract: dict[str, Any]
     ta_rows = {r["record_id"]: r for r in (title_abstract or {}).get("records", [])}
     if title_abstract is not None and sorted(title_abstract.get("eligible_record_ids", [])) != retained:
         raise SystematicReviewError("title/abstract screening does not cover exactly the deduplicated records")
+    _require_consistent_screening(title_abstract)
     ta_included = sorted(rid for rid, r in ta_rows.items() if r["status"] == "include")
     ft_rows = {r["record_id"]: r for r in (full_text or {}).get("records", [])}
     if full_text is not None:
@@ -995,6 +1094,8 @@ def build_prisma_2020_flow(dedup: dict[str, Any], title_abstract: dict[str, Any]
             raise SystematicReviewError("full-text screening does not cover exactly the title/abstract inclusions")
         if full_text.get("protocol_sha256") != title_abstract.get("protocol_sha256"):
             raise SystematicReviewError("screening stages were run under different protocol versions")
+    # Never trust a stored status: each must re-derive from the row's recorded decisions.
+    _require_consistent_screening(full_text)
     ledger = []
     for row in sorted(log, key=lambda r: r["input_index"]):
         rid = row["record_id"]
@@ -1091,8 +1192,8 @@ def _csv_safe(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, (dict, list)):
-        value = _cjson(value)
-    text = str(value)
+        value = _cjson(_strip_secret_keys(value))
+    text = _redact_text(str(value))
     if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
         text = "'" + text
     return text
@@ -1118,6 +1219,10 @@ def export_systematic_review(*, protocol_record: dict[str, Any], dedup: dict[str
     for stage in (title_abstract, full_text):
         if stage is not None and stage.get("protocol_sha256") != check["active_sha256"]:
             raise SystematicReviewError("cannot export: screening was not run under the active protocol version")
+    try:
+        _require_consistent_screening(title_abstract, full_text)
+    except SystematicReviewError as exc:
+        raise SystematicReviewError("cannot export: " + str(exc)) from None
     prisma = build_prisma_2020_flow(dedup, title_abstract, full_text)
     if not prisma["reconciled"]:
         raise SystematicReviewError("cannot export: PRISMA counts do not reconcile: " + ", ".join(prisma["errors"]))
@@ -1163,7 +1268,8 @@ def export_systematic_review(*, protocol_record: dict[str, Any], dedup: dict[str
     payload = {"schema_version": WORKFLOW_SCHEMA_VERSION, "protocol": protocol_record,
                "protocol_verification": check, "deduplication": dedup, "title_abstract_screening": title_abstract,
                "full_text_screening": full_text, "extraction": extraction, "prisma_2020": prisma}
-    # Credential-like keys (api_key, token, password, ...) in imported metadata never reach the export.
+    # Credential-named keys are dropped and secret-shaped values (URL userinfo, access_token=,
+    # JWTs, provider tokens) are scrubbed by the shared helper before anything is serialised.
     payload = _strip_secret_keys(payload)
     json_text = _cjson(payload)
     file_hashes = {name: _h(text) for name, text in sorted(csv_files.items())}
