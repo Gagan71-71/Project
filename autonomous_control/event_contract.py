@@ -60,7 +60,7 @@ def validate_event(
         if not isinstance(value, str) or not value or len(value) > limit:
             raise EventContractError(f"{key} must be a non-empty string <= {limit} chars")
 
-    if not event["workflow_path"].startswith(".github/workflows/"):
+    if not event["workflow_path"].startswith(".github/workflows/") or ".." in event["workflow_path"].split("/"):
         raise EventContractError("workflow_path must be under .github/workflows/")
     if not event["workflow_path"].endswith((".yml", ".yaml")):
         raise EventContractError("workflow_path must identify a YAML workflow")
@@ -72,7 +72,7 @@ def validate_event(
         raise EventContractError("run_attempt must be a positive integer")
     if not isinstance(event["status"], str) or event["status"] != "completed":
         raise EventContractError("only completed workflow runs are accepted")
-    if event["conclusion"] not in _CONCLUSIONS:
+    if not isinstance(event["conclusion"], str) or event["conclusion"] not in _CONCLUSIONS:
         raise EventContractError("conclusion is not a recognized completed-run conclusion")
     if not isinstance(event["head_sha"], str) or not _SHA_RE.fullmatch(event["head_sha"]):
         raise EventContractError("head_sha must be a full 40-character lowercase commit SHA")
