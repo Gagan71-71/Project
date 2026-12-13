@@ -31,6 +31,7 @@ from sycophancy_search.engine import run_search, _candidate_search_text, identit
 from sycophancy_search.ranker import score_papers
 from sycophancy_search.universal_intelligence import diversify_rank
 from sycophancy_search.secure_egress import configured_public_egress_proxy, SecureEgressError
+from sycophancy_search.model_diagnostics import sanitize_text
 
 TOPIC_FILE = ROOT / "benchmark/topic_suite/topic_suite_100_v1.csv"
 PROVIDERS = ["OpenAlex", "Crossref", "Semantic Scholar"]
@@ -131,12 +132,27 @@ def stable_blind_id(topic_id: str, paper: dict[str, Any]) -> str:
 
 
 def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Load each public model exactly once; failures are explicit, never silent fallbacks."""
-    import torch
-    from sentence_transformers import SentenceTransformer, CrossEncoder
+    """Load each public model exactly once; failures are explicit, never silent fallbacks.
 
-    torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+    A missing torch/sentence-transformers install marks every requested model
+    as failed (each dependent ranking system is then invalid) instead of
+    aborting the run or silently scoring with zeros. Error text is sanitised so
+    reports never carry home directories, cache paths or tokens.
+    """
     embeddings, rerankers, status = {}, {}, {"embeddings": {}, "rerankers": {}}
+    try:
+        import torch
+        from sentence_transformers import SentenceTransformer, CrossEncoder
+        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+    except Exception as exc:
+        error = model_error(exc)
+        for key, spec in EMBEDDING_SPECS.items():
+            status["embeddings"][key] = {"model": spec["model"], "status": "failed",
+                                         "stage": "import", "error": error, "load_seconds": 0.0}
+        for key, model_name in RERANKER_SPECS.items():
+            status["rerankers"][key] = {"model": model_name, "status": "failed",
+                                        "stage": "import", "error": error, "load_seconds": 0.0}
+        return embeddings, rerankers, status
     for key, spec in EMBEDDING_SPECS.items():
         started = time.perf_counter()
         try:
@@ -151,8 +167,8 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             }
         except Exception as exc:
             status["embeddings"][key] = {
-                "model": spec["model"], "status": "failed",
-                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+                "model": spec["model"], "status": "failed", "stage": "load",
+                "error": model_error(exc),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
     for key, model_name in RERANKER_SPECS.items():
@@ -168,8 +184,8 @@ def load_models() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
             }
         except Exception as exc:
             status["rerankers"][key] = {
-                "model": model_name, "status": "failed",
-                "error": f"{type(exc).__name__}: {str(exc)[:300]}",
+                "model": model_name, "status": "failed", "stage": "load",
+                "error": model_error(exc),
                 "load_seconds": round(time.perf_counter() - started, 2),
             }
     return embeddings, rerankers, status
@@ -208,6 +224,11 @@ def rerank_scores(model: Any, query: str, papers: list[dict[str, Any]],
     values = np.asarray(model.predict(
         pairs, batch_size=32, show_progress_bar=False
     ), dtype=float).reshape(-1)
+    # zip() would silently leave a partial shortlist unscored; fail instead.
+    if values.size != len(shortlist):
+        raise ValueError(f"reranker model returned {values.size} scores for {len(shortlist)} pairs")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("reranker model returned NaN or infinite scores")
     # Sentence-Transformers may return probabilities or raw logits depending on
     # model/configuration. Do not apply sigmoid twice to probabilities.
     if values.size and (float(values.min()) < 0.0 or float(values.max()) > 1.0):
@@ -215,6 +236,79 @@ def rerank_scores(model: Any, query: str, papers: list[dict[str, Any]],
     for index, value in zip(shortlist, values):
         scores[index] = float(value)
     return scores
+
+
+def model_error(exc: BaseException) -> str:
+    """Exception type plus a short, path/secret-free message."""
+    return f"{type(exc).__name__}: {sanitize_text(exc, 200)}"
+
+
+def requested_system_names() -> list[str]:
+    """Every ranking system the frozen design asks for, loaded or not."""
+    names = ["bm25_strict"]
+    names.extend(f"{key}_dense" for key in EMBEDDING_SPECS)
+    names.extend(f"{e}_plus_{r}" for e in EMBEDDING_SPECS for r in RERANKER_SPECS)
+    return names
+
+
+def systems_using(embedding_key: str | None = None, reranker_key: str | None = None) -> list[str]:
+    """Systems whose scores depend on the given embedding and/or reranker model."""
+    out = []
+    for e in EMBEDDING_SPECS:
+        if embedding_key is not None and e != embedding_key:
+            continue
+        if reranker_key is None:
+            out.append(f"{e}_dense")
+        for r in RERANKER_SPECS:
+            if reranker_key is not None and r != reranker_key:
+                continue
+            out.append(f"{e}_plus_{r}")
+    return out
+
+
+def invalid_systems_from_model_status(model_status: dict[str, Any]) -> dict[str, list[str]]:
+    """Fail closed: any system whose model did not load is invalid for the run."""
+    invalid: dict[str, list[str]] = defaultdict(list)
+    for key in EMBEDDING_SPECS:
+        entry = model_status.get("embeddings", {}).get(key) or {"status": "missing"}
+        if entry.get("status") != "loaded":
+            reason = f"embedding model {key} {entry.get('status', 'missing')}: {entry.get('error', 'not loaded')}"
+            for name in systems_using(embedding_key=key):
+                invalid[name].append(reason)
+    for key in RERANKER_SPECS:
+        entry = model_status.get("rerankers", {}).get(key) or {"status": "missing"}
+        if entry.get("status") != "loaded":
+            reason = f"reranker model {key} {entry.get('status', 'missing')}: {entry.get('error', 'not loaded')}"
+            for name in systems_using(reranker_key=key):
+                invalid[name].append(reason)
+    return dict(invalid)
+
+
+def _validated_scores(values: Any, expected: int, label: str) -> list[float]:
+    scores = [float(v) for v in list(values)]
+    if len(scores) != expected:
+        raise ValueError(f"{label} returned {len(scores)} scores for {expected} candidates")
+    if not all(math.isfinite(v) for v in scores):
+        raise ValueError(f"{label} returned NaN or infinite scores")
+    return scores
+
+
+def checked_embed_scores(model: Any, spec: dict[str, str], query: str,
+                         papers: list[dict[str, Any]]) -> tuple[list[float] | None, str | None]:
+    """Embedding scores, or (None, reason) when inference fails or is malformed."""
+    try:
+        return _validated_scores(embed_scores(model, spec, query, papers), len(papers), "embedding model"), None
+    except Exception as exc:
+        return None, model_error(exc)
+
+
+def checked_rerank_scores(model: Any, query: str, papers: list[dict[str, Any]],
+                          shortlist: list[int]) -> tuple[list[float] | None, str | None]:
+    """Reranker scores, or (None, reason) on failure, short output or non-finite values."""
+    try:
+        return _validated_scores(rerank_scores(model, query, papers, shortlist), len(papers), "reranker"), None
+    except Exception as exc:
+        return None, model_error(exc)
 
 
 def ranked_variant(papers: list[dict[str, Any]], query: str,
@@ -289,11 +383,13 @@ def main() -> None:
 
     embeddings, rerankers, model_status = load_models()
 
-    system_names = ["bm25_strict"]
-    system_names.extend(f"{key}_dense" for key in embeddings)
-    for embedding_key in embeddings:
-        for reranker_key in rerankers:
-            system_names.append(f"{embedding_key}_plus_{reranker_key}")
+    requested_systems = requested_system_names()
+    # Fail closed per system: a model that never loaded (or later fails during
+    # inference) invalidates every system that depends on it. Such systems emit
+    # no rankings and no comparison numbers; BM25 and other systems continue.
+    invalid_systems: dict[str, list[str]] = defaultdict(list)
+    for name, reasons in invalid_systems_from_model_status(model_status).items():
+        invalid_systems[name].extend(reasons)
 
     rankings: list[dict[str, Any]] = []
     blind_candidates: dict[tuple[str, str], dict[str, Any]] = {}
@@ -306,6 +402,7 @@ def main() -> None:
     provider_error_total = 0
     proxy_unreachable_topic: str | None = None
     topics_attempted = 0
+    pool_contributors: dict[tuple[str, str], set[str]] = defaultdict(set)
 
     for topic_index, topic in enumerate(topics, 1):
         query = topic["query"]
@@ -347,10 +444,26 @@ def main() -> None:
         variant_results["bm25_strict"] = ranked_variant(papers, query, top_k=args.top_k)
         variant_elapsed["bm25_strict"] = time.perf_counter() - t0
 
+        topic_system_failures: dict[str, str] = {}
+
+        def fail_systems(names: list[str], reason: str) -> None:
+            for name in names:
+                if name in requested_systems:
+                    topic_system_failures.setdefault(name, reason)
+                    invalid_systems[name].append(f"{topic['topic_id']}: {reason}")
+                    variant_results.pop(name, None)
+
         for embedding_key, model in embeddings.items():
+            if f"{embedding_key}_dense" in invalid_systems and all(
+                    name in invalid_systems for name in systems_using(embedding_key=embedding_key)):
+                continue
             spec = EMBEDDING_SPECS[embedding_key]
             t0 = time.perf_counter()
-            semantic = embed_scores(model, spec, query, papers)
+            semantic, failure = checked_embed_scores(model, spec, query, papers)
+            if semantic is None:
+                fail_systems(systems_using(embedding_key=embedding_key),
+                             f"embedding inference failed ({embedding_key}): {failure}")
+                continue
             dense_ranked = ranked_variant(papers, query, semantic=semantic, top_k=args.top_k)
             variant_name = f"{embedding_key}_dense"
             variant_results[variant_name] = dense_ranked
@@ -364,14 +477,23 @@ def main() -> None:
             )[:min(30, len(first_pass))]
 
             for reranker_key, reranker_model in rerankers.items():
-                t0 = time.perf_counter()
-                cross = rerank_scores(reranker_model, query, papers, shortlist)
                 combined_name = f"{embedding_key}_plus_{reranker_key}"
+                if combined_name in invalid_systems:
+                    continue
+                t0 = time.perf_counter()
+                cross, failure = checked_rerank_scores(reranker_model, query, papers, shortlist)
+                if cross is None:
+                    fail_systems(systems_using(reranker_key=reranker_key),
+                                 f"reranker inference failed ({reranker_key}): {failure}")
+                    continue
                 variant_results[combined_name] = ranked_variant(
                     papers, query, semantic=semantic, rerank=cross, top_k=args.top_k
                 )
                 variant_elapsed[combined_name] = time.perf_counter() - t0
 
+        for name in list(variant_results):
+            if name in invalid_systems:
+                variant_results.pop(name)
         baseline = variant_results["bm25_strict"]
         for system_name, ordered in variant_results.items():
             system_latencies[system_name].append(variant_elapsed.get(system_name, 0.0))
@@ -399,6 +521,7 @@ def main() -> None:
             # identities, ranks and model scores from annotators.
             for paper in ordered[:args.pool_per_system]:
                 key = (topic["topic_id"], identity(paper))
+                pool_contributors[key].add(system_name)
                 if key not in blind_candidates:
                     blind_candidates[key] = {
                         "topic_id": topic["topic_id"],
@@ -437,10 +560,17 @@ def main() -> None:
             "provider_summary": provider_summary,
             "capability_status": retrieval.get("capability_status", {}),
             "variant_names": list(variant_results),
+            "system_failures": topic_system_failures,
             "elapsed_seconds": round(time.perf_counter() - topic_started, 3),
         })
         write_csv(out / "topic_manifest.csv", topic_manifest)
 
+    # A system that failed on any topic is invalid for the whole paired run:
+    # drop its rows so no downstream scorer can compare it on a partial pool.
+    rankings = [row for row in rankings if row["system"] not in invalid_systems]
+    blind_candidates = {key: row for key, row in blind_candidates.items()
+                        if any(name not in invalid_systems for name in pool_contributors.get(key, {"bm25_strict"}))}
+    system_names = [name for name in requested_systems if name not in invalid_systems]
     write_csv(out / "rankings.csv", rankings)
     # Order by the opaque blind id within each topic so row order cannot reveal
     # which system surfaced a record (insertion order would list BM25 first).
@@ -448,10 +578,24 @@ def main() -> None:
         blind_candidates.values(), key=lambda row: (row["topic_id"], row["blind_paper_id"])))
 
     system_summary = {}
-    for system_name in system_names:
+    for system_name in requested_systems:
+        if system_name in invalid_systems:
+            system_summary[system_name] = {
+                "valid": False,
+                "status": "INVALID_MODEL_UNAVAILABLE",
+                "topics_ranked": 0,
+                "mean_ranking_latency_seconds": None,
+                "median_ranking_latency_seconds": None,
+                "mean_top10_jaccard_vs_bm25": None,
+                "invalid_reasons": list(dict.fromkeys(invalid_systems[system_name]))[:20],
+                "note": "Model failed to load or run; no rankings or comparison are reported for this system.",
+            }
+            continue
         latencies = system_latencies.get(system_name, [])
         overlaps = system_top10_overlap.get(system_name, [])
         system_summary[system_name] = {
+            "valid": True,
+            "status": "VALID",
             "topics_ranked": len(latencies),
             "mean_ranking_latency_seconds": round(statistics.mean(latencies), 3) if latencies else None,
             "median_ranking_latency_seconds": round(statistics.median(latencies), 3) if latencies else None,
@@ -494,6 +638,9 @@ def main() -> None:
         "top_k": args.top_k,
         "models": model_status,
         "systems": system_summary,
+        "invalid_systems": {name: list(dict.fromkeys(reasons))[:20]
+                            for name, reasons in sorted(invalid_systems.items())},
+        "model_comparison_status": "COMPLETE" if not invalid_systems else "PARTIAL_MODEL_FAILURE",
         "runtime_seconds": round(time.perf_counter() - started_all, 2),
         "python": platform.python_version(),
         "platform": platform.platform(),
@@ -503,6 +650,7 @@ def main() -> None:
             "candidate_pool": "One exact-query retrieval per topic, shared by every ranking variant.",
             "retrieval": "OpenAlex + Crossref + Semantic Scholar; citation expansion and query expansion disabled for paired comparison.",
             "ranking_variants": system_names,
+            "requested_ranking_variants": requested_systems,
             "strict_tier_order": "direct, then adjacent, then irrelevant; model scores cannot promote across tiers.",
             "human_labels": "None generated. Blind pooled sheet requires independent annotation.",
         },

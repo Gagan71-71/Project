@@ -216,10 +216,16 @@ def main() -> None:
         print(json.dumps(summary, indent=2))
         raise SystemExit(3)
 
+    # Systems whose model failed to load/run are never scored, even if rows
+    # for them reached rankings.csv (e.g. an older or hand-edited run).
+    invalid_systems = set((run_report.get("invalid_systems") or {}).keys())
     rankings: dict[tuple[str, str], list[tuple[int, str]]] = defaultdict(list)
     with (args.run_dir / "rankings.csv").open(newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):
+            if row["system"] in invalid_systems:
+                continue
             rankings[(row["system"], row["topic_id"])].append((int(row["rank"]), row["blind_paper_id"]))
+    summary["excluded_invalid_systems"] = sorted(invalid_systems)
     systems = sorted({system for system, _ in rankings})
     topics = sorted({topic for _, topic in rankings})
 
