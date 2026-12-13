@@ -1033,8 +1033,6 @@ def test_defect7_design_without_temporal_information_supports_direction(design):
     assert cs.classify_temporal_design(design)["supports_temporal_order"] is False
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-8: country code 'NA' (Namibia) is a generic missing token, so "
-                                       "Namibian studies vanish into 'not reported' (representation_audit.py:35-39,254)")
 def test_defect8_namibia_country_code_is_counted_as_missing(monkeypatch):
     rows = synth_records(9)
     for r in rows[:3]:
@@ -1044,17 +1042,12 @@ def test_defect8_namibia_country_code_is_counted_as_missing(monkeypatch):
     assert geo["missing"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-9: unaliased null/negative wording ('null result', 'no association') "
-                                       "is a separate category, so 'no_null_or_negative_findings_reported' fires "
-                                       "(representation_audit.py:126-131,655-664)")
 @pytest.mark.parametrize("wording", ["null result", "no association", "negative result"])
 def test_defect9_null_wording_lost_from_publication_bias_signal(wording):
     rows = [{"finding_direction": wording}] * 10 + [{"finding_direction": "positive"}] * 30
     assert "no_null_or_negative_findings_reported" not in ra.finding_direction_signal(rows)["signals"]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-10: representation-audit duplicate identity disagrees with "
-                                       "systematic_review.deduplicate_records (representation_audit.py:339-354)")
 @pytest.mark.parametrize("pair", ["trailing_dot_doi", "encoded_slash_doi", "doi_and_doi_less_twin",
                                   "same_title_different_year"])
 def test_defect10_audit_dedup_disagrees_with_sr_dedup(pair):
