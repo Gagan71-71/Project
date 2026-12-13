@@ -1,6 +1,8 @@
 import pytest
 
+from autonomous_control import ollama_gateway
 from autonomous_control.ollama_gateway import (
+    call_ollama,
     redact_sensitive_values,
     validate_request,
     validate_response,
@@ -98,3 +100,38 @@ def test_unknown_classification_always_requires_human_review():
     response["requires_human_review"] = False
     result = validate_response(response, "Gagan71-71/Project:123456:1", {"job:1", "log:1"})
     assert result["requires_human_review"] is True
+
+
+def test_call_ollama_uses_loopback_without_proxy_and_validates_output(monkeypatch):
+    import json
+
+    from urllib.request import ProxyHandler
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size):
+            return json.dumps({"message": {"content": json.dumps(response_data())}}).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            assert request.full_url == "http://127.0.0.1:11434/api/chat"
+            assert timeout == 180
+            body = json.loads(request.data)
+            assert body["model"] == "test-local-model"
+            assert body["stream"] is False
+            return FakeResponse()
+
+    def fake_build_opener(handler):
+        assert isinstance(handler, ProxyHandler)
+        assert handler.proxies == {}
+        return FakeOpener()
+
+    monkeypatch.setattr(ollama_gateway, "build_opener", fake_build_opener)
+    result = call_ollama(request_data(), "test-local-model")
+    assert result["event_id"] == "Gagan71-71/Project:123456:1"
+    assert result["classification"] == "code_defect"
