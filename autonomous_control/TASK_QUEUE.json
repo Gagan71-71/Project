@@ -6,7 +6,7 @@
       "id": "REL-00",
       "milestone": "Release Governance",
       "title": "Establish per-release hotfix integration and main reconciliation gate",
-      "status": "in_progress_hotfix_PR11_PR86_PR92_integrated_PR85_egress_pending",
+      "status": "in_progress_PR99_candidate_validation_gateway_candidate_prepared",
       "priority": "critical",
       "acceptance": [
         "Create a unique hotfix/<release-id> branch from exact current main SHA for each release",
@@ -125,20 +125,21 @@
       "id": "M1-04",
       "milestone": "M1",
       "title": "Implement Mac Ollama gateway and worker protocol",
-      "status": "blocked_on_mac_inventory_and_authenticated_ollama_gateway",
+      "status": "gateway_code_implemented_unit_ci_passed_pending_mac_inventory_install",
       "priority": "high",
       "acceptance": [
-        "Authenticated narrow gateway with model allowlist",
-        "Strict structured outputs and request limits",
-        "Worker unavailable state and health checks",
-        "Ollama not exposed publicly or unauthenticated to the tailnet"
+        "Authenticated gateway binds only to 127.0.0.1 and forwards only to local Ollama on 127.0.0.1:11434",
+        "Request size, evidence count, text length and concurrency are bounded",
+        "Credentials are redacted and model response is validated against a strict schema",
+        "Gateway cannot execute commands, edit files, merge or deploy",
+        "Mac model selection, LaunchAgent installation, Tailscale Serve and reachability checks pass"
       ]
     },
     {
       "id": "M1-05",
       "milestone": "M1",
       "title": "Implement triage-only mode and historical replay tests",
-      "status": "pending_triage_only_model_bridge_and_historical_replay",
+      "status": "pending_event_to_gateway_triage_client_and_historical_replay",
       "priority": "high",
       "acceptance": [
         "Classifications cite actual failed job/log/test evidence",
@@ -164,7 +165,7 @@
       "id": "REL-01",
       "milestone": "Release Integration",
       "title": "Integrate PR85 latest egress and real-corpus candidate",
-      "status": "pending_mac_reachability_semantic_scholar_key_and_hotfix_tailscale_trust",
+      "status": "candidate_validation_running_egress_real_corpus_pending_mac_and_provider_configuration",
       "priority": "critical",
       "acceptance": [
         "Preserve exact PR85 source SHA and dependency provenance",
@@ -173,6 +174,20 @@
         "Confirm Semantic Scholar API key and approved Squid proxy configuration",
         "Run Tailscale/Squid smoke immediately before real-corpus benchmark",
         "Pass full real-corpus benchmark and record artifacts"
+      ]
+    },
+    {
+      "id": "M1-07",
+      "milestone": "M1",
+      "title": "Connect deterministic failure responder to the Ollama gateway over Tailscale",
+      "status": "pending_gateway_install_and_oidc_trust",
+      "priority": "high",
+      "acceptance": [
+        "Existing deterministic failure classifier remains first-line authority",
+        "Risk-triggered Ollama triage sends only bounded redacted log/test evidence",
+        "Tailscale OIDC identity uses a dedicated tag and least-privilege ACL to gateway HTTPS only",
+        "Triage result is recorded durably with evidence IDs and prompt/model version",
+        "Feature flag defaults off and no patching/command execution is enabled"
       ]
     }
   ]

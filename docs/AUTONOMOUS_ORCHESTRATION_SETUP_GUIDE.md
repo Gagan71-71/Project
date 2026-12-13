@@ -30,7 +30,7 @@ On the Mac that hosts Ollama, Tailscale and Squid:
 git clone https://github.com/Gagan71-71/Project.git
 cd Project
 git fetch origin
-git checkout engineering/autonomy-control-plane-m0-m1-2026-12-12
+git checkout hotfix/ratification-2026-12-12
 bash scripts/ops/inventory_mac_host.sh
 ```
 
@@ -146,7 +146,7 @@ Artifacts belong in `releases/<release-id>/`: `RELEASE_MANIFEST.json`, `INTEGRAT
 - The current Tailscale trust credential is branch-specific to PR #85. A separate exact-subject trust credential is required for the hotfix branch.
 - The real-corpus workflow emitted an error annotation requiring `SEMANTIC_SCHOLAR_API_KEY`; confirm that repository secret is present before rerunning.
 - Public exposure of Squid port 3128 has not been tested from outside the tailnet. On the Mac, verify the listener is bound only to the intended tailnet address.
-- The Ollama gateway code and LaunchAgent installer are implemented on the engineering branch and pass unit CI, but are not yet integrated into the hotfix or installed on the Mac. Model selection, Tailscale Serve, gateway token setup and cloud-to-Mac triage wiring remain pending.
+- The authenticated Ollama gateway and LaunchAgent installer are included in the ratification gateway candidate and pass unit CI, but the candidate PR is not yet merged into hotfix and the service is not installed on the Mac. Model selection, Tailscale Serve, gateway token setup and cloud-to-Mac triage wiring remain pending.
 - The normalized event contract, event normalizer, GitHub ledger and workflow-run consumer are implemented and unit/CI tested. The consumer becomes active only when reconciled to the default branch.
 - The GitHub branch listing reported `main` as unprotected; the branch-protection endpoint returned 403. Verify/configure rules owner-side before ratification.
 - Full live-provider/real-corpus validation, scientific adjudication and final release freeze remain outstanding.

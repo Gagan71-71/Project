@@ -1,6 +1,6 @@
 # Ollama-Controlled Continuous Engineering Loop
 
-**Status:** Architecture and integration requirements; runtime integration not yet implemented.  
+**Status:** Event schema/ledger and authenticated loopback Ollama gateway code are implemented and CI-tested in the ratification candidate; Mac installation, Tailscale exposure, cloud-to-Mac triage integration and bounded repair controller remain pending.  
 **Related:** Causal Evidence Intelligence, GitHub issue #17, autonomous_cycle/, local_research_ops/.
 
 ## 1. Objective
@@ -172,3 +172,12 @@ Not established in the current branch:
 9. Enable event-driven operation only after all gates pass.
 
 **Current status:** architecture documented; implementation and runtime validation remain outstanding.
+
+
+## 10. Current implementation checkpoint
+
+- The trusted workflow-run ledger is implemented and unit-tested; its consumer becomes active only after default-branch reconciliation.
+- The deterministic failure responder already classifies incidents, deduplicates by run ID and permits one retry for transient infrastructure. Its Claude repair workflow remains disabled by default.
+- A separate authenticated Ollama gateway now exists in the ratification candidate. It binds to loopback, sends inference only to local Ollama, redacts common credentials, validates bounded JSON triage results and never executes commands.
+- The gateway's macOS LaunchAgent installer and unit tests are included. Python 3.11/3.12/3.13 unit CI passed.
+- Remaining: Mac inventory/model selection, LaunchAgent install, Tailscale Serve and ACL, a disabled-by-default risk-triggered gateway client in the trusted failure responder, durable triage records, then isolated bounded repair using the existing failure-debugger/repair architecture. Do not duplicate the existing deterministic classifier or the local autonomous_cycle runner.

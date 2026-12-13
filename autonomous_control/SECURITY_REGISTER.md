@@ -5,7 +5,7 @@
 | SEC-01 | Untrusted workflow logs/artifacts contain prompt injection | Treat all run output as untrusted data; never execute artifact content; bounded extraction and quoting | Malicious fixture replay | Open |
 | SEC-02 | Duplicate workflow events launch duplicate repair loops | Idempotency key = repository + workflow run ID + run attempt; immutable GitHub ledger | Unit idempotency/conflict tests pass; live webhook replay pending | Partially mitigated |
 | SEC-03 | Concurrent repairs race on the same branch/worktree | Per-branch/failure-fingerprint lease and one active worker | Concurrency stress test | Open |
-| SEC-04 | Ollama endpoint is exposed without authentication | Keep Ollama loopback-only; authenticated narrow gateway; no public listener | Gateway not implemented; Mac inventory pending | Open |
+| SEC-04 | Ollama endpoint is exposed without authentication | Keep Ollama loopback-only; authenticated narrow gateway; no public listener | Gateway code binds 127.0.0.1:11435 and passes unit CI; Mac install/Tailscale exposure not yet verified | Partially mitigated |
 | SEC-05 | Sandboxed code reaches host or arbitrary network | Disposable VM/container; deny-by-default egress; only explicit model gateway path | Network namespace/firewall negative tests | Open |
 | SEC-06 | Squid becomes an SSRF or open-proxy path | Domain allowlist; reject private/loopback/link-local/metadata IPs; DNS rebinding checks; no proxy self-route | PR85 smoke: 31 PASS, 3 NOT_TESTED; public exposure not tested; real-corpus Mac ping failed | Partially mitigated |
 | SEC-07 | Self-hosted runner executes hostile PR code with persistent credentials | Hosted runners for candidate builds; isolate any Mac runner from untrusted PRs | Hotfix gate uses hosted Ubuntu; legacy self-hosted workflows still require audit | Partially mitigated |
@@ -25,5 +25,7 @@
 
 - Event normalizer, strict schema and immutable ledger have passing unit/CI tests. The default-branch consumer is not active until reconciled to main.
 - Tailscale OIDC and Squid ACL smoke passed on the PR #85 source branch; a later real-corpus run failed because the Mac peer did not respond to ping. OIDC preflight itself passed.
-- The authenticated Ollama gateway and worker isolation are not implemented. Do not enable model-assisted repair yet.
+- The authenticated Ollama gateway code and LaunchAgent installer are implemented and unit-tested in the ratification candidate, but the Mac service is not installed and Tailscale Serve/ACL are not verified. Do not enable model-assisted triage or repair yet.
 - Main was reported unprotected by the branch listing; branch-protection API access returned 403. Main reconciliation remains blocked.
+
+- Gateway boundary: only bounded, redacted evidence is accepted; local Ollama is called over loopback with proxy inheritance disabled; response JSON is validated; no command execution or source write path exists.

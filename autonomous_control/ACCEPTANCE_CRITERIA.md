@@ -76,3 +76,17 @@ M1 is not complete until all required criteria are tested on the exact candidate
 - [ ] Ollama gateway and end-to-end cloud-to-Mac triage.
 - [ ] Independent scientific adjudication.
 - [ ] Branch protection and final reconciliation review.
+
+
+## M1.3 — authenticated Ollama gateway implementation
+
+- [x] Gateway service binds only to 127.0.0.1:11435; raw Ollama remains at 127.0.0.1:11434.
+- [x] Bearer authentication, bounded request size/evidence, serialized inference and strict response validation are implemented.
+- [x] Common credentials are redacted before evidence is sent to the model.
+- [x] The gateway returns suggestions only and cannot execute commands, edit files, merge or deploy.
+- [x] Unit tests passed on Python 3.11, 3.12 and 3.13; shell scripts are syntax-checked in CI.
+- [ ] Run the Mac host inventory and select an installed model.
+- [ ] Install and verify the per-user LaunchAgent.
+- [ ] Configure Tailscale Serve and a dedicated least-privilege autonomy tag/ACL.
+- [ ] Verify authenticated health and triage calls from an ephemeral hosted runner.
+- [ ] Connect the default-branch failure responder to the gateway behind a disabled-by-default feature flag.

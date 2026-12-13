@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "M1_event_ledger_implemented_pending_default_branch_activation",
-  "current_milestone": "M1.2-event-ledger",
-  "next_milestone": "M1.3-ollama-gateway-and-worker-protocol",
+  "status": "M1.3_ollama_gateway_code_implemented_pending_mac_install_and_event_bridge",
+  "current_milestone": "M1.3-ollama-gateway",
+  "next_milestone": "M1.4-ollama-triage-client-and-failure-responder",
   "repository": "Gagan71-71/Project",
   "application_baseline": {
     "pull_request": 86,
@@ -39,7 +39,7 @@
   },
   "unknowns": [
     "mac_host_inventory_and_ollama_model_capacity",
-    "authenticated_ollama_gateway_and_tailnet_exposure",
+    "ollama_gateway_mac_install_and_tailnet_exposure",
     "hotfix_branch_specific_tailscale_trust_credential",
     "semantic_scholar_api_key_presence_and_quota",
     "mac_host_reachability_under_long_running_real_corpus_load",
@@ -55,7 +55,9 @@
     "Tailscale/Squid smoke passed 31 checks with 3 not tested on PR #85 branch; later real-corpus run failed when the Mac stopped answering Tailscale ping.",
     "No secrets or credential values belong in this file.",
     "No main reconciliation or deployment.",
-    "PR #98 is merged into the hotfix branch; control-plane event schema, normalizer and immutable ledger are implemented and CI-tested. The event consumer is not active until default-branch reconciliation."
+    "PR #98 is merged into the hotfix branch; control-plane event schema, normalizer and immutable ledger are implemented and CI-tested. The event consumer is not active until default-branch reconciliation.",
+    "PR #99 selectively integrates PR #85/PR #84 egress and large-corpus work plus compatible model-cache, ranking-policy and Semantic Scholar rate-limit changes; final hosted validation is running.",
+    "Authenticated loopback-only Ollama gateway, redaction/schema tests and macOS LaunchAgent scripts are implemented in the ratification gateway candidate; unit CI passed on Python 3.11/3.12/3.13. The Mac service is not installed, Tailscale Serve is not configured, and the cloud event consumer is not connected."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -83,12 +85,28 @@
       97,
       98
     ],
-    "pending_integration_pr": null,
+    "pending_integration_pr": 99,
     "control_plane_source_sha": "1729f4d209b25146457a807b10383620939335a4",
     "candidate_tree_sha": "a2be5a868cce2bc2da16b0c643ed82d8c64c77f2",
     "last_gate_run": 49080000845,
     "ratified": false,
     "current_commit": "6e27459287a7b8045198ee3d5f7ad63669e55c7a",
-    "current_tree_sha": "a95607546d08c605667aed244d8f8fda63545511"
+    "current_tree_sha": "a95607546d08c605667aed244d8f8fda63545511",
+    "pending_gateway_candidate_branch": "release/ratification-ollama-gateway-2026-12-12",
+    "pending_gateway_candidate_head": "ce0f1b1ffffbd309b25525f345719b6633a14f8a",
+    "pending_gateway_candidate_tree": "2276173ebe706fe0c020a1ac09816276eaa96bdb",
+    "pending_gate_run": 49082346489
+  },
+  "gateway_implementation": {
+    "source_branch": "engineering/ollama-gateway-2026-12-12",
+    "candidate_branch": "release/ratification-ollama-gateway-2026-12-12",
+    "source_head": "983ef7aabf5a29fa36f58f7790787e72231d9054",
+    "candidate_head": "ce0f1b1ffffbd309b25525f345719b6633a14f8a",
+    "unit_ci_run": 49082157025,
+    "status": "implemented_and_unit_tested_not_installed",
+    "bind_address": "127.0.0.1:11435",
+    "ollama_upstream": "127.0.0.1:11434",
+    "paid_api_calls": false,
+    "cloud_event_consumer_connected": false
   }
 }
