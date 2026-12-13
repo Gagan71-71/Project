@@ -46,8 +46,10 @@
       "base": "feature/evidence-integrity-appraisal-v1-2026-12-11",
       "draft": true,
       "role": "application_baseline_scientific_adjudication",
-      "status": "selected_baseline_draft_scientific_adjudication_incomplete",
-      "include": false
+      "status": "integrated_into_hotfix_pending_validation",
+      "include": true,
+      "integration_commit": "d764bae1a94ef18b065f766ba83565efec742d12",
+      "integration_pr": 97
     },
     {
       "pr": 85,
@@ -243,14 +245,16 @@
     }
   ],
   "integration_order": [
-    "PR #11 consolidated application foundation"
+    "PR #11 consolidated application foundation",
+    "PR #86 selected application baseline"
   ],
-  "integration_status": "partial_integration",
+  "integration_status": "partial_integration_pending_full_validation",
   "validation_status": "not_started",
   "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation",
   "notes": [
-    "PR #94 merged into the hotfix branch using a merge commit; source PR #11 head SHA remains recorded above.",
-    "PR #86 selected baseline is the next application layer but its direct integration PR is not mergeable due divergent changes and requires explicit conflict resolution.",
-    "No full release validation or ratification has occurred."
+    "PR #94 integrated the previously validated consolidated application foundation.",
+    "PR #97 integrates the selected PR #86 application baseline with a two-parent merge commit; exact source SHA is the second parent.",
+    "Conflict policy: selected application tree is canonical for common application/shared CI files; hotfix-only default-branch responder/repair workflows, hosted ratification validation workflow and release artifacts are preserved.",
+    "This is a provisional ratification candidate. No full release validation or scientific ratification has occurred."
   ]
 }
