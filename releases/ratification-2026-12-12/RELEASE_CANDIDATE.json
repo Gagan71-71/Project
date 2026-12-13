@@ -5,7 +5,7 @@
   "base_main_sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9",
   "candidate_sha": null,
   "tree_sha": null,
-  "state": "partial_integration",
+  "state": "partial_integration_control_plane_validated",
   "validation": {
     "status": "partial_gate_passed",
     "required_gates": [
@@ -22,13 +22,27 @@
       {
         "run_id": 49079540495,
         "status": "success",
-        "scope": "application integration gate"
+        "scope": "application integration gate",
+        "url": "https://github.com/Gagan71-71/Project/actions/runs/49079540495"
+      },
+      {
+        "run_id": 49080000845,
+        "status": "success",
+        "scope": "application plus autonomy control-plane integration gate",
+        "url": "https://github.com/Gagan71-71/Project/actions/runs/49080000845"
+      },
+      {
+        "run_id": 49043870272,
+        "status": "partial_success",
+        "scope": "Tailscale/Squid smoke on PR85 branch",
+        "url": "https://github.com/Gagan71-71/Project/actions/runs/49043870272",
+        "note": "31 passed; 3 not tested, including public open-proxy exposure"
       }
     ]
   },
   "ratification": {
     "eligible": false,
-    "reason": "Additional feature inventory and live-provider/egress/scientific gates remain outstanding; branch protection not verified."
+    "reason": "PR #85 real-corpus/egress candidate remains unintegrated; Mac reachability and Semantic Scholar key need resolution; scientific adjudication and main branch protection remain outstanding."
   },
   "deployment": {
     "authorized": false
@@ -48,15 +62,21 @@
       "integration_pr": 97,
       "source_integration_commit": "d764bae1a94ef18b065f766ba83565efec742d12",
       "merge_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f"
+    },
+    {
+      "pr": 92,
+      "branch": "engineering/autonomy-control-plane-m0-m1-2026-12-12",
+      "source_sha": "1729f4d209b25146457a807b10383620939335a4",
+      "integration_pr": 98,
+      "integration_candidate_commit": "f6bb882597bec7fbef5f36e61e9c2c95e226d530"
     }
   ],
   "last_validation": {
-    "status": "passed_for_application_integration_gate",
-    "tested_commit_sha": "b0a6720e164c8f0cdbe9d97bde202950fdbbbce5",
-    "tested_tree_sha": "9f3910f64105aa7221cd779384201156561a5d99",
-    "final_merge_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f",
-    "run_id": 49079540495,
-    "run_url": "https://github.com/Gagan71-71/Project/actions/runs/49079540495",
+    "status": "passed_for_application_and_control_plane_integration_gate",
+    "tested_commit_sha": "f6bb882597bec7fbef5f36e61e9c2c95e226d530",
+    "tested_tree_sha": "a2be5a868cce2bc2da16b0c643ed82d8c64c77f2",
+    "run_id": 49080000845,
+    "run_url": "https://github.com/Gagan71-71/Project/actions/runs/49080000845",
     "jobs": [
       "Python 3.11 regression",
       "Python 3.12 regression",

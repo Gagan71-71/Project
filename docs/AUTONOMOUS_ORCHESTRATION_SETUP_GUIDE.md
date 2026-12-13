@@ -70,6 +70,10 @@ Official links: [Tailscale macOS](https://tailscale.com/kb/1016/install-mac) · 
 
 Never paste auth keys, OIDC secrets, bearer tokens or private ACL data into chat or repository files.
 
+**Observed network evidence:** [Tailscale/Squid smoke run #49043870272](https://github.com/Gagan71-71/Project/actions/runs/49043870272) passed 31 checks with 3 not tested. The OIDC preflight passed, the Mac peer was reachable via DERP, the runner had the expected tailnet tag, TCP 3128 was reachable, and the allow/deny destination probes passed. The public open-proxy exposure check was not tested from an external network vantage. A later [real-corpus run #49043870172](https://github.com/Gagan71-71/Project/actions/runs/49043870172) passed OIDC preflight but failed because the Mac at `100.115.174.34` did not answer the Tailscale ping. That points to intermittent host reachability, not an OIDC subject/audience failure. The same run emitted an error annotation that `SEMANTIC_SCHOLAR_API_KEY` is required.
+
+The current Tailscale trust subject is scoped to the PR #85 source branch. It does not authorize the new hotfix branch. Add a separate narrowly scoped trust credential for the hotfix branch before running the egress workflow there; do not broaden the trust subject to all branches.
+
 ## Step 4 — enforce Squid egress
 
 Official link: [Squid documentation](https://www.squid-cache.org/Doc/).
@@ -97,8 +101,8 @@ After the OIDC provider and gateway exist, configure only the required values. P
 | `TAILSCALE_OIDC_AUDIENCE` | Variable/secret | Exact expected audience |
 | `OLLAMA_GATEWAY_URL` | Variable | Tailnet HTTPS gateway |
 | `OLLAMA_GATEWAY_TOKEN` | Secret | Gateway authentication |
-| `SQUID_PROXY_URL` | Secret | Approved proxy URL; protect embedded credentials |
-| `SEMANTIC_SCHOLAR_API_KEY` | Secret, if needed | Live scholarly-provider quota |
+| `SYCO_PUBLIC_EGRESS_PROXY` | Secret | Existing approved Squid proxy URL; protect embedded credentials |
+| `SEMANTIC_SCHOLAR_API_KEY` | Secret, required for real-corpus benchmark | Live scholarly-provider quota |
 
 These are proposed names, not confirmation that the current workflows already consume them. Never put secrets in state JSON, logs, issue comments, artifacts or reports. Keep default workflow token permissions read-only; grant extra permissions per job only. Do not enable paid Codex, OpenAI API calls or Claude repair under the current zero-additional-API budget.
 
@@ -135,11 +139,14 @@ Limits: two repair attempts per failure fingerprint; one active repair per branc
 
 Artifacts belong in `releases/<release-id>/`: `RELEASE_MANIFEST.json`, `INTEGRATION_LOG.md`, `RELEASE_CANDIDATE.json`, `RECONCILIATION_RECORD.md`.
 
-## Current blockers
+## Current blockers and verified state
 
-- Mac inventory has not been run; model/resource capacity is unknown.
-- Tailscale OIDC, ACL and authenticated gateway are not yet verified.
-- Squid policy and direct-egress denial tests remain outstanding.
-- The GitHub branch listing reported `main` as unprotected; the branch-protection API returned 403 for the connected integration. Verify/configure rules owner-side before ratification.
-- Application integration is incomplete; see the [ratification hotfix](https://github.com/Gagan71-71/Project/tree/hotfix/ratification-2026-12-12) and its integration PRs.
-- Event contract CI, durable ledger, dispatcher and Ollama bridge are still in progress.
+- The Mac inventory script has not yet been run; Ollama version/model, RAM, disk and loopback listener are unknown.
+- Tailscale OIDC and Squid egress were verified on the PR #85 source branch (31 PASS, 3 NOT_TESTED), but the real-corpus run later found the Mac unreachable. Keep the Mac awake/online for the entire benchmark and rerun the smoke test immediately before the corpus job.
+- The current Tailscale trust credential is branch-specific to PR #85. A separate exact-subject trust credential is required for the hotfix branch.
+- The real-corpus workflow emitted an error annotation requiring `SEMANTIC_SCHOLAR_API_KEY`; confirm that repository secret is present before rerunning.
+- Public exposure of Squid port 3128 has not been tested from outside the tailnet. On the Mac, verify the listener is bound only to the intended tailnet address.
+- The Ollama gateway, model selection, authentication and cloud-to-Mac inference path are not implemented yet.
+- The normalized event contract, event normalizer, GitHub ledger and workflow-run consumer are implemented and unit/CI tested. The consumer becomes active only when reconciled to the default branch.
+- The GitHub branch listing reported `main` as unprotected; the branch-protection endpoint returned 403. Verify/configure rules owner-side before ratification.
+- Full live-provider/real-corpus validation, scientific adjudication and final release freeze remain outstanding.

@@ -12,7 +12,9 @@
     "pr": 86,
     "branch": "research/scientific-adjudication-dataset-kit-2026-12-12",
     "sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3",
-    "status": "selected_baseline_not_yet_integrated_into_hotfix"
+    "status": "integrated_into_hotfix_application_gate_passed",
+    "integration_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f",
+    "integration_pr": 97
   },
   "release_policy": {
     "include_only_explicitly_promoted_features": true,
@@ -32,12 +34,15 @@
     {
       "pr": 92,
       "branch": "engineering/autonomy-control-plane-m0-m1-2026-12-12",
-      "sha": "f1dbb2df23ffd72f7b4896bc58bbd75cad91b377",
+      "sha": "1729f4d209b25146457a807b10383620939335a4",
       "base": "research/scientific-adjudication-dataset-kit-2026-12-12",
       "draft": true,
       "role": "control_plane",
-      "status": "draft_runtime_validation_and_CI_wiring_incomplete",
-      "include": false
+      "status": "control_plane_implemented_and_validated_pending_hotfix_merge",
+      "include": true,
+      "integration_commit": "f6bb882597bec7fbef5f36e61e9c2c95e226d530",
+      "integration_tree": "a2be5a868cce2bc2da16b0c643ed82d8c64c77f2",
+      "integration_pr": 98
     },
     {
       "pr": 86,
@@ -60,8 +65,16 @@
       "base": "fix/tailscale-egress-proxy-benchmark-2026-12-11",
       "draft": true,
       "role": "real_corpus_egress_release_gate",
-      "status": "draft_external_Tailscale_join_gate_failed_in_prior_run",
-      "include": false
+      "status": "candidate_pending_host_reachability_and_provider_key",
+      "include": false,
+      "evidence": {
+        "tailscale_smoke_run": 49043870272,
+        "tailscale_smoke_result": "31_pass_3_not_tested",
+        "real_corpus_run": 49043870172,
+        "real_corpus_result": "failed_mac_ping_100.115.174.34_after_OIDC_preflight_passed",
+        "provider_key": "workflow_emitted_SEMANTIC_SCHOLAR_API_KEY_required_error_annotation",
+        "trust_subject": "currently scoped to fix/formidable-real-corpus-release-gates-2026-12-12"
+      }
     },
     {
       "pr": 84,
@@ -70,7 +83,7 @@
       "base": "experiment/large-corpus-retrieval-ablation-2026-12-11",
       "draft": true,
       "role": "Tailscale_Squid_egress",
-      "status": "draft_dependency_of_PR85",
+      "status": "dependency_already_contained_in_PR85_candidate_source",
       "include": false
     },
     {
@@ -80,8 +93,9 @@
       "base": "repair/causal-provenance-doi-locator-2026-12-11",
       "draft": true,
       "role": "evidence_integrity_appraisal",
-      "status": "draft",
-      "include": false
+      "status": "already_present_in_selected_PR86_ancestry",
+      "include": true,
+      "inherited_via_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3"
     },
     {
       "pr": 52,
@@ -90,8 +104,9 @@
       "base": "main",
       "draft": true,
       "role": "QA_workflow_scope",
-      "status": "draft",
-      "include": false
+      "status": "superseded_by_current_hotfix_tree_no_unique_paths",
+      "include": false,
+      "reason": "All branch-only paths are already present in the selected application/hotfix tree; shared-file variants are older repair branches and are not separately overlaid."
     },
     {
       "pr": 46,
@@ -100,8 +115,9 @@
       "base": "main",
       "draft": true,
       "role": "CI_failure_classifier",
-      "status": "draft",
-      "include": false
+      "status": "superseded_by_current_hotfix_tree_no_unique_paths",
+      "include": false,
+      "reason": "All branch-only paths are already present in the selected application/hotfix tree; shared-file variants are older repair branches and are not separately overlaid."
     },
     {
       "pr": 43,
@@ -110,8 +126,9 @@
       "base": "main",
       "draft": true,
       "role": "synthetic_network_fixture_classification",
-      "status": "draft",
-      "include": false
+      "status": "superseded_by_current_hotfix_tree_no_unique_paths",
+      "include": false,
+      "reason": "All branch-only paths are already present in the selected application/hotfix tree; shared-file variants are older repair branches and are not separately overlaid."
     },
     {
       "pr": 30,
@@ -120,8 +137,9 @@
       "base": "feature/causal-retrieval-first-slice-2026-12-08",
       "draft": true,
       "role": "integrated_release_candidate",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 28,
@@ -130,8 +148,9 @@
       "base": "feature/causal-retrieval-first-slice-2026-12-08",
       "draft": true,
       "role": "release_orchestration",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 27,
@@ -140,8 +159,9 @@
       "base": "feature/causal-retrieval-first-slice-2026-12-08",
       "draft": true,
       "role": "causal_multi_study",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 26,
@@ -150,8 +170,9 @@
       "base": "feature/causal-retrieval-first-slice-2026-12-08",
       "draft": true,
       "role": "causal_study_synthesis",
-      "status": "draft_same_head_as_PR27",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 20,
@@ -160,8 +181,9 @@
       "base": "feature/causal-evidence-intelligence-2026-12-08",
       "draft": true,
       "role": "causal_retrieval",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 16,
@@ -170,8 +192,9 @@
       "base": "engineering/codex-backlog-handoff",
       "draft": true,
       "role": "research_intelligence",
-      "status": "draft",
-      "include": false
+      "status": "test_only_unique_candidate_pending_review",
+      "include": false,
+      "unique_path": "tests/test_benchmark_fixtures.py"
     },
     {
       "pr": 15,
@@ -180,8 +203,9 @@
       "base": "integration/release-candidate-2026-12-01",
       "draft": true,
       "role": "release_integration",
-      "status": "draft",
-      "include": false
+      "status": "already_present_in_selected_PR86_ancestry",
+      "include": true,
+      "inherited_via_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3"
     },
     {
       "pr": 13,
@@ -190,8 +214,9 @@
       "base": "engineering/codex-backlog-handoff",
       "draft": true,
       "role": "security_platform",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 11,
@@ -212,8 +237,9 @@
       "base": "engineering/cloud-autonomous-build-runner",
       "draft": true,
       "role": "engineering_handoff",
-      "status": "draft",
-      "include": false
+      "status": "already_present_in_selected_PR86_ancestry",
+      "include": true,
+      "inherited_via_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3"
     },
     {
       "pr": 3,
@@ -222,8 +248,9 @@
       "base": "engineering/symlink-copy-hardening",
       "draft": true,
       "role": "cloud_build_runner",
-      "status": "draft",
-      "include": false
+      "status": "older_branch_superseded_by_selected_application_baseline",
+      "include": false,
+      "reason": "Tree inspection found no unique runtime feature files beyond the selected application baseline; legacy workflow/temporary lock artifacts are not promoted."
     },
     {
       "pr": 2,
@@ -232,8 +259,9 @@
       "base": "engineering/source-integrity-remediation",
       "draft": true,
       "role": "workspace_symlink_hardening",
-      "status": "draft",
-      "include": false
+      "status": "already_present_in_selected_PR86_ancestry",
+      "include": true,
+      "inherited_via_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3"
     },
     {
       "pr": 1,
@@ -242,21 +270,26 @@
       "base": "main",
       "draft": true,
       "role": "source_integrity_remediation",
-      "status": "draft",
-      "include": false
+      "status": "already_present_in_selected_PR86_ancestry",
+      "include": true,
+      "inherited_via_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3"
     }
   ],
   "integration_order": [
     "PR #11 consolidated application foundation",
-    "PR #86 selected application baseline"
+    "PR #86 selected application baseline",
+    "PR #92 autonomy control plane (PR #98 candidate integration)"
   ],
-  "integration_status": "partial_integration",
-  "validation_status": "not_started",
+  "integration_status": "partial_integration_control_plane_validation_passed",
+  "validation_status": "application_and_control_plane_hosted_gates_passed_live_egress_and_scientific_gates_pending",
   "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation",
   "notes": [
-    "PR #94 and PR #97 are merged into this hotfix branch; PR #86 exact source SHA is retained in the merge ancestry.",
-    "The final PR #97 merge commit tree is identical to the tested PR head tree.",
-    "Hosted application gate passed on tree 9f3910f64105aa7221cd779384201156561a5d99 in Actions run 49079540495.",
-    "The candidate is not fully ratified: remaining feature inventory, real-provider/egress validation, scientific adjudication, final full release validation and branch protection remain outstanding."
+    "PR #94 and PR #97 are merged into the hotfix branch.",
+    "PR #98 contains the tested PR #92 control-plane tree; its integration PR is still open pending final validation rerun and merge.",
+    "PR #56, #15, #5, #2 and #1 are already in the selected PR #86 ancestry; no duplicate merge is required.",
+    "PR #52, #46 and #43 add no paths absent from the current hotfix tree and are superseded by the selected application/hotfix versions.",
+    "PR #30, #28, #27, #26, #20, #13 and #3 are older branches with no unique runtime feature paths relative to the selected application tree.",
+    "PR #85 is the latest egress/real-corpus candidate. Its Tailscale smoke passed 31 checks with 3 not tested, but the real-corpus run later failed because the Mac did not answer a Tailscale ping; its log also emitted a missing Semantic Scholar API key error annotation.",
+    "No final release freeze, scientific ratification, main reconciliation or deployment has occurred."
   ]
 }

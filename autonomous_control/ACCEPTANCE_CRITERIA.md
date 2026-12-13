@@ -16,16 +16,16 @@ This file is normative for the initial control-plane milestones. A green model r
 ## M1 — dry-run event control plane
 
 - [ ] A completed eligible workflow run produces one normalized event.
-- [ ] Event schema validation rejects malformed, oversized or missing-identity events.
-- [ ] Duplicate `workflow_run` delivery is idempotent by run ID and attempt.
+- [x] Event schema validation rejects malformed, oversized or missing-identity events (unit and Python 3.11/3.12/3.13 CI).
+- [x] Duplicate `workflow_run` delivery is idempotent by run ID and attempt (immutable GitHub contents ledger unit tests). Runtime webhook replay remains pending.
 - [ ] Exact source SHA is retained; controller never substitutes default-branch HEAD.
-- [ ] Controller validates repository, workflow allowlist, branch policy and conclusion.
+- [x] Controller validates repository, workflow path/name allowlist, fork origin and conclusion. Branch policy enforcement and runtime replay remain pending.
 - [ ] Logs/artifacts are treated as untrusted data; no artifact scripts are executed.
 - [ ] Secret redaction occurs before model analysis and is tested.
 - [ ] Prompt-injection content in logs, PDFs, fixtures and provider output is treated as data.
 - [ ] Infrastructure, permission, dependency, test and product failures are separated.
 - [ ] Ollama output conforms to a strict versioned schema and cites evidence identifiers.
-- [ ] Event ledger survives duplicate delivery, worker restart and replay.
+- [ ] Event ledger survives live duplicate delivery, worker restart and replay (unit idempotency tests pass; live workflow_run activation waits for main).
 - [ ] Concurrency/lease logic prevents overlapping repair loops for one branch/fingerprint.
 - [ ] Dry-run mode cannot write source files, create commits, open PRs or deploy.
 - [ ] Retry, runtime, payload, model-request and changed-file budgets are enforced.
@@ -35,7 +35,7 @@ This file is normative for the initial control-plane milestones. A green model r
 
 ## M1.2 — Mac worker and model gateway
 
-- [ ] Ollama binds only to a deliberately selected local interface.
+- [ ] Ollama binds only to a deliberately selected local interface; Mac inventory has not yet been run.
 - [ ] Gateway requires authentication and enforces a model allowlist.
 - [ ] Gateway limits request size, concurrency, runtime and output tokens.
 - [ ] Model name/digest, prompt version and evidence digest are recorded.
@@ -62,3 +62,17 @@ M1 is not complete until all required criteria are tested on the exact candidate
 - [ ] No direct feature-to-`main` merge bypasses the release hotfix branch.
 - [ ] Release manifest, integration log, candidate evidence and reconciliation record are retained.
 - [ ] Autonomous agent has no authority to merge to protected `main` or deploy.
+
+
+## Verified integration evidence (2026-12-13)
+
+- [x] PR #11 consolidated application foundation integrated through hotfix PR #94.
+- [x] PR #86 selected application baseline integrated through hotfix PR #97.
+- [x] PR #92 control-plane implementation passed hosted integration gate run [#49080000845](https://github.com/Gagan71-71/Project/actions/runs/49080000845): Python 3.11/3.12/3.13, Chromium E2E, dependency security and benchmark fixture security.
+- [x] Event normalizer, schema and idempotent ledger tests passed in [#49079751239](https://github.com/Gagan71-71/Project/actions/runs/49079751239).
+- [x] Tailscale/Squid smoke on PR #85 branch passed 31 checks; 3 checks were not tested. Real-corpus benchmark later failed on Mac peer reachability and emitted a missing Semantic Scholar key error annotation.
+- [ ] PR #98 final manifest update and integration merge.
+- [ ] PR #85 egress/real-corpus candidate integration and full benchmark.
+- [ ] Ollama gateway and end-to-end cloud-to-Mac triage.
+- [ ] Independent scientific adjudication.
+- [ ] Branch protection and final reconciliation review.

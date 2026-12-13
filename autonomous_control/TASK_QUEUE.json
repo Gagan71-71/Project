@@ -6,7 +6,7 @@
       "id": "REL-00",
       "milestone": "Release Governance",
       "title": "Establish per-release hotfix integration and main reconciliation gate",
-      "status": "policy_accepted_pending_automation",
+      "status": "in_progress_hotfix_PR11_PR86_integrated_PR92_candidate_validated_egress_pending",
       "priority": "critical",
       "acceptance": [
         "Create a unique hotfix/<release-id> branch from exact current main SHA for each release",
@@ -35,7 +35,7 @@
       "id": "M0-02",
       "milestone": "M0",
       "title": "Verify Tailscale and Squid security posture",
-      "status": "blocked_on_host_and_network_inventory",
+      "status": "partial_tailscale_squid_smoke_passed_real_corpus_host_reachability_blocker",
       "priority": "critical",
       "acceptance": [
         "Verify tailnet device identity and ACL scope",
@@ -61,7 +61,7 @@
       "id": "M0-04",
       "milestone": "M0",
       "title": "Verify GitHub repository controls and quotas",
-      "status": "pending_repository_admin_review",
+      "status": "blocked_main_branch_reported_unprotected_and_protection_endpoint_403",
       "priority": "high",
       "acceptance": [
         "Review branch protection/rulesets and required checks",
@@ -87,7 +87,7 @@
       "id": "M1-01",
       "milestone": "M1",
       "title": "Define and validate the workflow-completion event schema",
-      "status": "implemented_pending_local_and_CI_validation",
+      "status": "completed_schema_normalizer_tests_and_python_matrix_passed",
       "priority": "high",
       "acceptance": [
         "Versioned schema with repository, workflow, run, attempt, branch and exact SHA",
@@ -99,7 +99,7 @@
       "id": "M1-02",
       "milestone": "M1",
       "title": "Implement idempotent durable event ledger and queue",
-      "status": "planned",
+      "status": "implemented_idempotent_github_ledger_unit_and_ci_passed_runtime_activation_pending_main",
       "priority": "high",
       "acceptance": [
         "Exactly one durable event per run ID and attempt",
@@ -112,7 +112,7 @@
       "id": "M1-03",
       "milestone": "M1",
       "title": "Implement cloud dispatcher in a safe default-branch workflow",
-      "status": "planned",
+      "status": "implemented_trusted_workflow_run_consumer_pending_default_branch_activation",
       "priority": "high",
       "acceptance": [
         "Workflow-run event is available from the repository default branch",
@@ -125,7 +125,7 @@
       "id": "M1-04",
       "milestone": "M1",
       "title": "Implement Mac Ollama gateway and worker protocol",
-      "status": "planned",
+      "status": "blocked_on_mac_inventory_and_authenticated_ollama_gateway",
       "priority": "high",
       "acceptance": [
         "Authenticated narrow gateway with model allowlist",
@@ -138,7 +138,7 @@
       "id": "M1-05",
       "milestone": "M1",
       "title": "Implement triage-only mode and historical replay tests",
-      "status": "planned",
+      "status": "pending_triage_only_model_bridge_and_historical_replay",
       "priority": "high",
       "acceptance": [
         "Classifications cite actual failed job/log/test evidence",
@@ -158,6 +158,21 @@
         "At most two attempts per failure fingerprint",
         "Focused, full regression and security gates pass",
         "Publish reviewable branch/PR only; never merge or deploy"
+      ]
+    },
+    {
+      "id": "REL-01",
+      "milestone": "Release Integration",
+      "title": "Integrate PR85 latest egress and real-corpus candidate",
+      "status": "pending_mac_reachability_semantic_scholar_key_and_hotfix_tailscale_trust",
+      "priority": "critical",
+      "acceptance": [
+        "Preserve exact PR85 source SHA and dependency provenance",
+        "Resolve shared-file changes against selected PR86 application baseline without reverting newer code",
+        "Verify hotfix-branch OIDC trust subject",
+        "Confirm Semantic Scholar API key and approved Squid proxy configuration",
+        "Run Tailscale/Squid smoke immediately before real-corpus benchmark",
+        "Pass full real-corpus benchmark and record artifacts"
       ]
     }
   ]
