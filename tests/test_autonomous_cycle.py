@@ -448,8 +448,12 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
 
     def assert_host_cli_home(kwargs):
         host_home = Path(kwargs["env"]["HOME"])
-        assert control_file and host_home == control_file[0].parent
-        assert kwargs["cwd"] == str(control_file[0].parent)
+        assert control_file
+        assert kwargs["cwd"] == str(host_home)
+        assert host_home == Path("/dev/fd") / kwargs["cwd"].rsplit("/", 1)[1]
+        control_fd = int(kwargs["cwd"].rsplit("/", 1)[1])
+        assert control_fd in kwargs["pass_fds"]
+        assert runner.stat.S_ISDIR(runner.os.fstat(control_fd).st_mode)
         assert host_home != workspace
         assert workspace not in host_home.parents
         assert "DOCKER_CONFIG" not in kwargs["env"]
@@ -462,6 +466,10 @@ def test_timed_out_container_is_killed_and_cleanup_is_verified(tmp_path, monkeyp
         calls.append((command, kwargs))
         if command[1] == "run":
             cidfile = Path(command[command.index("--cidfile") + 1])
+            assert cidfile == Path("container.id")
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            cidfile = control_dirs[0] / cidfile
             control_file.append(cidfile)
             assert_host_cli_home(kwargs)
             assert command[command.index("--label") + 1].startswith("autonomous-cycle-")
@@ -552,7 +560,10 @@ def test_timed_out_container_cleanup_uncertainty_fails_closed_and_preserves_reco
         nonlocal ps_calls
         if command[1] == "run":
             cidfile = Path(command[command.index("--cidfile") + 1])
-            cidfile.write_text(container_id)
+            assert cidfile == Path("container.id")
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile).write_text(container_id)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
@@ -595,7 +606,10 @@ def test_timed_out_container_never_follows_replaced_cidfile_symlink(tmp_path, mo
         nonlocal ps_calls
         if command[1] == "run":
             cidfile = Path(command[command.index("--cidfile") + 1])
-            cidfile.symlink_to(outside)
+            assert cidfile == Path("container.id")
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile).symlink_to(outside)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
@@ -634,8 +648,10 @@ def test_timeout_does_not_kill_unlabelled_id_from_mutable_cidfile(tmp_path, monk
     def fake_run(command, **kwargs):
         nonlocal ps_calls
         if command[1] == "run":
-            cidfile = Path(command[command.index("--cidfile") + 1])
-            cidfile.write_text(unrelated_id)
+            cidfile_name = command[command.index("--cidfile") + 1]
+            control_dirs = list(output.glob(".container-control-*"))
+            assert len(control_dirs) == 1
+            (control_dirs[0] / cidfile_name).write_text(unrelated_id)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"])
         if command[1] == "ps":
             ps_calls += 1
@@ -685,18 +701,24 @@ def test_container_control_paths_remain_anchored_when_output_path_is_replaced(tm
         assert kwargs["env"]["HOME"] == control_home
         assert kwargs["env"]["USERPROFILE"] == control_home
         descriptor_info = runner.os.fstat(control_fd)
-        path_info = runner.os.stat(control_home)
-        assert (descriptor_info.st_dev, descriptor_info.st_ino) == (
-            path_info.st_dev, path_info.st_ino
-        )
+        assert runner.stat.S_ISDIR(descriptor_info.st_mode)
+        # macOS devfs does not guarantee stat(/dev/fd/N) has the same inode
+        # tuple as fstat(N); the inherited descriptor remains the security anchor.
+        if sys.platform != "darwin":
+            path_info = runner.os.stat(control_home)
+            assert (descriptor_info.st_dev, descriptor_info.st_ino) == (
+                path_info.st_dev, path_info.st_ino
+            )
 
-        control_name = Path(runner.os.readlink(control_home)).name
+        control_dirs = list(output.glob(".container-control-*"))
+        assert len(control_dirs) == 1
+        control_name = control_dirs[0].name
         cidfile = Path(command[command.index("--cidfile") + 1])
-        assert cidfile.parent == Path(control_home)
+        assert cidfile == Path("container.id")
 
         output.rename(moved)
         output.symlink_to(outside, target_is_directory=True)
-        cidfile.write_text("f" * 64)
+        (moved / control_name / cidfile).write_text("f" * 64)
 
         original_record = moved / control_name / "container.id"
         assert original_record.read_text() == "f" * 64

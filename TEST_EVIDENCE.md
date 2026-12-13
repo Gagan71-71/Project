@@ -209,3 +209,350 @@ All three workflows below ran against release-candidate commit a08f5fd5c710770a9
 | Chromium + WebKit Browser E2E | 46747900942 | 26 passed on Chromium and 26 passed on WebKit |
 
 The browser suite exercises the real Streamlit app in isolated processes with deterministic synthetic PDFs and offline providers/models. It includes the required research-map backup/restore and evidence-bundle UI round trip. These results are not live scholarly-provider, model-quality, native desktop, OCR-accuracy or independent scientific-ground-truth validation.
+
+
+## Follow-on integration validation — 2026-12-01
+
+Combined head: `92b581a6e058e4854b7cff087b5ef7d49f7cfb99` on `automation/release-integration-2026-12-01`; PR #15.
+
+| Workflow | Run | Reported result | Inspectable evidence |
+|---|---:|---|---|
+| Browser E2E | 46756574094 | Failed | Both job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Research Workspace CI | 46756574101 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Browser E2E | 46756720950 | Failed | Rerun; WebKit job step list empty and log download returned BlobNotFound; Chromium retry was queued/completing when inspected |
+| Security Platform CI | 46756720953 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+| Research Workspace CI | 46756720965 | Failed | All three job step lists empty; log downloads returned BlobNotFound; no artifacts |
+
+The failed-job reruns were accepted by GitHub, but the same missing-log/empty-step condition persisted. The workflow conclusion is therefore recorded as **execution evidence unavailable**, not as a confirmed product regression. No test pass is claimed for the integration delta. The parent release-candidate runs remain separately valid evidence for commit `a08f5fd5c710770a90f4bc2b9ac401efd87aabf4` and its documentation-only follow-up.
+
+
+
+### Rerun completion addendum
+
+The Chromium retry for run 46756720950 subsequently completed as failed. All eight jobs across runs 46756720965 (Research Workspace), 46756720953 (Security Platform) and 46756720950 (Browser E2E) were then checked individually: every job-step endpoint returned an empty list. Representative log downloads from all three workflows returned `BlobNotFound`; the workflow artifact lists were empty. The failed conclusions therefore remain un-attributable to a test or code path. No automated pass is claimed for the follow-on integration head.
+
+
+## PR #15 CI infrastructure remediation — 2026-12-02
+
+- The failed Research Workspace CI and Security Platform CI workflows were inspected. Their job endpoints returned empty step arrays and log downloads returned `BlobNotFound`; therefore the exact failing command could not be established from GitHub's retained execution evidence.
+- Workflow source inspection found both full Python matrices had been moved from GitHub-hosted Ubuntu runners to a self-hosted macOS ARM64 runner and depended on Homebrew bootstrapping. This created a shared runner/dependency-bootstrap failure domain for all six Python matrix jobs. This is a strong infrastructure risk and the remediation target, not a proven root cause for the unavailable logs.
+- Remediation commit(s) restore the full Python 3.11/3.12/3.13 regression matrices to GitHub-hosted Ubuntu runners using setup-python and apt-managed Tesseract. The security workflow adds a separate GitHub-hosted macOS 14 job running the descriptor and provider-cache regression suites on Python 3.12, preserving explicit coverage for the macOS-specific fixes without making the entire release matrix depend on the self-hosted Mac runner.
+- These workflow changes have been committed to the PR #15 branch. At the time of this record, no completed run for the new workflow definitions has been retrieved. **This is a CI configuration remediation, not a test pass.** Await and inspect the new Research Workspace, Security Platform (including macOS job) and Browser E2E results before merge.
+
+
+## Runner-path correction — 2026-12-02
+
+- The attempted GitHub-hosted Ubuntu matrix produced immediate failed jobs with no step records, no job logs (`BlobNotFound`) and no artifacts. The same pattern occurred on all three Python versions; the dedicated macOS-hosted job was cancelled. This did not execute a visible test step and therefore supplied no code-level diagnostic.
+- Browser E2E #118 on the same PR head completed successfully on the repository's self-hosted macOS ARM64 runner in both Chromium and WebKit. This is direct evidence that the self-hosted runner path is currently operational for browser jobs.
+- To restore an executable and platform-relevant diagnostic path, both full regression workflows now target the same known self-hosted macOS ARM64 runner used by Browser E2E. A first-step runner diagnostic records macOS version, architecture, Homebrew availability, disk capacity and memory pressure. Dependency installation has bounded pip timeouts/retries. The three-version matrix is retained, so the macOS-specific path fixes are exercised on the target OS.
+- This is a diagnostic correction, not a passing result. The next runs must expose the runner-diagnostic step and then test logs/artifacts. If they again fail before steps, the remaining blocker is runner registration/availability or Actions execution infrastructure and cannot be fixed by changing application tests alone.
+
+
+## macOS descriptor-relative cidfile regression — 2026-12-02
+
+- Research Workspace CI #380 executed on the self-hosted macOS runner. Python 3.11, 3.12 and 3.13 each reported 5 failures, 763 passes and 27 skips. The five failures were the same in all three versions and were limited to the container timeout/cleanup tests in `tests/test_autonomous_cycle.py`.
+- Root cause confirmed from job logs: `run_container_process` passed Docker/Podman a cidfile pathname of `/dev/fd/N/container.id`. macOS accepts the inherited directory descriptor as the process working directory, but does not reliably permit traversing the devfs descriptor alias as a pathname prefix. The cidfile creation therefore failed with `FileNotFoundError`; the path-anchoring test also attempted `readlink(/dev/fd/N)` and received `EINVAL`.
+- Code correction: the runtime CLI now receives the relative cidfile name `container.id` and executes with cwd set to the inherited descriptor-backed control directory. This lets the CLI resolve the cidfile against the already-open directory descriptor, preserving resistance to replacement of the original output pathname. The test fakes now resolve the relative path against the supplied child cwd; the path-replacement test identifies the private control directory before renaming its parent rather than relying on macOS `readlink(/dev/fd/N)`.
+- Fix committed in `d25015a62455ce2833c652ba1746f7e3f7d6fba1` and test changes in `0438a1819e70b0a56c5cbad828306897783586be`. New PR checks Research Workspace CI #381, Security Platform CI #284 and Browser E2E #134 were queued after the fix. **The fix is implemented; passing regression evidence is pending.**
+
+
+## Follow-up: macOS cidfile test-harness correction — 2026-12-02
+
+- The first rerun after switching the production cidfile argument to the relative name `container.id` still failed on Python 3.13. The job log showed the production command was now correctly passing the relative name, but the test doubles still prefixed it with `/dev/fd/N`, and the path-replacement test still called `readlink(/dev/fd/N)`. Those were stale test assumptions, not a new production failure.
+- Updated `tests/test_autonomous_cycle.py` to model the CLI's descriptor-backed working directory without traversing the macOS devfs alias: test fakes locate the private control directory before the simulated parent rename, and the path-replacement case writes into the renamed original directory. The symlink-tampering test continues to verify the outside sentinel is not modified.
+- Follow-up test-harness commit: `be7eb5676ae1c5f53c0a4bded2b52f8cbf97b631`. The previous run #381 is stale and failed on its earlier commit; no passing result is claimed for the new head yet. Fresh validation on the new head is outstanding.
+
+
+## macOS timeout regression follow-up — 2026-12-02
+
+- Security Platform CI run #294 on head `1c99aebcc0b59a9fd6d2ea67fc370c0af733535e` exposed two remaining failures in `tests/test_autonomous_cycle.py`; Python 3.11 and 3.13 both reported 2 failed, 766 passed, 27 skipped, 33 subtests passed. Python 3.12's corresponding job was also failing; see run evidence.
+- Actual logs showed these were stale test-double assumptions, not a production regression: the test helper compared `HOME=/dev/fd/N` to the resolved temporary pathname, and one fake attempted to write `/dev/fd/N/container.id`, recreating the macOS devfs traversal failure inside the test itself.
+- Corrected the descriptor assertions to verify the inherited fd is present in `pass_fds`, its `fstat` type is a directory, and HOME/cwd both refer to the descriptor alias. The fake now writes its simulated cidfile into the private control directory discovered under the test output directory. Production code remains unchanged.
+- Test correction committed as `90327ba69b8fcf4ebb3a4d045f29e3ac48b1dac7`. Fresh full-suite validation on this commit is pending; earlier run results must not be treated as current-head passes.
+- Evidence: [Security Platform CI #294](https://github.com/Gagan71-71/Project/actions/runs/46960639141); job logs identify the two failing assertions. Artifact uploads were generated for Python 3.11, 3.12 and 3.13; no artifact indicated a separate product/runtime failure.
+
+
+## Fresh CI rerun diagnosis — 2026-12-03
+
+- Latest inspected PR head before this note: `2d2cb7599f58c63ffe894a3251b278b17c9817fe`.
+- Research Workspace CI #401 and Security Platform CI #303 remained queued with no jobs started and no artifacts. This blocks fresh verification of the descriptor-relative cidfile code fix.
+- Browser E2E #159 did execute, but both Chromium and WebKit failed during `actions/checkout@v4`, before test setup. Job logs show Node.js v24.22.1 failing to spawn the self-hosted runner's Git executable with `Error: spawn Unknown system error -86`. The checkout failure was followed by secondary diagnostics failing because the per-browser output directory had never been created. No browser tests ran.
+- This is distinct from the previously fixed five Python test failures. It points to a runner Git/Node architecture or executable compatibility issue on the self-hosted Mac host; the logs do not yet identify which binary or architecture mismatch is responsible.
+- Added a pre-checkout diagnostic step to Browser E2E to record OS architecture, Git path/version/file type, Node version/architecture/executable/file type, and test Git initialization in a temporary directory. This should establish whether Git itself or the Node action process cannot spawn the configured Git binary.
+- Added pre-checkout diagnostics in commit `9e658e029458936be42d73acf6793258e2cb5c2d`. The new run result is pending. No Browser E2E pass is claimed for #159.
+- Immediate host-side investigation required: run `uname -m`, `file "$(command -v git)"`, `node -p 'process.arch'`, `file "$(node -p 'process.execPath')"`, and run a direct `git --version` from the same shell/session used by the Actions runner. If the binaries are mismatched or corrupted, repair/reinstall the matching Git and Actions runner for the Mac architecture, then restart the runner service.
+
+
+## CI regression follow-up — 2026-12-03
+- Security Platform CI run `47027845273` failed on Python 3.11, 3.12 and 3.13 at `test_timed_out_container_is_killed_and_cleanup_is_verified` (`KeyError: 'pass_fds'`); each environment reported 767 passed, 1 failed, 27 skipped and 33 subtests passed.
+- Root cause: timeout cleanup invokes the runtime CLI with `/dev/fd/N` as its working directory, but `_runtime_cli` did not pass the close-on-exec directory descriptor to the child process. This both contradicted the regression assertion and prevented reliable descriptor-backed cleanup on macOS.
+- Correction: `_runtime_cli` now recognizes the exact `/dev/fd/N` cwd form and explicitly supplies that descriptor through `pass_fds`; ordinary cwd values retain the prior subprocess options.
+- The existing timeout/cleanup regression asserts descriptor inheritance for run, inspect and kill subprocess calls. Fresh full-matrix validation is pending; no pass is claimed for this correction yet.
+
+
+## Causal study-level synthesis — 2026-12-09
+
+- Added `tests/test_causal_study_synthesis.py` with six deterministic tests covering duplicate-report collapse, shared-cohort dependence, unknown-cohort abstention, within-study directional disagreement, missing identity and outcome mismatch.
+- Added `synthesize_study_findings` to `src/sycophancy_search/disagreement_engine.py`.
+- **Execution status:** not yet run in this environment. GitHub Actions validation is requested through the feature PR; no test pass is claimed here.
+- These synthetic contract tests do not validate cohort linkage accuracy or scientific contradiction accuracy on real papers.
+
+
+## Causal study-level synthesis CI validation — 2026-12-09
+
+- GitHub Actions PR validation: [Research Workspace CI run 48417363835](https://github.com/Gagan71-71/Project/actions/runs/48417363835), head `0dab93b2be8c3edb1c658ffafd7ae17e7539a5fb` (`feature/causal-study-level-synthesis`).
+- Focused causal retrieval job: **43 passed**. The full pytest regression ran on Python 3.11, 3.12 and 3.13: **807 passed, 27 skipped, 1 warning per version**.
+- All four jobs completed successfully: focused tests, Python 3.11 regression, Python 3.12 regression and Python 3.13 regression. Each full-regression job also completed compile/package checks, wheel build and isolated wheel-install smoke.
+- Three evidence artifacts were uploaded: `research-workspace-python-3.11-evidence`, `research-workspace-python-3.12-evidence`, and `research-workspace-python-3.13-evidence`; retained until 2026-12-16 per artifact metadata.
+- The six `test_causal_study_synthesis.py` cases are included in the full pytest run (the focused workflow selects a narrower file list). This validates the deterministic software contract only; it does not validate automatic cohort linkage or real-world causal accuracy.
+
+## Causal study-level synthesis / Evidence Lab integration — 2026-12-09
+
+- Earlier PR head 3169132501985d9ce5b54826b799095d427ff21e: GitHub Actions passed 807 tests, 27 skipped, 33 subtests on Python 3.11, 3.12 and 3.13; focused causal tests passed 43; compile and wheel build/install smoke passed.
+- Since that passing head, added extraction-to-study mapping, validation for invalid directions and conflicting cohort identifiers, a reviewer-confirmed Evidence Lab UI, and narrow design-aware appraisal framework routing.
+- Added corresponding regression tests, including six study-synthesis cases, two extraction-mapping cases, two invalid-input/cohort-conflict cases, and six appraisal-routing cases.
+- Current-head result: pending at time of documentation. Do not transfer the earlier pass to later code. Inspect PR #25 checks before treating current implementation as validated.
+- Real-paper scientific validity, cohort overlap accuracy and human risk-of-bias judgments are not established by synthetic tests.
+
+
+## PR #25 final engineering continuation — 2026-12-09
+
+- Evidence Lab now includes reviewer-confirmed study-level synthesis, source-hash-derived default study IDs, editable cohort identifiers and effect direction, JSON export, and project artifact persistence.
+- Quote-validated extraction is mapped into the comparison model without inventing absent fields. Direction is explicitly human supplied.
+- Study aggregation rejects invalid directions, preserves within-study descriptor disagreements as unknown rather than choosing a first record, retains within-study directional disagreement as mixed, and excludes contradictory cohort identity groups from counts.
+- Appraisal routing recommends RoB 2 for supported randomized intervention designs and ROBINS-I for supported non-randomized intervention designs. It is a framework selector only; no risk judgments are generated. Unsupported designs/question types abstain.
+- Additional tests cover mapping, invalid directions, cohort conflicts, descriptor conflicts, non-randomized routing, framework abstention, and UI wiring.
+- The last known green CI head predates these additions (807 passed, 27 skipped, 33 subtests on Python 3.11–3.13; 43 focused causal tests). Current-head validation is pending; earlier green evidence must not be treated as validation of this head.
+- Remaining: real cohort-overlap resolution, full instrument signalling-question workflow and reviewer adjudication, broader design support, multi-study statistical synthesis/heterogeneity, browser interaction tests of the new controls, and DOI-held-out expert gold validation.
+
+
+## Current-head CI validation — 2026-12-10
+
+- PR #26 branch head before this documentation-only update: ec6f1966d83c301ea7976491830d1e50fc6bf5ba.
+- GitHub Actions run [48439516212](https://github.com/Gagan71-71/Project/actions/runs/48439516212) completed successfully. Python 3.11, 3.12 and 3.13 each: **821 passed, 27 skipped, 33 subtests passed**, with one existing PyMuPDF/fitz deprecation warning.
+- Focused causal retrieval tests: **43 passed**.
+- Compile/package checks, wheel build, isolated wheel installation and import/entry-point smoke checks succeeded in all three Python jobs.
+- The new Streamlit AppTest exercises the Evidence Lab workflow with synthetic, explicitly supplied study records: reviewer direction/cohort inputs, synthesis action and pairwise result assertion. This is UI integration testing with synthetic records, not a real-PDF scientific validation.
+- Evidence artifacts uploaded: research-workspace-python-3.11-evidence, research-workspace-python-3.12-evidence and research-workspace-python-3.13-evidence.
+- No live scholarly API or model calls were made. Real-paper accuracy, cohort overlap resolution, human appraisal judgments, native macOS/Windows and browser-engine E2E remain open.
+
+
+## Multi-study corpus UI continuation — 2026-12-10
+
+- Evidence Lab now accepts two or more PDFs in one corpus upload, extracts each document separately, preserves each file digest and page/evidence records, and presents reviewer inputs for every study.
+- Study-level synthesis now evaluates all pairwise combinations across the corpus. The existing two-study AI explanatory hypothesis action remains available only when exactly two studies are loaded; multi-study synthesis itself is deterministic and does not call an additional model.
+- AppTest now seeds a three-study corpus and exercises reviewer direction/cohort entry and the synthesis action, asserting shared-cohort dependence and unknown-cohort abstention.
+- The previous CI pass (821 passed per Python version) predates this multi-study UI/test update. Fresh CI on the current feature head is required.
+
+
+## Query-time causal integration — validation status 2026-12-09
+
+- Added deterministic tests for query-time abstract extraction, contextual Gatekeeper review, forward causal alignment, reverse-direction penalty and association-only abstention.
+- These tests use fake model clients; they do not call a live model provider and do not establish scientific accuracy.
+- Execution status: not yet verified on the final release-candidate head. The earlier 821-passed Python matrix belongs to the preceding PR #26 head and must not be reused as evidence for these new commits.
+- Required evidence: fresh focused causal run; full Python 3.11/3.12/3.13 regression; application integration; compile/package; dependency audit; isolated wheel installation; uploaded artifacts and run SHA.
+
+
+### First focused run and fixture correction
+
+- Run 48442167453 on the preceding candidate head executed the focused causal suite: **47 passed, 2 failed**.
+- Both failures were in new test fixtures: the fake model returned the hard-coded page-1 ID even though abstract ingestion correctly generated a content-derived evidence ID for a page without a page number. The tests were corrected to echo the evidence ID actually supplied to the model.
+- No product-code failure was identified by those two assertions. A fresh run on the corrected head is required; no pass is claimed until it completes.
+- A later run on an intermediate head was cancelled during concurrent push/PR workflow events. It is not counted as a test result.
+
+
+- Added mixed-direction abstention tests at both proposition-alignment and ranker integration levels, plus exact-page Gatekeeper context coverage. These additions require fresh CI on the final head.
+
+
+### Hosted-runner dependency failure and remediation — run 48442951199
+
+- Focused causal tests completed successfully on the release-candidate head.
+- Python 3.11 failed during environment setup, before test execution. The exact log shows Python package installation succeeded, then the Ubuntu runner's apt sources could not locate package tesseract-ocr. The job ran on the moving ubuntu-latest image and apt output exposed only the Microsoft package feed.
+- This is a runner-image/package-source setup failure, not a Python 3.11 application test failure. No 3.11 regression result is claimed from this job.
+- Remediation: pin Research Workspace CI and Formidable Build CI to ubuntu-24.04; the main-branch QA and failure-debugger workflows are pinned likewise. A fresh exact-head run is required to verify the fix.
+
+
+- Added a native Playwright Chromium smoke test for the New Research causal-analysis control and Evidence Lab multi-PDF upload UI. The Formidable Build CI app-integration job installs Chromium and executes it. This browser test has not yet run on the final branch head.
+
+
+- The native Playwright smoke is explicitly gated by RUN_NATIVE_BROWSER_E2E=1 so the existing full regression matrix does not fail due to a missing browser binary. The dedicated Formidable Build CI app-integration job installs Chromium and sets this flag.
+
+
+- The native browser test is now wired into the existing Research Workspace CI as a parallel Ubuntu 24.04 job, in addition to the Formidable Build CI app-integration job. It remains unexecuted until the next validation run.
+
+
+## Verified integrated application source — 2026-12-10
+
+Research Workspace CI run 48443437968 on validation-only branch feature/formidable-validation-2026-12-09 validated the same application source incorporated into the integrated release candidate. A GitHub compare from that tested source revision to the release-candidate source showed only subsequent workflow/documentation changes; no application source changes.
+
+- Focused causal suite: **53 passed**.
+- Python 3.11: **831 passed, 28 skipped, 33 subtests passed**.
+- Python 3.12: **831 passed, 28 skipped, 33 subtests passed**.
+- Python 3.13: **831 passed, 28 skipped, 33 subtests passed**.
+- Compile, wheel build, isolated wheel installation, entry-point and package-data smoke checks passed for all three Python versions.
+- Three version-specific test/build evidence artifacts were uploaded and unexpired at inspection.
+- Hosted runner: Ubuntu 24.04. The previous tesseract-ocr apt setup failure on ubuntu-latest was resolved by pinning the image.
+
+This is software verification using the repository's test suite; it is not independent scientific validation. Native Chromium E2E has been added to CI but remains unexecuted pending workflow activation.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+Live GitHub Actions evidence. Self-test branches only; deliberate failures never touched an application branch. Debugger runs were dispatched with `run_id` from the self-test branch because `workflow_run` executes only the default-branch file (the previous responder on `main` also reacted to these runs and commented on #21).
+
+| # | Test | Run | SHA | Result |
+|---|---|---|---|---|
+| 1 | Push-triggered QA | [48453292461](https://github.com/Gagan71-71/Project/actions/runs/48453292461), [48454870660](https://github.com/Gagan71-71/Project/actions/runs/48454870660) | 369febb6, 6a169bde | all 10 jobs success; browser: 27 executed, 0 skipped |
+| 2 | Pull-request-triggered QA (draft PR #37, synthetic failure) | [48454727684](https://github.com/Gagan71-71/Project/actions/runs/48454727684) | 359f5c16 | regression ×3 failed as intended; incident [#40](https://github.com/Gagan71-71/Project/issues/40) |
+| 3 | Manual dispatch, default target at the time (integration branch) | [48451381535](https://github.com/Gagan71-71/Project/actions/runs/48451381535) | b85e4d9 | real failures: causal modules absent, bandit SHA-1 → led to target change |
+| 4 | Scheduled execution | — | — | **not verified**: schedules run only from `main`; previous hourly cron fired once in ~26 h ([48298584896](https://github.com/Gagan71-71/Project/actions/runs/48298584896)) |
+| 5 | Concurrency | 48453292461 | 369febb6 | all 9 test jobs started 02:03:14–02:03:16 UTC; resolve 02:03:06–02:03:11; summary after 02:10:56 |
+| 6 | Synthetic failure → debugger | QA [48453440984](https://github.com/Gagan71-71/Project/actions/runs/48453440984) → debugger [48454716697](https://github.com/Gagan71-71/Project/actions/runs/48454716697) | 359f5c16 | incident [#38](https://github.com/Gagan71-71/Project/issues/38), product_code_defect, failing test id, SHA link |
+| 7 | Incident evidence on a real defect | QA [48451264941](https://github.com/Gagan71-71/Project/actions/runs/48451264941) → debugger 48454902775 | 247d8c13 | [#36](https://github.com/Gagan71-71/Project/issues/36): failing browser test id, traceback, run and commit links |
+| 8 | Deduplication | debugger runs 48452910131, 48453137237, 48453301750, 48454902775 (same run ID) | — | one issue (#36) updated in place each time; category label replaced on re-classification |
+| 9a | Transient retry | QA [48454913909](https://github.com/Gagan71-71/Project/actions/runs/48454913909) → debugger 48456076437 → attempt 2 → debugger 48456685913 | c1001187 | [#39](https://github.com/Gagan71-71/Project/issues/39): infrastructure_transient, one re-run of the 3 failed jobs, attempt 2 success recorded (`retry-passed`), incident left open |
+| 9b | Retry bound | QA [48456333229](https://github.com/Gagan71-71/Project/actions/runs/48456333229) → debugger 48457325433 (re-run) → attempt 2 failed → debugger [48457801091](https://github.com/Gagan71-71/Project/actions/runs/48457801091) | ebeb6a2d | [#41](https://github.com/Gagan71-71/Project/issues/41): "no retry: the single transient retry was already used (attempt 2)" |
+| 10 | Repair agent disabled | [48454905717](https://github.com/Gagan71-71/Project/actions/runs/48454905717) | — | gate success, notice "ENABLE_CLAUDE_REPAIR is not 'true'"; agent/publish/report skipped |
+| 11 | Repair agent enabled | — | — | **not run**: no Anthropic credential secret (previous agent: [48454572603](https://github.com/Gagan71-71/Project/actions/runs/48454572603) "CLAUDE_CODE_OAUTH_TOKEN is not set") |
+| 12 | Repair PR without auto-merge | — | — | not run (depends on 11); workflow opens a draft PR only, no merge call exists |
+| 13 | Re-run after a repair | fail [48451264941](https://github.com/Gagan71-71/Project/actions/runs/48451264941) → fix e2e test → [48453292461](https://github.com/Gagan71-71/Project/actions/runs/48453292461) | 247d8c13 → 369febb6 | green; repair made in this engineering session, not by the autonomous agent |
+| 14 | Artifacts | 48453292461 | — | focused, regression ×3, app-integration, browser-e2e, dist uploaded; expire 2026-12-24 (14 days) |
+| 15 | Secrets isolation | static | — | QA and debugger: 0 `secrets.` references; repair: 3, all in gate/agent jobs; agent job token read-only |
+
+Debugger unit tests: 24 passed locally and in the `Debugger classifier unit tests` job.
+Regression on supported Pythons: 3.11/3.12/3.13 success in runs 1 and 9a attempt 2.
+Browser E2E: 27 Chromium tests executed and passed (run 48453292461). The causal browser test had previously been skipped in Research Workspace CI (run 48444598384: "1 skipped") — a false green, now fixed.
+Scientific accuracy is not established by these tests.
+
+## 2026-12-10 evidence entry — graph integration
+- New tests: `tests/test_causal_graph.py`, expanded `tests/test_causal_propositions.py`, and expanded `tests/test_causal_ingestion.py`.
+- New focused workflow inclusion: `tests/test_causal_graph.py`.
+- PR #45: https://github.com/Gagan71-71/Project/pull/45
+- Latest code commit at time of this update: `7650b267a1e1243e5d4ad2785c9576d1be210174`.
+- CI execution is pending/queued for the latest code head; no graph test pass count is claimed here.
+- Local container clone could not be obtained because outbound DNS/network access to github.com is unavailable. GitHub-hosted Actions is the execution environment for this branch.
+
+
+## CI classifier repair evidence — 2026-12-11
+
+Implementation commit(s) on `repair/formidable-integrated-ci-classifier-2026-12-11` add `synthetic_test_failure` and three regression cases covering the previously misclassified deliberate assertion, synthetic/network signature precedence, and aggregate precedence over a transient-looking job.
+
+**Validation state: PENDING.** The first CI run on the earlier intermediate commit was cancelled when the branch advanced; it is not a pass or a product failure. Evidence must be recorded only from the final branch head after all jobs complete. No test result is inferred from a queued or cancelled run.
+
+
+## Scientific assurance feature evidence — 2026-12-11
+
+Feature branch `feature/formidable-scientific-assurance-2026-12-11` is based on the passing integrated candidate SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`. It adds the assurance module, dedicated tests, a Streamlit Scientific Assurance page and the framework document.
+
+**Validation status: PENDING.** The new exact-head CI run must complete before reporting test counts or a release-gate pass. Existing PR #49 green runs validate only SHA `fc9e8637004fa17dda70f569dcfc3cb05c9c5e05`, not this feature branch. No scientific accuracy claim is made.
+
+
+## Assurance wiring status — 2026-12-11
+
+The feature branch now includes uploaded-PDF deterministic policy display, DOI-manifest-gated benchmark eligibility, reviewer-count gating and appraisal validation UI. These are implementation facts only. Exact-head CI is pending; no test pass or scientific acceptance is claimed for this branch yet.
+
+
+## Final feature head — 2026-12-11
+
+Final current branch head: `091711c0010f372b7e958a996e58120c8b397f9b`. New push run [48701205304](https://github.com/Gagan71-71/Project/actions/runs/48701205304) is pending at the time of this record; no job pass/failure is inferred. Earlier runs on SHAs `726795ca`, `dff36c16` and `347933c0` were cancelled or superseded during branch updates and are not evidence for this final head. Do not reuse their partial green jobs as final validation.
+
+
+## Final reviewer safeguards — 2026-12-11
+
+Added DOI syntax validation and reviewer qualification/independence/COI-disclosure attestations. Third-reviewer resolution requires a distinct reviewer ID and all attestations. These latest code changes require a fresh exact-head CI run; previous candidate runs are superseded and do not validate the current head.
+
+
+## Final benchmark gate status — 2026-12-11
+
+The benchmark evaluator now verifies each case against supplied evidence source records and requires DOI-held-out membership, reviewer adjudication/attestations, reviewer agreement and complete calibration coverage before setting scientific acceptance eligibility. These controls are implemented but require exact-head CI and a real-paper independent gold set. No scientific accuracy claim is made.
+
+
+## Source DOI check pending exact-head validation — 2026-12-11
+
+Benchmark cases now require the cited evidence record's canonical DOI to match the case DOI, in addition to evidence ID, exact quote, source hash and page. Exact-head CI is pending.
+
+
+## CI incident and repair — 2026-12-11
+
+On candidate SHA `b07f972c9df80fb1ee30c55e4b24a92e8a9538e7`, Python 3.11 and 3.12 failed at collection because the assurance test imported the wrong verifier symbol. Logs confirmed `ImportError: cannot import name 'validate_reproducibility_manifest'`; the module exports `verify_reproducibility_manifest`. Test import/calls corrected in commit `643eb317d16e3a5a538b990f7465623982ce1799`. This was deterministic test wiring, not an application failure. Fresh exact-head validation is pending.
+
+
+## Gatekeeper fixture failure and repair — 2026-12-11
+
+Python 3.13 reported two failures: hedged and negated test cases supplied partial Gatekeeper dictionaries, but production policy correctly required all three booleans and returned `pending_review`. Corrected test fixtures in commit `5d42c22078118363be640157d123f4c2f3e547a8`; retained the incomplete-assessment negative test. The app benchmark placeholder was also corrected to include case evidence ID/quote/hash/page and source DOI. Fresh exact-head CI is pending.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening (isolated repair branch)
+
+- Code now requires a valid DOI on both the uploaded-PDF claim and its source evidence record, with canonical identity equality. Missing, malformed or mismatched DOI metadata abstains.
+- For page-grounded PDF claims, eligibility now requires matching positive page number, non-unknown section identity, and exact character start/end offsets whose source slice equals the exact quote. Missing or inconsistent locators abstain.
+- The uploaded-PDF UI collects the DOI as uploader-supplied metadata and binds it to claim/evidence records. This is not external DOI verification; independent reviewers must confirm that the DOI identifies the uploaded document. Reviewer attestations remain declarations, not external credential checks.
+- Abstract-only scope remains distinct: it requires DOI/source identity, exact quote and source hash, but does not claim PDF page/offset or full-text review.
+- Regression coverage added for missing/malformed DOI, DOI mismatch, missing/unknown/mismatched section, missing page/offsets and incorrect quote spans. Synthetic tests are software evidence only.
+- Branch: `repair/causal-provenance-doi-locator-2026-12-11`. Commits: `9c93cf430f2cd3cc991cca20f44a3cf26033f4d1` (policy), `fb0d73fec762424c0f86c3263375d49ea35ffb0d` (tests), `b948ea3fa11403809c66d762750f32c7b6209249` (uploaded-PDF DOI binding). Exact-head CI is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity research and first implementation slice
+
+- Audited the uploaded Evidence Integrity pipeline, both code versions, 100-row synthetic benchmark, paywall queue and report. The proposed universal score is rejected: the CSV target is constructed from substantially the same inputs/formula, producing Spearman 0.9964378851 with the score; this is circular synthetic agreement, not expert scientific validity.
+- H-index and FWCI are bibliometric context only; sample size is contextual and design-dependent; a single p-value near .05 is not a p-hacking diagnosis. No universal evidence weight is emitted.
+- Added a deterministic multidimensional profile with design-specific appraisal-framework recommendations, total/analysed/effective sample-size context, effect/CI validation, source-backed post-publication status, and domain-level reviewer risk-of-bias fields. Added a corpus size-distribution diagnostic that never reweights studies.
+- Added Scientific Assurance UI access to the profile. Added 12 tests including 100 adversarial synthetic records. Local isolated run: 12 passed. Synthetic results are software evidence only, not scientific acceptance.
+- Rejected the uploaded v2 behaviour that forwards Elsevier/Wiley TDM tokens to Crossref/OpenAlex. Publisher credentials must be isolated to their authorized endpoints. Paywall sample rows contain synthetic metadata and must not be represented as real contact/license information.
+- Open research gaps: expert-labelled appraisal benchmark; framework-specific signalling questions; verified retraction feed; safe provider-specific metadata client; multi-hop primary-source attribution; semantic synthesis benchmark; PDF table/chart end-to-end extraction benchmark; frozen search snapshots; reviewer calibration.
+- Branch: `research/evidence-integrity-appraisal-v1-2026-12-11`; exact-head CI and full integration validation remain pending. No merge/deployment or scientific accuracy claim.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+- Expanded profile validation to separate event and cluster counts, avoid arbitrary 50% attrition thresholding, recommend ROBINS-E for relevant exposure studies, and require DOI-matched source identity plus timestamp for retraction source attestation.
+- A retraction source record is explicitly an input attestation, not independent verification. The profile does not automatically exclude papers; it surfaces a candidate block for human confirmation.
+- Updated adversarial regression suite: 15 tests pass locally, including 100 synthetic records. Synthetic tests remain software evidence only. Exact-head GitHub QA is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity test-fixture incident
+
+- PR #57 combined exact head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request run 48730690537: static/security job failed at Compile all Python sources. Python reported a literal backslash-n in tests/test_evidence_integrity_profile.py line 11 (fixture string), a test-file syntax defect; debugger classifier job passed. No product-code defect was established by this run.
+- Fixed the fixture newline in isolated branch commit 7a0ced3051206d4543d054a54dd16b5367f3affb. Earlier head's failure is not retried or counted as a pass. Fresh exact-head validation is required; no pass is claimed.
+
+
+## 2026-12-11 — Appraisal and bibliometric interpretation refinement
+
+- Clarified framework distinctions: result-specific RoB 2 (with cluster variant), ROBINS-I for non-randomized interventions, ROBINS-E for non-randomized exposures, QUADAS-2, PROBAST; AMSTAR 2 and ROBIS are complementary, not interchangeable.
+- FWCI is normalized citation attention, not internal validity, and is cautioned for individual papers/small sets; H-index remains author-career context only.
+- Local isolated regression suite now has 16 passing tests, including 100 adversarial synthetic records. This is software evidence only; exact-head full QA remains required.
+
+
+## 2026-12-11 — Held-out benchmark fixture regression
+
+- Exact head 9782835bfd90292b82004289273bb0cdfb5d50a4, push run 48731081746, Python 3.13 full regression: 897 passed, 28 skipped, 1 failed. Failure: test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois asserted grounding_complete, but its synthetic claim fixtures omitted section and exact character offsets now required by the strict PDF provenance validator.
+- The production validator's fail-closed requirement is correct; no production policy was weakened. Fixed both synthetic claim fixtures with matching section and exact quote offsets in commit 795c44576b60e08b207d7afc4d0e19a43e2c29b9.
+- On that exact head, static/security, app integration (43 tests), focused causal/Gatekeeper (91 tests), debugger classifier and package/wheel jobs passed; Python 3.11/3.12 and Chromium were still running at inspection. Artifacts and SHA-256 digests were inspected. Fresh CI on the corrected head is required; no full-matrix pass is claimed.
+
+
+## 2026-12-11 — Question-specific appraisal routing correction
+
+- Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
+- This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-11 — Evidence-chain exact-head CI triage
+
+- Exact head `363f94e880eea53e806488c1a9e1b390d87b3c20` failed push run [48735596549](https://github.com/Gagan71-71/Project/actions/runs/48735596549) and pull-request run [48735602934](https://github.com/Gagan71-71/Project/actions/runs/48735602934). Both events independently exercised this source SHA; Python 3.11, 3.12 and 3.13 each reported 6 failed tests, 918 passed, 28 skipped and 33 subtests passed. AppTest, focused causal/Gatekeeper, Chromium E2E, static/security, package/wheel and debugger jobs passed.
+- Failure triage found deterministic test-fixture/expectation drift: the second attribution-hop fixture declared `supports` while the path declared `contextualizes`; four single-source semantic mismatch assertions expected the older reason string; the missing-field assertion expected the older unannotated reason rather than the current incomplete-source reason.
+- Correct the fixture and align assertions with the validator's fail-closed reason contract. Do not retry these deterministic failures. Focused evidence-chain tests and the complete exact-head matrix must pass before software acceptance.
+- Synthetic adversarial records remain software evidence only; they do not provide expert-adjudicated DOI-held-out scientific validation, reviewer credential verification or full-text extraction accuracy evidence.
+
+## 2026-12-12 — DOI-held-out adjudication workflow evidence
+
+- Added tests for blinded packet redaction, split-manifest tampering, frozen case membership/DOI reassignment and third-reviewer metric inclusion.
+- Prior code head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 passed, 28 skipped and 33 subtests on each version. Static/security, focused causal, Streamlit, debugger and package checks also passed.
+- That run's Python 3.13 and Chromium jobs were cancelled when a newer code commit arrived. The later DOI-to-case mapping integrity change is on code head 42d3eb9a3f9a57f710543b1234cbb33989d938ce; the complete matrix must rerun on the current PR head. No complete green claim is made.
+- Human scientific acceptance is not demonstrated: dataset templates are empty and no independent reviewer adjudication has been supplied.
+- Added reproducibility output binding model ID, model-config SHA-256, prompt SHA-256, software/package version, code revision, random seed and model-run timestamp. Exact-head validation remains pending after this latest change.
