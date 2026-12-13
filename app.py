@@ -24,7 +24,8 @@ from sycophancy_search.scientific_assurance import (build_reproducibility_manife
 from sycophancy_search.evidence_integrity_profile import build_evidence_integrity_profile, summarize_sample_size_distribution
 from sycophancy_search.dataset_provenance import build_dataset_provenance_manifest, verify_dataset_provenance_manifest
 from sycophancy_search.causal_ingestion import SYSTEM_PROMPT as CAUSAL_EXTRACTION_PROMPT, GATEKEEPER_SYSTEM_PROMPT
-from sycophancy_search.citation_graph import build_citation_graph
+from sycophancy_search.citation_graph import build_citation_graph  # noqa: F401 (public API kept)
+from sycophancy_search.citation_intelligence import build_reconciled_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
 from sycophancy_search.access_resolver import resolve_paper_access
@@ -1516,7 +1517,8 @@ elif page=="Research Map":
                     for record in combined:
                         key = str(record.get("doi") or record.get("openalex_id") or record.get("title") or "").casefold()
                         if key: unique.setdefault(key, record)
-                    graph = build_citation_graph(list(unique.values()))
+                    # Reconciled graph: per-edge provenance/corroboration; uncertain identities never merged.
+                    graph = build_reconciled_citation_graph(list(unique.values()))
                     monitor = STORE.save_monitor_snapshot("project_"+pid, list(unique.values()))
                     graph_artifact = STORE.add_artifact(pid, "citation_graph_snapshot", "Citation graph refresh", graph,
                         source_refs=[str(x.get("doi") or x.get("openalex_id") or x.get("title")) for x in unique.values()])
@@ -1525,6 +1527,10 @@ elif page=="Research Map":
                     st.write("Graph nodes:", graph.get("diagnostics", {}).get("unique_nodes", len(graph.get("nodes", []))))
                     st.write("Graph edges:", graph.get("diagnostics", {}).get("citation_edges_in_corpus", len(graph.get("edges", []))))
                     st.write("Retraction/correction flags:", len(monitor.get("retraction_or_correction_flags", [])))
+                    _recon = graph.get("coverage", {}).get("reconciliation", {})
+                    if _recon:
+                        st.caption("Reconciliation coverage (denominators shown; missing references are counted, never invented):")
+                        st.json(_recon, expanded=False)
                     st.caption("A record disappearing from a search is not evidence of retraction. Flags are surfaced only when returned metadata explicitly contains a retraction/correction field.")
                     st.session_state["last_citation_graph_artifact"] = graph_artifact["id"]
                     st.session_state["last_literature_monitor_artifact"] = monitor_artifact["id"]
