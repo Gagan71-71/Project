@@ -17,3 +17,12 @@
 3. Freeze the resulting tree SHA.
 4. Run the full release validation matrix on that exact SHA.
 5. Open a reconciliation PR to `main` only after all mandatory gates pass and branch protections are verified.
+
+## Integration 1 — PR #94
+
+- Source branch: `integration/release-candidate-2026-12-01`
+- Source SHA: `82ecf37928a16483e4e05782f439537033c7144d`
+- Integration PR: [#94](https://github.com/Gagan71-71/Project/pull/94)
+- Merge commit: `e1d22cda7110201fdd5d293e689795ef73957580`
+- Result: merged into `hotfix/ratification-2026-12-12` after GitHub reported a clean merge and the source commit's Research Workspace CI, Security Platform CI and Browser E2E workflows passed.
+- This imports the existing consolidated application foundation only. It does not ratify scientific claims or authorize reconciliation to `main`.
