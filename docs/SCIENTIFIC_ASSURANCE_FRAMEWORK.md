@@ -204,3 +204,15 @@ See `docs/RESEARCH_INPUT_AUDIT_AND_DATASET_PROVENANCE.md` for the audit of the
 uploaded Evidence Integrity and causal-engine research assets and the explicit
 adoption/rejection decisions. The new dataset-provenance tests require fresh
 exact-head CI; no pass is claimed before that run completes.
+
+## 2026-12-12 — operational DOI-held-out adjudication dataset workflow
+
+The new `benchmark/prepare_scientific_adjudication_dataset.py` provides three explicit stages:
+
+1. `freeze`: DOI-grouped train/development/test assignment with a content-addressed, non-overwritable manifest.
+2. `packet`: test-only reviewer packet export after checking split-manifest integrity, DOI identity, exact quote, source hash, page, section and character offsets. Model prediction, model confidence and system identity are excluded from the packet.
+3. `evaluate`: validates two primary reviewer submissions, qualification/independence/COI attestations, distinct third-reviewer adjudication, held-out DOI membership, source provenance, reviewer agreement and confidence calibration. Unresolved or unreviewed test cases block scientific acceptance.
+
+Templates and instructions live in `benchmark/scientific_assurance_dataset/`. They are empty intentionally; no real paper, label, reviewer or credential has been fabricated. Reviewer declarations are attestations and require external verification by the research owner.
+
+A scoring defect was also corrected: cases resolved by a distinct third reviewer (`adjudicated_by_third_reviewer`) are now included in adjudicated metrics rather than silently excluded.

@@ -480,10 +480,18 @@ Python 3.13 exposed two parametrized test fixtures that set only one Gatekeeper 
 - Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
 - This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
 
-
 ## 2026-12-11 — Evidence-chain exact-head CI triage
 
 - Exact head `363f94e880eea53e806488c1a9e1b390d87b3c20` failed push run [48735596549](https://github.com/Gagan71-71/Project/actions/runs/48735596549) and pull-request run [48735602934](https://github.com/Gagan71-71/Project/actions/runs/48735602934). Both events independently exercised this source SHA; Python 3.11, 3.12 and 3.13 each reported 6 failed tests, 918 passed, 28 skipped and 33 subtests passed. AppTest, focused causal/Gatekeeper, Chromium E2E, static/security, package/wheel and debugger jobs passed.
 - Failure triage found deterministic test-fixture/expectation drift: the second attribution-hop fixture declared `supports` while the path declared `contextualizes`; four single-source semantic mismatch assertions expected the older reason string; the missing-field assertion expected the older unannotated reason rather than the current incomplete-source reason.
 - Correct the fixture and align assertions with the validator's fail-closed reason contract. Do not retry these deterministic failures. Focused evidence-chain tests and the complete exact-head matrix must pass before software acceptance.
 - Synthetic adversarial records remain software evidence only; they do not provide expert-adjudicated DOI-held-out scientific validation, reviewer credential verification or full-text extraction accuracy evidence.
+
+## 2026-12-12 — DOI-held-out adjudication workflow
+
+- Implemented in draft PR #86: freeze DOI split, export blinded packet, validate human review and third-reviewer adjudication, verify source snapshot and score held-out cases.
+- Added third-reviewer case inclusion to scientific metrics and complete test-case coverage as an acceptance gate.
+- Added reviewer and adjudication templates plus operating instructions.
+- Prior code head 1e197a09d1f6f829be6b3db9c02ebbc63db6ba17 passed Python 3.11 and 3.12 with 929 tests, 28 skipped and 33 subtests; Python 3.13 and Chromium were cancelled after a subsequent commit. The later DOI-to-case mapping integrity change is on code head 42d3eb9a3f9a57f710543b1234cbb33989d938ce; a fresh full exact-head matrix is required. Do not mark release green yet.
+- Real DOI cases, reviewer identities/qualifications, COI verification and human labels remain outstanding external inputs.
+- Reproducibility manifest now binds model ID/config hash, exact prompt hash, software/package version, code revision, random seed and model-run timestamp; only hashes, not prompt/config contents, are written to output.

@@ -225,6 +225,11 @@ def validate_claim_provenance(
         if (isinstance(start, bool) or not isinstance(start, int) or start < 0
                 or isinstance(end, bool) or not isinstance(end, int) or end <= start):
             return {"valid": False, "reason": "character_offsets_missing_or_invalid", "evidence_id": evidence_id}
+        # Python slicing clamps an out-of-range end, so a span ending past the
+        # source would still "match" a quote at the end of the text. Require the
+        # recorded span to be exactly the quote's length and inside the source.
+        if end > len(source_text) or end - start != len(quote):
+            return {"valid": False, "reason": "character_span_mismatch", "evidence_id": evidence_id}
         if source_text[start:end] != quote:
             return {"valid": False, "reason": "character_span_mismatch", "evidence_id": evidence_id}
     else:
@@ -495,7 +500,8 @@ def evaluate_adjudicated_cases(
     evidence_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Evaluate adjudicated labels and explicitly verify any claimed DOI-held-out test scope."""
-    usable = [x for x in cases if isinstance(x, dict) and x.get("adjudication_status") == "adjudicated"
+    usable = [x for x in cases if isinstance(x, dict)
+              and x.get("adjudication_status") in {"adjudicated", "adjudicated_by_third_reviewer"}
               and x.get("gold_label") and x.get("predicted_label")]
     if not usable:
         return {"status": "no_adjudicated_cases", "case_count": 0, "metrics": {},

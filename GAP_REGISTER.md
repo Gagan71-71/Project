@@ -384,3 +384,11 @@ Resolved in tests: two hedged/negated parametrized fixtures omitted required Gat
 - Failure triage found deterministic test-fixture/expectation drift: the second attribution-hop fixture declared `supports` while the path declared `contextualizes`; four single-source semantic mismatch assertions expected the older reason string; the missing-field assertion expected the older unannotated reason rather than the current incomplete-source reason.
 - Correct the fixture and align assertions with the validator's fail-closed reason contract. Do not retry these deterministic failures. Focused evidence-chain tests and the complete exact-head matrix must pass before software acceptance.
 - Synthetic adversarial records remain software evidence only; they do not provide expert-adjudicated DOI-held-out scientific validation, reviewer credential verification or full-text extraction accuracy evidence.
+
+## 2026-12-12 — independent scientific dataset operationalization
+
+- Added a DOI-held-out dataset workflow with immutable/content-addressed split manifest, blinded test packet export, human review intake, third-reviewer resolution, provenance validation and held-out evaluation.
+- Fixed scientific evaluator handling so third-reviewer-resolved cases contribute to metrics.
+- Complete test-case adjudication is required for acceptance; unresolved and unreviewed cases remain visible and block eligibility.
+- Dataset templates are empty by design. Real papers, reviewer labels, qualifications and attestations remain human-supplied. No synthetic data is relabelled as real adjudication.
+- Exact-head full QA and independent reviewer operation remain pending.

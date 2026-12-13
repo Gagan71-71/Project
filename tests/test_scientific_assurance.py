@@ -350,3 +350,56 @@ def test_model_gatekeeper_status_without_required_flags_cannot_be_eligible():
     )
     assert result["decision"] == "abstain"
     assert result["status"] == "pending_review"
+
+
+
+def test_third_reviewer_adjudicated_cases_are_included_in_scientific_metrics():
+    evidence = source()
+    case = claim(
+        case_id="case-third-review",
+        adjudication_status="adjudicated_by_third_reviewer",
+        gold_label="direct_causal",
+        predicted_label="direct_causal",
+        dataset_type="real_adjudicated",
+        confidence=0.9,
+        full_text_available=True,
+        analysis_scope="full_text",
+    )
+    reviewer_adjudication = {
+        "adjudicated": [{
+            "case_id": "case-third-review",
+            "reviewer_count": 3,
+            "reviewer_qualification_recorded": True,
+            "reviewer_independence_attested": True,
+            "conflict_of_interest_declared": True,
+        }],
+        "reviewer_agreement": {
+            "paired_case_count": 1,
+            "observed_agreement": 0.5,
+            "cohen_kappa": 0.0,
+        },
+    }
+    result = evaluate_adjudicated_cases(
+        [case],
+        split_manifest={"assignments": {"10.1000/a": "test"}},
+        reviewer_adjudication=reviewer_adjudication,
+        evidence_records=[evidence],
+    )
+    assert result["case_count"] == 1
+    assert result["dataset_type"] == "real_adjudicated"
+    assert result["scientific_acceptance_eligible"] is True
+
+
+def test_character_span_past_end_of_source_is_rejected():
+    # Regression: source_text[start:end] clamps end, so a span running past the
+    # source used to validate whenever the quote ended the source text.
+    from sycophancy_search.scientific_assurance import validate_claim_provenance
+    quote = "Intervention X reduced outcome Y."
+    source = {"e1": {"evidence_id": "e1", "doi": "10.1000/1", "text": "Results. " + quote,
+                     "source_sha256": "b" * 64, "page": 2, "section": "results"}}
+    claim = {"evidence_id": "e1", "doi": "10.1000/1", "exact_quote": quote, "source_sha256": "b" * 64,
+             "page": 2, "section": "results", "char_start": 9, "char_end": 9 + len(quote)}
+    assert validate_claim_provenance(claim, source, full_text_available=True)["valid"] is True
+    for bad_end in (9 + len(quote) + 1, 9 + len(quote) + 500):
+        result = validate_claim_provenance({**claim, "char_end": bad_end}, source, full_text_available=True)
+        assert result == {"valid": False, "reason": "character_span_mismatch", "evidence_id": "e1"}
