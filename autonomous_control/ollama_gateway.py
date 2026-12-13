@@ -1,44 +1,66 @@
-"""Loopback-only authenticated Ollama triage gateway."""
+"""Loopback-only authenticated Ollama triage gateway; suggestions only."""
 import hmac
 import json
 import logging
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import ProxyHandler, Request, build_opener
 
+MAX_BYTES = 16384
+FAILURE_CLASSES = {"test", "dependency", "runner", "network", "permission", "provider", "configuration", "security", "unknown"}
+EVIDENCE_KINDS = {"test_failure", "log_excerpt", "annotation"}
+CLASSIFICATIONS = {"code_defect", "test_defect", "dependency", "runner_infrastructure", "network_or_egress", "permission_or_configuration", "provider_quota", "security_concern", "unknown"}
 LOCK = threading.BoundedSemaphore(1)
 
-def validate_event_id(value):
-    return isinstance(value, str) and value.startswith("Gagan71-71/Project:")
+def redact_sensitive_values(value):
+    text = str(value or "")
+    patterns = [
+        (r"(?i)(authorization\s*:\s*bearer\s+)[^\s]+", lambda m: m.group(1) + "[REDACTED]"),
+        (r"\bgh[pousr]_[A-Za-z0-9_]{20,}\b", lambda m: "[REDACTED_GITHUB_TOKEN]"),
+        (r"(?i)(api[_-]?key|access[_-]?token|token|password|secret)\s*[:=]\s*([^\s,;]+)", lambda m: m.group(1) + "=[REDACTED]"),
+    ]
+    for pattern, replacement in patterns:
+        text = re.sub(pattern, replacement, text)
+    return text
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "ProjectOllamaGateway/1"
-    def log_message(self, fmt, *args):
-        logging.info("gateway_http method=%s path=%s", self.command, self.path)
-    def authorized(self):
-        token = os.environ.get("OLLAMA_GATEWAY_TOKEN", "")
-        header = self.headers.get("Authorization", "")
-        return bool(token and header.startswith("Bearer ") and hmac.compare_digest(header[7:], token))
-    def send_json(self, status, payload):
-        body = json.dumps(payload).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-    def do_GET(self):
-        if self.path != "/healthz":
-            self.send_json(404, {"error": "not_found"})
-        elif not self.authorized():
-            self.send_json(401, {"error": "unauthorized"})
-        else:
-            self.send_json(200, {"status": "ok"})
+def validate_request(data):
+    required = {"schema_version", "event_id", "failure_class", "summary", "evidence", "changed_files"}
+    if not isinstance(data, dict) or set(data) != required or data["schema_version"] != 1:
+        raise ValueError("invalid request schema")
+    event_id = data["event_id"]
+    if not isinstance(event_id, str) or not re.fullmatch(r"Gagan71-71/Project:[0-9]+:[0-9]+", event_id):
+        raise ValueError("invalid event identity")
+    if data["failure_class"] not in FAILURE_CLASSES:
+        raise ValueError("invalid failure class")
+    summary = data["summary"]
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 2000:
+        raise ValueError("invalid summary")
+    evidence = data["evidence"]
+    if not isinstance(evidence, list) or len(evidence) > 6:
+        raise ValueError("invalid evidence list")
+    safe_evidence, seen = [], set()
+    for item in evidence:
+        if not isinstance(item, dict) or set(item) != {"id", "kind", "text"}:
+            raise ValueError("invalid evidence item")
+        item_id, kind, text = item["id"], item["kind"], item["text"]
+        if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", item_id) or item_id in seen:
+            raise ValueError("invalid or duplicate evidence id")
+        if kind not in EVIDENCE_KINDS or not isinstance(text, str) or len(text) > 3000:
+            raise ValueError("invalid evidence kind or size")
+        seen.add(item_id)
+        safe_evidence.append({"id": item_id, "kind": kind, "text": redact_sensitive_values(text)})
+    paths = data["changed_files"]
+    if not isinstance(paths, list) or len(paths) > 30:
+        raise ValueError("invalid changed file list")
+    safe_paths = []
+    for item in paths:
+        if not isinstance(item, str) or not item or len(item) > 300 or item.startswith("/") or ".." in item.split("/") or chr(92) in item:
+            raise ValueError("unsafe changed file path")
+        safe_paths.append(item)
+    result = {"schema_version": 1, "event_id": event_id, "failure_class": data["failure_class"], "summary": redact_sensitive_values(summary), "evidence": safe_evidence, "changed_files": safe_paths}
+    if len(json.dumps(result).encode("utf-8")) > MAX_BYTES:
+        raise ValueError("request exceeds size limit")
+    return result
 
-def main():
-    if len(os.environ.get("OLLAMA_GATEWAY_TOKEN", "")) < 32:
-        raise SystemExit("OLLAMA_GATEWAY_TOKEN must contain at least 32 characters")
-    server = ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("OLLAMA_GATEWAY_PORT", "11435"))), Handler)
-    server.serve_forever()
-
-if __name__ == "__main__":
-    main()
