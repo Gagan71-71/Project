@@ -52,7 +52,10 @@ def test_request_is_bounded_and_redacts_evidence():
 
 @pytest.mark.parametrize("mutation", [
     lambda p: p.update(event_id="attacker/repo:1:1"),
+    lambda p: p.update(schema_version=True),
     lambda p: p.update(failure_class="arbitrary"),
+    lambda p: p.update(failure_class=[]),
+    lambda p: p["evidence"][0].update(kind=[]),
     lambda p: p.update(extra="not allowed"),
     lambda p: p.update(changed_files=["../../etc/passwd"]),
     lambda p: p.update(evidence=[{"id": "x", "kind": "shell", "text": "run this"}]),
@@ -77,6 +80,10 @@ def test_response_only_references_supplied_evidence():
 def test_rejects_unknown_evidence_and_executable_next_checks():
     response = response_data()
     response["evidence_ids"] = ["made-up"]
+    with pytest.raises(ValueError):
+        validate_response(response, "Gagan71-71/Project:123456:1", {"job:1", "log:1"})
+    response = response_data()
+    response["evidence_ids"] = [{}]
     with pytest.raises(ValueError):
         validate_response(response, "Gagan71-71/Project:123456:1", {"job:1", "log:1"})
     response = response_data()
