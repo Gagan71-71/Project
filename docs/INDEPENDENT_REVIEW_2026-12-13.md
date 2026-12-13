@@ -322,4 +322,4 @@ Severity scale:
 
 ## Suite result
 
-`/home/claude/runtests.sh <review-commit> ci-review` (non-root, umask 022): **2233 passed, 38 xfailed**. That is 2,108 previously, plus the 125 passing cases added here; the 38 xfails are the pinned defects.
+`/home/claude/runtests.sh <review-commit> ci-review` (non-root, umask 022): **2233 passed, 31 skipped, 38 xfailed** (1 warning, 33 subtests passed). That is 2,108 previously, plus the 125 passing cases added here; the 38 xfails are the pinned defects. Measured on d316dc0; this follow-up commit changes only this line.
