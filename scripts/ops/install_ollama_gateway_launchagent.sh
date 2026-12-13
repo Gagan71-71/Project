@@ -38,6 +38,7 @@ cat > "$PLIST" <<EOF
 </plist>
 EOF
 chmod 600 "$PLIST"
+plutil -lint "$PLIST"
 launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
