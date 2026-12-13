@@ -64,6 +64,20 @@ def _citation_context(p, current_year=2026):
         "venue_metadata_present": bool(venue),
     }
 
+@lru_cache(maxsize=4)
+def _load_semantic_model(model_name):
+    """Cache a sentence-transformer by exact model name."""
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(model_name)
+
+
+@lru_cache(maxsize=4)
+def _load_cross_encoder_model(model_name):
+    """Cache a cross-encoder by exact model name."""
+    from sentence_transformers import CrossEncoder
+    return CrossEncoder(model_name)
+
+
 def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
     bm = bm25_scores(query, papers)
     semantic_scores = semantic_scores or [0.0] * len(papers)
