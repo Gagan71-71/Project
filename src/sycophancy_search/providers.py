@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import sys
 import time
+import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
@@ -35,6 +36,29 @@ class ProviderRequestError(RuntimeError):
 
 # Per-search request telemetry. Cleared by search_all before each provider call.
 _REQUEST_EVENTS = []
+
+# Semantic Scholar's one-request-per-second account quota is shared across API
+# endpoints. This lock coordinates concurrent threads in this process. The
+# benchmark workflow also serializes shards and workflow events so separate
+# GitHub workers cannot issue concurrent benchmark requests with this account.
+_SEMANTIC_SCHOLAR_MIN_INTERVAL_SECONDS = 1.0
+_SEMANTIC_SCHOLAR_RATE_LOCK = threading.Lock()
+_SEMANTIC_SCHOLAR_LAST_REQUEST_AT = None
+
+
+def _pace_semantic_scholar_request(host):
+    """Enforce a one-request-per-second start interval for Semantic Scholar."""
+    global _SEMANTIC_SCHOLAR_LAST_REQUEST_AT
+    if host != "api.semanticscholar.org":
+        return
+    with _SEMANTIC_SCHOLAR_RATE_LOCK:
+        now = time.monotonic()
+        if _SEMANTIC_SCHOLAR_LAST_REQUEST_AT is not None:
+            remaining = (_SEMANTIC_SCHOLAR_MIN_INTERVAL_SECONDS
+                         - (now - _SEMANTIC_SCHOLAR_LAST_REQUEST_AT))
+            if remaining > 0:
+                time.sleep(remaining)
+        _SEMANTIC_SCHOLAR_LAST_REQUEST_AT = time.monotonic()
 
 
 def _redact_url(url):
@@ -408,6 +432,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         session.trust_env = False
         response = None
         try:
+            # Pace every attempt, including retries, before opening the socket.
+            _pace_semantic_scholar_request(host)
             # Send the exact Requests-prepared URL whose hostname was checked above.
             response = session.get(request_url, headers=h, timeout=timeout,
                                    proxies={"https":proxy}, allow_redirects=False, stream=True)
