@@ -17,8 +17,8 @@ Snapshots are persisted in SQLite (`data/citation_graphs.sqlite3`). The Streamli
 ## Limitations
 - The graph is an induced subgraph of supplied records, not a complete global citation graph.
 - Missing `referenced_works` data means edges are unavailable; no edge is not evidence of no citation.
-- Cross-provider identity reconciliation is not yet implemented.
-- Large-scale pagination, live refresh, co-author network, semantic map and external citation statement feeds are future work.
+- Cross-provider identity reconciliation, bounded paginated expansion, disambiguated co-author network and an optional (refusing-by-default) Scite interface are now provided by `citation_intelligence` — see `docs/CITATION_INTELLIGENCE_2026-12-13.md` (synthetic validation only).
+- Live refresh and semantic map are future work.
 - Citation counts and graph centrality do not measure truth, quality or causal influence.
 
 ## Tests
