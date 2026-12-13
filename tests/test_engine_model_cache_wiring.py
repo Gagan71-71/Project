@@ -38,7 +38,9 @@ def fake_models(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(
         SentenceTransformer=FakeSentenceTransformer, CrossEncoder=FakeCrossEncoder))
+    # CI sets DISABLE_EMBEDDINGS/DISABLE_RERANKER globally; these tests need models "on".
     monkeypatch.delenv("DISABLE_EMBEDDINGS", raising=False)
+    monkeypatch.delenv("DISABLE_RERANKER", raising=False)
     ranker._load_semantic_model.cache_clear()
     ranker._load_cross_encoder_model.cache_clear()
     yield built
@@ -86,6 +88,7 @@ def test_failed_model_load_is_not_cached(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "sentence_transformers",
                         SimpleNamespace(SentenceTransformer=Flaky))
+    monkeypatch.delenv("DISABLE_EMBEDDINGS", raising=False)
     monkeypatch.setenv("EMBEDDING_MODEL", "flaky")
     ranker._load_semantic_model.cache_clear()
     try:
