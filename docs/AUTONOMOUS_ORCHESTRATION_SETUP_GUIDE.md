@@ -155,11 +155,11 @@ Artifacts belong in `releases/<release-id>/`: `RELEASE_MANIFEST.json`, `INTEGRAT
 
 The gateway is a separate local service. Raw Ollama remains loopback-only on port 11434.
 
-1. Run the Mac inventory script and choose a model only after checking RAM, free disk and installed models.
+1. Run the Mac inventory script with bash: bash scripts/ops/inventory_mac_host.sh. Then and choose a model only after checking RAM, free disk and installed models.
 2. Copy config/ollama-gateway.env.example to ~/.config/project/ollama-gateway.env.
 3. Generate a unique token locally with openssl rand -hex 32. Put it in the local env file and store the same value as the GitHub Actions secret OLLAMA_GATEWAY_TOKEN. Never commit the real env file.
 4. Set OLLAMA_MODEL to the exact installed model name. Keep the supplied timeout and context/output ceilings initially.
-5. Run scripts/ops/install_ollama_gateway_launchagent.sh. It installs a per-user LaunchAgent that keeps the gateway running after login. The service binds only to 127.0.0.1:11435.
+5. Run bash scripts/ops/install_ollama_gateway_launchagent.sh. It installs a per-user LaunchAgent that keeps the gateway running after login. The service binds only to 127.0.0.1:11435.
 6. Test locally with an authenticated request to http://127.0.0.1:11435/healthz. Do not expose port 11435 directly on LAN or tailnet.
 7. Configure Tailscale Serve to proxy tailnet HTTPS to http://127.0.0.1:11435. Follow the installed Tailscale version's Serve guide: https://tailscale.com/kb/1242/tailscale-serve. Do not expose Ollama's raw port 11434.
 8. Create a separate narrowly scoped Tailscale identity/tag for the autonomy controller. Permit that tag to reach only the Mac gateway's HTTPS port; keep the existing tag:ci proxy access separate.
