@@ -135,6 +135,8 @@ if page=="New Research":
         x,y,z=st.columns(3); x.metric("Unique papers",len(papers)); y.metric("Direct matches",sum(p.get("relevance_band")=="direct" for p in papers)); z.metric("Adjacent matches",sum(p.get("relevance_band")=="adjacent" for p in papers))
         st.caption(result.get("convergence_note","Results are ordered by the configured relevance policy."))
         causal_status=result.get("capability_status",{})
+        for model_warning in (result.get("model_diagnostics") or {}).get("warnings", []):
+            st.warning(model_warning)
         if causal_status.get("causal_extraction_requested"):
             st.info(
                 f"Causal extraction processed {causal_status.get('causal_extraction_processed',0)} paper abstracts; "

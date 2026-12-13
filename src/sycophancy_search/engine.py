@@ -1,5 +1,6 @@
-import csv, json, os, re, time
+import csv, json, math, os, re, time
 from pathlib import Path
+from . import model_diagnostics as _md
 from .providers import search_all, _get
 from .ranker import score_papers, _load_semantic_model, _load_cross_encoder_model
 from .causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
@@ -127,36 +128,114 @@ def _candidate_search_text(paper):
             " " + proposition_text)[:5000]
 
 
-def _semantic_scores(query, papers):
-    """Optional local sentence-transformers semantic retrieval; graceful fallback."""
-    if os.getenv("DISABLE_EMBEDDINGS","").lower() in ("1","true","yes"): return [0.0]*len(papers)
+DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+
+def _model_failure(component, model_name, exc=None, stage="load", error_type=None, message=None):
+    diag = _md.failure_diagnostic(component, model_name, exc, stage=stage,
+                                  error_type=error_type, message=message)
+    _md.warn_once(diag)
+    return diag
+
+
+def _semantic_scores_with_diagnostic(query, papers):
+    """Semantic scores plus a structured status: loaded, disabled, not_run or failed.
+
+    A failure never raises (a user search must still return results) but it is
+    recorded and returned instead of silently masquerading as a zero signal.
+    Scores are all-or-nothing: a partial/garbled model output yields all zeros
+    and a ``failed`` diagnostic rather than a half-scored candidate set.
+    """
+    papers = list(papers or [])
+    model_name = os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+    zeros = [0.0] * len(papers)
+    if _md.env_flag("DISABLE_EMBEDDINGS"):
+        return zeros, _md.status_diagnostic(_md.SEMANTIC, model_name, _md.DISABLED, "DISABLE_EMBEDDINGS")
+    if not papers:
+        return [], _md.status_diagnostic(_md.SEMANTIC, model_name, _md.NOT_RUN, "no candidates")
     try:
-        import numpy as np
-        model_name = os.getenv("EMBEDDING_MODEL","sentence-transformers/all-MiniLM-L6-v2")
         # Process-lifetime cache keyed by model name: switching EMBEDDING_MODEL
         # loads a new model; load failures are not cached and are retried.
         model = _load_semantic_model(model_name)
+    except Exception as exc:  # incl. ImportError, OSError, MemoryError, RuntimeError
+        return zeros, _model_failure(_md.SEMANTIC, model_name, exc, stage="load")
+    try:
+        import numpy as np
         texts = [_candidate_search_text(p) for p in papers]
-        qv = model.encode([query], normalize_embeddings=True)[0]
-        dv = model.encode(texts, normalize_embeddings=True)
-        return [max(0.0,float(np.dot(qv,v))) for v in dv]
-    except Exception:
-        return [0.0]*len(papers)
+        qv = np.asarray(model.encode([query], normalize_embeddings=True), dtype=float)[0]
+        dv = np.asarray(model.encode(texts, normalize_embeddings=True), dtype=float)
+        if dv.ndim != 2 or dv.shape[0] != len(papers):
+            return zeros, _model_failure(_md.SEMANTIC, model_name, stage="inference",
+                error_type="EmbeddingShapeMismatch",
+                message=f"expected {len(papers)} document vectors, got {dv.shape[0] if dv.ndim else 0}")
+        raw = [float(np.dot(qv, v)) for v in dv]
+        if not all(math.isfinite(x) for x in raw):
+            return zeros, _model_failure(_md.SEMANTIC, model_name, stage="inference",
+                error_type="NonFiniteScores", message="model returned NaN or infinite similarity")
+        return [max(0.0, x) for x in raw], _md.status_diagnostic(_md.SEMANTIC, model_name, _md.LOADED)
+    except Exception as exc:
+        return zeros, _model_failure(_md.SEMANTIC, model_name, exc, stage="inference")
+
+
+def _semantic_scores(query, papers):
+    """Optional local sentence-transformers semantic retrieval; graceful fallback.
+
+    Backward-compatible list-only API; use _semantic_scores_with_diagnostic to
+    learn whether the signal was actually available.
+    """
+    return _semantic_scores_with_diagnostic(query, papers)[0]
+
+
+def _cross_encoder_scores_with_diagnostic(query, papers, top_indices=None):
+    """Cross-encoder shortlist scores plus a structured status (see semantic variant)."""
+    papers = list(papers or [])
+    model_name = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL)
+    scores = [0.0] * len(papers)
+    if _md.env_flag("DISABLE_RERANKER"):
+        return scores, _md.status_diagnostic(_md.RERANKER, model_name, _md.DISABLED, "DISABLE_RERANKER")
+    indices = list(top_indices) if top_indices is not None else list(range(min(30, len(papers))))
+    if not papers or not indices:
+        return scores, _md.status_diagnostic(_md.RERANKER, model_name, _md.NOT_RUN, "no candidates")
+    try:
+        model = _load_cross_encoder_model(model_name)
+    except Exception as exc:
+        return scores, _model_failure(_md.RERANKER, model_name, exc, stage="load")
+    try:
+        pairs = [(query, _candidate_search_text(papers[i])[:4000]) for i in indices]
+        vals = [float(v) for v in list(model.predict(pairs))]
+        if len(vals) != len(pairs):
+            return [0.0] * len(papers), _model_failure(_md.RERANKER, model_name, stage="inference",
+                error_type="RerankerShapeMismatch",
+                message=f"expected {len(pairs)} scores, got {len(vals)}")
+        if not all(math.isfinite(v) for v in vals):
+            return [0.0] * len(papers), _model_failure(_md.RERANKER, model_name, stage="inference",
+                error_type="NonFiniteScores", message="model returned NaN or infinite logits")
+        for i, v in zip(indices, vals):
+            # Stable logistic normalization into [0,1].
+            scores[i] = 1/(1+math.exp(-max(-20,min(20,v))))
+        return scores, _md.status_diagnostic(_md.RERANKER, model_name, _md.LOADED)
+    except Exception as exc:
+        return [0.0] * len(papers), _model_failure(_md.RERANKER, model_name, exc, stage="inference")
+
 
 def _cross_encoder_scores(query, papers, top_indices=None):
     """Optional local cross-encoder scores for a shortlist; 0 for non-shortlisted docs."""
-    scores = [0.0]*len(papers)
-    try:
-        model = _load_cross_encoder_model(os.getenv("RERANKER_MODEL","cross-encoder/ms-marco-MiniLM-L-6-v2"))
-        indices = top_indices if top_indices is not None else range(min(30,len(papers)))
-        pairs = [(query, _candidate_search_text(papers[i])[:4000]) for i in indices]
-        vals = model.predict(pairs)
-        import math
-        for i,v in zip(indices, vals):
-            # Stable logistic normalization into [0,1].
-            scores[i] = 1/(1+math.exp(-max(-20,min(20,float(v)))))
-    except Exception: pass
-    return scores
+    return _cross_encoder_scores_with_diagnostic(query, papers, top_indices)[0]
+
+
+def _model_ranking_status(diagnostics, use_embeddings, use_reranker):
+    semantic = _md.summarize_component(_md.SEMANTIC, diagnostics, use_embeddings)
+    reranker = _md.summarize_component(_md.RERANKER, diagnostics, use_reranker)
+    if not use_embeddings: semantic["reason"] = "use_embeddings=False"
+    if not use_reranker: reranker["reason"] = "use_reranker=False"
+    warnings = []
+    if semantic["status"] == _md.FAILED:
+        warnings.append("Semantic ranking unavailable: the embedding model failed; results use lexical/rule signals only.")
+    if reranker["status"] == _md.FAILED:
+        warnings.append("Reranking unavailable: the cross-encoder model failed; results are not reranked.")
+    return {"semantic": semantic, "reranker": reranker, "warnings": warnings,
+            "degraded": bool(warnings)}
 
 def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_citations=True,
                providers=None, output_dir=None, max_queries_per_iteration=4,
@@ -170,6 +249,7 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
     causal_extraction_requested = causal_extraction_client is not None and int(causal_extraction_limit or 0) > 0
     causal_extraction_remaining = max(0, int(causal_extraction_limit or 0))
     verification_audit=[]; provider_diagnostics=[]; retrieval_diagnostics=[]; merged_unique_total=0
+    model_call_diagnostics=[]
     frontier = [query]; expansion_history=[]; iteration_counts=[]
     dimension_plan = build_dimension_query_plan(query) if use_research_dimensions and not exact_query_only else []
     dimension_cursor = 0
@@ -297,11 +377,19 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                     causal_extraction_remaining -= 1
                 if causal_extraction_remaining <= 0:
                     break
-        semantic = _semantic_scores(query, new) if use_embeddings else [0.0]*len(new)
+        if use_embeddings:
+            semantic, diag = _semantic_scores_with_diagnostic(query, new)
+            model_call_diagnostics.append(diag)
+        else:
+            semantic = [0.0]*len(new)
         # First-pass ranking; cross-encoder focuses on the top 30 candidates.
         scored=score_papers(new, query, semantic_scores=semantic)
         top_idx=sorted(range(len(scored)), key=lambda i:scored[i]["relevance_score"], reverse=True)[:30]
-        cross=_cross_encoder_scores(query, scored, top_idx) if use_reranker else [0.0]*len(scored)
+        if use_reranker:
+            cross, diag = _cross_encoder_scores_with_diagnostic(query, scored, top_idx)
+            model_call_diagnostics.append(diag)
+        else:
+            cross = [0.0]*len(scored)
         scored=score_papers(new, query, semantic_scores=semantic, rerank_scores=cross)
         for p in scored:
             p["iteration"]=iteration; p["query_used"]=" | ".join(current)
@@ -323,10 +411,19 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
         if not frontier: break
         time.sleep(0.15)
     # Final corpus-wide rank to keep BM25 IDF and document length normalization consistent.
-    semantic = _semantic_scores(query, all_records) if use_embeddings and all_records else [0.0]*len(all_records)
+    if use_embeddings and all_records:
+        semantic, diag = _semantic_scores_with_diagnostic(query, all_records)
+        model_call_diagnostics.append(diag)
+    else:
+        semantic = [0.0]*len(all_records)
     initial=score_papers(all_records, query, semantic_scores=semantic)
     top_idx=sorted(range(len(initial)),key=lambda i:(initial[i].get("rank_tier", 3), -initial[i]["relevance_score"]))[:max(100, min(200, top_k))]
-    cross=_cross_encoder_scores(query,initial,top_idx) if use_reranker else [0.0]*len(initial)
+    if use_reranker and initial:
+        cross, diag = _cross_encoder_scores_with_diagnostic(query, initial, top_idx)
+        model_call_diagnostics.append(diag)
+    else:
+        cross = [0.0]*len(initial)
+    model_ranking = _model_ranking_status(model_call_diagnostics, use_embeddings, use_reranker)
     deduped=score_papers(all_records,query,semantic_scores=semantic,rerank_scores=cross)
     verifier_status={"enabled":False,"reason":"disabled by configuration"}
     if use_llm_verifier and deduped:
@@ -387,9 +484,15 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
           "causal_extraction_source_basis":"ABSTRACT_ONLY" if causal_extraction_requested else "NOT_REQUESTED",
           "semantic_model_loaded":any(p.get("semantic_score",0)>0 for p in deduped),
           "cross_encoder_loaded":any(p.get("reranker_score",0)>0 for p in deduped),
+          "semantic_ranking_status":model_ranking["semantic"]["status"],
+          "reranker_status":model_ranking["reranker"]["status"],
+          "semantic_ranking_available":model_ranking["semantic"]["signal_available"],
+          "reranker_available":model_ranking["reranker"]["signal_available"],
+          "model_ranking_degraded":model_ranking["degraded"],
           "research_dimensions_enabled":use_research_dimensions,"citation_expansion_requested":use_citations,"llm_verifier":verifier_status,"live_record_verification":verify_records,
           "verified_record_count":sum(1 for x in verification_audit if x.get("status","").startswith("verified")),
           "rejected_record_count":sum(1 for x in verification_audit if x.get("status","").startswith("rejected"))},
+        "model_diagnostics":model_ranking,
         "convergence_note":"Stopped when no new records or query branches remained, or the configured iteration budget was reached. This is bounded convergence, not proof of exhaustive coverage."}
     if output_dir: save_run(result,output_dir)
     return result

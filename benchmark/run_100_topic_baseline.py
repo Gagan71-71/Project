@@ -111,6 +111,9 @@ def run_one(topic: dict[str, str], out: Path, args: argparse.Namespace) -> dict[
             "returned_top50": len(top), "total_unique_records": result.get("retrieval_counts", {}).get("final_records", 0),
             "provider_errors": result.get("errors", []), "provider_summary": result.get("provider_summary", []),
             "capability_status": result.get("capability_status", {}),
+            # Requested semantic/reranker signal that failed to load is explicit.
+            "model_diagnostics": result.get("model_diagnostics", {}),
+            "model_ranking_degraded": bool((result.get("model_diagnostics") or {}).get("degraded")),
             "ranking_policy": result.get("ranking_policy", {}),
             "run_json": str(topic_dir / "run.json"), "top50_csv": str(topic_dir / "top50.csv"),
             "blind_adjudication_csv": str(topic_dir / "blind_adjudication.csv"),
@@ -160,6 +163,7 @@ def main() -> None:
     print(json.dumps({"topics_attempted": len(topics),
                       "completed_with_results": sum(s["status"] == "completed_with_results" for s in summaries),
                       "provider_or_runner_failures": sum(s["status"] in ("provider_errors", "runner_exception") for s in summaries),
+                      "model_ranking_degraded_topics": sum(bool(s.get("model_ranking_degraded")) for s in summaries),
                       "top50_rows": len(all_top), "gold_labels_created": 0,
                       "note": "Human gold labels must be independently adjudicated; no automatic labels were generated."}, indent=2))
 
