@@ -5,15 +5,30 @@
   "base_main_sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9",
   "candidate_sha": null,
   "tree_sha": null,
-  "state": "partial_integration_pending_validation",
+  "state": "partial_integration",
   "validation": {
-    "status": "not_started",
-    "required_gates": [],
-    "results": []
+    "status": "partial_gate_passed",
+    "required_gates": [
+      "full Python regression",
+      "Chromium browser E2E",
+      "dependency security",
+      "benchmark fixture security",
+      "live provider and real corpus",
+      "Tailscale/Squid egress enforcement",
+      "scientific adjudication",
+      "complete release acceptance"
+    ],
+    "results": [
+      {
+        "run_id": 49079540495,
+        "status": "success",
+        "scope": "application integration gate"
+      }
+    ]
   },
   "ratification": {
     "eligible": false,
-    "reason": "Additional approved features remain to be integrated; full release validation and branch-protection verification are outstanding."
+    "reason": "Additional feature inventory and live-provider/egress/scientific gates remain outstanding; branch protection not verified."
   },
   "deployment": {
     "authorized": false
@@ -31,7 +46,24 @@
       "branch": "research/scientific-adjudication-dataset-kit-2026-12-12",
       "source_sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3",
       "integration_pr": 97,
-      "merge_commit": "d764bae1a94ef18b065f766ba83565efec742d12"
+      "source_integration_commit": "d764bae1a94ef18b065f766ba83565efec742d12",
+      "merge_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f"
     }
-  ]
+  ],
+  "last_validation": {
+    "status": "passed_for_application_integration_gate",
+    "tested_commit_sha": "b0a6720e164c8f0cdbe9d97bde202950fdbbbce5",
+    "tested_tree_sha": "9f3910f64105aa7221cd779384201156561a5d99",
+    "final_merge_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f",
+    "run_id": 49079540495,
+    "run_url": "https://github.com/Gagan71-71/Project/actions/runs/49079540495",
+    "jobs": [
+      "Python 3.11 regression",
+      "Python 3.12 regression",
+      "Python 3.13 regression",
+      "Chromium browser E2E",
+      "dependency security",
+      "benchmark fixture security"
+    ]
+  }
 }
