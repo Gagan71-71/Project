@@ -26,3 +26,14 @@
 - Merge commit: `e1d22cda7110201fdd5d293e689795ef73957580`
 - Result: merged into `hotfix/ratification-2026-12-12` after GitHub reported a clean merge and the source commit's Research Workspace CI, Security Platform CI and Browser E2E workflows passed.
 - This imports the existing consolidated application foundation only. It does not ratify scientific claims or authorize reconciliation to `main`.
+
+## Integration 2 — PR #97
+
+- Source branch: `research/scientific-adjudication-dataset-kit-2026-12-12`
+- Exact source SHA: `cde7516d87973c1d62e4ff37453803484a3bc0c3`
+- Source relationship: 495 commits ahead of PR #11's consolidated release candidate, with no source-side divergence.
+- Integration PR: [#97](https://github.com/Gagan71-71/Project/pull/97)
+- Merge commit: `d764bae1a94ef18b065f766ba83565efec742d12` (first parent: hotfix; second parent: exact PR #86 source SHA).
+- Tree resolution: selected PR #86 tree is canonical for common application and shared CI files. The hotfix-only failure responder, repair workflow, Mac diagnostic workflows, hosted ratification validation workflow, Claude repair instructions and four release artifacts are carried forward.
+- Result: integration PR opened; full hosted validation is running. This is not yet merged into the hotfix branch.
+- No scientific ratification, `main` reconciliation or deployment is implied.
