@@ -35,9 +35,9 @@ ASSERT_IN_TEST_LOG = """
 ____________ test_qa_selftest_synthetic_failure ____________
     def test_qa_selftest_synthetic_failure():
 >       assert compute() == 3
-E       assert 2 == 3
-tests/test_qa_selftest.py:5: AssertionError
-FAILED tests/test_qa_selftest.py::test_qa_selftest_synthetic_failure - assert 2 == 3
+E       AssertionError: deliberate synthetic failure for the CI self-test
+tests/test_qa_selftest_synthetic.py:5: AssertionError
+FAILED tests/test_qa_selftest_synthetic.py::test_qa_selftest_synthetic_failure - AssertionError: deliberate synthetic failure for the CI self-test
 """
 
 TEST_DEFECT_LOG = """
@@ -66,10 +66,23 @@ def test_product_code_defect_when_frame_in_src():
     assert "tests/test_ranker.py::test_mixed_direction_abstains" in r.failing_tests
 
 
-def test_assertion_failure_in_test_is_product_behaviour_not_test_defect():
-    # An assertion about behaviour failing means the product diverged from the contract.
-    r = fd.classify([job()], {"Focused tests": ASSERT_IN_TEST_LOG})
-    assert r.category == "product_code_defect"
+def test_deliberate_synthetic_assertion_is_not_product_defect_or_retryable():
+    r = fd.classify([job()], {"Regression": ASSERT_IN_TEST_LOG})
+    assert r.category == "synthetic_test_failure"
+    assert "no retry or repair" in r.rationale
+
+
+def test_synthetic_failure_dominates_network_signature_in_same_job():
+    log = ASSERT_IN_TEST_LOG + "\\nrequests.exceptions.ConnectionError: Connection reset by peer"
+    r = fd.classify([job()], {"Regression": log})
+    assert r.category == "synthetic_test_failure"
+
+
+def test_synthetic_failure_dominates_transient_job_in_aggregate():
+    jobs = [job(name="Regression"), job(name="Install", steps=(("Install dependencies", "failure"),))]
+    logs = {"Regression": ASSERT_IN_TEST_LOG, "Install": "Connection reset by peer"}
+    r = fd.classify_run(jobs, logs)
+    assert r.category == "synthetic_test_failure"
 
 
 def test_collection_error_is_test_defect():
