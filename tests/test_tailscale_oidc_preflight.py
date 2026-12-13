@@ -183,3 +183,16 @@ def test_workflows_pin_the_exact_immutable_subject():
         assert "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c" in text
         assert "IDENTITY_GATE: enforce" in text or "TAILNET_IDENTITY_GATE: enforce" in text
         assert "tags: tag:ci" in text
+
+
+def test_other_branch_of_same_repo_gets_explicit_trusted_ref_diagnosis():
+    # Runs 49004246771 / 49037832626: a stacked branch re-pointed the expected
+    # subject at itself, so the pre-flight passed while Tailscale returned 403.
+    other = IMMUTABLE_SUB.replace("fix/formidable-real-corpus-release-gates-2026-12-12",
+                                  "fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12")
+    checks = pf.check_claims(_claims(sub=other), expected_issuer=pf.GITHUB_ISSUER,
+                             expected_subject=IMMUTABLE_SUB, audience=AUD, now=NOW)
+    c = next(c for c in checks if c.id == "subject_matches_trust_credential")
+    assert c.status == "FAIL"
+    assert "not the ref bound in the Tailscale trust credential" in c.detail
+    assert "do NOT edit TAILSCALE_TRUST_SUBJECT" in c.detail

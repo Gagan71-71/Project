@@ -34,6 +34,7 @@ on:
     branches:
       - fix/tailscale-egress-proxy-benchmark-2026-12-11
       - fix/formidable-real-corpus-release-gates-2026-12-12
+      - fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
@@ -45,14 +46,21 @@ on:
       - tests/test_large_corpus_retrieval_ablation.py
       - tests/test_large_corpus_adjudication_scoring.py
       - tests/test_large_corpus_shard_merge.py
+      - src/sycophancy_search/providers.py
+      - src/sycophancy_search/ranker.py
+      - tests/test_semantic_scholar_rate_limit.py
+      - tests/test_ranker_model_cache_policy.py
+      - tests/test_engine_model_cache_wiring.py
+      - tests/test_tailscale_oidc_preflight.py
+      - src/sycophancy_search/engine.py
 
 permissions:
   contents: read
 
 concurrency:
-  # Keep the long manual 100-topic study independent from the short push smoke test.
-  # A feature-branch push must not sit queued behind a multi-hour experiment.
-  group: large-corpus-real-retrieval-ablation-${{ github.event_name == 'workflow_dispatch' && 'full' || 'smoke' }}
+  # Serialize full studies and push smoke tests: Semantic Scholar's account-wide
+  # one-request-per-second limit must not be exceeded by concurrent workflow runs.
+  group: large-corpus-real-retrieval-ablation
   cancel-in-progress: false
 
 env:
@@ -70,6 +78,9 @@ env:
   # Subject of the Tailscale trust credential (exact match, no wildcard), in
   # GitHub's immutable-ID format: repo:OWNER@OWNER_ID/REPO@REPO_ID:ref:<ref>. Runs
   # triggered from any other ref are refused by the OIDC pre-flight.
+  # This value mirrors the credential configured in Tailscale (the authority).
+  # Never edit it to the current branch: that makes the pre-flight self-confirming
+  # while Tailscale still returns 403 (runs 49004246771, 49037832626).
   TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
 
 jobs:
@@ -222,7 +233,8 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 5
+      # Provider calls are account-rate-limited; keep only one shard active.
+      max-parallel: 1
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       TOKENIZERS_PARALLELISM: "false"
@@ -258,7 +270,7 @@ jobs:
 
       - name: Run benchmark unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py
 
       - name: Restore Hugging Face model cache (exact)
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -367,7 +379,8 @@ jobs:
 
   merge:
     needs: [plan, shard]
-    # Avoid a secondary missing-artifact failure when model preparation or a shard fails.
+    # Never run aggregation when model preparation or any shard failed/skipped.
+    # This prevents a secondary "no shard report" failure from masking the root cause.
     if: always() && needs.plan.result == 'success' && needs.shard.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
