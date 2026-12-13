@@ -1,0 +1,46 @@
+name: Autonomous Orchestrator Event Ledger
+
+on:
+  workflow_run:
+    workflows:
+      - "Research Workspace CI"
+      - "Security Platform CI"
+      - "Browser E2E"
+      - "Ratification Hotfix Validation"
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: autonomous-event-ledger
+  cancel-in-progress: false
+
+jobs:
+  validate-and-record:
+    name: Validate and persist normalized completion event
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out trusted default-branch controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate webhook and write immutable ledger record
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          AUTONOMY_LEDGER_BRANCH: autonomous-ledger
+        run: |
+          set -euo pipefail
+          python -m autonomous_control.orchestrator_cli --event-file "$GITHUB_EVENT_PATH" --persist | tee "$RUNNER_TEMP/ledger-result.json"
+          {
+            echo "### Autonomous event ledger"
+            cat "$RUNNER_TEMP/ledger-result.json"
+          } >> "$GITHUB_STEP_SUMMARY"
