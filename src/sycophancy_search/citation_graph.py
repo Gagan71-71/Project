@@ -50,6 +50,11 @@ def _reference_values(refs: Any) -> list[str]:
 
 
 def paper_key(paper: dict[str, Any]) -> str:
+    # Records already reconciled by citation_intelligence.reconciliation carry an
+    # explicit node ID; honoring it prevents re-merging deliberately separate works.
+    explicit = str(paper.get("graph_node_id") or "").strip()
+    if explicit:
+        return explicit
     oid = _norm_openalex(paper.get("openalex_id") or paper.get("id"))
     if oid:
         return oid
@@ -74,6 +79,11 @@ def build_citation_graph(papers: list[dict[str, Any]]) -> dict[str, Any]:
             "cited_by_count": int(p.get("cited_by_count") or 0),
             "source": p.get("source"), "url": p.get("url"),
         })
+        aliases.setdefault(key, key)
+        if p.get("graph_node_id"):
+            # Pre-resolved records: references already use node IDs; do not add
+            # DOI/OpenAlex aliases that could re-link deliberately separate works.
+            continue
         oid = _norm_openalex(p.get("openalex_id") or p.get("id"))
         if oid:
             aliases[oid] = key
@@ -153,8 +163,17 @@ def build_citation_graph(papers: list[dict[str, Any]]) -> dict[str, Any]:
         node_rows.append({**node, "in_degree": indegree[key], "out_degree": outdegree[key],
                           "degree_centrality": ((indegree[key] + outdegree[key]) / (2 * (n - 1))) if n > 1 else 0.0})
     edge_rows = [{"source": a, "target": b, "relation": "cites"} for a, b in sorted(edges)]
-    cocit_rows = [{"paper_a": a, "paper_b": b, "shared_citers": count} for (a, b), count in sorted(cocitation.items(), key=lambda x: (-x[1], x[0]))]
-    coupling_rows = [{"paper_a": a, "paper_b": b, "shared_references": count} for (a, b), count in sorted(coupling.items(), key=lambda x: (-x[1], x[0]))]
+    # Salton's cosine normalizes raw co-occurrence counts by each paper's own
+    # in-snapshot citation (co-citation) or reference (coupling) count, so that
+    # highly cited papers do not dominate purely by size (van Eck & Waltman 2009).
+    def _cosine(count: int, x: int, y: int) -> float:
+        return round(count / ((x * y) ** 0.5), 6) if x and y else 0.0
+    cocit_rows = [{"paper_a": a, "paper_b": b, "shared_citers": count,
+                   "salton_cosine": _cosine(count, indegree[a], indegree[b])}
+                  for (a, b), count in sorted(cocitation.items(), key=lambda x: (-x[1], x[0]))]
+    coupling_rows = [{"paper_a": a, "paper_b": b, "shared_references": count,
+                      "salton_cosine": _cosine(count, len(refs_by_node[a]), len(refs_by_node[b]))}
+                     for (a, b), count in sorted(coupling.items(), key=lambda x: (-x[1], x[0]))]
     reference_lists_by_node: dict[str, bool] = {key: False for key in nodes}
     for p in papers:
         key = paper_key(p)
@@ -183,6 +202,13 @@ def build_citation_graph(papers: list[dict[str, Any]]) -> dict[str, Any]:
             "weak_component_count": len(components),
             # Backward-compatible alias; excludes resolved self-citations from external count.
             "external_references_not_in_graph": max(0, observed_count - resolved_count),
+        },
+        "coverage": {
+            "reference_list_coverage": {"numerator": papers_with_refs, "denominator": n},
+            "in_corpus_reference_coverage": {"numerator": resolved_count, "denominator": observed_count},
+            "unresolved_external_reference_entries": max(0, observed_count - resolved_count),
+            "papers_without_reference_lists": n - papers_with_refs,
+            "note": "Missing reference lists and external references are unobserved edges, not absent citations.",
         },
         "limitations": [
             "Only references supplied in the input records are represented; missing reference lists create incomplete edges.",
