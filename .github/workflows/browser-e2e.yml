@@ -42,6 +42,7 @@ jobs:
       SYCO_E2E_SCREENSHOTS: always
       SYCO_E2E_TIMEOUT_MS: "45000"
       DISABLE_EMBEDDINGS: "1"
+      DISABLE_RERANKER: "1"
 
     steps:
       - name: Checkout

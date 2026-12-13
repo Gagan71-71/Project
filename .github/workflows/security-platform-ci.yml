@@ -82,6 +82,7 @@ jobs:
       - name: Run full regression suite
         env:
           DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
         run: |
           mkdir -p test-results
           python -m pytest -q --junitxml=test-results/junit.xml

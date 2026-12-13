@@ -142,6 +142,7 @@ class StreamlitServer:
             env[key] = ""
         env.update({
             "DISABLE_EMBEDDINGS": "1",
+            "DISABLE_RERANKER": "1",
             "STREAMLIT_BROWSER_GATHER_USAGE_STATS": "false",
             "STREAMLIT_SERVER_HEADLESS": "true",
             "PYTHONPATH": os.pathsep.join(filter(None, [str(REPO_ROOT / "src"), env.get("PYTHONPATH")])),

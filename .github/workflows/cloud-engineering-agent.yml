@@ -36,6 +36,7 @@ jobs:
         continue-on-error: true
         env:
           DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
         run: python -m pytest -q
 
       - name: Run Codex engineering agent
@@ -51,6 +52,7 @@ jobs:
       - name: Validate agent changes
         env:
           DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
         run: |
           git diff --check
           python -m compileall -q app.py api_server.py mcp_server.py src scripts tests

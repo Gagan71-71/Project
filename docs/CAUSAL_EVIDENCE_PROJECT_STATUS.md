@@ -37,7 +37,7 @@
 ## Explicit limitations
 - The graph is an evidence-linked projection, not causal discovery or proof.
 - Entity resolution does not merge synonyms, abbreviations or ontological equivalents.
-- Temporal direction, mediation, moderation, feedback-loop solving and cyclic equilibrium analysis are not implemented in this graph milestone.
+- Claim-level temporal-direction assessment, explicit mediation/moderation claim validation and feedback-loop (cycle) reporting are implemented (`causal_structure.py`; `docs/CAUSAL_EXTENSIONS_2026-12-13.md`). These are representation checks on claims made in papers, not causal inference. Feedback-loop solving, cyclic equilibrium analysis, mediation/interaction effect estimation and model extraction of mediation/moderation claims remain unimplemented. Validation is synthetic only.
 - No graph database or external graph service is required; graph JSON is a derived project artifact.
 - No formal random-effects meta-analysis, prediction intervals or automatic cohort-overlap resolution are claimed.
 - Quantitative CATE, DML, IV and survival estimators from the V7 reference implementation have not been adopted.
