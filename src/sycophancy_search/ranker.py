@@ -50,30 +50,19 @@ def _year(p):
     try: return int(p.get("year") or 0)
     except (ValueError, TypeError): return 0
 
-def _quality(p, current_year=2026):
-    """Conservative, bounded quality/context signal; citations normalized by age."""
-    try: citations = max(0, int(float(p.get("cited_by_count") or 0)))
-    except (ValueError, TypeError): citations = 0
+def _citation_context(p, current_year=2026):
+    """Expose citation velocity as context only; it must not affect relevance."""
+    try:
+        citations = max(0, int(float(p.get("cited_by_count") or 0)))
+    except (ValueError, TypeError):
+        citations = 0
     age = max(1, current_year - _year(p)) if _year(p) else 8
     velocity = math.log1p(citations / age)
-    venue = str(p.get("venue") or "").lower() if p.get("venue") is not None and str(p.get("venue")) != "nan" else ""
-    # No fabricated journal impact score. Only a modest venue metadata completeness bonus.
-    venue_bonus = 1.0 if venue else 0.0
-    return min(5.0, velocity * 1.2) + venue_bonus
-
-@lru_cache(maxsize=4)
-def _load_semantic_model(model_name):
-    """Cache one sentence-transformer per configured model for the process lifetime."""
-    from sentence_transformers import SentenceTransformer
-    return SentenceTransformer(model_name)
-
-
-@lru_cache(maxsize=4)
-def _load_cross_encoder_model(model_name):
-    """Cache one cross-encoder per configured model for the process lifetime."""
-    from sentence_transformers import CrossEncoder
-    return CrossEncoder(model_name)
-
+    venue = str(p.get("venue") or "").strip() if p.get("venue") is not None and str(p.get("venue")) != "nan" else ""
+    return {
+        "citation_velocity_context": round(min(5.0, velocity * 1.2), 4),
+        "venue_metadata_present": bool(venue),
+    }
 
 def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
     bm = bm25_scores(query, papers)
@@ -129,6 +118,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
             reasons.append("validated propositions include forward and reverse directions; no directional preference applied")
         if off_terms: reasons.append("off-domain signals: " + ", ".join(off_terms[:5]))
         strict = screen_paper(p, query)
+        citation_context = _citation_context(p)
         if "sycoph" in str(query).lower():
             # Domain-specific calibrated score for the primary benchmark topic.
             calibrated_score = 0.55 * score + 0.45 * strict["strict_relevance_score"]
@@ -150,6 +140,8 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
                  evidence_completeness_status=("FULL_TEXT_CONTENT_PRESENT" if access_level == "FULL_TEXT_SUPPLIED" else "ABSTRACT_ONLY" if access_level == "ABSTRACT_AVAILABLE" else "METADATA_ONLY"),
                  methodological_assessment_status="NOT_ASSESSED" if access_level != "FULL_TEXT_SUPPLIED" else "REQUIRES_METHODS_RESULTS_AND_LIMITATIONS_REVIEW",
                  relevance_score=round(calibrated_score, 2), relevance_band=band,
+                 citation_velocity_context=citation_context["citation_velocity_context"],
+                 venue_metadata_present=citation_context["venue_metadata_present"],
                  rank_tier=rank_tier,
                  strict_relevance_score=strict["strict_relevance_score"],
                  strict_relevance_label=strict["strict_relevance_label"],
