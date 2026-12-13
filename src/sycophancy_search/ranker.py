@@ -7,6 +7,7 @@ offline operation.
 from __future__ import annotations
 import math
 import re
+from functools import lru_cache
 from collections import Counter
 from .text import tokenize, normalize, phrases_in, domain_signals, CORE_TERMS, STRONG_AI_TERMS
 from .strict_screen import screen_paper
@@ -60,6 +61,20 @@ def _quality(p, current_year=2026):
     venue_bonus = 1.0 if venue else 0.0
     return min(5.0, velocity * 1.2) + venue_bonus
 
+@lru_cache(maxsize=4)
+def _load_semantic_model(model_name):
+    """Cache one sentence-transformer per configured model for the process lifetime."""
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(model_name)
+
+
+@lru_cache(maxsize=4)
+def _load_cross_encoder_model(model_name):
+    """Cache one cross-encoder per configured model for the process lifetime."""
+    from sentence_transformers import CrossEncoder
+    return CrossEncoder(model_name)
+
+
 def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
     bm = bm25_scores(query, papers)
     semantic_scores = semantic_scores or [0.0] * len(papers)
@@ -85,7 +100,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         rerank = max(0.0, min(20.0, float(rerank_scores[i]) * 20.0))
         score = lexical + min(12, title_match * 2.0) + (20 if exact_syc else 0)
         score += min(12, ai_count * 1.5) + min(8, core_count * 0.8)
-        score += min(5, len(phrase_hits)) + semantic + rerank + _quality(p)
+        score += min(5, len(phrase_hits)) + semantic + rerank
         # Directional causal relevance is a separate signal. It only activates
         # when structured propositions have passed ingestion validation.
         causal_alignment = causal_claim_alignment_score(query, p.get("causal_propositions") or [])
@@ -120,7 +135,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         else:
             # Generic topics must not inherit sycophancy/AI-specific score boosts.
             generic_score = min(100.0, lexical * 2.0 + min(25.0, title_match * 8.0)
-                                + semantic + rerank + causal_component + min(5.0, _quality(p)))
+                                + semantic + rerank + causal_component)
             calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
         band = strict["strict_relevance_label"]
         # A discovery dimension or citation count cannot promote a paper into
