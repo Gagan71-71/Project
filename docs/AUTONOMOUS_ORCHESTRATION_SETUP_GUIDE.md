@@ -146,7 +146,24 @@ Artifacts belong in `releases/<release-id>/`: `RELEASE_MANIFEST.json`, `INTEGRAT
 - The current Tailscale trust credential is branch-specific to PR #85. A separate exact-subject trust credential is required for the hotfix branch.
 - The real-corpus workflow emitted an error annotation requiring `SEMANTIC_SCHOLAR_API_KEY`; confirm that repository secret is present before rerunning.
 - Public exposure of Squid port 3128 has not been tested from outside the tailnet. On the Mac, verify the listener is bound only to the intended tailnet address.
-- The Ollama gateway, model selection, authentication and cloud-to-Mac inference path are not implemented yet.
+- The Ollama gateway code and LaunchAgent installer are implemented on the engineering branch and pass unit CI, but are not yet integrated into the hotfix or installed on the Mac. Model selection, Tailscale Serve, gateway token setup and cloud-to-Mac triage wiring remain pending.
 - The normalized event contract, event normalizer, GitHub ledger and workflow-run consumer are implemented and unit/CI tested. The consumer becomes active only when reconciled to the default branch.
 - The GitHub branch listing reported `main` as unprotected; the branch-protection endpoint returned 403. Verify/configure rules owner-side before ratification.
 - Full live-provider/real-corpus validation, scientific adjudication and final release freeze remain outstanding.
+
+## Step 9 — install the authenticated local Ollama gateway
+
+The gateway is a separate local service. Raw Ollama remains loopback-only on port 11434.
+
+1. Run the Mac inventory script with bash: bash scripts/ops/inventory_mac_host.sh. Choose a model only after checking RAM, free disk and installed models.
+2. Copy config/ollama-gateway.env.example to ~/.config/project/ollama-gateway.env.
+3. Generate a unique token locally with openssl rand -hex 32. Put it in the local env file and store the same value as the GitHub Actions secret OLLAMA_GATEWAY_TOKEN. Never commit the real env file.
+4. Set OLLAMA_MODEL to the exact installed model name. Keep the default timeout and output limits initially.
+5. Run bash scripts/ops/install_ollama_gateway_launchagent.sh. It installs a per-user LaunchAgent that keeps the gateway running after login. The service binds only to 127.0.0.1:11435.
+6. Test locally with an authenticated request to http://127.0.0.1:11435/healthz. Do not expose port 11435 directly on LAN or tailnet.
+7. Configure Tailscale Serve to proxy tailnet HTTPS to http://127.0.0.1:11435. Follow the installed Tailscale version's Serve guide: https://tailscale.com/kb/1242/tailscale-serve. Do not expose Ollama's raw port 11434.
+8. Create a separate narrowly scoped Tailscale identity/tag for the autonomy controller. Permit that tag to reach only the Mac gateway's HTTPS port; keep the existing tag:ci proxy access separate.
+9. Add OLLAMA_GATEWAY_URL as a GitHub Actions variable and OLLAMA_GATEWAY_TOKEN as a secret. A separate OIDC trust credential is required for the exact workflow/branch subject that will call the gateway.
+10. Keep triage disabled until both positive and negative tailnet access tests pass. The gateway returns suggestions only; it cannot execute commands or change GitHub state.
+
+The gateway does not choose a model automatically and does not call a paid API. It accepts bounded, redacted evidence and returns a validated JSON diagnosis. The controller still needs a separate, reviewed integration step before it sends events to this service.
