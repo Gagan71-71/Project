@@ -137,3 +137,128 @@ same `claim_id` are both rejected.
 - All 215 tests use synthetic engineering fixtures. They validate software behaviour only, not
   scientific accuracy. DOI-held-out real-paper validation and expert adjudication are still
   outstanding.
+
+## Defect fixes 2026-12-13
+
+Fixes for DEFECT-3 to DEFECT-7 from `docs/INDEPENDENT_REVIEW_2026-12-13.md`. All changes are in
+`src/sycophancy_search/causal_structure.py`. The five strict-xfail pins in
+`tests/test_product_strength_cross_feature.py` (12 parametrised cases) now pass normally.
+Regression cases are in `tests/test_causal_structure_defect_fixes.py` (109 cases, each defect covered
+in both directions). Existing reason codes are unchanged; two codes are new (listed below).
+
+### DEFECT-3: null or non-significant mediation was accepted (high)
+
+- **Root cause.** Negation was a fixed phrase list (`did not mediate`, `no significant mediation`,
+  ...). An adverb between negator and verb ("did not *significantly* mediate") or a contraction
+  broke the match. Significance-based null reporting ("the indirect effect was non-significant",
+  "CI included zero", "p = 0.32", "ruled out") was not modelled at all. A null result in a
+  contrastive clause ("..., but this was not statistically significant") fell into the clause
+  that the hedge logic deliberately treats as a caveat.
+- **Fix.**
+  - `_MEDIATION_NEGATION` now accepts one or two significance adverbs and `n't` contractions.
+  - New `_significance_null_for` detects significance-null markers: non-significant,
+    insignificant, not (statistically) significant, did not reach significance, not different
+    from zero, CI included zero/1/the null, ruled out, null finding, and p >= 0.05.
+  - A marker counts only when it is attributed to the mediation language. Attribution means one of:
+    - the nearest preceding effect reference in its clause is a mediation term;
+    - a mediation term directly follows the marker ("ruled out mediation");
+    - the marker sits in an anaphoric contrastive clause ("but this ...") after a clause that
+      carries mediation language.
+  - A marker attached to another effect does not count. "The direct/total/natural direct effect
+    became non-significant" is evidence *for* full mediation. "Reverse causation was ruled out"
+    is about something else.
+  - The result feeds the existing `negated_or_null_mediation` label and reason code
+    `mediation_language_negated_or_null`.
+- **Tests.** 13 null/negated paraphrases are rejected. 11 near-misses still pass, including
+  "significantly mediated", "the direct effect became non-significant ... full mediation",
+  "natural direct effect non-significant", "not fully mediated ... indirect effect significant",
+  and "reverse causation was ruled out, and ... mediated by M".
+
+### DEFECT-4: non-significant interaction was accepted as moderation (medium)
+
+- **Root cause.** This is the same design gap as DEFECT-3. `_MODERATION_NEGATION` covered "no
+  significant interaction" but not a p for interaction >= 0.05, "the interaction was
+  non-significant" in a "but" clause, or an adverb in "did not significantly modify".
+- **Fix.**
+  - The same adverb and contraction handling is added to `_MODERATION_NEGATION`.
+  - The same attributed significance-null check is applied. A non-significant
+    `p for interaction/heterogeneity/effect modification` is itself the moderation test, so it
+    always counts.
+  - Subgroup-scoped nulls ("non-significant in/among men") are not treated as null moderation.
+    A null effect in one subgroup is the usual way effect modification is reported.
+  - Main-effect and overall-association nulls are not treated as null moderation either.
+  - The subject pattern in `_moderator_in_modification` now also accepts "significantly" and
+    "strongly" ("Sex significantly moderated ..."). Previously these were over-rejected as untied.
+- **Tests.** 11 null paraphrases are rejected (including `P-value for interaction = 0.12` and
+  `p for heterogeneity = 0.35`). 10 significant or subgroup near-misses still pass.
+
+### DEFECT-5: mediation statement was not tied to the record's mediator (medium)
+
+- **Root cause.** The gap-7 check only required the mediator label to occur somewhere in the
+  quote. That said nothing about which variable the mediation language described. A short label
+  could also match an incidental mention.
+- **Fix.** New `_mediator_in_mediation` mirrors `_moderator_in_modification`.
+  - Exposure and outcome labels are masked first, and the mediator gets its own role token.
+  - The mediator must then be one of these, in the same clause:
+    - the object of the mediation phrase ("mediated (partly) by / through / via M", "indirect
+      effect ... via M", "mediating role of M", "proportion mediated by M");
+    - or its subject ("M mediated", "M acted as a (partial) mediator").
+  - Object matches containing a negator (`not`, `rather than`, `instead of`, `independent of`,
+    `other than`, ...) or a comma do not count.
+  - A named-but-untied mediator gets the new hard reason `mediation_statement_not_tied_to_mediator`.
+  - The existing `mediation_quote_does_not_name_mediator` is unchanged for quotes that never
+    name the mediator.
+- **Tests.** 11 untied variants are rejected ("mediated by income, not by M", "rather than",
+  "instead of", "independent of M", mediator named in another sentence). 11 tied phrasings still
+  pass. There is also a short-label (`"m"`) case in both directions and a check that the old
+  reason code is kept.
+
+### DEFECT-6: structural quotes were never checked against supplied sources (medium)
+
+- **Root cause.**
+  - The module assumed "already quote-validated" input. `_record_provenance_ok` checks only that
+    a quote, an id and a hash are present.
+  - `analyze_causal_structure` accepted `source_texts` but used it only for edge temporal
+    evidence. It did not even pass `source_texts` to the structural validators.
+- **Fix.**
+  - New `_structural_quote_source_check` reuses the proposition pipeline's exact-quotation
+    check, `causal_propositions.validate_source_span`.
+  - It runs in both `validate_mediation_claim` and `validate_moderation_claim`, and
+    `analyze_causal_structure` now passes `source_texts` through.
+  - When the record's `evidence_id` is present in `source_texts` and the quote is not found
+    exactly (or the source is not a string), the claim gets the new hard reason
+    `structural_quote_not_found_in_source`.
+  - When sources are supplied without that id, the claim gets the new soft reason
+    `structural_quote_unverified` and the status is `*_claim_incomplete`, never supported.
+  - With no `source_texts` at all, behaviour is unchanged: the caller-verified contract.
+- **Tests.**
+  - 9 fabricated or near-miss sources are rejected: absent, empty, case-changed,
+    one-word-changed, truncated, whitespace-changed, non-string, and two moderation sources.
+  - Missing id → unverified/incomplete.
+  - 4 present-quote cases still pass.
+  - The no-sources contract and the direct-validator path are also covered.
+
+### DEFECT-7: design labels without temporal information were classed longitudinal (medium)
+
+- **Root cause.**
+  - The longitudinal pattern matched `follow up` without negation handling, so "no follow-up"
+    counted.
+  - It listed bare `non randomized` / `not randomized`. These say only that allocation was not
+    random; they say nothing about measurement order.
+  - Single-occasion surveys had no class.
+- **Fix (fail closed).**
+  - Negated temporal terms (`no|not|non|without|lack of|absence of ...` + `follow-up`,
+    `longitudinal`, `prospective`, `cohort`, `panel`, `repeated measures`) are removed before
+    matching. "No loss to follow-up" and similar attrition phrasing are explicitly *not*
+    negations.
+  - `non-randomised` counts only with `trial|intervention|controlled|allocation|assignment|experiment`.
+  - `not randomized` counts only next to an allocation context (participants, patients, groups,
+    arms, trial, intervention, treatment, assigned ...). This keeps the existing
+    "participants were not randomized" case. "Observational (not randomized)" and
+    "non-randomised survey" become `unknown`.
+  - `single/one-time/one-off survey|questionnaire|wave|visit|assessment|measurement|interview`
+    is classed `simultaneous_measurement`. Bare "survey" stays `unknown`.
+- **Tests.** 12 temporally empty or negated labels give no temporal support. 11 real designs keep
+  their class: prospective cohort, "no loss to follow-up", non-randomised controlled trial,
+  "patients were not randomized to treatment", case-control without follow-up, RCT,
+  longitudinal panel survey. Two end-to-end direction checks are also included.

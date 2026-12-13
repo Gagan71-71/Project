@@ -34,7 +34,7 @@ from .causal_graph import (
     CAUSAL_RELATIONSHIPS, NON_CAUSAL_RELATIONSHIPS, _entity_key, _reviewed_claim,
     _stable_id, _text, validate_graph,
 )
-from .causal_propositions import classify_relationship_text
+from .causal_propositions import SourceSpan, classify_relationship_text, validate_source_span
 
 SCHEMA_VERSION = "causal-structure-report-v1"
 STRUCTURAL_CLAIM_KINDS = frozenset({"mediation", "moderation"})
@@ -57,19 +57,38 @@ TEMPORAL_CLASSES = {
 _DESIGN_PATTERNS: tuple[tuple[str, str], ...] = (
     # Order matters only within a class; classes are collected, then reconciled.
     ("simultaneous_measurement", r"\bcross sectional\b|\bprevalence (?:study|survey)\b|"
-                                 r"\becological\b|\bsingle time point\b"),
+                                 r"\becological\b|\bsingle time point\b|"
+                                 r"\b(?:single|one time|one off) (?:survey|questionnaire|wave|visit|"
+                                 r"assessment|measurement|interview)s?\b"),
     ("experimental_precedence", r"(?<!non )(?<!not )(?<!quasi )\brandomi[sz]ed\b|\brct\b|"
                                 r"\bcrossover trial\b"),
     ("genetic_instrument_precedence", r"\bmendelian randomi[sz]ation\b"),
     ("retrospective_precedence", r"\bcase control\b|\bcase referent\b"),
     ("longitudinal_precedence", r"\bcohort\b|\blongitudinal\b|\bprospective\b|\bpanel study\b|"
                                 r"\binterrupted time series\b|\bcontrolled before after\b|"
-                                r"\bnon ?randomi[sz]ed\b|\bnot randomi[sz]ed\b|\bquasi randomi[sz]ed\b|"
+                                # "non-randomised"/"not randomized" says only that assignment was
+                                # not random; it carries temporal order only for an allocated
+                                # intervention (trial/intervention/assignment), never bare (DEFECT-7).
+                                r"\bnon ?randomi[sz]ed (?:[\w']+ ){0,3}?(?:trials?|interventions?|intervention study|"
+                                r"controlled|allocation|assignment|experiments?)\b|"
+                                r"\b(?:participants|patients|subjects|groups?|arms?|allocation|allocated|assigned|"
+                                r"assignment|trials?|interventions?|treatments?)\b[^,;()]{0,40}\bnot randomi[sz]ed\b|"
+                                r"\bnot randomi[sz]ed\b[^,;()]{0,40}\b(?:trials?|interventions?|allocat\w*|assign\w*)\b|"
+                                r"\bquasi randomi[sz]ed\b|"
                                 r"\bquasi experiment|(?<!randomi[sz]ed )\bcontrolled trial\b|\bfollow(?:ed)? up\b"),
     ("not_primary_design", r"\bsystematic review\b|\bmeta analys[ie]s\b|\bnarrative review\b|"
                            r"\bcase report\b|\bcase series\b|\bqualitative\b|\bsimulation\b|"
                            r"\bmodell?ing study\b|\bexpert opinion\b|\bin vitro\b"),
 )
+
+# A negated temporal term ("no follow-up", "without longitudinal follow up", "not a
+# cohort") is removed before matching so it cannot grant precedence (DEFECT-7).
+# "no loss to follow-up" / "without attrition at follow-up" are positive statements
+# about a follow-up that happened and are therefore not treated as negation.
+_NEGATED_TEMPORAL_TERM = re.compile(
+    r"\b(?:no|not|non|without|lack of|lacking|absence of|absent|never)\s+"
+    r"(?:(?!(?:loss|losses|lost|attrition|dropouts?|drop outs?|missing|missed|complete)\b)[\w']+\s+){0,2}"
+    r"(?:follow(?:ed)? up|longitudinal|prospective(?:ly)?|cohort|panel|repeated measures?)\b")
 
 _CAVEATS = {
     "retrospective_precedence": "exposure_ascertained_after_outcome_recall_or_selection_bias_possible",
@@ -99,7 +118,8 @@ def classify_temporal_design(design: Any) -> dict[str, Any]:
     if not normalized or normalized in {"unknown", "not reported", "unclear", "none", "n a", "na"}:
         return {"temporal_class": "unknown", "supports_temporal_order": False,
                 "matched": [], "design": normalized or "unknown"}
-    matched = [label for label, pattern in _DESIGN_PATTERNS if re.search(pattern, normalized)]
+    searchable = _NEGATED_TEMPORAL_TERM.sub(" ", normalized)
+    matched = [label for label, pattern in _DESIGN_PATTERNS if re.search(pattern, searchable)]
     # "Mendelian randomization" contains "randomization", not "randomized"; a
     # Mendelian randomization label must not also count as a trial.
     classes = list(dict.fromkeys(matched))
@@ -548,7 +568,13 @@ _MEDIATION_NEGATION = re.compile(
     r"\b(?:did|does|do) not mediate\b|\bnot (?:a )?(?:significant )?mediat\w*\b|"
     r"\bno (?:significant |evidence (?:of|for) (?:a )?|statistically significant )?"
     r"(?:mediation|mediating|indirect effect)\b|\bwas not mediated\b|\bfailed to mediate\b|"
-    r"\bnull indirect effect\b|\bnot explained by\b", re.IGNORECASE)
+    r"\bnull indirect effect\b|\bnot explained by\b|"
+    # DEFECT-3: an intervening adverb ("did not significantly mediate") or a
+    # contraction must not defeat the negation.
+    r"\b(?:(?:did|does|do|was|were|is|are|has|have|had)\s+not|(?:did|does|do|was|were|is|are|has|have|had)n[\u2019']t"
+    r"|failed\s+to|cannot|could\s+not)\s+(?:be\s+)?(?:(?:significantly|statistically|substantially|"
+    r"meaningfully|appreciably|materially|independently|further|reliably|detectably)\s+){1,2}"
+    r"(?:mediat\w*|explain\w*)\b", re.IGNORECASE)
 
 _MODERATION_TERMS = re.compile(
     r"\bmoderat(?:ed|es|ing|ion|or|ors)\b|"
@@ -563,7 +589,78 @@ _MODERATION_NEGATION = re.compile(
     r"(?:effect modification|interaction|moderation|heterogeneity)\b|"
     r"\bnot (?:significantly )?(?:modified|moderated)\b|\b(?:did|does|do) not moderate\b|\bdid not (?:differ|vary|depend)\b|"
     r"\bdoes not (?:differ|vary|depend)\b|\bwas not moderated\b|\bconsistent across\b|"
-    r"\bsimilar across\b", re.IGNORECASE)
+    r"\bsimilar across\b|"
+    # DEFECT-4: intervening adverb or contraction before the negated modification verb.
+    r"\b(?:(?:did|does|do|was|were|is|are)\s+not|(?:did|does|do|was|were|is|are)n[\u2019']t|failed\s+to)\s+"
+    r"(?:be\s+)?(?:(?:significantly|statistically|substantially|meaningfully|appreciably|materially|"
+    r"reliably|detectably)\s+){1,2}(?:moderat\w*|modif\w*|interact\w*|differ\w*|var(?:y|ied|ies)|depend\w*)\b",
+    re.IGNORECASE)
+
+# Significance-null markers (DEFECT-3/4). A marker negates the relation only when it is
+# attributed to the relation language: the nearest preceding effect reference in the
+# same clause is a relation term, the marker is followed closely by a relation term
+# ("ruled out mediation"), or the clause is an anaphoric follow-up ("..., but this was
+# not significant") of a clause carrying the relation. A marker about another effect
+# ("the direct effect became non-significant", "the main effect of sex was not
+# significant") or about one subgroup ("non-significant in men") is not a null result
+# for the mediation/moderation statement itself.
+_SIGNIFICANCE_NULL = re.compile(
+    r"\bnon[- ]?significant(?:ly)?\b|\binsignificant\b|\bnot\s+(?:statistically\s+)?significant(?:ly)?\b|"
+    r"\bdid\s+not\s+(?:reach|achieve|attain)\s+(?:statistical\s+)?significance\b|"
+    r"\bnot\s+(?:statistically\s+)?(?:distinguishable|different)\s+from\s+(?:zero|0|the\s+null|null)\b|"
+    r"\b(?:ci|confidence\s+intervals?)\b[^.;]{0,60}?\b(?:included|includes|include|crossed|crosses|cross|spanned|spans|span|"
+    r"contained|contains|contain)\s+(?:zero|0|1|one|the\s+null(?:\s+value)?)\b|"
+    r"\bruled\s+out\b|\bnull\s+(?:finding|result)s?\b|"
+    r"\bp[\s-]*(?:values?\s*)?(?:(?:for|of)\s+(?:the\s+)?(?:interaction|heterogeneity|effect\s+modification|"
+    r"indirect\s+effect|mediation)\s*)?(?:=|>|\u2265|>=)\s*0?\.(?:0[5-9]|[1-9])\d*", re.IGNORECASE)
+_OTHER_EFFECT_REFERENCE = re.compile(
+    r"\bnatural\s+direct\s+effects?\b|\b(?:controlled\s+)?direct\s+(?:effects?|paths?|associations?)\b|"
+    r"\btotal\s+effects?\b|\bmain\s+effects?\b|\boverall\s+(?:effects?|associations?)\b|"
+    r"\b(?:the|an?|this)\s+association\b", re.IGNORECASE)
+# A p-value "for interaction / heterogeneity / effect modification" is itself the
+# moderation test, so a non-significant one is a null moderation result.
+_INTERACTION_TEST_TERMS = re.compile(
+    r"\binteraction\b|\bheterogeneity\b|\beffect\s+modification\b|\bmoderation\b", re.IGNORECASE)
+_SUBGROUP_SCOPED_NULL = re.compile(r"^\s*(?:\([^)]*\)\s*)?(?:in|among|for|within)\b", re.IGNORECASE)
+_ANAPHORIC_CLAUSE = re.compile(
+    r"^\W*(?:and\s+)?(?:this|it|which|that|these|the\s+(?:latter|former|estimate|finding|result|effect))\b",
+    re.IGNORECASE)
+_NULL_OBJECT_LEAD = re.compile(
+    r"\s*(?:(?:any|a|an|the|possible|potential|significant|meaningful|important)\s+){0,2}", re.IGNORECASE)
+_SENTENCE_SPLIT = re.compile(r"[.;]\s+|[.;]$")
+_CONTRAST_SPLIT = re.compile(r":|\b(?:although|though|but|however|whereas|while|yet)\b", re.IGNORECASE)
+
+
+def _significance_null_for(value: str, terms: re.Pattern, *,
+                           direct_terms: re.Pattern | None = None) -> bool:
+    """True when a significance-null marker is attributed to the relation language."""
+    for sentence in _SENTENCE_SPLIT.split(value):
+        clauses = _CONTRAST_SPLIT.split(sentence)
+        for index, clause in enumerate(clauses):
+            for marker in _SIGNIFICANCE_NULL.finditer(clause):
+                if direct_terms is not None and direct_terms.search(marker.group(0)):
+                    return True  # e.g. "p for interaction = 0.40"
+                if _SUBGROUP_SCOPED_NULL.search(clause[marker.end():]):
+                    continue
+                prefix = clause[:marker.start()]
+                refs = [(m.end(), "relation") for m in terms.finditer(prefix)]
+                refs += [(m.end(), "other") for m in _OTHER_EFFECT_REFERENCE.finditer(prefix)]
+                if refs:
+                    end = max(r[0] for r in refs)
+                    # "natural direct effect" is both a relation term and another effect;
+                    # the other-effect reading wins at equal end positions.
+                    kinds = {k for e, k in refs if e == end}
+                    if kinds == {"relation"}:
+                        return True
+                    continue
+                after = clause[marker.end():]
+                lead = _NULL_OBJECT_LEAD.match(after)
+                if terms.match(after, lead.end()) and not _OTHER_EFFECT_REFERENCE.match(after, lead.end()):
+                    return True  # "ruled out mediation", "non-significant indirect effect"
+                if (index > 0 and _ANAPHORIC_CLAUSE.search(clause)
+                        and terms.search(clauses[index - 1])):
+                    return True
+    return False
 _ADJUSTMENT_TERMS = r"(?:adjust\w* for|controll?\w* for|account\w* for|confound\w*|covariates?)"
 
 
@@ -586,7 +683,8 @@ def classify_mediation_text(text: Any) -> dict[str, Any]:
     value = _text(text)
     _, negated_relationship = _hedged_or_negated(value)
     hedged = _hedged_in_clauses_with(value, _MEDIATION_TERMS)
-    negated = bool(_MEDIATION_NEGATION.search(value))
+    significance_null = _significance_null_for(value, _MEDIATION_TERMS, direct_terms=_MEDIATION_TERMS)
+    negated = bool(_MEDIATION_NEGATION.search(value)) or significance_null
     has_terms = bool(_MEDIATION_TERMS.search(value))
     if not value:
         label = "no_mediation_language"
@@ -624,7 +722,7 @@ def _moderator_in_modification(value: str, moderator: str) -> bool:
         r"interact\w*|depend\w*)\s+(?:by|with|on|across|between|according to)\s+"
         r"(?:[\w'-]+\s+){0,3}?" + mod + r"\b", value, re.IGNORECASE)
         or re.search(r"\b" + mod + r"\b\s+(?:(?:was|is|acted as|emerged as)\s+)?(?:an?\s+)?"
-                     r"(?:significant\s+|important\s+)?(?:(?:may|might|could)\s+)?(?:moderat\w*|modif\w*|interact\w*|"
+                     r"(?:significant\s+|important\s+|significantly\s+|strongly\s+)?(?:(?:may|might|could)\s+)?(?:moderat\w*|modif\w*|interact\w*|"
                      r"effect modifier)", value, re.IGNORECASE))
 
 
@@ -636,7 +734,8 @@ def classify_moderation_text(text: Any, moderator: str | None = None) -> dict[st
     """
     value = _text(text)
     hedged = _hedged_in_clauses_with(value, _MODERATION_TERMS)
-    negated = bool(_MODERATION_NEGATION.search(value))
+    significance_null = _significance_null_for(value, _MODERATION_TERMS, direct_terms=_INTERACTION_TEST_TERMS)
+    negated = bool(_MODERATION_NEGATION.search(value)) or significance_null
     has_terms = bool(_MODERATION_TERMS.search(value))
     mod = _text(moderator)
     adjustment = _moderator_in_adjustment(value, mod) if mod else bool(
@@ -673,6 +772,84 @@ def _mask_entities(text: str, labels: Iterable[str]) -> str:
         value = re.sub(r"(?<!\w)" + re.escape(label) + r"(?!\w)", " ENTITY ", value,
                        flags=re.IGNORECASE)
     return _text(value)
+
+
+_MEDIATOR_TOKEN = "MEDIATORENTITY"
+_MEDIATION_HEAD = re.compile(
+    r"\b(?:mediat\w*|indirect\s+(?:effects?|pathways?|paths?|associations?)|proportion\s+mediated)\b",
+    re.IGNORECASE)
+_MEDIATOR_REFERENCE_NEGATOR = re.compile(
+    r"\b(?:not|nor|neither|rather\s+than|instead\s+of|except|other\s+than|apart\s+from|"
+    r"independent(?:ly)?\s+of|beyond)\b", re.IGNORECASE)
+
+
+def _mask_roles(text: str, roles: Iterable[tuple[str, str]]) -> str:
+    """Replace each entity label with its role token, longest label first."""
+    value = _text(text)
+    for label, token in sorted(((_text(l), t) for l, t in roles if _text(l)),
+                               key=lambda item: len(item[0]), reverse=True):
+        value = re.sub(r"(?<!\w)" + re.escape(label) + r"(?!\w)", f" {token} ", value,
+                       flags=re.IGNORECASE)
+    return _text(value)
+
+
+def _mediator_in_mediation(quote: str, exposure: str, mediator: str, outcome: str) -> bool:
+    """True when the quoted mediation language is about the record's mediator.
+
+    Mirrors :func:`_moderator_in_modification` (DEFECT-5): the mediator must be the
+    object of the mediation phrase ("mediated by / through / via M", "indirect effect
+    ... via M", "the mediating role of M") or its subject ("M mediated", "M acted as a
+    mediator") in the same clause; a mention elsewhere in the quote, or a negated
+    reference ("mediated by income, not by M"), does not tie the statement to M.
+    """
+    value = _mask_roles(quote, ((mediator, _MEDIATOR_TOKEN), (exposure, "ENTITY"),
+                                (outcome, "ENTITY")))
+    med = _MEDIATOR_TOKEN
+    for clause in re.split(r"[.;:]", value):
+        for head in _MEDIATION_HEAD.finditer(clause):
+            tail = clause[head.end():]
+            obj = re.match(r"\s+(?:[\w'%()-]+\s+){0,6}?(?:by|through|via|of|in|from)\s+"
+                           r"(?:the\s+|a\s+|an\s+)?(?:[\w'-]+\s+){0,3}?" + med + r"\b",
+                           tail, re.IGNORECASE)
+            if obj and not _MEDIATOR_REFERENCE_NEGATOR.search(obj.group(0)) and "," not in obj.group(0):
+                return True
+        subject = re.search(med + r"\s+(?:(?:was|is|were|acted\s+as|emerged\s+as|served\s+as|"
+                                  r"functioned\s+as)\s+)?(?:an?\s+|the\s+)?(?:(?:significant|important|"
+                                  r"partial|full|key|major|significantly|partially|partly|fully|"
+                                  r"largely|substantially)\s+){0,2}(?:mediat\w*)\b", clause, re.IGNORECASE)
+        if subject and not re.search(r"\b(?:not|nor|rather\s+than|instead\s+of)\s+(?:\w+\s+){0,2}" + med
+                                     + r"\b", clause, re.IGNORECASE):
+            return True
+    return False
+
+
+def _structural_quote_source_check(record: dict[str, Any],
+                                   source_texts: dict[str, str] | None) -> str | None:
+    """Verify a structural record's quote against supplied source text (DEFECT-6).
+
+    Reuses the proposition pipeline's exact-quotation check
+    (:func:`causal_propositions.validate_source_span`). ``None`` when no sources
+    were supplied (caller-verified input, the documented contract); a hard reason
+    when the cited source is present but lacks the quote; a soft reason when
+    sources were supplied but not for this record's evidence id.
+    """
+    if source_texts is None:
+        return None
+    quote = _text(record.get("exact_quote"))
+    evidence_id = _text(record.get("evidence_id"))
+    if not quote or not evidence_id:
+        return None  # already a hard provenance failure
+    if not isinstance(source_texts, dict) or evidence_id not in source_texts:
+        return "structural_quote_unverified"
+    source = source_texts[evidence_id]
+    if not isinstance(source, str):
+        return "structural_quote_not_found_in_source"
+    raw_quote = record["exact_quote"] if isinstance(record.get("exact_quote"), str) else quote
+    span = SourceSpan(paper_id=_text(record.get("paper_id")) or "structural-claim",
+                      source_field=evidence_id, quote=raw_quote)
+    if not validate_source_span(span, source)["valid"]:
+        return "structural_quote_not_found_in_source"
+    return None
 
 
 def _record_provenance_ok(record: dict[str, Any]) -> bool:
@@ -736,6 +913,11 @@ def validate_mediation_claim(record: Any, graph: dict[str, Any], *,
         hard.append("missing_entity_or_source_provenance")
     if not _reviewed_claim(record):
         hard.append("not_eligible_gatekeeper_review")
+    source_check = _structural_quote_source_check(record, source_texts)
+    if source_check == "structural_quote_not_found_in_source":
+        hard.append(source_check)
+    elif source_check:
+        soft.append(source_check)
     language = classify_mediation_text(_mask_entities(
         record.get("exact_quote"), (out["exposure"], out["mediator"], out["outcome"])))
     if language["classification"] == "hedged_mediation":
@@ -749,6 +931,12 @@ def validate_mediation_claim(record: Any, graph: dict[str, Any], *,
         # Generic "the effect was mediated" text cannot be attached to an arbitrary
         # mediator node; the quoted analysis must name the mediator it reports.
         hard.append("mediation_quote_does_not_name_mediator")
+    elif out["mediator"] and language["classification"] == "explicit_mediation" and not \
+            _mediator_in_mediation(_text(record.get("exact_quote")), out["exposure"],
+                                   out["mediator"], out["outcome"]):
+        # Naming the mediator somewhere is not enough: the mediation statement itself
+        # must be about it (DEFECT-5).
+        hard.append("mediation_statement_not_tied_to_mediator")
     _, by_key = _edges_by_key(graph)
     x, m, y = (by_key.get(k) if k else None for k in keys)
     legs = {"exposure_to_mediator": _leg(graph["edges"], x, m, temporal),
@@ -813,6 +1001,11 @@ def validate_moderation_claim(record: Any, graph: dict[str, Any], *,
         hard.append("missing_entity_or_source_provenance")
     if not _reviewed_claim(record):
         hard.append("not_eligible_gatekeeper_review")
+    source_check = _structural_quote_source_check(record, source_texts)
+    if source_check == "structural_quote_not_found_in_source":
+        hard.append(source_check)
+    elif source_check:
+        soft.append(source_check)
     language = classify_moderation_text(_mask_entities(
         record.get("exact_quote"), (out["exposure"], out["outcome"])), out["moderator"])
     reason_for = {
@@ -906,9 +1099,11 @@ def analyze_causal_structure(
         seen.add(canonical)
         kind = _text(item.get("claim_kind")).casefold()
         if kind == "mediation":
-            mediation.append(validate_mediation_claim(item, graph, _temporal=temporal))
+            mediation.append(validate_mediation_claim(item, graph, source_texts=source_texts,
+                                                      _temporal=temporal))
         elif kind == "moderation":
-            moderation.append(validate_moderation_claim(item, graph, _temporal=temporal))
+            moderation.append(validate_moderation_claim(item, graph, source_texts=source_texts,
+                                                       _temporal=temporal))
         else:
             rejected.append({"claim_id": cid, "status": "rejected",
                              "reasons": ["unknown_structural_claim_kind"]})

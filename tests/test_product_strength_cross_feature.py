@@ -982,8 +982,6 @@ def test_defect2_secret_in_model_error_reaches_saved_run(monkeypatch, tmp_path, 
     assert "SECRETVAL" not in (tmp_path / "run.json").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-3: null/negated mediation with an adverb or significance wording "
-                                       "is accepted as supported (causal_structure.py:547-551)")
 @pytest.mark.parametrize("quote", [
     "Mediator m did not significantly mediate the effect of exposure x on outcome y.",
     "The indirect effect of exposure x on outcome y via mediator m was non-significant.",
@@ -994,8 +992,6 @@ def test_defect3_null_mediation_is_supported(quote):
     assert cs.validate_mediation_claim(_med(quote), CHAIN())["status"] == "rejected"
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-4: a non-significant interaction is accepted as supported "
-                                       "moderation (causal_structure.py:561-566)")
 @pytest.mark.parametrize("quote", [
     "The effect of exposure x on outcome y was modified by sex (p for interaction = 0.40, not significant).",
     "Sex moderated the effect of exposure x on outcome y, but the interaction was non-significant (p = 0.4).",
@@ -1004,8 +1000,6 @@ def test_defect4_null_moderation_is_supported(quote):
     assert cs.validate_moderation_claim(_mod(quote), CHAIN())["status"] == "rejected"
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-5: mediation language about another variable passes once the "
-                                       "mediator is merely named elsewhere in the quote (causal_structure.py:747-751)")
 @pytest.mark.parametrize("quote", [
     "Exposure x increased mediator m. The effect of exposure x on outcome y was mediated by sleep quality.",
     "Mediator m was measured. The effect of exposure x on outcome y was mediated by income, not by mediator m.",
@@ -1014,8 +1008,6 @@ def test_defect5_mediation_statement_not_tied_to_mediator(quote):
     assert cs.validate_mediation_claim(_med(quote), CHAIN())["status"] == "rejected"
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-6: structural-claim quotes are never checked against the "
-                                       "source_texts supplied to analyze_causal_structure (causal_structure.py:678-681,735-736)")
 def test_defect6_fabricated_mediation_quote_passes_with_sources_supplied():
     rec = _med("The effect of exposure x on outcome y was mediated by mediator m.", evidence_id="ev-src")
     report = cs.analyze_causal_structure(CHAIN(), structural_claims=[rec],
@@ -1023,8 +1015,6 @@ def test_defect6_fabricated_mediation_quote_passes_with_sources_supplied():
     assert report["mediation_claims"][0]["status"] != "mediation_supported_at_claim_level"
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT-7: design labels with negated or design-free 'non-randomised' / "
-                                       "'no follow-up' wording are classed longitudinal (causal_structure.py:65-68)")
 @pytest.mark.parametrize("design", ["single survey, no follow-up", "non-randomised survey",
                                     "observational (not randomized)"])
 def test_defect7_design_without_temporal_information_supports_direction(design):
