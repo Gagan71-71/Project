@@ -7,7 +7,9 @@ Rules (precision over recall; homonyms must not merge):
 2. Without ORCID, two mentions on *different* works are linked only when
    (a) the normalized family name and the full first given name agree (initials
    alone never link), (b) middle initials, where both are present, agree,
-   (c) they share at least one co-author by full-name key, and (d) their
+   (c) they share two co-authors by full-name key, or one co-author plus a
+   normalized affiliation (a single shared co-author *name* is weak evidence
+   because that name is itself undisambiguated), and (d) their
    affiliations do not contradict each other (both present and disjoint blocks
    the link). Shared affiliation alone is NOT sufficient (large institutions
    contain homonyms).
@@ -26,17 +28,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from typing import Any
 
 from .identity import _UnionFind, resolve_identities, split_person_name, _norm_name_text
 
 SCHEMA_VERSION = "coauthor_network/1.0"
-_ORCID_RX = re.compile(r"(\d{4})-?(\d{4})-?(\d{4})-?(\d{3}[\dX])$", re.I)
+_ORCID_RX = re.compile(r"([0-9]{4})-?([0-9]{4})-?([0-9]{4})-?([0-9]{3}[0-9X])$", re.I)
 
 
 def normalize_orcid(value: Any) -> str:
     """Return ``0000-0000-0000-000X`` form if the checksum is valid, else ""."""
-    text = str(value or "").strip().upper()
+    # NFKC folds full-width digits/letters to ASCII before the ASCII-only check.
+    text = unicodedata.normalize("NFKC", str(value or "")).strip().upper()
     text = text.removeprefix("HTTPS://ORCID.ORG/").removeprefix("HTTP://ORCID.ORG/").removeprefix("ORCID:").strip()
     m = _ORCID_RX.fullmatch(text)
     if not m:
@@ -191,7 +195,9 @@ def disambiguate_authors(records: list[dict[str, Any]]) -> dict[str, Any]:
         if a["affiliations"] and b["affiliations"] and not (a["affiliations"] & b["affiliations"]):
             return False
         shared = (work_names.get(a["work"], set()) & work_names.get(b["work"], set())) - {ka["key"]}
-        return bool(shared)
+        # Co-author names are themselves undisambiguated, so one shared name is
+        # weak evidence: require two shared co-authors, or one plus a shared affiliation.
+        return len(shared) >= 2 or (len(shared) >= 1 and bool(a["affiliations"] & b["affiliations"]))
 
     by_name: dict[str, list[int]] = {}
     for i, m in enumerate(mentions):
@@ -199,17 +205,26 @@ def disambiguate_authors(records: list[dict[str, Any]]) -> dict[str, Any]:
             by_name.setdefault(m["name_key"]["key"], []).append(i)
     ambiguous: set[int] = set()
     rule_links: list[tuple[int, int]] = []
-    for idxs in by_name.values():
+    for name, idxs in by_name.items():
+        # Candidate pairs must share at least one co-author name: index by it
+        # instead of comparing every same-name pair (avoids O(n^2) on common names).
+        bucket: dict[str, list[int]] = {}
+        for x in idxs:
+            for co in work_names.get(mentions[x]["work"], set()) - {name}:
+                bucket.setdefault(co, []).append(x)
+        candidates: dict[int, set[int]] = {}
+        for members in bucket.values():
+            for x in members:
+                candidates.setdefault(x, set()).update(members)
         for x in idxs:
             if mentions[x]["orcid"]:
                 continue
-            orcid_targets = {mentions[y]["orcid"] for y in idxs if mentions[y]["orcid"] and compatible(mentions[x], mentions[y])}
+            cands = sorted(y for y in candidates.get(x, ()) if y != x and compatible(mentions[x], mentions[y]))
+            orcid_targets = {mentions[y]["orcid"] for y in cands if mentions[y]["orcid"]}
             if len(orcid_targets) > 1:
                 ambiguous.add(x)
                 continue
-            for y in idxs:
-                if y != x and compatible(mentions[x], mentions[y]):
-                    rule_links.append((x, y))
+            rule_links.extend((x, y) for y in cands)
     for x, y in rule_links:
         if x not in ambiguous and y not in ambiguous:
             uf.union(x, y)

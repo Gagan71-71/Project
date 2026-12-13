@@ -43,7 +43,7 @@ _DOI_PREFIXES = (
     "https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/",
     "https://www.doi.org/", "http://www.doi.org/", "doi.org/", "dx.doi.org/", "doi:", "doi ",
 )
-_DOI_RX = re.compile(r"^10\.\d+(?:\.\d+)*/\S+$")
+_DOI_RX = re.compile(r"^10\.[0-9]+(?:\.[0-9]+)*/\S+$")
 _S2_RX = re.compile(r"^[0-9a-f]{40}$")
 _ARXIV_RX = re.compile(r"^(?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7})$")
 _TAG_RX = re.compile(r"<[^>]{0,200}>")

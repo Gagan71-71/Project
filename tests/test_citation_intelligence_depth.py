@@ -699,15 +699,17 @@ def test_authors_mention_without_evidence_stays_singleton():
 
 
 def test_authors_cross_provider_duplicate_work_not_double_counted():
+    # W1 is reported by OpenAlex and Crossref; the pair must count it once.
     net = build_coauthor_network(coauthor_corpus())
-    pair = [e for e in net["edges"] if "orcid:" + ORCID_A in (e["author_a"], e["author_b"])]
-    assert pair and max(p["shared_works"] for p in pair) == 2  # W1 (two providers) + W3
+    pair = [e for e in net["edges"] if "orcid:" + ORCID_A in (e["author_a"], e["author_b"])
+            and "openalex:W1" in e["works"]]
+    assert len(pair) == 1 and pair[0]["works"] == ["openalex:W1"] and pair[0]["shared_works"] == 1
 
 
 def test_authors_mention_linking_to_two_orcids_is_ambiguous():
-    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A), au("Ana Silva")]),
-            rec(openalex_id="W2", authorships=[au("Lin Chen", ORCID_B), au("Ana Silva")]),
-            rec(openalex_id="W3", authorships=[au("Lin Chen"), au("Ana Silva")])]
+    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A, "Inst Z"), au("Ana Silva")]),
+            rec(openalex_id="W2", authorships=[au("Lin Chen", ORCID_B, "Inst Z"), au("Ana Silva")]),
+            rec(openalex_id="W3", authorships=[au("Lin Chen", aff="Inst Z"), au("Ana Silva")])]
     d = disambiguate_authors(rows)
     e = ents(d)
     assert e["orcid:" + ORCID_A]["works"] == ["openalex:W1"] and e["orcid:" + ORCID_B]["works"] == ["openalex:W2"]
@@ -717,10 +719,10 @@ def test_authors_mention_linking_to_two_orcids_is_ambiguous():
 def test_authors_mention_evidenced_for_two_orcids_stays_separate():
     # W2's Lin Chen shares a co-author with both ORCID holders -> ambiguous singleton.
     # W3's Lin Chen shares a co-author only with the ORCID_B holder -> linked to B by rule.
-    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A), au("Ana Silva")]),
-            rec(openalex_id="W2", authorships=[au("Lin Chen"), au("Ana Silva"), au("Bo Yu")]),
-            rec(openalex_id="W3", authorships=[au("Lin Chen"), au("Bo Yu")]),
-            rec(openalex_id="W4", authorships=[au("Lin Chen", ORCID_B), au("Bo Yu")])]
+    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A, "Inst Z"), au("Ana Silva")]),
+            rec(openalex_id="W2", authorships=[au("Lin Chen", aff="Inst Z"), au("Ana Silva"), au("Bo Yu")]),
+            rec(openalex_id="W3", authorships=[au("Lin Chen", aff="Inst Z"), au("Bo Yu")]),
+            rec(openalex_id="W4", authorships=[au("Lin Chen", ORCID_B, "Inst Z"), au("Bo Yu")])]
     d = disambiguate_authors(rows)
     e = ents(d)
     assert e["orcid:" + ORCID_A]["works"] == ["openalex:W1"]
@@ -732,10 +734,10 @@ def test_authors_mention_evidenced_for_two_orcids_stays_separate():
 def test_authors_chain_bridging_two_orcids_fails_closed():
     # Each non-ORCID mention has a single ORCID candidate, but the chain W2-W3
     # would bridge ORCID_A and ORCID_B into one component: must split back.
-    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A), au("Ana Silva")]),
-            rec(openalex_id="W2", authorships=[au("Lin Chen"), au("Ana Silva"), au("Cy Dee")]),
-            rec(openalex_id="W3", authorships=[au("Lin Chen"), au("Cy Dee"), au("Bo Yu")]),
-            rec(openalex_id="W4", authorships=[au("Lin Chen", ORCID_B), au("Bo Yu")])]
+    rows = [rec(openalex_id="W1", authorships=[au("Lin Chen", ORCID_A, "Inst Z"), au("Ana Silva")]),
+            rec(openalex_id="W2", authorships=[au("Lin Chen", aff="Inst Z"), au("Ana Silva"), au("Cy Dee")]),
+            rec(openalex_id="W3", authorships=[au("Lin Chen", aff="Inst Z"), au("Cy Dee"), au("Bo Yu")]),
+            rec(openalex_id="W4", authorships=[au("Lin Chen", ORCID_B, "Inst Z"), au("Bo Yu")])]
     d = disambiguate_authors(rows)
     e = ents(d)
     assert e["orcid:" + ORCID_A]["works"] == ["openalex:W1"] and e["orcid:" + ORCID_B]["works"] == ["openalex:W4"]
@@ -781,8 +783,8 @@ def test_authors_invalid_orcid_ignored_and_counted():
 
 
 def test_authors_accent_and_comma_forms_link_with_evidence():
-    rows = [rec(openalex_id="W1", authorships=[au("José Núñez"), au("Ana Silva")]),
-            rec(openalex_id="W2", authors="Nunez, Jose; Silva, Ana")]
+    rows = [rec(openalex_id="W1", authorships=[au("José Núñez", aff="Inst A"), au("Ana Silva")]),
+            rec(openalex_id="W2", authorships=[au("Nunez, Jose", aff="Inst A"), au("Silva, Ana")])]
     assert sum(1 for e in disambiguate_authors(rows)["entities"] if "N" in e["display_name"]) == 1
 
 
@@ -901,3 +903,48 @@ def test_regression_metadata_merged_citing_work_caps_edge_confidence():
 def test_regression_explicit_empty_reference_list_is_not_coverage():
     r = reconcile_citation_edges([rec(openalex_id="W1", referenced_works=[])])
     assert r["coverage"]["nodes_with_any_reference_list"] == 0
+
+
+@pytest.mark.parametrize("raw,expected", [("10.５５５５/abc", ""), ("１０.5555/abc", ""), ("10.5555/ab c", "")])
+def test_regression_doi_prefix_must_be_ascii_digits(raw, expected):
+    assert normalize_doi(raw) == expected
+
+
+def test_regression_fullwidth_orcid_normalized_to_ascii():
+    assert normalize_orcid("０000-0002-1825-0097") == ORCID_A
+
+
+def test_regression_homonym_pair_sharing_only_a_homonym_coauthor_not_merged():
+    # Two unrelated "Wei Wang"s, each with an unrelated "Ana Silva" co-author:
+    # a single shared co-author *name* is not evidence of the same person.
+    rows = [rec(openalex_id="W1", authorships=[au("Wei Wang"), au("Ana Silva")]),
+            rec(openalex_id="W2", authorships=[au("Wei Wang"), au("Ana Silva")])]
+    d = disambiguate_authors(rows)
+    assert len(d["entities"]) == 4
+
+
+def test_regression_two_shared_coauthors_link_without_affiliation():
+    rows = [rec(openalex_id="W1", authorships=[au("Wei Wang"), au("Ana Silva"), au("Tom Ross")]),
+            rec(openalex_id="W2", authorships=[au("Wei Wang"), au("Ana Silva"), au("Tom Ross")])]
+    d = disambiguate_authors(rows)
+    assert len(d["entities"]) == 3 and all(e["basis"] == "name_coauthor_rule" for e in d["entities"])
+
+
+def test_regression_conflict_singleton_references_resolve_precisely():
+    rows = [rec(doi="10.5555/x", openalex_id="W1"), rec(doi="10.5555/x", openalex_id="W2"),
+            rec(openalex_id="W9", referenced_works=["W1", "W2", "10.5555/x"])]
+    r = reconcile_citation_edges(rows)
+    assert len({e["target"] for e in r["edges"]}) == 2
+    assert [a["reason"] for a in r["ambiguous_references"]] == ["identifiers_point_to_multiple_works"]
+
+
+def test_boundary_large_inputs_complete_quickly():
+    import time
+    rows = [rec(openalex_id=f"W{i}", title=f"Shared synthetic title number {i % 400}", year=2000 + i % 3,
+                authors="Ann Lee", referenced_works=[f"W{(i * 7) % 2000}"]) for i in range(2000)]
+    auth = [rec(openalex_id=f"W{i}", authorships=[au("Wei Wang"), au(f"Co Author{i % 40}"), au(f"Co Other{i % 40}")])
+            for i in range(3000)]
+    t = time.perf_counter()
+    assert reconcile_citation_edges(rows)["coverage"]["accounting_balanced"]
+    assert disambiguate_authors(auth)["coverage"]["mentions_after_within_work_collapse"] == 9000
+    assert time.perf_counter() - t < 20
