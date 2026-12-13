@@ -46,10 +46,12 @@
       "base": "feature/evidence-integrity-appraisal-v1-2026-12-11",
       "draft": true,
       "role": "application_baseline_scientific_adjudication",
-      "status": "integrated_into_hotfix_pending_validation",
+      "status": "integrated_into_hotfix_application_gate_passed",
       "include": true,
-      "integration_commit": "d764bae1a94ef18b065f766ba83565efec742d12",
-      "integration_pr": 97
+      "integration_commit": "c40b17a4172d93a8602c218b1faadc8a9f8c770f",
+      "integration_pr": 97,
+      "integration_tree": "9f3910f64105aa7221cd779384201156561a5d99",
+      "source_integration_commit": "d764bae1a94ef18b065f766ba83565efec742d12"
     },
     {
       "pr": 85,
@@ -248,13 +250,13 @@
     "PR #11 consolidated application foundation",
     "PR #86 selected application baseline"
   ],
-  "integration_status": "partial_integration_pending_full_validation",
+  "integration_status": "partial_integration",
   "validation_status": "not_started",
   "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation",
   "notes": [
-    "PR #94 integrated the previously validated consolidated application foundation.",
-    "PR #97 integrates the selected PR #86 application baseline with a two-parent merge commit; exact source SHA is the second parent.",
-    "Conflict policy: selected application tree is canonical for common application/shared CI files; hotfix-only default-branch responder/repair workflows, hosted ratification validation workflow and release artifacts are preserved.",
-    "This is a provisional ratification candidate. No full release validation or scientific ratification has occurred."
+    "PR #94 and PR #97 are merged into this hotfix branch; PR #86 exact source SHA is retained in the merge ancestry.",
+    "The final PR #97 merge commit tree is identical to the tested PR head tree.",
+    "Hosted application gate passed on tree 9f3910f64105aa7221cd779384201156561a5d99 in Actions run 49079540495.",
+    "The candidate is not fully ratified: remaining feature inventory, real-provider/egress validation, scientific adjudication, final full release validation and branch protection remain outstanding."
   ]
 }
