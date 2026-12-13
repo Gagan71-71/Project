@@ -105,6 +105,11 @@ _ALIASES: dict[str, dict[str, str]] = {
         "Côte d'Ivoire": ("cote d'ivoire", "ivory coast", "ci"),
         "Türkiye": ("turkey", "turkiye", "tr"),
         "South Korea": ("republic of korea", "korea, republic of", "korea (south)", "kr"),
+        # DEFECT-8: ISO 3166-1 codes that collide with generic missing tokens. In the
+        # geography dimension the country code wins ("NA" is Namibia, "NR" is Nauru);
+        # callers mark missing geography with "N/A", "n.a.", "not reported", "unknown", ...
+        "Namibia": ("na", "nam"),
+        "Nauru": ("nr", "nru"),
         "multinational": ("multi-country", "multicountry", "international", "global", "worldwide"),
     }),
     "language": _alias_table({
@@ -112,6 +117,12 @@ _ALIASES: dict[str, dict[str, str]] = {
         "Chinese": ("zh", "zho", "chi", "中文"), "German": ("de", "deu", "ger", "deutsch"),
         "French": ("fr", "fra", "fre", "français"), "Portuguese": ("pt", "por", "português"),
         "Japanese": ("ja", "jpn", "日本語"),
+        # DEFECT-8 audit: ISO 639 "no"/"nb"/"nn"/"nor"/"nob"/"nno" are Norwegian (not a missing or
+        # negating token). ISO 639-1 "na" (Nauruan) is deliberately NOT aliased: in a
+        # language column bare NA overwhelmingly means "not available"; see
+        # MISSING_TOKEN_DECISIONS.
+        "Norwegian": ("no", "nb", "nn", "nor", "nob", "nno", "norsk", "norwegian bokmal", "norwegian nynorsk",
+                      "bokmal", "nynorsk"),
     }),
     "sex_gender_reporting": _alias_table({
         "sex and gender reported": ("both", "sex and gender", "sex & gender", "sex+gender"),
@@ -143,6 +154,86 @@ _ALIASES: dict[str, dict[str, str]] = {
     }),
 }
 
+# DEFECT-8: generic missing tokens are dimension-aware. A dimension's alias table is
+# consulted before _MISSING_TOKENS, so an alias that equals a missing token is a
+# deliberate override. Every such collision is listed here (and pinned by a test);
+# tokens not listed stay "not reported" in every dimension.
+MISSING_TOKEN_DECISIONS: dict[str, dict[str, str]] = {
+    "geography": {
+        "na": "Namibia (ISO 3166-1 alpha-2 NA): a country code wins over the generic missing token",
+        "nr": "Nauru (ISO 3166-1 alpha-2 NR): a country code wins over the generic missing token",
+    },
+    "finding_direction": {
+        "null": "a null finding is a substantive result, not missing metadata",
+    },
+}
+# Collisions considered and deliberately left as missing (documented, not aliased):
+#   language "na" (ISO 639-1 Nauruan) - bare NA in a language column means "not available";
+#   "none"/"nil"/"nan" in every dimension - serialisations of Python None / pandas NaN;
+#   finding_direction "none" - ambiguous between "no effect" and a serialised None, so it
+#   is not guessed to be a null finding.
+
+# --------------------------------------------------------------------------- finding direction
+# DEFECT-9: finding-direction wording beyond the alias table is normalised by explicit,
+# anchored phrase patterns (whole value, after folding and punctuation removal). Order
+# matters: negated forms ("no positive effect", "not significant") are tested first so a
+# positive or negative word inside a negation is never read at face value. Wording that
+# matches no pattern keeps its own (unclassified) category; wording that names an effect
+# without a direction ("significant", "an association was found", "trend") is the
+# explicit category "ambiguous". Neither is ever counted as positive.
+FINDING_DIRECTION_CANONICAL = ("positive", "negative", "null", "mixed")
+AMBIGUOUS_DIRECTION = "ambiguous"
+_FD_NOUN = (r"(?:associations?|effects?|differences?|relationships?|correlations?|changes?|impacts?|"
+            r"benefits?|improvements?|links?|harms?|outcomes?|results?|findings?|evidence|signals?|"
+            r"interactions?)")
+_FD_RESULT = r"(?:results?|findings?|outcomes?|effects?|associations?|correlations?|relationships?|studies|study|trials?|evidence)"
+_FD_FOUND = r"(?: (?:was |were )?(?:found|observed|detected|shown|demonstrated|reported|seen))?"
+_FD_SIG = r"(?:non ?|not |in)(?:statistically )?significant"
+_FD_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("null", rf"null(?: {_FD_RESULT})?"),
+    ("null", rf"(?:statistically )?{_FD_SIG}(?: {_FD_NOUN})?"),
+    ("null", rf"{_FD_NOUN} (?:was |were |is |are )?(?:not |non ?)(?:statistically )?significant"),
+    ("null", rf"(?:no|none|lack of|absence of|without(?: an?)?|did not find(?: an?)?|found no) "
+             rf"(?:(?:statistically |clinically )?(?:significant|clear|meaningful|detectable|observable|"
+             rf"discernible|consistent|reliable|positive|negative|adverse|beneficial|harmful|protective) )*"
+             rf"(?:evidence (?:of|for) (?:an? )?(?:(?:significant|positive|negative|adverse|beneficial) )?)?"
+             rf"{_FD_NOUN}{_FD_FOUND}"),
+    ("null", r"(?:did not|does not|do not|failed to|fails to) (?:differ|change|improve|reach (?:statistical )?"
+             r"significance|show (?:an? )?(?:(?:significant|clear) )?(?:effect|difference|association|benefit|improvement))"),
+    ("null", r"not (?:associated|correlated|related|different|effective)|unrelated|no relation(?:ship)?"),
+    ("negative", rf"negative(?: {_FD_RESULT})?"),
+    ("negative", rf"(?:significant(?:ly)? )?(?:negative|inverse|adverse|detrimental|harmful|deleterious)"
+                 rf"(?: {_FD_RESULT})?"),
+    ("negative", r"opposite(?: direction)?|reversed?(?: direction| effect)?|hypothesis (?:rejected|refuted|contradicted)"),
+    ("positive", rf"(?:significant(?:ly)? )?(?:positive|beneficial)(?: {_FD_RESULT})?"),
+    ("positive", r"(?:hypothesis |prediction )?(?:supported|confirmed)|significant improvements?|"
+                 r"significantly improved"),
+    ("mixed", rf"(?:mixed|conflicting|contradictory|inconsistent|equivocal|heterogeneous)(?: {_FD_RESULT})?|"
+              r"inconclusive|partial(?:ly)? support(?:ed)?|partly supported"),
+    (AMBIGUOUS_DIRECTION, rf"(?:statistically )?significant(?: {_FD_NOUN})?{_FD_FOUND}|"
+                          rf"(?:an? |some )?(?:{_FD_NOUN}){_FD_FOUND}|"
+                          r"(?:marginal(?:ly)?|borderline)(?: (?:statistically )?significan(?:t|ce))?(?: \w+)?|"
+                          r"(?:a )?trend(?: towards?(?: significance)?)?|non ?inferior(?:ity)?(?: \w+)?|"
+                          r"equivalen(?:t|ce)(?: \w+)?|not applicable"),
+)
+_FD_COMPILED = tuple((label, re.compile(pattern)) for label, pattern in _FD_PATTERNS)
+
+
+def classify_finding_direction_phrase(text: str) -> str | None:
+    """Canonical direction for free-text wording, ``"ambiguous"``, or ``None`` if unrecognised."""
+    if not isinstance(text, str):
+        return None
+    folded = _fold(text)
+    alias = _ALIASES["finding_direction"].get(folded)
+    if alias is not None:
+        return alias
+    words = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", folded.replace("-", " "))).strip()
+    for label, pattern in _FD_COMPILED:
+        if pattern.fullmatch(words):
+            return label
+    return None
+
+
 LIMITATIONS = [
     "Results depend on metadata actually supplied; missing demographics cannot be inferred.",
     "Group proportions do not establish representativeness without a target-population denominator.",
@@ -150,6 +241,12 @@ LIMITATIONS = [
     "No automatic reweighting or sensitive-attribute inference is performed.",
     "Flags are descriptive screening signals with Wilson intervals, not hypothesis tests of bias.",
     "Concentration thresholds are borrowed heuristics (antitrust HHI); they are not field-specific norms.",
+    "In the geography dimension the bare codes NA and NR are read as Namibia and Nauru (ISO 3166-1), "
+    "not as missing; mark missing geography as 'N/A', 'not reported' or 'unknown'.",
+    "Finding directions are recognised from a fixed phrase list; other wording is reported as an "
+    "unclassified category and blocks the 'no null or negative findings' signal rather than counting as positive.",
+    "Duplicate identity is systematic_review.deduplicate_records (DOI / title+year auto-merges only); "
+    "pairs it flags for human review are reported, never collapsed.",
 ]
 
 
@@ -271,6 +368,8 @@ def normalize_category(dimension: str, value: Any, *, year_bin_width: int = 5) -
     display = re.sub(r"\s+", " ", _strip_format_chars(unicodedata.normalize("NFKC", value))).strip()
     key = _fold(display)
     canonical = _ALIASES.get(dimension, {}).get(key)
+    if canonical is None and dimension == "finding_direction":
+        canonical = classify_finding_direction_phrase(display)
     if canonical is not None:
         return ("reported", _fold(canonical), canonical)
     return ("reported", key, display)
@@ -336,48 +435,107 @@ def classify_record(record: Mapping[str, Any], dimension: str, *, year_bin_width
 
 
 # --------------------------------------------------------------------------- duplicates
-def _identity(record: Any) -> str | None:
-    if not isinstance(record, Mapping):
-        return None
-    doi = record.get("doi")
-    if isinstance(doi, str) and doi.strip():
-        d = doi.strip().lower()
-        d = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:)", "", d)
-        return "doi:" + d
+# DEFECT-10: one source of truth for record identity. The audit no longer has its own DOI
+# or title rules; it runs systematic_review.deduplicate_records (DOI normalisation incl.
+# %2F decoding and trailing punctuation, title+year auto-merge, DOI-less twins) and
+# collapses exactly the clusters SR auto-merges. Pairs SR flags for a human decision
+# (e.g. same title, different year) are reported as uncertain, never collapsed.
+# One deliberate extension, outside SR's scope: records with neither a DOI nor a title are
+# "unidentified" to SR (only byte-identical rows merge); for those alone the audit also
+# merges an exact supplied ``record_id``/``id``. SR never compares such records on
+# bibliographic identity, so this cannot contradict any SR merge or uncertain pair.
+_DEDUP_METHOD = "systematic_review.deduplicate_records (+ exact record_id/id for records with no DOI and no title)"
+
+
+def _json_safe(value: Any) -> Any:
+    """JSON-safe copy for SR's identity hash: NaN/inf -> None, sets sorted, objects -> repr."""
+    value = _unwrap_scalar(value)
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, Mapping):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted((_json_safe(v) for v in value), key=repr)
+    return repr(value)
+
+
+def _supplied_id(record: Mapping[str, Any]) -> str | None:
     for field in ("record_id", "id"):
         rid = record.get(field)
         if isinstance(rid, (str, int)) and not isinstance(rid, bool) and str(rid).strip():
-            return f"id:{str(rid).strip()}"
-    title = record.get("title")
-    if isinstance(title, str) and title.strip():
-        return "title:" + _fold(re.sub(r"[^\w\s]", " ", title))
+            return str(rid).strip()
     return None
 
 
-def find_duplicates(records: list[Any]) -> dict[str, Any]:
-    groups: dict[str, list[int]] = defaultdict(list)
-    for i, row in enumerate(records):
-        ident = _identity(row)
-        if ident is not None:
-            groups[ident].append(i)
-    dup = {k: v for k, v in groups.items() if len(v) > 1}
+def _dedup_units(records: list[Any]) -> dict[str, Any]:
+    """Unit key per input index (``None`` = not a mapping, never merged) plus SR's verdicts."""
+    from .systematic_review import deduplicate_records
+
+    positions = [i for i, r in enumerate(records) if isinstance(r, Mapping)]
+    proxies = [_json_safe(records[i]) for i in positions]
+    sr = deduplicate_records(proxies)
+    keys: list[str | None] = [None] * len(records)
+    parent: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for row in sr["dedup_log"]:
+        pos = row["input_index"]
+        keys[positions[pos]] = row["record_id"]
+        find(row["record_id"])
+        if row["normalized_doi"] is None and row["normalized_title"] is None:
+            rid = _supplied_id(proxies[pos])
+            if rid is not None:
+                a, b = find(row["record_id"]), find("id:" + rid)
+                if a != b:
+                    lo, hi = sorted((a, b))
+                    parent[hi] = lo
+    # Representative = smallest key in the component (order independent).
+    keys = [None if k is None else find(k) for k in keys]
+    members: dict[str, list[int]] = defaultdict(list)
+    for i, k in enumerate(keys):
+        if k is not None:
+            members[k].append(i)
+    by_sr_id: dict[str, list[int]] = defaultdict(list)
+    for row in sr["dedup_log"]:
+        by_sr_id[row["record_id"]].append(positions[row["input_index"]])
+    uncertain = []
+    for pair in sr["uncertain_duplicates"]:
+        a, b = (sorted(by_sr_id[rid]) for rid in pair["record_ids"])
+        if keys[a[0]] == keys[b[0]]:
+            continue
+        uncertain.append({"input_indices": sorted((a, b)), "reasons": list(pair["reasons"]),
+                          "status": "reported_not_collapsed"})
+    uncertain.sort(key=lambda u: u["input_indices"])
+    return {"keys": keys, "members": members, "uncertain": uncertain,
+            "identity_conflicts": sr["identity_conflicts"]}
+
+
+def find_duplicates(records: list[Any], *, _units: dict[str, Any] | None = None) -> dict[str, Any]:
+    units = _units if _units is not None else _dedup_units(records)
+    dup = {k: v for k, v in units["members"].items() if len(v) > 1}
     return {"duplicate_groups": len(dup), "redundant_records": sum(len(v) - 1 for v in dup.values()),
-            "identities": sorted(dup)}
+            "identities": sorted(dup), "uncertain_duplicates": units["uncertain"],
+            "identity_conflicts": units["identity_conflicts"], "method": _DEDUP_METHOD}
 
 
-def _collapse(records: list[Any], dimensions: list[str], year_bin_width: int) -> list[dict[str, dict[str, Any]]]:
+def _collapse(records: list[Any], dimensions: list[str], year_bin_width: int,
+              units: dict[str, Any] | None = None) -> list[dict[str, dict[str, Any]]]:
     """One classification per unique identity; duplicate disagreement becomes CONFLICTING."""
-    buckets: dict[str, list[Any]] = defaultdict(list)
-    singles: list[Any] = []
-    for row in records:
-        ident = _identity(row)
-        if ident is None:
-            singles.append(row)
-        else:
-            buckets[ident].append(row)
-    units: list[list[Any]] = [buckets[k] for k in sorted(buckets)] + [[r] for r in singles]
+    units = units if units is not None else _dedup_units(records)
+    groups: list[list[Any]] = [[records[i] for i in units["members"][k]] for k in sorted(units["members"])]
+    groups += [[records[i]] for i, k in enumerate(units["keys"]) if k is None]
     out = []
-    for unit in units:
+    for unit in groups:
         classes = {}
         for dim in dimensions:
             parts = [classify_record(r, dim, year_bin_width=year_bin_width) for r in unit]
@@ -401,9 +559,9 @@ def _collapse(records: list[Any], dimensions: list[str], year_bin_width: int) ->
 
 
 def _classify_all(records: list[Any], dimensions: list[str], *, deduplicate: bool,
-                  year_bin_width: int) -> list[dict[str, dict[str, Any]]]:
+                  year_bin_width: int, units: dict[str, Any] | None = None) -> list[dict[str, dict[str, Any]]]:
     if deduplicate:
-        return _collapse(records, dimensions, year_bin_width)
+        return _collapse(records, dimensions, year_bin_width, units)
     return [{d: classify_record(r, d, year_bin_width=year_bin_width) for d in dimensions} for r in records]
 
 
@@ -551,7 +709,8 @@ def audit_representation(records: list[dict[str, Any]], dimensions: list[str] | 
     """Audit representation across dimensions with explicit denominators and missingness.
 
     ``reference_shares`` are used for *comparison only* (flagging); they never
-    reweight anything. ``deduplicate`` collapses records sharing a DOI/id/title;
+    reweight anything. ``deduplicate`` collapses exactly what systematic_review.deduplicate_records
+    auto-merges (see ``find_duplicates``); uncertain pairs are reported, not collapsed;
     duplicates are always reported either way.
     """
     _validate_common(min_group_n, min_n_for_flags, z, year_bin_width)
@@ -569,7 +728,8 @@ def audit_representation(records: list[dict[str, Any]], dimensions: list[str] | 
         if dim not in dims:
             raise ValueError(f"reference_shares given for unaudited dimension {dim!r}")
         references[dim] = _normalize_reference(dim, shares, year_bin_width)
-    classified = _classify_all(records, dims, deduplicate=deduplicate, year_bin_width=year_bin_width)
+    units = _dedup_units(records)
+    classified = _classify_all(records, dims, deduplicate=deduplicate, year_bin_width=year_bin_width, units=units)
     output = {dim: _summarise_dimension(
         dim, [row[dim] for row in classified], min_group_n=min_group_n, min_n_for_flags=min_n_for_flags,
         z=z, reference=references.get(dim), expected=(expected_categories or {}).get(dim),
@@ -578,7 +738,7 @@ def audit_representation(records: list[dict[str, Any]], dimensions: list[str] | 
         "record_count": len(classified),
         "supplied_record_count": len(records),
         "deduplicated": bool(deduplicate),
-        "duplicates": find_duplicates(records),
+        "duplicates": find_duplicates(records, _units=units),
         "dimensions": output,
         "settings": {"min_group_n": min_group_n, "min_n_for_flags": min_n_for_flags, "z": z,
                      "year_bin_width": year_bin_width, "high_missing_threshold": high_missing_threshold,
@@ -653,15 +813,29 @@ def finding_direction_signal(records: list[dict[str, Any]], *, z: float = DEFAUL
     invalid = sum(c["status"] == "invalid" for c in classes)
     reported = sum(counts.values())
     pos = counts.get("positive", 0)
-    nonpos = counts.get("negative", 0) + counts.get("null", 0)
+    # A record counts as non-positive when any of its reported values is negative or null
+    # (a list ["positive", "null"] is MULTIPLE but still reports a null finding).
+    nonpos = sum(1 for c in classes if c["status"] == "reported" and set(c["values"]) & {"negative", "null"})
+    # DEFECT-9: categories that are not one of the four canonical directions (free text the
+    # phrase patterns do not recognise, or the explicit "ambiguous" category) may hide null or
+    # negative findings, so their presence forbids asserting that none exist.
+    unclassified = Counter()
+    for c in classes:
+        if c["status"] != "reported":
+            continue
+        for key, disp in c["values"].items():
+            if key not in FINDING_DIRECTION_CANONICAL:
+                unclassified[disp] += 1
     ci = wilson_interval(pos, reported, z)
     signals = []
     status = "insufficient_sample" if reported < min_n_for_flags else "evaluated"
     if status == "evaluated":
         if ci[0] > positive_share_threshold:
             signals.append("positive_share_exceeds_threshold")
-        if nonpos == 0:
+        if nonpos == 0 and not unclassified:
             signals.append("no_null_or_negative_findings_reported")
+        elif nonpos == 0:
+            signals.append("unclassified_finding_directions_present")
     if n and missing / n >= 0.5:
         status_note = "Most records do not report a finding direction; the signal describes a minority."
     else:
@@ -669,6 +843,8 @@ def finding_direction_signal(records: list[dict[str, Any]], *, z: float = DEFAUL
     return {"records": n, "reported": reported, "not_reported": missing, "invalid": invalid,
             "counts": {k: counts.get(k, 0) for k in ("positive", "negative", "null", "mixed")} |
                       {k: v for k, v in sorted(counts.items()) if k not in ("positive", "negative", "null", "mixed")},
+            "non_positive_records": nonpos,
+            "unclassified_categories": dict(sorted(unclassified.items())),
             "positive_share_of_reported": (pos / reported) if reported else None,
             "wilson_positive_share": ci, "threshold": positive_share_threshold,
             "status": status, "signals": signals, "note": status_note,

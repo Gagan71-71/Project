@@ -76,3 +76,66 @@ Each gap below was first seen as a symptom in a synthetic probe run before the f
 * Provider coverage, the publication-bias signal and the sensitivity runs use the records as supplied, even when `deduplicate=True` (this is stated in `supplementary_basis`).
 * Only post-stratification is approved for reweighting. Raking and calibration toward multiple margins are not implemented, and the module never applies weights.
 * All validation is synthetic. No real corpus has been audited for this document, and no accuracy or representativeness claim follows from it.
+
+## 6. Defect fixes 2026-12-13
+
+These fixes address DEFECT-8, DEFECT-9 and DEFECT-10 from `docs/INDEPENDENT_REVIEW_2026-12-13.md`. Their strict xfail markers in `tests/test_product_strength_cross_feature.py` are removed, and those tests now pass as written. New regressions are in `tests/test_representation_audit_defect_fixes.py`: 201 synthetic cases covering both directions. All fixtures are synthetic engineering data.
+
+### DEFECT-8: "NA" (Namibia) counted as "not reported"
+
+* **Root cause.**
+  * Gap 1 was fixed by letting a dimension's alias table take precedence over the generic `_MISSING_TOKENS`, which made missing-token handling dimension-aware *in principle*.
+  * The geography table only listed a handful of countries, so no collision was ever declared there.
+  * The missing-token list was written as dimension-free "obvious" placeholders (`na`, `nr`). Nobody had cross-checked it against the code lists the dimensions actually use (ISO 3166-1 for geography, ISO 639 for language).
+* **Fix.**
+  * Geography: `NA`/`NAM` → Namibia and `NR`/`NRU` → Nauru. In geography the country code wins, so missing geography must be written `N/A`, `n.a.`, `not reported`, `unknown`, and so on.
+  * Language: `no`/`nb`/`nn`/`nor`/`nob`/`nno`/`norsk` → Norwegian. These were not missing tokens, but would otherwise have formed a bare "no" stratum.
+* **Decisions recorded in `MISSING_TOKEN_DECISIONS`:**
+  * Language `na` (ISO 639-1 Nauruan) stays missing, because bare NA in a language column overwhelmingly means "not available".
+  * `none`, `nil` and `nan` stay missing in every dimension, because they are serialisations of None/NaN.
+  * Finding-direction `none` stays missing rather than being guessed as a null finding.
+  * NA/NR outside geography stay missing.
+* **Guard.** A test asserts that every alias/missing-token collision in any dimension is exactly the documented set, so a future alias cannot silently shadow (or unshadow) a missing token. A new limitation line states the NA/NR rule.
+* **Tests:**
+  * `test_d8_*`: codes recognised in any case and with whitespace, and genuine missing tokens still missing.
+  * NA/NR stay missing in 8 other dimensions.
+  * Norwegian codes are recognised, and language missing tokens are unchanged.
+  * Audit counts, list-valued `countries`, reference-share absence flags, the reweighting target, and the limitation text.
+
+### DEFECT-9: null and negative wording triggered `no_null_or_negative_findings_reported`
+
+* **Root cause.**
+  * Finding direction was normalised only by an exact-match alias table. Any unlisted phrasing ("null result", "no association", "negative result") became its own category.
+  * `finding_direction_signal` counted only the canonical keys `negative` and `null`, and asserted "none reported" whenever those were zero. It ignored the other categories it could not interpret.
+  * In short, the design failed open: unrecognised wording was treated as evidence of absence.
+* **Fix.**
+  * **Phrase classifier.** `classify_finding_direction_phrase` adds anchored whole-value phrase patterns, checked after the alias table, in this order: null (including negations such as "no positive effect", "not statistically significant", "failed to reach significance"), then negative, positive, mixed, and finally an explicit `ambiguous` category. `ambiguous` covers wording that names an effect without a direction, such as "significant", "an association was found", "trend toward significance" or "non-inferior".
+  * **Unmatched wording.** Wording that matches no pattern keeps its own category. Neither `ambiguous` nor unmatched wording is ever counted as positive.
+  * **Signal logic.** `no_null_or_negative_findings_reported` now fires only when no record has a negative or null value *and* every reported value is one of the four canonical directions. If any other value is present, the signal is `unclassified_finding_directions_present`.
+  * **Non-positive counting.** A record counts as non-positive if any of its values is null or negative, so `["positive", "null"]` counts.
+  * **New output fields:** `non_positive_records` and `unclassified_categories`.
+* **Tests:**
+  * `test_d9_*`: 27 null phrasings, 14 negative, 13 positive (which must stay positive), 8 mixed and 12 ambiguous, plus unrecognised wording.
+  * Signal behaviour in both directions: wording blocks the signal; all-canonical positive or mixed still fires it.
+  * List values, the positive share excluding ambiguous findings, and "none" staying missing.
+
+### DEFECT-10: audit duplicate rule disagreed with systematic-review dedup
+
+* **Root cause.**
+  * The representation audit was built as a standalone module with its own `_identity`: lower-case DOI plus prefix strip, then id, then title only.
+  * It was never reconciled with `systematic_review.deduplicate_records`, which already handles `%2F` decoding, trailing punctuation, title+year merging, DOI-less twins, and flagging (rather than merging) same-title/different-year pairs.
+  * The result was two sources of truth, so an audit record count could differ from the PRISMA "records screened" for the same corpus.
+* **Fix.**
+  * **SR as the single identity source.** The audit now calls `systematic_review.deduplicate_records` (unchanged; `systematic_review.py` is not modified) and collapses exactly the clusters SR auto-merges.
+  * **Uncertain pairs.** SR's uncertain pairs are reported in `duplicates.uncertain_duplicates` with `status: reported_not_collapsed`, together with SR's `identity_conflicts` and a `method` string.
+  * **JSON-safe copies.** Records are passed to SR as JSON-safe copies: NaN/inf → None, sets sorted, other objects → repr. Pandas-style rows therefore cannot crash SR, and a NaN DOI is not an identity.
+  * **Non-mapping records** are singletons.
+  * **One deliberate, narrow extension.** Records with neither a DOI nor a title are outside SR's bibliographic identity rules, since SR merges them only when they are byte-identical. For those records alone, an exact supplied `record_id`/`id` also merges them. This keeps existing behaviour for id-only corpora and cannot contradict any SR merge or uncertain pair.
+  * **Single SR run.** The dedup runs once per `audit_representation` call and is shared by `find_duplicates` and the collapse.
+* **Tests:**
+  * `test_d10_*`: pairwise parity with SR on 11 pairs, covering record count, redundant count and uncertain count. The pairs include trailing-dot, `%2F`, `doi:`/`www.doi.org` prefixes, DOI-less twins, different DOIs, same DOI with a conflicting title, punctuation-variant titles, and missing years.
+  * The uncertain pair is reported and not collapsed.
+  * Random-corpus parity with SR plus order invariance, using 6 seeds.
+  * NaN and set values, NaN DOIs, and non-mapping records.
+  * The id fallback applies only to unidentified records, and an id cannot override an SR year disagreement.
+  * Inputs are not mutated, and the limitation text is present.
