@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from autonomous_control.event_contract import EventContractError, validate_event
 
@@ -42,15 +42,15 @@ def test_accepts_valid_minimal_completion_event():
 def test_json_schema_accepts_valid_completion_event():
     schema = load_schema()
     Draft202012Validator.check_schema(schema)
-    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
-        valid_event()
-    )
+    Draft202012Validator(
+        schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+    ).validate(valid_event())
 
 
 def test_json_schema_rejects_extra_fields():
     event = valid_event()
     event["environment"] = {"TOKEN": "must-not-be-accepted"}
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         Draft202012Validator(load_schema()).validate(event)
 
 
