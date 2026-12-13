@@ -42,6 +42,10 @@ def normalize_workflow_run(
     if workflow_name != allowlist[workflow_path]:
         raise EventContractError("workflow name does not match the allowlisted path")
 
+    head_repository = run.get("head_repository")
+    if not isinstance(head_repository, dict) or head_repository.get("full_name") != expected_repository:
+        raise EventContractError("workflow head repository is not allowlisted")
+
     run_id = run.get("id")
     run_attempt = run.get("run_attempt")
     event = {
