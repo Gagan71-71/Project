@@ -131,3 +131,101 @@ def call_ollama(data, model, timeout=180):
     return validate_response(parsed, data["event_id"], {item["id"] for item in data["evidence"]})
 
 
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ProjectOllamaGateway/1"
+
+    def log_message(self, fmt, *args):
+        # Never log request bodies, headers, prompts or model responses.
+        logging.info("gateway_http method=%s path=%s", self.command, self.path)
+
+    def send_json(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def authorized(self):
+        token = os.environ.get("OLLAMA_GATEWAY_TOKEN", "")
+        header = self.headers.get("Authorization", "")
+        return bool(token and header.startswith("Bearer ") and hmac.compare_digest(header[7:], token))
+
+    def do_GET(self):
+        if self.path != "/healthz":
+            self.send_json(404, {"error": "not_found"})
+        elif not self.authorized():
+            self.send_json(401, {"error": "unauthorized"})
+        else:
+            self.send_json(200, {"status": "ok"})
+
+    def do_POST(self):
+        if self.path != "/v1/triage":
+            self.send_json(404, {"error": "not_found"})
+            return
+        if not self.authorized():
+            self.send_json(401, {"error": "unauthorized"})
+            return
+        if self.headers.get("Transfer-Encoding"):
+            self.send_json(400, {"error": "transfer_encoding_not_supported"})
+            return
+        if self.headers.get("Content-Type", "").split(";", 1)[0].lower() != "application/json":
+            self.send_json(415, {"error": "application_json_required"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self.send_json(411, {"error": "content_length_required"})
+            return
+        if length <= 0 or length > MAX_BYTES:
+            self.send_json(413, {"error": "request_size_invalid"})
+            return
+        try:
+            data = validate_request(json.loads(self.rfile.read(length)))
+        except (ValueError, json.JSONDecodeError):
+            self.send_json(400, {"error": "invalid_request"})
+            return
+        if not LOCK.acquire(blocking=False):
+            self.send_json(429, {"error": "gateway_busy"})
+            return
+        try:
+            result = call_ollama(
+                data,
+                os.environ.get("OLLAMA_MODEL", ""),
+                int(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "180")),
+            )
+            logging.info("gateway_triage_completed event_id=%s", data["event_id"])
+            self.send_json(200, {"triage": result})
+        except Exception:
+            logging.warning("gateway_triage_failed event_id=%s", data["event_id"])
+            self.send_json(502, {"error": "triage_unavailable"})
+        finally:
+            LOCK.release()
+
+
+def main():
+    token = os.environ.get("OLLAMA_GATEWAY_TOKEN", "")
+    model = os.environ.get("OLLAMA_MODEL", "").strip()
+    if len(token) < 32:
+        raise SystemExit("OLLAMA_GATEWAY_TOKEN must contain at least 32 characters")
+    if not model:
+        raise SystemExit("Set OLLAMA_MODEL only after running Mac inventory")
+    port = int(os.environ.get("OLLAMA_GATEWAY_PORT", "11435"))
+    if not 1024 <= port <= 65535:
+        raise SystemExit("OLLAMA_GATEWAY_PORT must be between 1024 and 65535")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    logging.info("ollama_gateway_started bind=127.0.0.1 port=%s model=%s", port, model)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
