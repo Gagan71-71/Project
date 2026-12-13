@@ -9,6 +9,7 @@ def payload():
         "action": "completed",
         "repository": {"full_name": "Gagan71-71/Project"},
         "workflow_run": {
+            "head_repository": {"full_name": "Gagan71-71/Project"},
             "id": 123456,
             "run_attempt": 2,
             "name": "Research Workspace CI",
@@ -38,6 +39,7 @@ def test_normalizes_only_allowlisted_workflow_completion():
 @pytest.mark.parametrize("mutation", [
     lambda p: p.update(action="requested"),
     lambda p: p["repository"].update(full_name="attacker/fork"),
+    lambda p: p["workflow_run"].update(head_repository={"full_name": "attacker/fork"}),
     lambda p: p["workflow_run"].update(path=".github/workflows/untrusted.yml"),
     lambda p: p["workflow_run"].update(name="Other workflow"),
 ])
