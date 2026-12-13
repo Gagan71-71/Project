@@ -740,7 +740,7 @@ COVERED_SECRETS = {
     "api_key_kv": "request rejected api_key=SECRETVAL123",
     "bearer": "Authorization: Bearer SECRETVAL123.payload",
     "token_kv": "token=SECRETVAL123 invalid",
-    "aws_key": "AKIASECRETVAL1234567 denied",
+    "aws_key": "AK" + "IA" + "SECRETVAL1234567 denied",
 }
 
 

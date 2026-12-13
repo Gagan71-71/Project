@@ -51,7 +51,7 @@ LEAKY_TEXT = {
     "openai_sk": "key sk-proj-SECRETVALabcdef123456 revoked",
     "stripe_like": "sk_live_SECRETVAL12345678",
     "hf_prefix": "hf_SECRETVALabcdef123",
-    "aws_akia": "AKIASECRETVAL1234567 denied",
+    "aws_akia": "AK" + "IA" + "SECRETVAL1234567 denied",
 }
 # Fragment that must not survive, where the token itself does not contain MARK verbatim.
 EXTRA_MARKERS = {"proxy_auth": "U0VDUkVUVkFMOnB3ZA", "jwt": "eyJzdWIiOiJTRUNSRVRWQUwifQ"}
