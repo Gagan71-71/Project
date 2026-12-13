@@ -1,0 +1,125 @@
+name: Cloud Engineering Agent
+
+# Paid API-powered Codex workflow. Disabled by default.
+# To deliberately enable, set repository variable ENABLE_PAID_CODEX_AGENT=true
+# and configure OPENAI_API_KEY. ChatGPT Pro subscription usage is not an API key.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: cloud-engineering-agent
+  cancel-in-progress: false
+
+jobs:
+  engineer:
+    if: vars.ENABLE_PAID_CODEX_AGENT == 'true'
+    name: Implement one roadmap milestone
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted engineering branch
+        uses: actions/checkout@v4
+        with:
+          ref: engineering/cloud-autonomous-build-runner
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,browser]" -r requirements.txt
+
+      - name: Run baseline regression suite
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: python -m pytest -q
+
+      - name: Run Codex engineering agent
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/codex/roadmap-agent.md
+          output-file: codex-final-message.txt
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+
+      - name: Validate agent changes
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          git diff --check
+          python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+          python -m pytest -q
+
+      - name: Prepare patch artifact
+        run: |
+          git add -N .
+          git diff --binary HEAD > cloud-engineering.patch
+          if [ ! -s cloud-engineering.patch ]; then
+            echo "No source changes were produced."
+          fi
+
+      - name: Upload engineering proposal
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-engineering-proposal
+          path: |
+            cloud-engineering.patch
+            codex-final-message.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: Publish reviewable pull request
+    needs: engineer
+    if: needs.engineer.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout engineering base
+        uses: actions/checkout@v4
+        with:
+          ref: engineering/cloud-autonomous-build-runner
+          fetch-depth: 0
+
+      - name: Download engineering proposal
+        uses: actions/download-artifact@v4
+        with:
+          name: cloud-engineering-proposal
+
+      - name: Apply and publish validated changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ ! -s cloud-engineering.patch ]; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git apply --check cloud-engineering.patch
+          git apply cloud-engineering.patch
+          git diff --check
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Patch produced no changes."
+            exit 0
+          fi
+          BRANCH="cloud-agent/run-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "engineering: implement next validated roadmap milestone"
+          gh auth setup-git
+          git push --set-upstream origin "$BRANCH"
+          gh pr create \
+            --base engineering/cloud-autonomous-build-runner \
+            --head "$BRANCH" \
+            --title "Cloud engineering: roadmap milestone (run ${RUN_ID})" \
+            --body "Automated engineering proposal from GitHub-hosted Codex run ${RUN_ID}. The isolated agent job ran the repository regression suite before and after changes, plus compile and diff checks. Review implementation, test evidence, scope and security implications before merging. No automatic merge is performed."

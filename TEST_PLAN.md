@@ -1,0 +1,140 @@
+# Test Plan — Independent Audit
+
+## Automated software tests
+- Full pytest regression suite.
+- Focused workspace-store path validation tests.
+- REST API authentication, content-type, invalid-query and path traversal tests.
+- MCP initialize/tool discovery/unknown-method tests.
+- PDF extraction provenance and cache tests.
+- Backup/restore and malicious archive tests.
+- Compile/AST and macOS shell syntax checks.
+
+## Runtime and integration tests
+- Install declared dependencies in a clean Python 3.11+ environment.
+- Launch Streamlit and exercise all eight navigation sections.
+- Browser E2E: search, save project, upload PDF, extract, assess evidence, compare studies, systematic-review workflow, chat, roadmap, export and restore.
+- Test missing credentials, provider outage, malformed model JSON, oversized uploads and corrupted PDFs.
+- Exercise REST and MCP from actual clients.
+
+## Scientific validation
+- Freeze multi-disciplinary paper sets and search queries.
+- Blind reviewers to platform identity.
+- Independently label relevance, claim support, contradiction type, study-variable extraction and roadmap usefulness.
+- Report precision/recall, nDCG, calibration, abstention quality, false support and false contradiction rates, and inter-rater agreement.
+
+## Security and resilience
+- Path traversal, malicious ZIP, prompt injection, unsafe URL/redirect, token handling and local bind checks.
+- Verify autonomous workspace copies omit `.env` variants, credential/key material and generated build state while retaining intentional data, benchmark fixtures and tests.
+- Verify agent commands use argument parsing without shell interpretation and that child subprocess environments exclude credentials and point `HOME` at the isolated workspace.
+- Verify workspace copy preserves `.env.example` while excluding `.env`, secrets and generated state.
+- Assert agent/test/benchmark commands require a no-network container with only the isolated workspace writable; test unavailable runtime/image blocks without host fallback.
+- Test outbound-link validation with malformed URLs, IP/private/loopback/IPv6 cases, mixed DNS answers, redirect downgrade/private targets, redirect loops and missing proxy policy.
+- Verify diagnostic and provider URLs redact API keys, access tokens, signatures and contact query values.
+- Test benchmark metrics remain unavailable for absent, malformed or out-of-range labels; normalize DOI field and DOI resolver URL duplicates.
+- Test IASR and PRI reject unknown evidence IDs and non-verbatim quotes, expose source provenance, and abstain when evidence is insufficient.
+- Test that duplicate evidence/page IDs and duplicate IASR/PRI paper identities are rejected before model invocation; blank passages never reach a verifier; zero candidate limits do not promote a passage.
+- Test backup restore preflights CRC integrity before writes and rejects duplicate archive paths and non-portable separators without leaving partial output.
+- Check `.gitignore` coverage while confirming `.env.example` remains includable and research fixtures remain unignored.
+- Backup/restore into clean workspace.
+- Native macOS and Windows installation and upgrade tests.
+- Multi-user load only after a supported shared database and auth model exist.
+
+## Phase 1.4 additional test cases
+- DOI normalization for DOI URL, `doi:` prefix and malformed identifiers.
+- Mock OpenAlex best-OA location, Crossref metadata and Europe PMC no-full-text response.
+- Assert a listed OA location is not represented as downloaded/read or licence-cleared.
+- Multi-PDF map stage retains per-document identity, page numbers and stable evidence IDs.
+- Coverage ledger reports unreadable pages and extraction coverage independently of semantic recall.
+- Reduce stage preserves distinct documents and does not infer contradiction or consensus.
+- Model synthesis rejects unknown evidence IDs and non-verbatim quotations.
+- Crossref update-to correction signals are surfaced with publisher confirmation requirement.
+- Discovery ranking reports access and methodological status independently; missing full text is not treated as a methodological zero.
+- App integration and scheduled monitor source-level integration checks.
+
+
+## Cloud-agent branch follow-up
+
+- Browser request policy unit tests: synthetic origin, allowlisted HTTPS, disallowed host, HTTP downgrade, hostname-suffix confusion, URL credentials and non-default port.
+- Playwright guard integration check: assert the route handler is installed at browser-context scope so the separate navigation page is covered.
+- Residual DNS rebinding test remains an external security requirement until connections are pinned or egress is enforced at the network boundary.
+
+## 2026-11-29 backlog additions
+
+- Synthetic IASR/PRI evidence-ID and quote validation tests are local-only; expert review is required to score substantive support, contradiction and undercoverage accuracy.
+- Benchmark fixture metrics may use explicit prior screening labels only when clearly marked directional; no benchmark score represents expert ground truth without adjudicated labels.
+- The Playwright smoke test uses the managed Chromium path when installed. Full UI E2E still requires a browser binary and a permitted local Streamlit bind.
+- Pre-merge audit regressions: title-only evidence cannot ground PRI/IASR; DOI/OpenAlex aliases are duplicate identities; backup refuses symlinks; restore rejects case/Unicode collisions, reserved names, file/ancestor conflicts and existing parent-file conflicts before any write.
+
+## Phase 2 security/real-world acceptance (2026-11-30)
+
+- For each outbound request class (provider, model, metadata, citation, browser audit), verify absent proxy gives zero socket/DNS/provider activity; configured proxy is the only connection target; environment proxy variables cannot override it; redirects are rejected or individually revalidated; bodies are bounded; secret-bearing errors/diagnostics are redacted. Deterministic mocks are supplementary; actual local proxy TCP tests prove process-to-proxy routing only. Real gateway tests must separately prove gateway-side public-IP enforcement and rebinding resistance.
+- Container acceptance: execute the configured SHA-256 image under Docker/Podman and inspect network, root filesystem, capability, no-new-privileges, resource, mount and host-access behaviors. Missing runtime/image is a blocked result, not a pass.
+- Scientific acceptance: use independent labels and a preregistered annotation guide; report P@5/P@10, R@10, nDCG@10, support precision, unsupported-claim rate, duplicate P/R, and inter-annotator agreement with sample sizes and disagreement resolution.
+- PDF acceptance: manually verify examples by document stratum (born-digital, scan, columns, tables, figures, references/supplements, poor scan); report text/OCR and page/citation provenance accuracy against truth. Synthetic PDF fixtures test code paths only.
+- Browser acceptance: complete upload, extraction, search, filter, evidence review, export, persistence and recovery in Chromium and WebKit; cover local macOS and Windows launch where available. This run only rendered local UI screens and is not full workflow acceptance.
+
+## QA / integration / release CI additions (2026-12-01)
+
+- Run a fixture-driven integrity benchmark test using one Engine, one Consensus and one Scopus CSV row. The default harness must remain offline, emit explicit `not_tested` states, preserve source fixture bytes, and write only to a caller-selected output directory.
+- Verify the benchmark's external registry/URL path is reachable only when `--live` is explicitly supplied; use a stub in the test, not live network access.
+- Run the same real Streamlit workflow in Playwright-managed Chromium and WebKit: all eight navigation sections, project creation, synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup and restore into a clean workspace, and restored PDF SHA-256 verification. Keep provider/model calls out of this test.
+- Capture browser console errors, page errors, failed requests and HTTP error responses with URL query strings redacted; save a Playwright trace for each engine and a screenshot when a browser workflow fails. Upload diagnostics with the JUnit and wheel evidence.
+- In every Python 3.11/3.12/3.13 CI matrix job, compile all application/test sources, build the wheel, verify ZIP integrity, install it into an isolated target directory, import the installed package from that target, and assert both console entry points and required licensing package data are present.
+- Keep GitHub Actions permissions at `contents: read`; retain JUnit and wheel artifacts for seven days. CI pass claims require inspection of all matrix jobs and their relevant logs.
+- This browser workflow is a deterministic Linux CI integration acceptance path for the covered synthetic data and local workspace operations. It does not establish provider-backed search, live model behavior, representative PDF/OCR accuracy, native macOS/Windows launch, or external-service acceptance.
+
+
+## QA browser backup/restore acceptance (2026-12-01)
+
+- Extend the Playwright Chromium workflow after the synthetic PDF upload/extraction/save and same-workspace process restart: download a complete workspace ZIP from Settings, verify archive CRC plus project-manifest and original-PDF entries, and restore through the Settings uploader into a separate clean workspace directory.
+- After restore, reload the app, open the restored project, export its JSON, verify the source-document artifact and stored path, then compare the restored PDF bytes and SHA-256 against the original synthetic upload.
+- Keep this test offline and deterministic. It validates the Linux/Chromium application workflow only; it does not close WebKit, native macOS/Windows, live provider/model, container-runtime or expert scientific validation.
+
+
+## QA cross-engine browser diagnostics and CI runtime — 2026-12-01
+
+- Parameterize the full temporary-Streamlit Playwright workflow across Chromium and WebKit; do not infer WebKit compatibility from Chromium results.
+- Start tracing at browser-context scope so navigation, upload, extraction, persistence, restart, backup and restore are represented in each engine's trace.
+- Record console errors, page exceptions, failed requests and HTTP error responses. Redact URL query strings and common credential-shaped values before writing diagnostic JSON.
+- Save a screenshot on failure and a trace for each engine; upload both under the per-version CI evidence artifact.
+- Use current Node 24 GitHub Actions releases and disable persisted checkout credentials because the test/build job does not need Git authentication. Keep workflow permissions at contents: read.
+
+
+## QA browser evidence gate and CI concurrency — 2026-12-01
+
+- Parse the generated JUnit XML after the browser suite and require exactly one successful parameterized full-workflow case for each browser: `[chromium]` and `[webkit]`. A missing or skipped browser case is a CI failure.
+- Require each engine's Playwright trace ZIP and diagnostics JSON. Validate trace ZIP CRCs and the diagnostics browser identity plus the four expected diagnostic arrays before packaging evidence.
+- Publish per-engine console-error, page-error, failed-request and HTTP-error counts in the GitHub Actions step summary. Diagnostics are evidence for review, not an automatic assertion that every browser/network warning is a product defect.
+- Validate automation branches on pull_request events only; reserve push-triggered CI for main. This avoids duplicate three-version browser matrices when a PR branch receives a push. Keep concurrency groups scoped to head repository and branch so unrelated branches do not cancel each other.
+- Keep the three-version matrix, `contents: read`, non-persisted checkout credentials, deterministic offline fixtures, and no secret or deployment permissions.
+
+
+
+## QA diagnostic redaction regression cases — 2026-12-01
+
+- Verify browser diagnostic URL normalization removes URL user-info, query parameters and fragments while preserving the safe scheme/host/path.
+- Verify diagnostic text redacts JSON-style and header/assignment forms for API keys, access/refresh tokens, client secrets, authorization bearer/basic values, passwords and generic tokens.
+- Verify URLs embedded in console/page/request error text are normalized before diagnostic JSON is written.
+- Keep the existing 2,000-character diagnostic bound. These tests validate common credential patterns; they are not a proof that every arbitrary secret format can be identified.
+- Validate the tests in the full Python 3.11/3.12/3.13 browser CI matrix and require the Chromium/WebKit JUnit, trace CRC and diagnostics-structure gate to pass.
+
+
+## Cross-browser integration criteria
+
+- The full Python regression matrix runs without downloading browsers; the dedicated browser workflow runs the real E2E suite separately on Chromium and WebKit.
+- Both browser jobs must pass all scenarios, including research-map backup/restore, and retain valid Playwright traces, screenshots and diagnostics.
+- Workspace backup must include research maps under the workspace root; restore must preserve descriptor-relative no-follow, path allowlist, CRC preflight, size limits, rollback and no-partial-write guarantees.
+- Project-name uniqueness is enforced by both the Streamlit UI and the storage layer.
+
+
+## Final integrated acceptance results — 2026-12-01
+
+- Research Workspace CI: PASS — 738 passed, 27 skipped on Python 3.11, 3.12 and 3.13; package build and isolated wheel installation verified.
+- Security Platform CI: PASS — 739 passed, 26 skipped on Python 3.11, 3.12 and 3.13; 28 subtests passed.
+- Chromium browser E2E: PASS — 26 passed.
+- WebKit browser E2E: PASS — 26 passed.
+- Research-map backup and legacy migration: required unit and browser tests pass.
+- Evidence bundle provenance and UI round trip: unit and browser tests pass, including page character offsets and Evidence Lab loading.
+- Store-level project-name uniqueness: regression test passes.
+
+External acceptance remains open for native macOS/Windows, Firefox, live scholarly providers and model endpoints, OCR accuracy on a representative scanned corpus, near-200 MB upload testing, concurrent sessions, Docker/Podman runtime isolation, proxy-side DNS/IP pinning and independent expert-adjudicated scientific gold. No scientific-quality or retrieval-quality metric is certified by the provisional label fixture.

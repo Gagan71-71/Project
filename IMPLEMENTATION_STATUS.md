@@ -1,0 +1,172 @@
+# Implementation Status — Independent Audit
+
+**Target:** Phase 1.3 Integrated Release ZIP, SHA-256 `d025b0c9cdc54d34c057f762393ae256eeaf05e5ffa04a6f5d6799a472fd8964`.
+
+> This file preserves prior phase status and validation history. The source handoff work below records this remediation only; it is not a declaration that the full Research Workspace project is complete.
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Scholarly discovery | Implemented | Provider modules and regression tests; live provider calls not validated in this environment |
+| IASR | Implemented baseline + model-assisted path | Tests exist; scores are not calibrated and expert relevance evaluation is outstanding |
+| PRI | Implemented baseline + model-assisted path | Corpus-grounded candidate directions; no proof of field-wide gaps or novelty |
+| PDF extraction | Implemented | Synthetic PDF tests; scanned-PDF OCR accuracy not established |
+| Claim/study extraction | Implemented model adapter and quote-ID validation | Live model accuracy and expert review outstanding |
+| Evidence assessment | Implemented adapter with abstention | Scientific support accuracy not independently established |
+| Contradiction investigation | Implemented deterministic and model-assisted paths | Requires real paired-paper expert benchmark |
+| Systematic review | Implemented workflow primitives | Multi-reviewer operational usability and benchmark accuracy not established |
+| Projects/chats | Implemented local persistence | Single-user local store; concurrency/multi-user operation not certified |
+| Citation graph/monitoring | Implemented provider refresh and snapshots | Provider coverage incomplete; missing records are not retractions |
+| Roadmap | Implemented deterministic and model-assisted placement/export | Not a manuscript/media generator |
+| REST/MCP | Implemented local interfaces | Protocol/client integration and live model use need external client testing |
+| Backup/restore | Implemented guarded ZIP workflow | Recovery tested synthetically; cross-OS recovery not tested |
+| macOS/Windows launch | Scripts present | Native execution not performed |
+| Interactive UI | Not validated | Streamlit unavailable in audit runtime; browser E2E not run |
+
+## Audit remediation applied
+- Added strict generated-ID validation for project and chat file access.
+- Validated project existence before storing uploaded document bytes or linking a chat.
+- Added regression tests for path traversal via store and REST API.
+- Aligned Python minimum and Streamlit version declarations between launcher and `pyproject.toml`.
+- Removed the private reviewer unblinding key from the distributable package; retained it outside the release archive for controlled benchmark administration.
+
+## Phase 1.4 implementation update
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Full-text access resolution | Implemented | OpenAlex locations, Crossref metadata/update relationships, Europe PMC OA lookup, optional DOI-specific Unpaywall; provider calls mocked in tests because outbound DNS unavailable |
+| Access-aware paper assessment | Implemented | Ranking output now separates access level and methodological assessment status; metadata/abstract-only records remain `NOT_ASSESSED` methodologically |
+| Hierarchical multi-PDF extraction | Implemented | Per-document map, page coverage ledger, unreadable page reporting, exact candidate passages and stable evidence IDs; lexical recall only, not exhaustive semantic retrieval |
+| Evidence-grounded model synthesis | Implemented | Optional model synthesis validates source evidence IDs and verbatim quotations; interpretation still requires researcher review |
+| Research currency monitor | Implemented | Crossref update-to and OpenAlex retraction/update metadata checks; scheduled runner checks up to 50 saved DOI records per project |
+| Publisher notice completeness | Not established | Crossref/OpenAlex are not exhaustive real-time publisher feeds; publisher verification remains necessary |
+| Real provider endpoint validation | Not run | Environment DNS cannot resolve provider hosts |
+| Interactive UI validation | Not run | Streamlit unavailable in this execution environment |
+
+## Release decision — Phase 1.4
+The Phase 1.4 engineering scope described in `docs/PHASE_1_4_ACCESS_EVIDENCE_CURRENCY.md` is implemented and covered by automated tests. The release is an evaluation build. Live provider execution, interactive UI/browser checks, native OS launch tests, semantic-recall benchmarking and expert scientific validation remain external validation requirements. Do not describe these as passed.
+
+## Phase 1.4.1 engineering follow-up
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Local workspace concurrency | Implemented | OS-backed `filelock` serializes project/chat/document/monitor read-modify-write operations across local processes; 6-process/72-write regression test passes |
+| Backup handling of internal lock | Implemented | Internal lock/temp files excluded from portable backup; regression test passes |
+| Biomedical publication update signals | Implemented | PubMed E-utilities search by DOI plus publication types and CommentsCorrections relations; mocked retraction-link test passes |
+| Generic URL audit egress | Restricted | Explicit allowlist, HTTPS-only, redirects revalidated and all resolved addresses must be public; DNS connection pinning is not implemented, so public hosted exposure requires an egress proxy/firewall |
+| Hosted multi-user tenancy | Not part of local release | Requires separate hosted architecture and security work; current product remains a local single-user workspace with serialized local writes |
+
+## Phase 1.4.2 implementation update
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Multi-document source persistence | Implemented | Original PDFs saved to project document store with SHA-256 identity |
+| Page-level extraction persistence | Implemented | Page text, extraction method, table extraction output, embedded-image inventory, OCR errors and evidence chunks stored |
+| Collection evidence report persistence | Implemented | Query, coverage ledger, candidate evidence register, summary, synthesis policy and source-artifact references saved as project artifact |
+| Regression | Passed | 362 tests; see `TEST_EVIDENCE.md` |
+| Remaining hosted/security/scientific/external work | Open | See `GAP_REGISTER.md`; not represented as complete |
+
+## Source handoff integrity remediation
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Autonomous secret handling | Remediated | Copy policy excludes local `.env` files and retains `.env.example`, common credential/private-key material and generated state; subprocess environment uses an allowlist and isolated `HOME`; regression tests added |
+| Agent command boundary | Remediated with container requirement | Parsed argv and `shell=False`; agent/test/benchmark execution requires a no-network container and isolated workspace mount, with no host fallback |
+| Ignore rules | Remediated | Environments, caches, build output, egg-info, logs and secret files ignored; `.env.example` and intentional research/test fixtures remain includable |
+| Application setup | Remediated | README and launchers install editable package and application dependencies; launcher execute bits corrected |
+| Generated build copy | Not authoritative | `build/lib/` differs from three `src/` modules; excluded from source handoff and source package authority remains under `src/` |
+| Verification | Targeted and static checks executed | This handoff's results and environment limitations are recorded in `TEST_EVIDENCE.md`; full pytest suite unavailable because pytest is not installed |
+
+## Issue #4 backlog execution — 2026-11-29
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Outbound publisher-link checks | Restricted by default | Requires `SYCO_PUBLIC_EGRESS_PROXY`; rejects unsafe URLs and revalidates redirects. Proxy enforcement and DNS pinning remain deployment concerns |
+| Autonomous agent isolation | Implemented fail closed | Agent, test and benchmark commands require Docker/Podman with no network, read-only root, capability drop, resource limits and one writable project mount. Runtime/image not present here; no autonomous agent was launched |
+| Secret-safe workspace copy | Corrected | `.env.example` is retained while `.env` variants and secret/config artifacts are excluded; tests assert behavior |
+| IASR evidence provenance | Improved | Deterministic evidence IDs and source locators; optional model path requires supplied unit IDs and exact quotes and assigns an explicit evidence status. Scientific validity remains unvalidated |
+| PRI evidence grounding | Improved | Model directions require a supporting paper and exact evidence passage; ungrounded novelty/field-wide-absence language is rejected. Deterministic PRI coverage remains corpus-only |
+| Benchmark validity | Improved | Metrics are withheld with no explicit valid labels; conflicting duplicate identities are quarantined; DOI resolver URLs normalize with DOI fields |
+| Real corpus benchmarking | Blocked for relevance metrics | Existing equal-top-50 review file has 131 unreviewed rows and no labels. Consensus/Scopus files contain prior screening labels, not independent expert ground truth |
+| Retrieval, persistence and UI | Existing capability retained | No evidence supports changing optional embedding/reranker defaults. Local persistence/concurrency tests run; Playwright Chromium binary is absent |
+
+## PR #5 evidence identity hardening — 2026-11-30
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Claim evidence identity | Implemented | Duplicate or blank IDs are rejected before verifier attribution; blank passages are not sent to a verifier |
+| Model extraction source identity | Implemented | Duplicate source evidence IDs are rejected before model calls, avoiding page-provenance overwrite |
+| IASR/PRI corpus identity | Implemented | Duplicate paper IDs are rejected before model calls, preventing per-paper evidence maps from overwriting records |
+| Candidate limit | Implemented | `top_k=0` yields no candidate passages and abstains; negative or non-integer limits are rejected |
+| Backup restore integrity | Implemented | ZIP CRCs are checked before writes; duplicate and non-portable paths are rejected before restore |
+| Regression evidence | Executed locally | Full locally executable suite: 400 passed, 1 skipped, 4 environment-dependent tests deselected; API tests separately 2 passed outside socket sandbox. PyMuPDF-dependent tests remain unavailable locally |
+
+
+## 2026-11-30 — Autonomous container input hardening
+- **Implemented:** Container image references are content-pinned by lowercase SHA-256 digest; mutable tags are rejected.
+- **Implemented:** Workspace path must resolve to an existing directory; comma/newline characters are rejected before forming Docker/Podman mount options.
+- **Added:** Regression tests for digest enforcement and mount-path injection rejection.
+- **Validation:** GitHub Actions for commit `e7f3f1d` is pending at the time of this update. Do not treat the new tests as passed until the workflow completes.
+
+## Independent PR #5 audit remediation (2026-11-30)
+
+The audit fixed two model-boundary integrity defects: title-only metadata is no longer accepted as passage evidence for model-assisted PRI/IASR, and DOI/OpenAlex aliases are canonicalized before duplicate-paper checks. Backup creation now refuses symlinks; restore rejects case/Unicode path collisions and additional portable-path conflicts and preflights destination parent conflicts before writing. See `SECURITY_REVIEW.md`, `GAP_REGISTER.md` and `TEST_EVIDENCE.md` for boundaries and actual run evidence. These changes do not close scientific validation, live-model, network egress, container runtime, browser or native-OS gaps.
+
+## Phase 2 independent validation and egress hardening (2026-11-30)
+
+- **Implemented, partially verified:** managed model, scholarly-provider, metadata, citation, browser-audit and benchmark network paths now require `SYCO_PUBLIC_EGRESS_PROXY`; sessions disable ambient proxy settings; model/provider redirects are rejected; manual redirects are allowlisted/revalidated; response bodies are bounded; errors/diagnostics redact request details. Local controlled-proxy TCP tests prove requests reach the configured proxy fixture. No production policy proxy was available, so proxy destination enforcement and DNS connection pinning are **unverified**.
+- **Executed:** focused managed-egress/provider/citation/model/access-currency set 113 passed, 2 skipped, 1 deselected; standalone controlled proxy test file 8 passed; after installing declared PyMuPDF, final full suite with loopback permission passed 425 tests with 1 skip. UI smoke rendered the local workspace and Access & Evidence resolver. Compileall and wheel build passed. See `TEST_EVIDENCE.md` for commands and warning/environment details.
+- **CI:** Phase 2 commit `bac5bb55f8c0e21668c70112bf47d4002f8872e4` passed [GitHub Actions run 46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032): all tests (426 passed on Python 3.11, 3.12 and 3.13), compile/package and wheel build succeeded. The CI browser smoke ran; this local machine skips it because managed Chromium is absent. This does not complete full browser E2E or external policy/runtime/science validation.
+- **Not completed:** real scholarly API and model calls (no managed egress proxy configured; no paid calls authorized), autonomous Docker/Podman isolation (runtime absent), independent scientific metrics (no independently labelled corpus), representative lawful PDF accuracy (no corpus/Tesseract), full Chromium/WebKit workflows and Windows/macOS installer validation. These remain open; synthetic tests and local UI rendering are not real-world validation.
+
+## QA / integration / release workstream — 2026-12-01
+
+| Area | Code-level status | Evidence / limitation |
+|---|---|---|
+| Integrity benchmark harness | Refactored | Explicit input/output directories; offline default produces `not_tested`; live registry and URL checks require `--live`. Fixture tests passed in all three CI versions (included in 441 passing tests per version). |
+| Browser integration | Linux Chromium + WebKit workflows verified | Runs #217 and #218 passed the parameterized eight-section Streamlit workflow in both engines on Python 3.11/3.12/3.13; includes synthetic PDF upload/extraction, page-level evidence save, process restart, project JSON export, workspace backup/restore into a clean workspace and restored PDF SHA-256. No provider/model requests are made. |
+| Wheel packaging | Strengthened | CI passed wheel ZIP integrity, isolated target installation, import origin, both console entry points and licensing package data. |
+| CI privilege boundary | Preserved | Workflow requests `contents: read` only and uploads JUnit/wheel evidence with seven-day retention. |
+| Full product/browser acceptance | Partially verified | Linux Chromium and WebKit synthetic upload/extract/evidence/restart/backup/restore passed runs #217 and #218. Native macOS/Windows, live provider/model, representative PDF/OCR and external acceptance remain open. |
+
+
+## QA cross-engine and diagnostic follow-up — 2026-12-01
+
+- **Verified:** GitHub Actions run #208 passed 456 tests on Python 3.11, 3.12 and 3.13; the Playwright Chromium test completed the synthetic upload, extraction, evidence persistence, process restart, project export, workspace backup/restore and restored source-byte/SHA-256 checks. Compile, wheel build, isolated install, entry points and SPDX catalog validation passed.
+- **Verified:** Runs #217 and #218 passed the same deterministic full workflow in Chromium and WebKit across Python 3.11, 3.12 and 3.13. The test source persists per-engine traces and diagnostics and screenshots on failure. A follow-up CI gate now requires both JUnit browser cases and validates trace ZIP CRCs and diagnostics structure; its own run is pending.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+## QA cross-engine validation update — 2026-12-01
+
+- **Verified:** GitHub Actions runs #217 and #218 completed all six matrix jobs. Each Python 3.11/3.12/3.13 job reported 457 passed and one existing PyMuPDF deprecation warning, with no skipped tests. Browser setup logs show both Chromium and WebKit installed; the full Streamlit workflow is parameterized across both engines.
+- **Verified:** Compileall, wheel build, wheel ZIP integrity, isolated install, installed import origin, both console entry points, SPDX package-data validation (666 unique licenses), and evidence upload succeeded in all six jobs.
+- **Pending:** The latest follow-up adds a post-pytest JUnit gate requiring both browser cases, validates both Playwright trace ZIP CRCs and diagnostics JSON, and writes a per-engine diagnostic summary. Its own CI run must pass before this additional gate is accepted.
+- **Unchanged external boundaries:** Native macOS/Windows, live provider/model, container runtime, enforced gateway behavior, representative PDF/OCR corpus and independent scientific validation remain open.
+
+
+
+## QA final CI gate and browser diagnostic redaction — 2026-12-01
+
+- **Verified:** Run [#233](https://github.com/Gagan71-71/Project/actions/runs/46709750610) passed the new JUnit/trace/diagnostics gate across Python 3.11, 3.12 and 3.13: 457 passed per version, one existing PyMuPDF deprecation warning, zero skipped. Chromium and WebKit each reported zero console errors, page errors, failed requests and HTTP errors; both trace ZIP CRCs and diagnostics JSON checks passed.
+- **Implemented and verified:** Added three deterministic tests for diagnostic redaction of URL user-info/query/fragment, JSON/header/assignment credentials and embedded URLs. The redaction changes passed [run #254](https://github.com/Gagan71-71/Project/actions/runs/46722177478): **460 passed per Python version**, one existing PyMuPDF deprecation warning, zero skipped.
+- **Verified packaging:** In all three run #254 jobs, compileall, wheel build, wheel ZIP integrity, isolated target installation, installed import origin, both console entry points and SPDX 3.25.0 package-data validation (666 unique licenses) passed. JUnit/wheel/browser evidence artifacts uploaded for each Python version.
+- **CI privilege boundary:** Workflow retains contents: read; checkout credentials are not persisted; no secrets, write permissions, paid calls, deployment or auto-merge were introduced.
+- **External validation remains open:** Native macOS/Windows, live provider/model and policy-gateway behavior, DNS-rebinding enforcement, Docker/Podman runtime isolation, representative PDF/OCR accuracy and independent expert scientific validation are not established by Linux synthetic/offline CI.
+
+
+## Browser E2E integration — 2026-12-01
+
+- Integrated the Agent 3 Playwright harness and separate Chromium/WebKit GitHub Actions workflow. The real Streamlit application is exercised in isolated processes across all eight sections, document extraction/persistence, restarts, backup/restore, corrupted archives and upload boundaries.
+- The prior Agent 3 final head passed 24 tests per engine with one expected failure for research-map backup. The integration branch relocates research maps inside the workspace, adds them to the secure restore allowlist, and promotes the map-backup E2E scenario to a required test. New integration CI is the acceptance gate for this correction.
+- Native macOS/Windows, Firefox, live scholarly/model endpoints, OCR accuracy, large near-limit uploads and concurrent sessions remain external validation items.
+
+
+## Final integrated engineering status — 2026-12-01
+
+- Integration branch: integration/release-candidate-2026-12-01.
+- Release PR: #11, open against main; no merge or deployment performed.
+- Research Workspace CI run 46747915444: 738 passed, 27 skipped on each of Python 3.11, 3.12 and 3.13; package build and isolated wheel-install verification passed.
+- Security Platform CI run 46747915501: 739 passed, 26 skipped on each of Python 3.11, 3.12 and 3.13; 28 subtests passed.
+- Browser E2E run 46747900942: Chromium 26 passed; WebKit 26 passed.
+- Research-map backup, legacy map migration, project-name uniqueness, evidence-bundle UI import/export, page character offsets and Evidence Lab bundle loading are implemented and covered by automated tests.
+- Engineering CI is green. Real provider/model traffic, expert-adjudicated scientific ground truth, native macOS/Windows, Docker/Podman runtime isolation, production egress proxy enforcement and representative OCR accuracy remain external validation work.

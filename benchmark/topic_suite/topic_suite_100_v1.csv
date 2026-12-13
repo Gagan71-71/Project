@@ -1,0 +1,101 @@
+﻿topic_id,query,domain,role
+T001,AI for early cancer detection,healthcare,generalization_stress_query
+T002,deep learning for medical image segmentation,healthcare,generalization_stress_query
+T003,clinical decision support using machine learning,healthcare,generalization_stress_query
+T004,federated learning for electronic health records,healthcare,generalization_stress_query
+T005,privacy preserving medical data sharing,healthcare,generalization_stress_query
+T006,AI prediction of hospital readmission,healthcare,generalization_stress_query
+T007,wearable sensors for cardiac monitoring,healthcare,generalization_stress_query
+T008,large language models for clinical documentation,healthcare,generalization_stress_query
+T009,explainable AI for radiology diagnosis,healthcare,generalization_stress_query
+T010,bias detection in healthcare algorithms,healthcare,generalization_stress_query
+T011,AI for credit card fraud detection,finance,generalization_stress_query
+T012,explainable machine learning for credit risk,finance,generalization_stress_query
+T013,algorithmic trading using reinforcement learning,finance,generalization_stress_query
+T014,fairness in automated loan approval,finance,generalization_stress_query
+T015,financial time series forecasting with deep learning,finance,generalization_stress_query
+T016,anomaly detection in banking transactions,finance,generalization_stress_query
+T017,privacy preserving financial analytics,finance,generalization_stress_query
+T018,AI for insurance claims automation,finance,generalization_stress_query
+T019,risk prediction in consumer lending,finance,generalization_stress_query
+T020,model drift monitoring in financial services,finance,generalization_stress_query
+T021,adversarial machine learning for malware detection,cybersecurity,generalization_stress_query
+T022,phishing website detection using transformers,cybersecurity,generalization_stress_query
+T023,malicious URL detection with graph neural networks,cybersecurity,generalization_stress_query
+T024,intrusion detection in industrial networks,cybersecurity,generalization_stress_query
+T025,federated learning for cyber threat detection,cybersecurity,generalization_stress_query
+T026,zero day vulnerability discovery using AI,cybersecurity,generalization_stress_query
+T027,software supply chain attack detection,cybersecurity,generalization_stress_query
+T028,privacy preserving threat intelligence sharing,cybersecurity,generalization_stress_query
+T029,prompt injection detection in language models,cybersecurity,generalization_stress_query
+T030,automated vulnerability triage using LLM agents,cybersecurity,generalization_stress_query
+T031,AI for supply chain demand forecasting,supply_chain,generalization_stress_query
+T032,inventory optimization using reinforcement learning,supply_chain,generalization_stress_query
+T033,warehouse robotics and order fulfilment,supply_chain,generalization_stress_query
+T034,supplier risk prediction using machine learning,supply_chain,generalization_stress_query
+T035,transportation route optimization with AI,supply_chain,generalization_stress_query
+T036,supply chain disruption prediction,supply_chain,generalization_stress_query
+T037,digital twins for supply chain resilience,supply_chain,generalization_stress_query
+T038,AI for procurement spend analytics,supply_chain,generalization_stress_query
+T039,cold chain monitoring with IoT and AI,supply_chain,generalization_stress_query
+T040,sustainable supply chain optimization,supply_chain,generalization_stress_query
+T041,intelligent tutoring systems using generative AI,education,generalization_stress_query
+T042,automated essay feedback with language models,education,generalization_stress_query
+T043,AI detection of student learning difficulties,education,generalization_stress_query
+T044,personalized learning recommendation systems,education,generalization_stress_query
+T045,bias in automated student assessment,education,generalization_stress_query
+T046,AI for educational accessibility,education,generalization_stress_query
+T047,learning analytics for student retention,education,generalization_stress_query
+T048,human AI collaboration in classrooms,education,generalization_stress_query
+T049,academic integrity and generative AI,education,generalization_stress_query
+T050,AI literacy interventions in higher education,education,generalization_stress_query
+T051,AI forecasting for renewable energy generation,climate_energy,generalization_stress_query
+T052,machine learning for climate risk assessment,climate_energy,generalization_stress_query
+T053,wildfire detection using satellite imagery,climate_energy,generalization_stress_query
+T054,flood prediction with deep learning,climate_energy,generalization_stress_query
+T055,smart grid demand response optimization,climate_energy,generalization_stress_query
+T056,carbon emissions estimation using AI,climate_energy,generalization_stress_query
+T057,biodiversity monitoring with computer vision,climate_energy,generalization_stress_query
+T058,climate adaptation decision support systems,climate_energy,generalization_stress_query
+T059,building energy optimization using reinforcement learning,climate_energy,generalization_stress_query
+T060,extreme weather prediction with neural networks,climate_energy,generalization_stress_query
+T061,crop disease detection using computer vision,agriculture,generalization_stress_query
+T062,precision irrigation with machine learning,agriculture,generalization_stress_query
+T063,yield prediction using satellite data,agriculture,generalization_stress_query
+T064,soil quality monitoring with IoT sensors,agriculture,generalization_stress_query
+T065,weed detection for autonomous agriculture,agriculture,generalization_stress_query
+T066,livestock health monitoring using AI,agriculture,generalization_stress_query
+T067,agricultural supply chain traceability,agriculture,generalization_stress_query
+T068,pest outbreak forecasting using machine learning,agriculture,generalization_stress_query
+T069,plant phenotyping with deep learning,agriculture,generalization_stress_query
+T070,smallholder farm decision support systems,agriculture,generalization_stress_query
+T071,human robot collaboration in manufacturing,robotics,generalization_stress_query
+T072,robotic grasping under uncertainty,robotics,generalization_stress_query
+T073,multi agent reinforcement learning for robotics,robotics,generalization_stress_query
+T074,autonomous navigation in crowded environments,robotics,generalization_stress_query
+T075,robot manipulation using vision language models,robotics,generalization_stress_query
+T076,safe control of collaborative robots,robotics,generalization_stress_query
+T077,sim to real transfer for robotic systems,robotics,generalization_stress_query
+T078,robot learning from human demonstrations,robotics,generalization_stress_query
+T079,fault detection in industrial robotics,robotics,generalization_stress_query
+T080,robotics for assistive healthcare,robotics,generalization_stress_query
+T081,AI agents for automated software testing,software_engineering,generalization_stress_query
+T082,large language models for code generation,software_engineering,generalization_stress_query
+T083,automated bug localization using machine learning,software_engineering,generalization_stress_query
+T084,AI assisted code review and defect detection,software_engineering,generalization_stress_query
+T085,software repository understanding with RAG,software_engineering,generalization_stress_query
+T086,secure code generation using language models,software_engineering,generalization_stress_query
+T087,benchmarking autonomous software engineering agents,software_engineering,generalization_stress_query
+T088,human oversight of AI coding assistants,software_engineering,generalization_stress_query
+T089,AI for legacy code modernization,software_engineering,generalization_stress_query
+T090,reproducibility of LLM based programming tools,software_engineering,generalization_stress_query
+T091,algorithmic bias in public sector decision making,public_policy,generalization_stress_query
+T092,AI assisted policy impact evaluation,public_policy,generalization_stress_query
+T093,predictive policing and fairness audits,public_policy,generalization_stress_query
+T094,automated welfare eligibility assessment,public_policy,generalization_stress_query
+T095,public trust in government AI systems,public_policy,generalization_stress_query
+T096,transparency of algorithmic public services,public_policy,generalization_stress_query
+T097,AI for disaster response coordination,public_policy,generalization_stress_query
+T098,misinformation detection on social platforms,public_policy,generalization_stress_query
+T099,human AI collaboration in public administration,public_policy,generalization_stress_query
+T100,governance of autonomous decision systems,public_policy,generalization_stress_query

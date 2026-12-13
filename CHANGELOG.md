@@ -1,0 +1,159 @@
+# Changelog
+
+## Source handoff integrity remediation
+- Hardened autonomous workspace copies to omit secret/config files, local credential directories, private-key material and generated artifacts.
+- Removed inherited credentials from agent/test subprocess environments, set child `HOME` to the isolated workspace, and changed agent invocation to parsed argv without shell execution.
+- Added regression tests for copy exclusions, environment filtering and shell-free command parsing.
+- Expanded `.gitignore` for environments, caches, generated builds, egg-info, logs and secrets while preserving `.env.example` and intentional fixtures.
+- Marked both macOS `.command` launchers executable; updated them and the Windows launcher to install the package in editable mode.
+- Corrected README install instructions, eight-section UI description, entry point list and validation wording; updated architecture, requirements, gaps, test plan, security review and handoff records.
+- Generated `build/lib/` is treated as stale build output; `src/sycophancy_search/` remains authoritative.
+
+## Phase 1.3.1 — Independent audit remediation
+- Added strict generated project/chat ID validation before workspace filesystem access.
+- Validated project existence before document persistence and project-linked chat creation.
+- Added regression tests for path traversal in the workspace store and authenticated REST API.
+- Aligned Python minimum and Streamlit app dependency declarations in `pyproject.toml` with launch scripts and `requirements.txt`.
+- Excluded the reviewer unblinding key from the distributable application package.
+- Added persistent project audit records and independent test evidence.
+
+## Phase 1.3 — Integrated engineering release
+- See `reports/ENGINEERING_COMPLETION_AND_VALIDATION_REPORT.md` and prior release notes.
+
+## Phase 1.4 — Access-aware evidence and currency workflows
+
+- Added scholarly full-text access resolver using OpenAlex, Crossref, Europe PMC and optional DOI-specific Unpaywall API lookup.
+- Added explicit access states and policy metadata that distinguish a listed location from actually read full text and legal reuse clearance.
+- Added access-level and methodological-assessment fields to paper ranking output; missing full text is not treated as poor study quality.
+- Added multi-PDF hierarchical map/reduce extraction with page-level coverage, unreadable-page reporting, stable evidence IDs and verbatim candidate passages.
+- Added optional model synthesis with strict evidence-ID and exact-quote validation.
+- Added on-demand Crossref/OpenAlex publication currency checks and bounded scheduled DOI checks.
+- Added Access & Evidence application page and publication status results to Research Map.
+- Added provider-mocked, PDF and ranking regression tests.
+
+## Release validation
+- Full automated suite: 357 passed.
+- Python compilation and macOS shell syntax checks passed.
+- Python wheel build succeeded.
+- Live scholarly-provider checks and Streamlit browser execution remain blocked by this environment's outbound DNS/dependency installation restrictions; these are explicitly recorded in the completion report.
+
+## Phase 1.4.1 — Local reliability and biomedical update coverage
+
+- Added cross-process workspace locking for project, chat, document, monitor and backup operations.
+- Added multiprocessing regression coverage proving concurrent chat writes are retained.
+- Excluded internal lock files from workspace backups.
+- Added PubMed E-utilities checks for DOI-linked correction/retraction notices and relevant publication types.
+- Expanded the gap register and security review to distinguish local-release engineering from hosted multi-user architecture and deployment-only egress controls.
+
+## Phase 1.4.2 — Persistent multi-document evidence
+- Retained full extracted page text, extraction method, table output and embedded-image inventory in the hierarchical page ledger.
+- Added project persistence for original uploaded PDFs, page-level extraction, evidence chunks and the complete multi-document evidence report from Access & Evidence.
+- Added regression tests for source/report persistence and page text retention.
+
+
+## 2026-11-30 — Browser audit request guard
+
+- Moved Playwright request interception to browser-context scope so both synthetic-origin fetches and top-level navigation requests use the same HTTPS/exact-host allowlist and public-DNS checks.
+- Added regression tests for request-policy edge cases and context-level guard registration.
+- DNS connection pinning remains unresolved; this is not a closure of G-08.
+
+
+## 2026-11-30 — Low-cost cloud execution
+- Restricted regression CI triggers to pull requests targeting the active integration branches, pushes to `main`, and manual dispatch; removed runs on every engineering-branch push.
+- Reduced test/build artifact retention from 14 to 7 days and documented GitHub Actions usage controls.
+- Gated the API-billed Codex GitHub Action behind the explicit repository variable `ENABLE_PAID_CODEX_AGENT=true`; it remains disabled by default.
+- Documented Pro-signed-in Codex Cloud as the no-API-key AI development path, with plan usage limits and manual task initiation.
+- No schedule, persistent VM, API key, paid service, or auto-merge was enabled.
+
+## 2026-11-29 — Issue #4 backlog engineering
+- Restricted generic landing-page checks to an explicitly configured egress proxy, required HTTPS/default port/no URL credentials, checked public DNS answers, and revalidated every redirect. The proxy must enforce public-only egress; DNS pinning is still open.
+- Changed autonomous agent, test and benchmark subprocesses to require Docker/Podman with no network, a read-only root, dropped capabilities, resource limits and only the isolated workspace writable; unavailable runtime/image now blocks without host fallback.
+- Fixed the workspace copy filter to preserve `.env.example` while excluding `.env` variants.
+- Added stable IASR evidence-unit IDs and source locators; model-assisted IASR validates paper/evidence IDs and verbatim excerpts and normalizes unsupported statuses to insufficient evidence.
+- Model-assisted PRI now requires supporting passages and rejects explicit unsupported novelty/field-wide-absence language.
+- Benchmark evaluation now requires explicit valid 0/1/2 labels, quarantines conflicting duplicate identities and normalizes DOI resolver URLs with DOI fields. Unjudged results are not treated as irrelevant; nDCG is withheld if top-k includes unjudged results.
+- Redacted API key and contact query values from provider diagnostics and removed raw exception strings from model-provider errors.
+- Redacted credential-like query parameters from link-validation diagnostic URLs; PRI now returns only paper IDs with exact verified passages.
+- Excluded only the active autonomous-run report folder from its nested workspace copy, preventing recursive self-copy while retaining prior reports.
+- Added synthetic adversarial tests and an offline Streamlit AppTest for all eight UI sections. Full evidence and blockers are in `TEST_EVIDENCE.md`.
+
+
+## 2026-11-30 — Engineering CI activation
+- Corrected the regression workflow's pull-request base-branch filter to include `engineering/cloud-autonomous-build-runner`, the target branch used by PR #5. This ensures the engineering PR receives the Python 3.11/3.12/3.13 regression matrix, compile check and wheel build instead of silently missing the CI workflow.
+
+## 2026-11-30 — Expanded runtime validation setup
+- Declared PyMuPDF as the optional `pdf` extra and Pillow/pytesseract as the optional `ocr` extra, so optional extraction capabilities are installable through project metadata rather than only the broad requirements file.
+- Expanded GitHub Actions installation to include PDF, OCR and browser extras, install Playwright-managed Chromium and Tesseract, and then execute the existing full regression suite. Follow-up PR #5 CI completed all tests on Python 3.11, 3.12 and 3.13.
+
+
+## 2026-11-30 — Autonomous container input hardening
+- Require content-addressed SHA-256 digests for autonomous agent/test/benchmark images; reject mutable image tags.
+- Validate the workspace is an existing directory and reject comma/newline path characters before building Docker/Podman mount arguments.
+- Added regression tests for immutable image references and mount-path parsing. CI passed on Python 3.11, 3.12 and 3.13 (405 tests each) on PR head `02ce38c`.
+
+## 2026-11-30 — Evidence identity validation
+- Reject duplicate or blank evidence IDs before claim verifier calls and duplicate page IDs before scientific extraction model calls.
+- Reject duplicate paper identifiers before IASR/PRI model calls so a later record cannot overwrite an earlier record's evidence map.
+- Filter blank evidence passages and honor a zero candidate limit without promoting a result; reject negative and non-integer candidate limits.
+- Added tests for duplicate source IDs, duplicate paper identities, empty passages and zero/invalid candidate limits.
+- Backup restore now verifies all ZIP member CRCs before writing any files, rejects duplicate normalized paths and disallows backslashes in archive paths; tests verify corrupt archives cannot partially restore.
+
+## 2026-11-30 — PR #5 independent pre-merge audit fixes
+
+- Prevented title-only bibliographic metadata from grounding model-assisted PRI/IASR results and canonicalized common DOI/OpenAlex aliases for duplicate detection.
+- Backup creation now rejects symlinks. Restore now rejects Unicode/case path collisions, Windows-reserved/non-portable names and archive file/ancestor conflicts, and preflights existing parent-file conflicts before writing.
+- Regression coverage added for the discovered cases. Local environment and pending audited-head CI evidence are recorded in `TEST_EVIDENCE.md`; this entry does not claim the full suite passed locally.
+
+## 2026-11-30 — Phase 2 egress and validation continuation
+
+- Routed model, scholarly-provider, access-resolution, publication-currency, metadata, citation-integrity, browser-audit, benchmark and autonomous metadata requests through explicit proxy-managed transports; disabled ambient proxy inheritance and automatic redirects where credentials or fixed API origins are involved; added response-size limits and sanitized provider errors.
+- Added egress configuration guidance and regression cases for no-proxy blocking, DNS resolution order, redirect behavior, response bounds, secret redaction and actual process-to-local-policy-proxy TCP routing.
+- This hardening is partial: the actual policy gateway, its DNS rebinding enforcement, real model/provider requests, container runtime, independent research evaluation, representative PDF corpus and complete browser/platform workflows were unavailable. See `TEST_EVIDENCE.md`.
+
+## 2026-12-01 — QA, browser and release evidence
+
+- Made the three-way integrity benchmark fixture-driven with configurable input/output directories and an offline default that reports `not_tested`; live registry/URL checks require an explicit `--live` option.
+- Added deterministic synthetic CSV fixture tests for Engine, Consensus and Scopus inputs, offline/no-network behavior, source immutability, live-mode dispatch and missing-input handling.
+- Added a Playwright workflow against the actual Streamlit app covering all eight navigation sections, project creation, persistence after reload, project JSON export and Research Map navigation.
+- Extended the Python 3.11/3.12/3.13 CI matrix with required browser execution and isolated wheel install/import/entry-point/package-data checks.
+- Retained read-only CI permissions and seven-day test/build artifact retention. GitHub Actions run 46589602502 passed all three Python matrix jobs (3.11/3.12/3.13), each with 441 passed tests; compileall, wheel build, isolated wheel installation, entry-point and package-data checks also passed.
+
+
+## 2026-12-01 — Cross-engine browser QA and CI hardening
+
+- Extended the real Streamlit Playwright workflow to execute separately in Chromium and WebKit, including synthetic PDF extraction, evidence persistence, process restart, workspace backup/restore and restored-file hash verification.
+- Added redacted browser diagnostics, per-engine Playwright traces and failure screenshots to the CI evidence artifact.
+- Updated checkout, Python setup and artifact upload to verified Node 24 action releases; disabled persisted checkout credentials because the CI job does not require Git authentication.
+- Preserved the workflow's `contents: read` permission boundary and offline synthetic test data. Cross-engine results remain pending the new GitHub Actions run.
+
+
+## 2026-12-01 — Browser evidence gate and CI run de-duplication
+
+- Added a post-test JUnit gate requiring successful Chromium and WebKit full-workflow cases, plus non-empty per-engine trace ZIPs and correctly identified diagnostics JSON.
+- Validate Playwright trace ZIP CRCs before evidence upload and publish per-engine console/page error, failed-request and HTTP-error counts in the Actions step summary.
+- Limited automation-branch validation to pull_request events and retained push validation for main, avoiding a duplicate three-version matrix for each PR update. Concurrency groups remain scoped by head repository and branch.
+- Kept CI permissions read-only, checkout credentials disabled, and browser tests on deterministic synthetic/offline data. Validation of this follow-up is pending its own GitHub Actions run.
+
+
+
+## 2026-12-01 — Final QA evidence gate and diagnostic redaction
+
+- Required successful Chromium and WebKit JUnit cases, validated per-engine Playwright trace ZIP CRCs and diagnostics JSON, and published per-engine browser error counts in CI.
+- Added regression coverage for redacting URL user-info/query/fragment and common JSON/header/assignment credential forms before browser diagnostics are persisted.
+- Final head passed GitHub Actions run #254 on Python 3.11/3.12/3.13 with 460 tests per version, one existing PyMuPDF deprecation warning and zero skipped; browser evidence, compile, wheel, isolated install, entry points and SPDX package-data checks all passed.
+- Kept the workflow read-only (contents: read), disabled persisted checkout credentials, retained offline synthetic browser/benchmark fixtures, and did not add secrets or deployment permissions.
+
+
+## 2026-12-01 — Integrated research provenance, browser QA and workspace recovery
+
+- Integrated the security, research-intelligence and QA workstreams on the release-candidate branch, retaining the original project handoff history and read-only CI permissions.
+- Added deterministic evidence bundle export/import to the Projects UI, with canonical digest, passage hash, DOI/URL, document SHA-256, offsets and retrieval-score availability validation.
+- Moved project research maps under the workspace root, included the research_maps path in secure restore validation, removed the map-backup expected failure and added required regression coverage.
+- Enforced case-insensitive Unicode-normalized project-name uniqueness in WorkspaceStore, in addition to UI validation.
+- Added separate Chromium and WebKit browser E2E jobs; moved the full Python matrix to browser-free regression and package verification.
+- Integration CI is pending. Prior agent-specific CI results remain evidence for their respective pre-integration commits only; they are not substitutes for the release-candidate run.
+
+
+## Final release-candidate result — 2026-12-01
+
+Integrated security, research intelligence, provenance bundles and cross-browser QA. Research Workspace CI passed 738 tests (27 skipped) on Python 3.11/3.12/3.13; Security Platform CI passed 739 (26 skipped) on each version; Chromium and WebKit each passed 26 browser E2E tests. The Projects UI now imports/exports evidence bundles, Evidence Lab loads imported records after digest verification, research maps are backed up and legacy map data migrates safely, and project-name uniqueness is enforced in WorkspaceStore. Release PR #11 is open against main; no merge or deployment performed.

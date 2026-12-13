@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sycophancy-ai-research-search"
+version = "2.6.5.dev4"
+description = "Iterative scholarly discovery engine for AI sycophancy research"
+requires-python = ">=3.11"
+dependencies = ["requests>=2.31.0", "reportlab>=4.0.0", "pandas>=2.0.0", "pypdf>=4.0.0", "python-dotenv>=1.0.1", "filelock>=3.16.0", "scikit-learn>=1.4.0"]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.40.0,<2.0.0", "pandas>=2.0.0"]
+pdf = ["PyMuPDF>=1.24.0"]
+semantic = ["sentence-transformers>=3.0.0", "numpy>=1.26.0"]
+evidence = ["PyMuPDF>=1.24.0", "sentence-transformers>=3.0.0", "faiss-cpu>=1.8.0", "scikit-learn>=1.4.0"]
+browser = ["playwright>=1.45.0"]
+ocr = ["Pillow>=10.0.0", "pytesseract>=0.3.10"]
+test = ["pytest>=8.0.0"]
+
+[project.scripts]
+sycophancy-search = "sycophancy_search.cli:main"
+sycophancy-link-audit = "sycophancy_search.browser_compatibility:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"sycophancy_search.licensing" = ["licenses-3.25.0.json", "*.md"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+testpaths = ["tests"]

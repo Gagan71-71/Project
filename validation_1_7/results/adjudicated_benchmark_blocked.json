@@ -1,0 +1,29 @@
+{
+  "status": "INCOMPLETE_ADJUDICATION",
+  "paired_cases": 131,
+  "fully_reviewed_pairs": 0,
+  "missing_or_unadjudicated": 131,
+  "examples": [
+    "009bcb5e21",
+    "01e42ea0c6",
+    "08b54f9723",
+    "0b21f96086",
+    "0e8a652bd5",
+    "0e9be1b213",
+    "0f05c8d04f",
+    "0fbbd35d19",
+    "11204888d1",
+    "1166610866",
+    "17fcab7c3e",
+    "182e161f6c",
+    "188eb38864",
+    "1d38cb0cc3",
+    "2188113790",
+    "24c6addfb3",
+    "283507b2ea",
+    "2a9fe8c9ab",
+    "2b3b0ba5d5",
+    "2bf6402f36"
+  ],
+  "message": "No final quality metrics calculated. Both reviewers must label every pooled record; disagreements need a third adjudication label."
+}

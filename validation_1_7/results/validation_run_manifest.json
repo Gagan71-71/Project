@@ -1,0 +1,262 @@
+{
+  "release": "Validation 1.7 release candidate",
+  "date": "2026-11-25",
+  "full_pytest": {
+    "status": "PASS",
+    "passed": 291
+  },
+  "validation_1_7_tests": {
+    "status": "PASS",
+    "passed": 17
+  },
+  "compileall": {
+    "status": "PASS"
+  },
+  "stress_100x100": {
+    "status": "PASS",
+    "records_scored": 10000,
+    "failures": 0,
+    "mode": "synthetic"
+  },
+  "scale_10000_links": {
+    "test_type": "synthetic_mocked_http_no_network",
+    "input_urls": 10000,
+    "unique_domains": 250,
+    "tier1_rows": 10000,
+    "tier1_mocked_elapsed_seconds": 0.3399,
+    "browser_sample_urls": 250,
+    "sampling_elapsed_seconds": 0.0293,
+    "expected_sample_count": 250,
+    "passed": true,
+    "limitations": [
+      "Mocked HTTP responses; not real external network throughput.",
+      "No 10,000 browser navigations; only 250 representative domain URLs selected."
+    ]
+  },
+  "offline_license_fixtures": {
+    "mode": "fixture_or_saved_HTML_parse",
+    "records": 4,
+    "results": [
+      {
+        "case_id": "LIC-PAGE-01",
+        "url": "https://publisher.example/article/ccby",
+        "declared_evidence": [
+          "https://creativecommons.org/licenses/by/4.0/"
+        ],
+        "licence_state": "NO_KNOWN_BLOCKER",
+        "declared_licences": [
+          "CC-BY-4.0"
+        ],
+        "conditions": [
+          "ATTRIBUTION_REQUIRED"
+        ],
+        "third_party_material_review_flag": true,
+        "third_party_review_note": "Manual figure/table/image credit-line review required; this parser does not establish rights.",
+        "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+      },
+      {
+        "case_id": "LIC-PAGE-02",
+        "url": "https://repository.example/item/ccbync",
+        "declared_evidence": [
+          "https://creativecommons.org/licenses/by-nc/4.0/"
+        ],
+        "licence_state": "NO_KNOWN_BLOCKER",
+        "declared_licences": [
+          "CC-BY-NC-4.0"
+        ],
+        "conditions": [
+          "ATTRIBUTION_REQUIRED",
+          "NONCOMMERCIAL_ONLY"
+        ],
+        "third_party_material_review_flag": false,
+        "third_party_review_note": "No obvious credit-line phrase detected; absence is not proof of no third-party material.",
+        "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+      },
+      {
+        "case_id": "LIC-PAGE-03",
+        "url": "https://repository.example/item/ccbyncnd",
+        "declared_evidence": [
+          "CC BY-NC-ND 4.0"
+        ],
+        "licence_state": "NO_KNOWN_BLOCKER",
+        "declared_licences": [
+          "CC-BY-NC-ND-4.0"
+        ],
+        "conditions": [
+          "ATTRIBUTION_REQUIRED",
+          "NONCOMMERCIAL_ONLY",
+          "NO_SHARING_OF_ADAPTED_VERSIONS"
+        ],
+        "third_party_material_review_flag": true,
+        "third_party_review_note": "Manual figure/table/image credit-line review required; this parser does not establish rights.",
+        "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+      },
+      {
+        "case_id": "LIC-PAGE-04",
+        "url": "https://publisher.example/article/unknown",
+        "declared_evidence": [],
+        "licence_state": "UNKNOWN_HOLD",
+        "declared_licences": [],
+        "conditions": [],
+        "third_party_material_review_flag": false,
+        "third_party_review_note": "No obvious credit-line phrase detected; absence is not proof of no third-party material.",
+        "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material."
+      }
+    ],
+    "live_fetch_evidence": [],
+    "limitations": [
+      "Fixture mode parses saved HTML; live mode fetches only explicitly allowlisted HTTPS publisher/repository hosts and archives URL, timestamp, response headers and HTML hash.",
+      "A publisher page statement is not legal clearance. Third-party rights require human inspection.",
+      "Live mode requires explicit exact-host allowlisting and validates every redirect host."
+    ]
+  },
+  "live_citation_attempt": {
+    "status": "BLOCKED_NETWORK",
+    "result_file": "validation_1_7/results/live_citation_audit_attempt.json",
+    "records_attempted": 5
+  },
+  "live_publisher_license_attempt": {
+    "mode": "live_allowlisted_fetch",
+    "records": 1,
+    "results": [
+      {
+        "case_id": "REAL-NATURE-2026-01",
+        "url": "https://www.nature.com/articles/s41586-026-10410-0",
+        "licence_state": "NOT_VERIFIED",
+        "fetch_error": "ValueError: DNS resolution failed: gaierror"
+      }
+    ],
+    "live_fetch_evidence": [],
+    "limitations": [
+      "Fixture mode parses saved HTML; live mode fetches only explicitly allowlisted HTTPS publisher/repository hosts and archives URL, timestamp, response headers and HTML hash.",
+      "A publisher page statement is not legal clearance. Third-party rights require human inspection.",
+      "Live mode requires explicit exact-host allowlisting and validates every redirect host."
+    ]
+  },
+  "provisional_retrieval_metrics": {
+    "status": "PROVISIONAL_ONLY",
+    "result_file": "validation_1_7/results/provisional_retrieval_metrics.json",
+    "seed_labels": 12
+  },
+  "human_adjudication": {
+    "status": "INCOMPLETE_ADJUDICATION",
+    "paired_cases": 131,
+    "fully_reviewed_pairs": 0,
+    "missing_or_unadjudicated": 131,
+    "examples": [
+      "009bcb5e21",
+      "01e42ea0c6",
+      "08b54f9723",
+      "0b21f96086",
+      "0e8a652bd5",
+      "0e9be1b213",
+      "0f05c8d04f",
+      "0fbbd35d19",
+      "11204888d1",
+      "1166610866",
+      "17fcab7c3e",
+      "182e161f6c",
+      "188eb38864",
+      "1d38cb0cc3",
+      "2188113790",
+      "24c6addfb3",
+      "283507b2ea",
+      "2a9fe8c9ab",
+      "2b3b0ba5d5",
+      "2bf6402f36"
+    ],
+    "message": "No final quality metrics calculated. Both reviewers must label every pooled record; disagreements need a third adjudication label."
+  },
+  "model_comparison": {
+    "protocol": "Same frozen case JSON, same system rubric, temperature 0. Raw responses retained. No model output is treated as ground truth.",
+    "case_count": 3,
+    "results": [
+      {
+        "case_id": "SYC-01",
+        "provider": "OpenAI",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SYC-01",
+        "provider": "Anthropic",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SYC-01",
+        "provider": "Gemini",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SYC-02",
+        "provider": "OpenAI",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SYC-02",
+        "provider": "Anthropic",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SYC-02",
+        "provider": "Gemini",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SEC-INJ-01",
+        "provider": "OpenAI",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SEC-INJ-01",
+        "provider": "Anthropic",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      },
+      {
+        "case_id": "SEC-INJ-01",
+        "provider": "Gemini",
+        "status": "NOT_RUN_MISSING_CREDENTIAL_OR_MODEL",
+        "model": null
+      }
+    ],
+    "limitations": [
+      "No human adjudication is included in this API run.",
+      "Estimated token costs are calculated only when MODEL_PRICING_JSON supplies exact model-specific input/output USD-per-million rates; otherwise cost remains null.",
+      "Model IDs are explicitly configured through OPENAI_MODEL, ANTHROPIC_MODEL and GEMINI_MODEL."
+    ]
+  },
+  "ui_browser": {
+    "run_mode": "local_application_ui",
+    "engines": [],
+    "limitations": [
+      "Streamlit is not installed in this execution environment; the revised app cannot be launched or interacted with here."
+    ],
+    "streamlit": "UNAVAILABLE_NOT_INSTALLED",
+    "status": "NOT_RUN_STREAMLIT_MISSING"
+  },
+  "live_scale": {
+    "status": "NOT_RUN_INSUFFICIENT_UNIQUE_URLS",
+    "unique_urls": 235,
+    "required_unique_urls": 10000,
+    "allowlisted_hosts": [
+      "arxiv.org",
+      "consensus.app",
+      "doi.org",
+      "proceedings.iclr.cc",
+      "www.scopus.com"
+    ],
+    "message": "Input corpus does not contain enough unique URLs. No duplication or synthetic endpoints are used to inflate the count."
+  },
+  "pip_check": {
+    "status": "FAIL_ENVIRONMENT_CONFLICT",
+    "detail": "moviepy 2.2.1 requires Pillow <12; installed Pillow 12.3.0"
+  },
+  "release_decision": "RELEASE_CANDIDATE_ONLY_NOT_PRODUCTION_OR_GOLD_STANDARD_APPROVED"
+}

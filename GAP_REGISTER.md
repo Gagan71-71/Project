@@ -1,0 +1,98 @@
+# Gap Register — Phase 1.4.2
+
+This register distinguishes implemented local features from optional capability activation and external/hosted architecture. A test pass is not scientific validation.
+
+| ID | Gap / requirement | Classification | Status | Closure condition |
+|---|---|---|---|---|
+| G-01 | Project/chat path traversal | Local security | Closed | Identifier validation and API/store regression tests |
+| G-02 | Cross-process local workspace lost updates | Local reliability | Closed | FileLock and multiprocessing regression |
+| G-03 | Multi-document extraction not persisted by default | Local product feature | Closed in 1.4.2 | Original PDFs, extracted page text, evidence chunks and report saved to project when selected |
+| G-04 | Page/table/image provenance in collection workflow | Local product feature | Improved in 1.4.2 | Page text, extraction method, detected tables and embedded-image inventory retained; visual interpretation still requires review |
+| G-05 | Evidence synthesis scientific correctness | Scientific validation | Open | Independent expert-labelled benchmark, calibrated model and human adjudication |
+| G-06 | Semantic retrieval and reranking | Optional model capability | Partially available by design | Install/configure supported local models and benchmark; lexical fallback remains available |
+| G-07 | Scanned PDF OCR accuracy | External/tool-dependent validation | Open | Test diverse scanned PDFs with installed Tesseract and expert ground truth |
+| G-08 | DNS rebinding / connection pinning for generic URL audit | Security engineering | Open / restricted | Generic link checks now require `SYCO_PUBLIC_EGRESS_PROXY`, revalidate every redirect and reject non-public DNS results. Configure and independently verify an egress proxy that enforces public-address-only destinations; browser/provider clients still need network-level enforcement |
+| G-09 | Publisher-specific correction/retraction coverage | External data coverage | Open | Integrate permitted publisher/registry feeds and measure coverage; current Crossref/OpenAlex/PubMed signals are not exhaustive |
+| G-10 | Hosted multi-tenant service | Separate product architecture | Not implemented | Identity provider, tenant-scoped authorization, transactional database, migrations, secrets management, deployment controls, load/security tests |
+| G-11 | Live scholarly provider reliability | External validation | Open | Network-enabled provider contract and rate-limit tests |
+| G-12 | Interactive UI/browser workflows | External validation | Partially verified — Linux Chromium and WebKit CI | Both engines now execute the same synthetic Streamlit workflow in Ubuntu CI; native macOS/Windows browser and filesystem behavior plus user-machine acceptance remain open |
+| G-13 | Native macOS/Windows execution | External validation | Open | Execute launch/install/backup/restore on native OS environments |
+| G-14 | PRI/IASR/retrieval scientific quality | Scientific validation | Open | Blind multi-domain expert labels, adjudication and retrieval/interpretation metrics |
+| G-15 | Live model prompt-injection and output quality | External/security validation | Open | Test configured model endpoints with adversarial documents and human scoring |
+| G-16 | Autonomous workspace copy and subprocess credential exposure | Local security | Improved | Copy excludes `.env` and secret/config/generated material and now preserves `.env.example`; child env is allowlisted and argv is shell-free. Remaining host copy race requires quiescent source and review |
+| G-17 | Untrusted configured agent execution | Security/operations | Implemented fail-closed container boundary; runtime unverified | Optional agent/tests/benchmarks require Docker/Podman, a SHA-256-pinned prebuilt image, no network, read-only root, safe isolated writable workspace and no host fallback. Verify runtime/image hardening before use |
+| G-18 | Native macOS launcher mode and package setup | Local packaging | Addressed; native run unverified | Both `.command` files are executable and use editable package installation; verify on a supported macOS host |
+| G-19 | Ambiguous evidence/paper identifiers at model boundaries | Local data integrity | Closed | Duplicate/blank evidence IDs, duplicate paper IDs, blank evidence and zero-candidate handling have deterministic regression coverage |
+| G-20 | Corrupt/ambiguous backup archive can partially restore | Local data integrity | Closed | Restore preflights CRCs and rejects duplicate/non-portable paths before writing; regression checks assert no partial files remain |
+
+## Release boundary
+
+Phase 1.4.2 closes the local persistence gap in the multi-document evidence workflow. The application remains a controlled local evaluation build. The open items above are not marked complete, and no claim of zero remaining gaps, production certification, exhaustive publication surveillance, complete semantic recall or scientific correctness is made.
+
+
+## Cloud-agent branch follow-up
+
+- **G-08 remains Open / restricted.** The browser audit now applies its allowlist/request guard at Playwright context scope, including top-level navigation pages. Regression tests cover URL policy decisions. This is a partial mitigation only: HTTP and browser connections are still not pinned to the DNS address that was validated. Closure still requires connection-pinned egress or an enforced proxy/firewall plus network-level tests.
+
+## Independent PR #5 pre-merge audit (2026-11-30)
+
+| ID | Gap / requirement | Classification | Status | Closure condition |
+|---|---|---|---|---|
+| G-21 | Model PRI/IASR can treat bibliographic title metadata as passage evidence | Evidence integrity | Closed for model-assisted PRI/IASR | Title-only units are excluded from grounding; tests prove title metadata alone cannot support a result. Human review/scientific validity remain open under G-14. |
+| G-22 | DOI aliases bypass duplicate-paper guard at model boundaries | Data integrity | Closed for common DOI/OpenAlex aliases | DOI resolver/prefix aliases and OpenAlex URL aliases canonicalize before duplicate detection; regression tests cover DOI case and resolver form. |
+| G-23 | Workspace backup follows symlinked files and restore permits cross-platform path aliases | Local security/data integrity | Improved; local archive behavior regression-covered | Backup refuses symlinks; restore rejects Unicode-normalized/case-folded collisions, reserved/non-portable components, file/ancestor conflicts and existing parent-file conflicts before writing. Filesystem race resistance and native Windows/macOS behavior remain unverified. |
+| G-24 | Outbound clients can bypass required egress policy or leak credentials via redirects/errors | Network security | Improved; partially verified | Managed paths now require explicit proxy, disable environment proxy inheritance, disable automatic redirects, bound response size and redact errors. Local fake-proxy tests prove requests use the configured proxy. Real policy enforcement, proxy-side DNS rebinding defense and DNS pinning remain unverified. |
+| G-25 | Autonomous container security properties lack runtime evidence | Execution security | Open / environment-blocked | Docker and Podman are absent; image digest, network isolation, read-only root, capabilities, no-new-privileges, resource and mount constraints need runtime verification. |
+| G-26 | Research-quality metrics lack independent labels | Scientific validity | Open / dataset-blocked | Existing 12-row labels are provisional and not independently adjudicated; no precision/recall/nDCG or agreement scores are reported. Requires qualified annotators and a versioned protocol/dataset. |
+| G-27 | Real PDF extraction accuracy lacks representative corpus and OCR runtime | Document integrity | Open / corpus-blocked | PyMuPDF is installed and synthetic fixtures pass, but no lawful representative ground-truth corpus or Tesseract runtime is present. Synthetic fixtures are not accuracy evidence. |
+| G-28 | Full browser and native-platform workflows are unverified | Platform integration | Partially verified — Linux Chromium + WebKit CI | GitHub Actions runs #217 and #218 passed the parameterized synthetic Streamlit workflow in Chromium and WebKit across Python 3.11/3.12/3.13. Native macOS/Windows launch, browser and filesystem behavior remain unverified. |
+
+## QA / integration / release follow-up — 2026-12-01
+
+- The CI workflow's Playwright Chromium Streamlit navigation/project-persistence/export smoke and installed-wheel packaging check passed in GitHub Actions run 46589602502 on 2026-12-01: Python 3.11, 3.12 and 3.13 each completed 441 tests successfully; compile, wheel build, isolated install, entry-point and package-data checks also passed.
+- Run #208 now verifies the full synthetic upload-to-extraction/evidence/process-restart/backup/restore workflow in Linux Chromium. G-28 remains partially open for WebKit CI, native macOS/Windows launch and filesystem behavior, and user-machine acceptance.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation; no live requests or credentials are used by the new benchmark/browser tests.
+- G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain open pending independent expert-labelled scientific validation.
+
+
+## QA cross-engine follow-up — 2026-12-01
+
+- Chromium full-workflow evidence is recorded in `TEST_EVIDENCE.md` for run #208: 456 passed per Python version, including synthetic PDF extraction, evidence persistence, process restart, backup/restore and restored-byte/SHA-256 checks.
+- WebKit execution and browser diagnostics are being added to the same least-privilege CI job. They remain unverified until a completed GitHub Actions run has all three Python matrix jobs green.
+- G-28 remains open for native macOS/Windows launch and filesystem semantics; Linux Chromium or WebKit does not establish native platform compatibility.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains runtime-blocked. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation.
+
+
+## QA cross-engine CI evidence — 2026-12-01
+
+- Runs [#217](https://github.com/Gagan71-71/Project/actions/runs/46699498265) and [#218](https://github.com/Gagan71-71/Project/actions/runs/46699514268) passed all six Python 3.11/3.12/3.13 jobs for commit `67d5a39`; each job reported 457 passed and one existing PyMuPDF deprecation warning. The test parameterization and CI browser installation cover Chromium and WebKit on Ubuntu.
+- G-12 and G-28 are partially verified for the deterministic Linux browser workflow only. Do not infer native macOS/Windows compatibility from these runs.
+- The follow-up CI gate that requires both JUnit browser cases and validates per-engine trace ZIP/diagnostics artifacts is pending its own run. Native platforms, live providers/models, external egress policy, container runtime and expert scientific validation remain open.
+
+
+
+## QA final CI evidence gate — 2026-12-01
+
+- Run [#233](https://github.com/Gagan71-71/Project/actions/runs/46709750610) passed the JUnit/trace/diagnostics gate on Python 3.11/3.12/3.13 (457 passed each, one existing PyMuPDF deprecation warning, zero skipped). Both Chromium and WebKit traces passed CRC validation; both diagnostics files passed structure checks and reported zero console errors, page errors, failed requests and HTTP errors.
+- Run [#254](https://github.com/Gagan71-71/Project/actions/runs/46722177478) passed after the additional diagnostic-redaction regressions (460 passed per Python version, one existing PyMuPDF deprecation warning, zero skipped). Both browser gates and packaging checks passed on all three Python versions.
+- G-12/G-28 remain only partially verified for Linux synthetic/offline Chromium and WebKit workflows. Native macOS/Windows launch, browser and filesystem semantics remain external validation.
+- G-11, G-15 and G-24 remain open for live provider/model and enforced egress validation. G-25 remains open until Docker/Podman runtime isolation is exercised. G-05, G-14 and G-26 remain dependent on independent expert-labelled scientific validation. G-27 remains dependent on a representative lawful PDF/OCR ground-truth corpus.
+
+
+## Integrated research intelligence and QA gaps — 2026-12-01
+
+| ID | Gap | Area | Status | Evidence / remaining boundary |
+|---|---|---|---|---|
+| G-29 | Evidence export/import discarded source identity and passage provenance | Research reproducibility | Implemented and CI verified | Versioned SHA-256-bound evidence bundle preserves DOI/URL, document digest, page/character offsets, passage hash, evidence IDs, retrieval method/rank and score availability. |
+| G-30 | Ranking ties and duplicate evidence could depend on retriever/input order | Research reproducibility | Implemented and CI verified | Stable evidence-ID tie-breaks, duplicate collapse/rejection, finite score checks and explicit lexical fallback have regression coverage. |
+| G-31 | Evidence bundles are not cryptographically authenticated | Research provenance | Open | content_sha256 detects content changes only when the expected digest is trusted; signing and key management remain unimplemented. |
+| G-32 | Evidence bundle export/import was not exposed in the application | Product integration | Implemented and CI verified | Projects UI now exports saved document evidence and validates/imports bundles as separate project artefacts; E2E coverage added. |
+| G-33 | Research maps were omitted from workspace backup/restore | Local data recovery | Implemented and CI verified | Maps now live under data/workspace/research_maps and are included in the descriptor-relative backup/restore allowlist; strict-xfail removed and required E2E test added. |
+| G-34 | Duplicate project names could be created through non-UI callers | Data integrity | Implemented and CI verified | WorkspaceStore now enforces NFC-normalized, case-insensitive uniqueness under its workspace lock; regression test added. |
+
+The independent-gold and external-validation gaps remain open. The 12-row title-level fixture is not independent gold; no P@10, Recall@10, nDCG, scientific-accuracy or expert-agreement claim is made.
+
+
+## Release-candidate verification — 2026-12-01
+
+G-29, G-30, G-32, G-33 and G-34 are implemented and verified by the final research/security regression matrix and cross-browser E2E run on commit a08f5fd5c710770a90f4bc2b9ac401efd87aabf4. G-31 remains open: evidence bundles have content integrity digests but no cryptographic publisher signature or trust/key management.

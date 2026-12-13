@@ -1,0 +1,111 @@
+name: Research Workspace CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - engineering/source-integrity-remediation
+      - engineering/symlink-copy-hardening
+      - engineering/cloud-autonomous-build-runner
+      - engineering/codex-backlog-handoff
+      - "integration/**"
+      - "automation/**"
+  push:
+    branches:
+      - main
+      - "integration/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Automation branches are validated by pull_request events rather than a second
+# push-triggered matrix. This avoids duplicate three-version browser runs for each
+# PR update. Direct pushes to main remain covered by the push trigger.
+# Include the head repository to avoid collisions with same-named fork branches.
+concurrency:
+  group: research-workspace-ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: Python ${{ matrix.python-version }} regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install project and runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+      - name: Run full regression suite
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          mkdir -p test-results
+          python -m pytest -q --junitxml=test-results/junit.xml
+      - name: Compile application and package
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Build distributable wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Install and verify built wheel
+        run: |
+          wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m zipfile -t "$wheel"
+          mkdir -p "$RUNNER_TEMP/wheel-smoke"
+          python -m pip install --no-deps --no-compile --target "$RUNNER_TEMP/wheel-smoke" "$wheel"
+          PYTHONPATH="$RUNNER_TEMP/wheel-smoke${PYTHONPATH:+:$PYTHONPATH}" python - "$RUNNER_TEMP/wheel-smoke" <<'PY'
+          import importlib.metadata
+          import sys
+          from pathlib import Path
+
+          target = Path(sys.argv[1]).resolve()
+          import sycophancy_search
+
+          assert Path(sycophancy_search.__file__).resolve().is_relative_to(target)
+          distribution = importlib.metadata.distribution("sycophancy-ai-research-search")
+          entry_points = {
+              (entry.group, entry.name, entry.value)
+              for entry in distribution.entry_points
+          }
+          expected = {
+              ("console_scripts", "sycophancy-search", "sycophancy_search.cli:main"),
+              ("console_scripts", "sycophancy-link-audit", "sycophancy_search.browser_compatibility:main"),
+          }
+          assert expected.issubset(entry_points), entry_points
+          expected_license_path = "sycophancy_search/licensing/licenses-3.25.0.json"
+          packaged_files = {
+              Path(str(path)).as_posix()
+              for path in (distribution.files or [])
+          }
+          assert expected_license_path in packaged_files, (
+              "Expected SPDX license catalog is missing from wheel metadata"
+          )
+          print("Installed wheel import, entry points and package-data path verified")
+          PY
+          python scripts/verify_wheel_licensing.py "$RUNNER_TEMP/wheel-smoke"
+      - name: Upload test and build evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: research-workspace-python-${{ matrix.python-version }}-evidence
+          path: |
+            test-results/
+            dist/
+          if-no-files-found: ignore
+          retention-days: 7

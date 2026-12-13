@@ -1,0 +1,26 @@
+{
+  "Engine v2.3": {
+    "records": 57,
+    "licence_states": {
+      "UNKNOWN_HOLD": 57
+    },
+    "explicit_licence_records": 0,
+    "author_contact_fallbacks": 57
+  },
+  "Consensus": {
+    "records": 50,
+    "licence_states": {
+      "UNKNOWN_HOLD": 50
+    },
+    "explicit_licence_records": 0,
+    "author_contact_fallbacks": 50
+  },
+  "Scopus": {
+    "records": 133,
+    "licence_states": {
+      "UNKNOWN_HOLD": 133
+    },
+    "explicit_licence_records": 0,
+    "author_contact_fallbacks": 133
+  }
+}\n

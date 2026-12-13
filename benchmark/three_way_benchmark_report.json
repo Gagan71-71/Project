@@ -1,0 +1,76 @@
+{
+  "method": "Descriptive common strict-screen and BM25 summary; legacy source labels are not used as ground truth.",
+  "caveats": [
+    "Engine, Consensus and Scopus strict relevance labels and confidence values are model outputs, not human relevance judgements or scientific accuracy.",
+    "Consensus and Scopus legacy screening labels are preserved only for provenance and are not used as ranking ground truth.",
+    "Historical P@K, Recall@K, nDCG and model-versus-legacy-label agreement values have been withdrawn because the source labels were not independently blinded and adjudicated.",
+    "Relevance metrics are emitted only when an independent gold CSV and checksum-bound manifest pass structural checks for independent reviewers, blinding, completed adjudication and valid unique labels.",
+    "Manifest checks are structural attestations; reviewer identities and the actual blinding/adjudication process are not authenticated by this code.",
+    "The datasets differ in metadata completeness: Engine has abstracts, Consensus has key takeaways, Scopus export is title/metadata only.",
+    "Common relevance scores are model scores, not probabilities and not ground-truth accuracy."
+  ],
+  "summary": [
+    {
+      "platform": "Engine v2.2",
+      "records": 57,
+      "mean_common_relevance_score": 65.54,
+      "median_common_relevance_score": 68.91,
+      "mean_screen_confidence": 0.862,
+      "direct_count": 54,
+      "adjacent_count": 0,
+      "irrelevant_count": 3,
+      "direct_pct": 94.7,
+      "abstract_or_takeaway_present": 43,
+      "doi_present": 56,
+      "url_present": 57,
+      "title_only_or_no_abstract": 14,
+      "exact_title_duplicate_excess": 5,
+      "duplicate_doi_excess": 0,
+      "legacy_screening_label_coverage": 0,
+      "independent_gold_metric_status": "unavailable_no_independent_blind_gold_manifest"
+    },
+    {
+      "platform": "Consensus",
+      "records": 50,
+      "mean_common_relevance_score": 61.73,
+      "median_common_relevance_score": 63,
+      "mean_screen_confidence": 0.802,
+      "direct_count": 46,
+      "adjacent_count": 2,
+      "irrelevant_count": 2,
+      "direct_pct": 92,
+      "abstract_or_takeaway_present": 45,
+      "doi_present": 50,
+      "url_present": 50,
+      "title_only_or_no_abstract": 5,
+      "exact_title_duplicate_excess": 0,
+      "duplicate_doi_excess": 0,
+      "legacy_screening_label_coverage": 50,
+      "independent_gold_metric_status": "unavailable_no_independent_blind_gold_manifest"
+    },
+    {
+      "platform": "Scopus",
+      "records": 133,
+      "mean_common_relevance_score": 25.75,
+      "median_common_relevance_score": 14.76,
+      "mean_screen_confidence": 0.56,
+      "direct_count": 35,
+      "adjacent_count": 3,
+      "irrelevant_count": 95,
+      "direct_pct": 26.3,
+      "abstract_or_takeaway_present": 0,
+      "doi_present": 125,
+      "url_present": 133,
+      "title_only_or_no_abstract": 133,
+      "exact_title_duplicate_excess": 0,
+      "duplicate_doi_excess": 0,
+      "legacy_screening_label_coverage": 133,
+      "independent_gold_metric_status": "unavailable_no_independent_blind_gold_manifest"
+    }
+  ],
+  "independent_gold_evaluation": {
+    "status": "unavailable_no_independent_blind_gold_manifest",
+    "metrics_emitted": false,
+    "note": "No qualifying independent blind/adjudicated gold dataset and checksum-bound manifest are present in this repository."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "project_name": "Independent Research Workspace",
+  "schedule_local_time": "02:00",
+  "daily_mode": "offline_regression_and_data_quality",
+  "run_live_provider_smoke": false,
+  "live_provider_smoke_queries": [
+    "multi-turn sycophancy in large language models",
+    "retrieval augmented generation evaluation",
+    "AI methods for supply chain demand forecasting"
+  ],
+  "max_live_records_per_provider": 10,
+  "approval_required_for_code_changes": true,
+  "production_paths_read_only": true,
+  "random_seed": 260524,
+  "stress_record_count": 10000
+}

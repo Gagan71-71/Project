@@ -1,0 +1,4 @@
+platform,records,doi_supplied,urls_supplied,publish,reject,quarantine,manual_review,not_tested
+Consensus,50,50,50,0,0,0,0,50
+Engine,57,56,57,0,0,0,0,57
+Scopus,133,125,133,0,0,0,0,133

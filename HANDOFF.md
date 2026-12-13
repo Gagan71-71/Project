@@ -1,0 +1,100 @@
+# Handoff — Phase 1.4 Access-aware Evidence and Research Currency
+
+> Historical Phase 1.4 handoff and validation details are retained below. Current source handoff and security remediation results are recorded at the end of this file and in `TEST_EVIDENCE.md`.
+
+## Release
+- Build: Research Workspace Phase 1.4
+- Based on the independently audited Phase 1.3.1 source tree.
+- New modules: `access_resolver.py`, `hierarchical_evidence.py`, `research_currency.py`.
+- Application: new Access & Evidence page; paper cards show access and methodological-assessment states; Research Map has DOI publication-status checks.
+- Scheduled runner: bounded Crossref/OpenAlex checks for up to 50 saved DOI papers per project run.
+
+## Validation performed
+- `python -m compileall -q app.py api_server.py mcp_server.py src scripts tests`: passed.
+- `pytest -q`: 355 passed.
+- Tests cover DOI normalization, mocked provider responses, OA location semantics, page-level multi-document evidence, coverage, no automatic contradiction/consensus inference, quote/ID validation, Crossref update signals, access-vs-methodology separation, UI wiring and scheduled monitor wiring.
+- Release ZIP integrity and SHA-256 are recorded in `reports/PHASE_1_4_COMPLETION_REPORT.md`.
+
+## Current limitations
+- Outbound DNS in the build environment cannot resolve OpenAlex, Crossref or Europe PMC; provider behaviour is validated with deterministic mocks, not live endpoint calls.
+- Streamlit is not installed in this build environment; interactive browser testing has not run.
+- Native macOS and Windows launcher execution has not been performed.
+- Full-text access resolution discovers lawful locations; it does not bypass authentication or download arbitrary publisher content.
+- Hierarchical map stage is lexical candidate retrieval; semantic recall is not guaranteed.
+- Optional model synthesis requires user-configured HTTPS endpoint credentials. Quote/ID checks prove provenance, not scientific correctness.
+- Currency checks use Crossref/OpenAlex metadata; complete publisher notices and real-time detection are not guaranteed.
+
+## Next external validation
+Run on a network-enabled Mac/Windows environment, configure optional model credentials, and use a curated set of real papers with known OA/paywall states, corrections/retractions and expert-labelled relevant passages.
+
+## Phase 1.4.1 handoff
+
+The Phase 1.4 codebase received a further engineering pass. Workspace JSON read-modify-write operations are now guarded by a cross-process `filelock`, and backups omit internal lock files. PubMed E-utilities checks were added to the DOI currency workflow to identify linked correction/retraction notices and publication-type signals. The full suite passed 360 tests after the changes. Remaining G-08 and G-10 entries are explicit security/deployment architecture boundaries, not hidden local feature placeholders: no arbitrary public URL audit endpoint is supported, and the product remains a local single-user workspace rather than a hosted multi-tenant service.
+
+## Source handoff and integrity remediation
+
+- Handoff branch: `engineering/source-integrity-remediation` (source remediation only; not full project completion).
+- The initial local import contained 385 non-Git files. The application package under `src/sycophancy_search/`, application/service entry points, tests, source documentation, configuration and validation records are the reviewed source handoff. Existing data, fixtures and reports are retained.
+- GitHub handoff includes source and documentation; generated `build/`, egg-info, caches, local logs, environment files and credentials are excluded. `src/sycophancy_search/` is authoritative; the pre-existing `build/lib/` copy was stale in three modules and is not source-of-truth.
+- Autonomous copies omit environment/secrets and common credential files. Configured child commands use shell-free argv and a credential-free allowlisted environment; this does not sandbox the process from host files allowed by OS permissions.
+- Setup instructions install the project editable with `.[app]`, then add the broader `requirements.txt`; both macOS launchers are executable and macOS/Windows launcher commands use editable installation.
+- Current verification: 11 focused security/packaging test functions passed through a standard-library harness; 126 non-generated Python files parsed; package import graph, pyproject TOML, launcher shell syntax, ignore behavior and credential-literal scan checked. Full pytest suite was attempted but could not start because pytest is not installed; Streamlit and other runtime dependencies are also unavailable. See `TEST_EVIDENCE.md` for exact scope.
+- Native macOS/Windows launch, installed application execution, live provider/model tests, and untrusted-agent OS sandboxing remain external/open work. This handoff does not complete the full Research Workspace engineering project.
+
+## Issue #4 engineering continuation — 2026-11-29
+
+- Continued from `engineering/codex-backlog-handoff` at the repository's existing commit; did not repeat or rewrite source handoff history.
+- Security changes: outbound generic link checks fail closed without `SYCO_PUBLIC_EGRESS_PROXY`; redirects are manually revalidated. Autonomous agents, tests and benchmarks require a no-network Docker/Podman container and isolated workspace mount; the host fallback is removed. `.env.example` is preserved in workspace copies. Provider diagnostics redact sensitive query values.
+- IASR/PRI changes: evidence units have stable IDs and available locators; model responses must cite exact supplied text; PRI rejects explicit unsupported novelty/field-absence claims. The deterministic IASR remains lexical and uncalibrated; these controls do not establish scientific support.
+- Benchmark: explicit labels are required for relevance metrics; bad/conflicting labels are excluded and DOI URLs normalize. Real fixture inventory found 57 Engine, 50 Consensus and 133 Scopus rows plus 131 blind-review records, all unreviewed. There is no expert ground truth for relevance evaluation; vendor prior labels are not presented as validation.
+- UI integration: Streamlit AppTest covered eight sections in a temporary copy with no `.env`. Browser E2E was not run because Playwright Chromium is not installed. No provider/model API, paid workflow or production action was used.
+- Exact regression commands and results, synthetic versus corpus checks, and blockers are recorded in `TEST_EVIDENCE.md`. PyMuPDF, Docker/Podman, browser runtime, expert labels, verified proxy policy and live-provider access remain blockers for their respective validation layers.
+- Delivery: commits and a reviewable pull request must be created from `engineering/codex-backlog-handoff` against `engineering/cloud-autonomous-build-runner`; do not merge or deploy. The coding environment is local macOS, not Codex Cloud.
+
+## PR #5 continuation — evidence identity validation (2026-11-30)
+
+- Continued on the current PR #5 head (`engineering/codex-backlog-handoff`) after fast-forwarding the local checkout; existing work and branch history were preserved.
+- Claim assessment, scientific extraction, IASR and PRI now fail closed on ambiguous duplicate identifiers before model calls. Blank passages are excluded from claim verification, and a zero candidate limit no longer returns one passage.
+- Backup restore preflights CRCs and rejects duplicate or non-portable paths before filesystem writes, preventing a late archive error from leaving a partial restore.
+- Exact tests and limitations are recorded in `TEST_EVIDENCE.md`. External scientific validation, browser E2E without a local Chromium binary, and local PyMuPDF-dependent execution remain separate from passing deterministic software tests.
+- Synthetic stress checks scored 10,000 records over 100 corpora without failures, and all 100 generated topic anchors passed. These are performance/smoke checks, not live retrieval or scientific validation.
+
+## PR #5 independent pre-merge audit continuation (2026-11-30)
+
+Audit fixes currently on `engineering/codex-backlog-handoff`: title-only evidence excluded from model-assisted PRI/IASR grounding; common DOI/OpenAlex aliases canonicalized for duplicate detection; backup symlinks refused; restore path collision/portability and pre-write destination checks strengthened. Local deterministic run: **406 passed, 1 skipped, 4 deselected** when excluding two loopback API tests blocked by the local socket sandbox and two PyMuPDF tests blocked by missing optional `fitz`. Full suite: **406 passed, 1 skipped, 4 failed** for the two sandbox-denied loopback binds and two unavailable PyMuPDF (`fitz`) cases; rerunning the API file outside the sandbox gave **2 passed**. An exclusion run yielded **406 passed, 1 skipped, 4 deselected**. Compileall, diff check and offline wheel build passed. The earlier 405-test CI predates the audit fixes. GitHub Actions runs 46482188482 (audited implementation) and 46482853570 (final branch head) each passed all 411 tests on Python 3.11/3.12/3.13 and built wheels. Remaining external security, scientific and platform checks are documented in `TEST_EVIDENCE.md`; keep PR #5 in draft and do not merge/deploy.
+
+## Phase 2 independent validation continuation (2026-11-30)
+
+Managed egress enforcement is implemented across outbound application clients and partially verified with controlled local proxy TCP tests. Full local suite with loopback access, after installing the declared PyMuPDF dependency: **425 passed, 1 skipped** (managed Chromium missing). Focused managed-egress/provider/citation/model/access-currency set: **113 passed, 2 skipped, 1 deselected**; `tests/test_secure_egress.py`: **8 passed** with loopback access. Local Streamlit UI smoke showed Research Workspace and Access & Evidence resolver. GitHub Actions run [46497006032](https://github.com/Gagan71-71/Project/actions/runs/46497006032) passed all 426 tests on Python 3.11/3.12/3.13 and completed compile/package and wheel builds; browser runtime smoke passed in CI. See `TEST_EVIDENCE.md` for initial dependency failures and limits. Maintain draft status; do not merge/deploy.
+
+## QA / integration / release handoff — 2026-12-01
+
+- Branch: `automation/qa-release`; draft PR #8 targets `engineering/codex-backlog-handoff`.
+- The benchmark harness accepts fixture input/output directories and stays offline unless `--live` is explicitly selected. Synthetic tests verify output schema/counts and that fixture source files remain unchanged.
+- Playwright now drives the actual Streamlit app through all eight navigation sections, creates a project, verifies persistence after reload, downloads/parses its JSON export, and opens Research Map. This avoids provider/model calls.
+- CI keeps `contents: read` permissions, tests Python 3.11/3.12/3.13, uploads JUnit/wheel artifacts for seven days, and verifies the built wheel from an isolated target directory.
+- CI run 46589602502 on commit daa09a2d25da5dbccc7e05621746345da2d82a77 completed successfully. All three Python jobs passed all 441 tests; compileall, wheel build, archive validation, isolated target installation, import, both console entry points and licensing package data passed. The job logs and uploaded artifacts were inspected.
+- The bounded browser smoke does not close G-28 or establish full upload/evidence/recovery, WebKit, native macOS/Windows, live-provider/model, container-runtime or expert-science acceptance. Do not merge or deploy.
+
+
+## Unified release candidate — 2026-12-01
+
+- Integration branch: integration/release-candidate-2026-12-01.
+- Integrated QA foundation, security hardening, research-intelligence integrity work and evidence provenance bundle work without merging to main.
+- Added Chromium/WebKit E2E harness and separate browser workflow, with all eight sections, PDF extraction, persistence/restart, backup/restore and malicious archive checks.
+- Fixed the research-map backup omission by placing maps under the workspace root and allowing the dedicated root in secure restore validation. Removed the strict expected-failure marker and added required unit/E2E coverage.
+- Added storage-layer case-insensitive project-name uniqueness.
+- Wired evidence bundle export/import into the Projects UI and added a browser E2E round trip.
+- Final integration CI and PR review are still required. The prior Agent 3 final run passed Chromium and WebKit 24/1-xfail each; that was pre-integration evidence. Native macOS/Windows, live provider/model, OCR corpus, real egress gateway, Docker/Podman runtime and independent expert gold validation remain external.
+
+
+## Final handoff — 2026-12-01
+
+- Release candidate branch: integration/release-candidate-2026-12-01.
+- Release PR: https://github.com/Gagan71-71/Project/pull/11 (open against main).
+- Research Workspace CI: run 46747915444 — 738 passed, 27 skipped on Python 3.11/3.12/3.13.
+- Security Platform CI: run 46747915501 — 739 passed, 26 skipped on Python 3.11/3.12/3.13.
+- Browser E2E: run 46747900942 — 26 Chromium passed and 26 WebKit passed.
+- Agent PRs #6, #7, #8 and #9 were integrated. Agent PR #10 was closed as superseded after its changes were integrated manually and improved; PR #11 contains the consolidated release candidate.
+- Automated engineering work is complete for the local single-user evaluation scope. No merge to main or deployment occurred.
+- External validation still required: live providers/models via configured public egress proxy, independent expert gold labels, representative scanned-PDF/OCR corpus, native macOS/Windows, Firefox, near-200 MB uploads, concurrency, production DNS/IP pinning and Docker/Podman runtime.

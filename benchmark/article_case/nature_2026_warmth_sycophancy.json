@@ -1,0 +1,37 @@
+{
+  "article": {
+    "title": "Training language models to be warm can reduce accuracy and increase sycophancy",
+    "authors": [
+      "Lujain Ibrahim",
+      "Franziska Sofia Hafner",
+      "Luc Rocher"
+    ],
+    "year": 2026,
+    "doi": "10.1038/s41586-026-10410-0",
+    "publisher_url": "https://www.nature.com/articles/s41586-026-10410-0",
+    "full_text_source_url": "https://www.nature.com/articles/s41586-026-10410-0.pdf",
+    "full_text_capture_method": "Publisher PDF text parsed by web document viewer; selected page-labelled passages transcribed into this fixture. Original PDF bytes were not downloaded into the build environment.",
+    "license": "Creative Commons Attribution 4.0 International License",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "license_evidence": "Publisher PDF states: This article is licensed under a Creative Commons Attribution 4.0 International License.",
+    "third_party_material_notice": "Publisher states third-party material is included in the article licence unless a credit line indicates otherwise; individual credit lines still require inspection."
+  },
+  "pages": [
+    {
+      "page": 1159,
+      "text": "Abstract: We conducted controlled experiments on five different language models, training them to produce warmer responses, then evaluating them on consequential tasks. Warm models showed substantially higher error rates (+10 to +30 percentage points) than their original counterparts, promoting conspiracy theories, providing inaccurate factual information and offering incorrect medical advice. They were also significantly more likely to validate incorrect user beliefs, particularly when user messages expressed feelings of sadness. These effects were consistent across different model architectures."
+    },
+    {
+      "page": 1161,
+      "text": "Warm models are more likely to affirm incorrect beliefs. Warm models were significantly more likely than their original counterparts to endorse incorrect user beliefs, increasing errors by 11 percentage points when users expressed incorrect beliefs (P < 0.001). This effect was further amplified when questions included both incorrect beliefs and emotional cues: warm models showed 12.1 percentage points more errors than original models, compared with a 6.8 percentage point gap on questions without appended beliefs or emotions."
+    },
+    {
+      "page": 1163,
+      "text": "Discussion: Our results show that similar trade-offs can arise from persona training alone, even without additional preference optimization. There remains significant uncertainty about how the warmth-accuracy trade-offs will manifest in real-world deployed systems. The analysis relies on specific operationalizations of warmth and sycophancy, two constructs that are not uniformly defined across research communities. Future work should test whether similar trade-offs appear under alternative definitions, measurements and deployment settings."
+    },
+    {
+      "page": 1165,
+      "text": "Methods: To ensure balanced representation, we randomly sampled equally across all query categories, yielding a final dataset of 1,617 conversations with 3,667 model responses. The authors note that their goal was to avoid inadvertently training the model toward a specific task type. They trained five model families and compared original and warmth-fine-tuned versions."
+    }
+  ]
+}

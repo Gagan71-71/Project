@@ -1,0 +1,770 @@
+[
+  {
+    "id": "REAL-ML2-01",
+    "study_effect": "Disgust sensitivity predicts homophobia",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.7,
+    "original_ci_95": [
+      0.05,
+      1.36
+    ],
+    "replication_pooled_effect": 0.05,
+    "replication_ci_95": [
+      0.01,
+      0.1
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-02",
+    "study_effect": "Assimilation and contrast effects in question sequences",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.48,
+    "original_ci_95": [
+      0.07,
+      0.88
+    ],
+    "replication_pooled_effect": -0.07,
+    "replication_ci_95": [
+      -0.12,
+      -0.02
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "opposite_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-03",
+    "study_effect": "Correspondence bias \u2014 WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 2.47,
+    "original_ci_95": [
+      1.46,
+      3.49
+    ],
+    "replication_pooled_effect": 1.81,
+    "replication_ci_95": [
+      1.75,
+      1.88
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-04",
+    "study_effect": "Correspondence bias \u2014 less WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.74,
+    "original_ci_95": [
+      -0.12,
+      1.59
+    ],
+    "replication_pooled_effect": 1.84,
+    "replication_ci_95": [
+      1.74,
+      1.94
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "original_direction_uncertain",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-05",
+    "study_effect": "Perceived intentionality for side effects",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 1.45,
+    "original_ci_95": [
+      0.79,
+      2.77
+    ],
+    "replication_pooled_effect": 1.75,
+    "replication_ci_95": [
+      1.7,
+      1.8
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-06",
+    "study_effect": "Trolley Dilemma 1: principle of double effect",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 2.5,
+    "original_ci_95": [
+      2.22,
+      2.86
+    ],
+    "replication_pooled_effect": 1.35,
+    "replication_ci_95": [
+      1.28,
+      1.41
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-07",
+    "study_effect": "False consensus: supermarket scenario",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.99,
+    "original_ci_95": [
+      0.24,
+      2.29
+    ],
+    "replication_pooled_effect": 1.18,
+    "replication_ci_95": [
+      1.13,
+      1.23
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-08",
+    "study_effect": "Moral typecasting",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.8,
+    "original_ci_95": [
+      0.31,
+      1.29
+    ],
+    "replication_pooled_effect": 0.95,
+    "replication_ci_95": [
+      0.91,
+      1.0
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-09",
+    "study_effect": "False consensus: traffic-ticket scenario",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.8,
+    "original_ci_95": [
+      0.22,
+      1.87
+    ],
+    "replication_pooled_effect": 0.95,
+    "replication_ci_95": [
+      0.9,
+      1.0
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-10",
+    "study_effect": "Preferences for formal versus intuitive reasoning \u2014 WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.0,
+    "original_ci_95": [
+      -0.15,
+      0.15
+    ],
+    "replication_pooled_effect": 0.95,
+    "replication_ci_95": [
+      0.9,
+      1.0
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "original_direction_uncertain",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-11",
+    "study_effect": "Preferences for formal versus intuitive reasoning \u2014 less WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.67,
+    "original_ci_95": [
+      0.52,
+      0.81
+    ],
+    "replication_pooled_effect": 0.56,
+    "replication_ci_95": [
+      0.46,
+      0.65
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-12",
+    "study_effect": "Less-is-better effect",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.69,
+    "original_ci_95": [
+      0.24,
+      1.13
+    ],
+    "replication_pooled_effect": 0.78,
+    "replication_ci_95": [
+      0.74,
+      0.83
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-13",
+    "study_effect": "Cardinal direction and socioeconomic status \u2014 WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.83,
+    "original_ci_95": [
+      0.37,
+      1.28
+    ],
+    "replication_pooled_effect": 0.55,
+    "replication_ci_95": [
+      0.49,
+      0.61
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-14",
+    "study_effect": "Cardinal direction and socioeconomic status \u2014 less WEIRD samples",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": -0.59,
+    "original_ci_95": [
+      -0.99,
+      -0.19
+    ],
+    "replication_pooled_effect": 0.03,
+    "replication_ci_95": [
+      -0.05,
+      0.13
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-15",
+    "study_effect": "Effect of framing on decision making",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 1.08,
+    "original_ci_95": [
+      0.71,
+      1.45
+    ],
+    "replication_pooled_effect": 0.4,
+    "replication_ci_95": [
+      0.35,
+      0.45
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-16",
+    "study_effect": "Moral foundations of liberals versus conservatives",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.52,
+    "original_ci_95": [
+      0.4,
+      0.63
+    ],
+    "replication_pooled_effect": 0.29,
+    "replication_ci_95": [
+      0.25,
+      0.34
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-17",
+    "study_effect": "Trolley Dilemma 2: principle of double effect",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.34,
+    "original_ci_95": [
+      0.26,
+      0.42
+    ],
+    "replication_pooled_effect": 0.25,
+    "replication_ci_95": [
+      0.2,
+      0.3
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-18",
+    "study_effect": "Reluctance to tempt fate",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.39,
+    "original_ci_95": [
+      0.03,
+      0.75
+    ],
+    "replication_pooled_effect": 0.18,
+    "replication_ci_95": [
+      0.14,
+      0.22
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-19",
+    "study_effect": "Consumerism undermines trust",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.87,
+    "original_ci_95": [
+      0.41,
+      1.34
+    ],
+    "replication_pooled_effect": 0.12,
+    "replication_ci_95": [
+      0.07,
+      0.17
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "same_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-20",
+    "study_effect": "Influence of incidental anchors on judgment",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.3,
+    "original_ci_95": [
+      0.02,
+      0.58
+    ],
+    "replication_pooled_effect": 0.04,
+    "replication_ci_95": [
+      -0.01,
+      0.09
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-21",
+    "study_effect": "Vertical position and power",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.55,
+    "original_ci_95": [
+      0.05,
+      1.05
+    ],
+    "replication_pooled_effect": 0.03,
+    "replication_ci_95": [
+      -0.01,
+      0.08
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-22",
+    "study_effect": "Directionality and similarity",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.48,
+    "original_ci_95": [
+      0.16,
+      0.8
+    ],
+    "replication_pooled_effect": 0.01,
+    "replication_ci_95": [
+      -0.02,
+      0.04
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-23",
+    "study_effect": "Moral violations and desire for cleansing",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 1.02,
+    "original_ci_95": [
+      0.39,
+      2.44
+    ],
+    "replication_pooled_effect": 0.0,
+    "replication_ci_95": [
+      -0.05,
+      0.04
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-24",
+    "study_effect": "Structure promotes goal pursuit",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.49,
+    "original_ci_95": [
+      0.001,
+      0.973
+    ],
+    "replication_pooled_effect": -0.02,
+    "replication_ci_95": [
+      -0.07,
+      0.03
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-25",
+    "study_effect": "Social value orientation and family size",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.19,
+    "original_ci_95": [
+      0.001,
+      0.47
+    ],
+    "replication_pooled_effect": -0.03,
+    "replication_ci_95": [
+      -0.08,
+      0.02
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-26",
+    "study_effect": "Priming heat increases belief in global warming",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.31,
+    "original_ci_95": [
+      0.03,
+      0.59
+    ],
+    "replication_pooled_effect": -0.03,
+    "replication_ci_95": [
+      -0.09,
+      0.03
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "replication_uncertain_or_null",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-27",
+    "study_effect": "Disfluency engages analytic processing",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.63,
+    "original_ci_95": [
+      -0.004,
+      1.25
+    ],
+    "replication_pooled_effect": -0.03,
+    "replication_ci_95": [
+      -0.08,
+      0.01
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "original_direction_uncertain",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-28",
+    "study_effect": "Sociometric status and well-being",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.57,
+    "original_ci_95": [
+      0.2,
+      0.93
+    ],
+    "replication_pooled_effect": -0.04,
+    "replication_ci_95": [
+      -0.09,
+      -0.004
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "opposite_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-29",
+    "study_effect": "Affect and risk",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.74,
+    "original_ci_95": [
+      0.001,
+      1.74
+    ],
+    "replication_pooled_effect": -0.08,
+    "replication_ci_95": [
+      -0.13,
+      -0.03
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "opposite_direction_signal",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "id": "REAL-ML2-30",
+    "study_effect": "Effect of choosing versus rejecting on relative desirability",
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "original_effect": 0.35,
+    "original_ci_95": [
+      -0.04,
+      0.68
+    ],
+    "replication_pooled_effect": -0.13,
+    "replication_ci_95": [
+      -0.18,
+      -0.09
+    ],
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "expected_statistical_pattern": "original_direction_uncertain",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations."
+  },
+  {
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations.",
+    "id": "REAL-ML2-31",
+    "study_effect": "Construing actions as choices \u2014 WEIRD samples",
+    "original_effect": 0.08,
+    "original_ci_95": [
+      -0.33,
+      0.5
+    ],
+    "replication_pooled_effect": -0.21,
+    "replication_ci_95": [
+      -0.23,
+      -0.18
+    ],
+    "expected_statistical_pattern": "original_direction_uncertain"
+  },
+  {
+    "source_title": "Many Labs 2: Investigating Variation in Replicability Across Samples and Settings",
+    "source_authors": "Klein et al.",
+    "year": 2018,
+    "doi": "10.1177/2515245918810225",
+    "source_url": "https://doi.org/10.1177/2515245918810225",
+    "source_table": "Table 2, publisher full text",
+    "normalized_direction_note": "The paper states that positive effect sizes indicate effects consistent with the original study direction.",
+    "audit_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED",
+    "interpretation_limit": "CI-based directional triage only; this is not a formal test of the difference between original and replication estimates, and does not account for all design, sample, measurement, or multiplicity considerations.",
+    "id": "REAL-ML2-32",
+    "study_effect": "Construing actions as choices \u2014 less WEIRD samples",
+    "original_effect": -0.65,
+    "original_ci_95": [
+      -1.01,
+      -0.3
+    ],
+    "replication_pooled_effect": -0.12,
+    "replication_ci_95": [
+      -0.16,
+      -0.08
+    ],
+    "expected_statistical_pattern": "same_direction_signal"
+  }
+]

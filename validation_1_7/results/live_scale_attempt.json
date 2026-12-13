@@ -1,0 +1,13 @@
+{
+  "status": "NOT_RUN_INSUFFICIENT_UNIQUE_URLS",
+  "unique_urls": 235,
+  "required_unique_urls": 10000,
+  "allowlisted_hosts": [
+    "arxiv.org",
+    "consensus.app",
+    "doi.org",
+    "proceedings.iclr.cc",
+    "www.scopus.com"
+  ],
+  "message": "Input corpus does not contain enough unique URLs. No duplication or synthetic endpoints are used to inflate the count."
+}

@@ -1,0 +1,54 @@
+# Architecture — Research Intelligence Workspace
+
+## Runtime
+- Eight-section Streamlit local user interface (`app.py`): New Research, Access & Evidence, Evidence Lab, Systematic Review, Projects, Chats, Research Map and Settings.
+- Python package under `src/sycophancy_search/` for discovery, ranking, evidence, PDF extraction, systematic-review, citation graph, roadmap and persistence logic.
+- File-backed `WorkspaceStore` stores project/chat JSON, source documents, monitor snapshots and analysis artefacts.
+- Optional OpenAI-compatible HTTPS model client for claim extraction, evidence assessment, contradiction explanations, IASR, PRI, project chat, figure interpretation and roadmap placement.
+- Authenticated loopback REST API (`api_server.py`).
+- Local read-only MCP stdio server (`mcp_server.py`).
+- Scheduled literature refresh scripts for macOS LaunchAgent and Windows Task Scheduler.
+- Installed CLI entry points `sycophancy-search` and `sycophancy-link-audit` are declared in `pyproject.toml`; editable installation registers the `src/` package and these commands.
+- The macOS and Windows application launchers install the package in editable mode alongside the runtime requirements.
+
+## Data flow
+Research question → provider retrieval → ranking/interpretation → project save → PDF extraction → evidence chunks → model-assisted extraction/assessment → reviewer correction → citation/monitor snapshots → roadmap/export.
+
+## Trust boundaries
+- Provider metadata, uploaded papers, PDF text and model output are untrusted.
+- Evidence IDs and verbatim quote checks establish traceability to supplied text, not scientific validity.
+- Model outputs are advisory and require human review.
+- REST is loopback-bound by default and bearer-token protected for `/v1/*`.
+- MCP executes locally with the OS permissions of the configured client process; connect only trusted clients.
+- Project data is local and single-user oriented; concurrent multi-user service guarantees are absent.
+- The autonomous cycle omits `.env` and secret/config files, credential directories, private-key files and generated artifacts from its isolated copy while retaining `.env.example`, tests, research fixtures and benchmark data. Child environments are allowlisted and commands use argv without a shell.
+- Configured agent, test and benchmark commands run only through Docker/Podman with networking disabled, read-only root, dropped capabilities, no-new-privileges, resource limits and the isolated workspace as the only writable mount. Missing runtime/image blocks execution; no host fallback occurs. Container image/runtime provenance remains an operator responsibility.
+- The currently executing autonomous run directory is excluded from its nested source copy, preventing recursive copy growth while preserving earlier reports.
+- Generic publisher-link checks fail closed unless an explicit `SYCO_PUBLIC_EGRESS_PROXY` is configured. URL syntax and DNS results are checked and redirects are revalidated; the proxy must itself enforce public-address-only egress because local DNS validation is not connection pinning. Browser and fixed-provider clients are separate egress paths.
+- IASR evidence units carry deterministic IDs and source field/sentence plus available page, section, table and figure locators. Model-assisted IASR and PRI accept only supplied evidence IDs with exact quoted substrings; this establishes traceability, not scientific support accuracy.
+- Benchmark relevance metrics are withheld when no valid explicit 0/1/2 labels are present. The Engine dataset has no independent labels, and Consensus/Scopus prior screening labels remain directional rather than expert ground truth.
+- Evidence assessment and scientific extraction reject duplicate evidence or paper identifiers at model boundaries rather than resolving ambiguous citations through last-write-wins maps. Empty evidence passages are excluded from claim verification; a zero candidate limit returns no candidates.
+- Backup restore validates member CRCs before writing, rejects duplicate normalized paths and requires portable forward-slash paths to avoid partial restores and cross-platform path ambiguity.
+
+## Persistence
+Workspace root contains `projects/`, `chats/`, `documents/`, `monitors/` and project-scoped `research_maps/<project-id>/` data. JSON writes use temporary files and atomic replacement. Backups are ZIP archives with path, symlink, entry-count and expanded-size checks.
+
+### Evidence and backup boundary audit (2026-11-30)
+Model-assisted PRI/IASR receives passage-bearing evidence units only; title metadata lacking a passage locator is excluded from claim grounding. Duplicate papers are checked using canonical DOI/OpenAlex identities. Workspace backup refuses symlinks. Restore validates portable path names and collisions, checks archive integrity, and preflights destination conflicts before writing. This reduces local integrity risks but does not make filesystem writes transactional against external concurrent mutation or establish native-platform behavior.
+
+### Managed outbound requests (2026-11-30)
+Provider, model, metadata, citation and link-audit requests use managed HTTPS transport requiring `SYCO_PUBLIC_EGRESS_PROXY`, with `trust_env=False`, bounded bodies and disabled automatic redirects. Exact allowlists apply to fixed provider/registry clients; redirects requiring browser/citation traversal are checked one hop at a time. Local DNS is checked for public answers, but the connection is resolved by the proxy and is not pinned to the checked answer. The proxy must enforce destination policy at connect time. Current tests verify routing through a controlled local proxy, not the enforcement behavior of a real egress gateway.
+
+
+### Evidence bundle and research-map recovery integration (2026-12-01)
+
+Project source-document evidence can be exported from the Projects UI as a versioned, deterministic evidence bundle. The bundle preserves stable evidence identity, document digest, DOI/URL identity, page and character offsets, exact passage hash, extraction provenance, retrieval method/rank and score availability. Import validates the full canonical digest and each record before storing a separate project artefact. It does not authenticate the exporter or establish scientific validity.
+
+Research maps now live beneath the workspace root so the existing descriptor-relative backup traversal includes them. Restore permits the dedicated research_maps root while retaining the same portable-path, no-follow, CRC/size preflight, destination conflict, rollback and interrupted-transaction controls. Project-name uniqueness is enforced by WorkspaceStore under the workspace lock.
+
+
+### Final local data lifecycle
+
+On startup, WorkspaceStore migrates the legacy sibling data/research_maps directory into data/workspace/research_maps using an atomic directory rename when the destination is absent or empty. Symlinks and conflicting non-empty destination data are rejected without overwriting either location. ResearchMapStore defaults to the workspace-backed path. Workspace backups now include maps and restore permits only the dedicated research_maps root under the same path validation and descriptor-relative safeguards.
+
+Imported evidence bundles are stored as separate project artefacts. Evidence Lab reconstructs and checks the canonical content digest before loading imported passages for claim assessment.
