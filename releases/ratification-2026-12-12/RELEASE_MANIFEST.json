@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "release_id": "ratification-2026-12-12",
+  "purpose": "Provisional integrated release candidate for ratification review; not approved for merge or deployment.",
+  "repository": "Gagan71-71/Project",
+  "hotfix_branch": "hotfix/ratification-2026-12-12",
+  "created_from": {
+    "branch": "main",
+    "sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9"
+  },
+  "application_baseline": {
+    "pr": 86,
+    "branch": "research/scientific-adjudication-dataset-kit-2026-12-12",
+    "sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3",
+    "status": "selected_baseline_not_yet_integrated_into_hotfix"
+  },
+  "release_policy": {
+    "include_only_explicitly_promoted_features": true,
+    "latest_means": "latest reviewed and eligible exact commit SHA at release freeze",
+    "draft_or_experimental_branches_are_not_automatically_approved": true,
+    "full_release_validation_required": true,
+    "main_reconciliation_requires_human_approval": true,
+    "deployment_authorized": false
+  },
+  "repository_controls": {
+    "default_branch": "main",
+    "main_branch_api_protected_flag": false,
+    "branch_protection_endpoint": "403_resource_not_accessible_by_integration",
+    "ratification_blocker": "Configure and verify required branch protection/rulesets before any reconciliation to main."
+  },
+  "feature_inventory": [
+    {
+      "pr": 92,
+      "branch": "engineering/autonomy-control-plane-m0-m1-2026-12-12",
+      "sha": "f1dbb2df23ffd72f7b4896bc58bbd75cad91b377",
+      "base": "research/scientific-adjudication-dataset-kit-2026-12-12",
+      "draft": true,
+      "role": "control_plane",
+      "status": "draft_runtime_validation_and_CI_wiring_incomplete",
+      "include": false
+    },
+    {
+      "pr": 86,
+      "branch": "research/scientific-adjudication-dataset-kit-2026-12-12",
+      "sha": "cde7516d87973c1d62e4ff37453803484a3bc0c3",
+      "base": "feature/evidence-integrity-appraisal-v1-2026-12-11",
+      "draft": true,
+      "role": "application_baseline_scientific_adjudication",
+      "status": "selected_baseline_draft_scientific_adjudication_incomplete",
+      "include": false
+    },
+    {
+      "pr": 85,
+      "branch": "fix/formidable-real-corpus-release-gates-2026-12-12",
+      "sha": "e39a6ee5b0e4c20f5f886438b09160e379e7e1e7",
+      "base": "fix/tailscale-egress-proxy-benchmark-2026-12-11",
+      "draft": true,
+      "role": "real_corpus_egress_release_gate",
+      "status": "draft_external_Tailscale_join_gate_failed_in_prior_run",
+      "include": false
+    },
+    {
+      "pr": 84,
+      "branch": "fix/tailscale-egress-proxy-benchmark-2026-12-11",
+      "sha": "e75793c3594957236f6016a7722b53891d57522a",
+      "base": "experiment/large-corpus-retrieval-ablation-2026-12-11",
+      "draft": true,
+      "role": "Tailscale_Squid_egress",
+      "status": "draft_dependency_of_PR85",
+      "include": false
+    },
+    {
+      "pr": 56,
+      "branch": "research/evidence-integrity-appraisal-v1-2026-12-11",
+      "sha": "1642220bb08fe9a4d4093e8becb237224701ffda",
+      "base": "repair/causal-provenance-doi-locator-2026-12-11",
+      "draft": true,
+      "role": "evidence_integrity_appraisal",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 52,
+      "branch": "repair/qa-workflow-app-scope-2026-12-11",
+      "sha": "c54ca1c3ca5ec747c31239bba5c184f8efc1039e",
+      "base": "main",
+      "draft": true,
+      "role": "QA_workflow_scope",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 46,
+      "branch": "repair/formidable-ci-classifier-and-responder-2026-12-11",
+      "sha": "a8a202c88f5773d5a503af8b79d8f800854a9473",
+      "base": "main",
+      "draft": true,
+      "role": "CI_failure_classifier",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 43,
+      "branch": "repair/classify-synthetic-network-fixtures",
+      "sha": "19faf1277b5166a4f00f043f2bca77fd8174e0dc",
+      "base": "main",
+      "draft": true,
+      "role": "synthetic_network_fixture_classification",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 30,
+      "branch": "feature/formidable-release-candidate-2026-12-09",
+      "sha": "f483ecb8e49ca41ab46cfacccad54be1fc250e8e",
+      "base": "feature/causal-retrieval-first-slice-2026-12-08",
+      "draft": true,
+      "role": "integrated_release_candidate",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 28,
+      "branch": "feature/formidable-release-orchestration-2026-12-09",
+      "sha": "1c5f4d29020027faa6258c8d1abb31107eb87a72",
+      "base": "feature/causal-retrieval-first-slice-2026-12-08",
+      "draft": true,
+      "role": "release_orchestration",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 27,
+      "branch": "feature/causal-multi-study-ci-final",
+      "sha": "4868220ea29241a643f80b4c67327f390f4b90f3",
+      "base": "feature/causal-retrieval-first-slice-2026-12-08",
+      "draft": true,
+      "role": "causal_multi_study",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 26,
+      "branch": "feature/causal-study-synthesis-ci-recovery",
+      "sha": "4868220ea29241a643f80b4c67327f390f4b90f3",
+      "base": "feature/causal-retrieval-first-slice-2026-12-08",
+      "draft": true,
+      "role": "causal_study_synthesis",
+      "status": "draft_same_head_as_PR27",
+      "include": false
+    },
+    {
+      "pr": 20,
+      "branch": "feature/causal-retrieval-first-slice-2026-12-08",
+      "sha": "44d98dd4ff42a8568d35bd2a0e89b374bb55af7d",
+      "base": "feature/causal-evidence-intelligence-2026-12-08",
+      "draft": true,
+      "role": "causal_retrieval",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 16,
+      "branch": "automation/research-intelligence",
+      "sha": "206e986b0febfbf47930dd24c8e5ff8b319d5250",
+      "base": "engineering/codex-backlog-handoff",
+      "draft": true,
+      "role": "research_intelligence",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 15,
+      "branch": "automation/release-integration-2026-12-01",
+      "sha": "879e6faa4ec05c9c7a5b8f3f57f743b03c583de5",
+      "base": "integration/release-candidate-2026-12-01",
+      "draft": true,
+      "role": "release_integration",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 13,
+      "branch": "automation/security-platform",
+      "sha": "50e522c175c475b17daca51464ac2e51d23c6c29",
+      "base": "engineering/codex-backlog-handoff",
+      "draft": true,
+      "role": "security_platform",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 11,
+      "branch": "integration/release-candidate-2026-12-01",
+      "sha": "82ecf37928a16483e4e05782f439537033c7144d",
+      "base": "main",
+      "draft": false,
+      "role": "legacy_integrated_release_candidate",
+      "status": "non_draft_but_stale_diverged_from_current_main_323_ahead_28_behind",
+      "include": false
+    },
+    {
+      "pr": 5,
+      "branch": "engineering/codex-backlog-handoff",
+      "sha": "7220b6fd88d36807ec36515851af9c728f27d197",
+      "base": "engineering/cloud-autonomous-build-runner",
+      "draft": true,
+      "role": "engineering_handoff",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 3,
+      "branch": "engineering/cloud-autonomous-build-runner",
+      "sha": "8f47ab274321076d3ff868871c0f02342b5a4702",
+      "base": "engineering/symlink-copy-hardening",
+      "draft": true,
+      "role": "cloud_build_runner",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 2,
+      "branch": "engineering/symlink-copy-hardening",
+      "sha": "87db45cc68320e12b3c83ea199cb76997d2cff44",
+      "base": "engineering/source-integrity-remediation",
+      "draft": true,
+      "role": "workspace_symlink_hardening",
+      "status": "draft",
+      "include": false
+    },
+    {
+      "pr": 1,
+      "branch": "engineering/source-integrity-remediation",
+      "sha": "11ce7433d05ce8cddb47e7965336fb259c329c8d",
+      "base": "main",
+      "draft": true,
+      "role": "source_integrity_remediation",
+      "status": "draft",
+      "include": false
+    }
+  ],
+  "integration_order": [],
+  "integration_status": "inventory_created_no_feature_branches_merged",
+  "validation_status": "not_started",
+  "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation"
+}
