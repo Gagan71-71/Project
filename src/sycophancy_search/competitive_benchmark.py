@@ -42,7 +42,10 @@ import unicodedata
 
 from .scientific_assurance import _canonical_json, _sha256, adjudicate_reviewer_labels
 
-SCHEMA_VERSION = "formidable-competitive-benchmark-v1"
+# Harness identifiers are product-neutral on purpose (DEFECT-11): a declared system alias
+# such as the product's own name must never collide with the harness's own metadata.
+# v2: the sealed key also records citation-year status and per-output run health.
+SCHEMA_VERSION = "competitive-benchmark-v2"
 INSUFFICIENT_EVIDENCE = "insufficient evidence for a ranking claim"
 SYNTHETIC_NOTICE = (
     "SYNTHETIC/SIMULATED SYSTEMS PRESENT: results involving systems marked [SYNTHETIC] are "
@@ -86,6 +89,39 @@ HIGHER_IS_BETTER = {
     "citation_support_precision": True, "fabricated_citation_rate": False,
 }
 _ALNUM = "A-Za-z0-9"
+PACKET_INSTRUCTIONS = (
+    "Label each unit independently. System identity is withheld; do not try to infer it. "
+    "Abstained items need no labels. Check every citation: does the paper exist and does "
+    "it support the statement?")
+REDACTION_PLACEHOLDER = "[REDACTED-SYSTEM]"
+# Key names the harness itself writes into a reviewer packet. They are harness vocabulary,
+# not reviewer-visible content, so the alias scan ignores them as *names*; their values
+# are still scanned (except the verified harness constants below). Unknown keys are
+# scanned as content. FORBIDDEN_PACKET_KEYS are checked separately and always.
+_PACKET_HARNESS_KEYS = frozenset({
+    "schema_version", "artifact", "reviewer_id", "blinded", "instructions", "synthetic_notice", "items",
+    "item_id", "question_id", "question_text", "topic", "time_cutoff", "corpus_constraints", "abstained",
+    "answer_text", "citations", "citation_index", "doi", "title", "statement", "units_to_label", "unit_id",
+    "dimension", "allowed_labels", "packet_sha256",
+})
+# Values of these keys are skipped by the alias scan ONLY when they equal the harness
+# constant exactly; any other value (tampered or injected) is scanned like content.
+_PACKET_HARNESS_CONSTANTS: dict[str, frozenset[Any]] = {
+    "schema_version": frozenset({SCHEMA_VERSION}),
+    "artifact": frozenset({"blinded_reviewer_packet"}),
+    "instructions": frozenset({PACKET_INSTRUCTIONS}),
+    "synthetic_notice": frozenset({SYNTHETIC_NOTICE}),
+    "dimension": frozenset(DIMENSIONS),
+}
+_ALLOWED_LABEL_LISTS = [list(v) for v in DIMENSIONS.values()]
+# Run health (DEFECT-14). Signals are read from a submission's ``run_health`` object and,
+# for compatibility with engine-produced metadata, from ``metadata``. Only these keys'
+# values are kept (sanitised), and only in the sealed key.
+RUN_HEALTH_FLAG_KEYS = ("model_ranking_degraded", "degraded")
+RUN_HEALTH_STATUS_KEYS = ("semantic_ranking_status", "reranker_status")
+RUN_HEALTH_FAILED_STATUSES = frozenset({"failed"})
+RUN_HEALTH_KNOWN_STATUSES = frozenset({"loaded", "disabled", "failed", "not_run", "not_requested"})
+RUN_HEALTH_NOT_CLEAN = frozenset({"degraded", "unverifiable"})
 
 
 # ---------------------------------------------------------------------------- utils
@@ -150,14 +186,30 @@ def fold_confusables(text: str) -> str:
     return "".join(_fold_char(ch) for ch in text)
 
 
+# Token boundaries for alias matching (DEFECT-13). An alias matches case-insensitively,
+# but only where it starts and ends at a boundary. A boundary is either
+#   * a non-alphanumeric character or the edge of the text (as before), or
+#   * a compound/camel-case seam in the TEXT: lowercase->Uppercase ("PoweredByX",
+#     "WorkspaceEngineGPT") or a letter<->digit transition ("Elicit2", "v2Elicit").
+# The case test is scoped case-sensitive ((?-i:...)) so it looks at the real letters.
+# Ordinary words that merely contain an alias ("elicited", "unconsensual") have no seam
+# and are not matched. Limits (documented): an all-lowercase or all-uppercase fusion
+# with no seam ("workspaceenginegpt", "SIMSYSAGPT") is not detected.
+_LEFT_BOUNDARY = (r"(?:(?<![A-Za-z0-9])|(?-i:(?<=[a-z])(?=[A-Z]))"
+                  r"|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z]))")
+_RIGHT_BOUNDARY = (r"(?:(?![A-Za-z0-9])|(?-i:(?<=[a-z])(?=[A-Z]))"
+                   r"|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z]))")
+
+
 def _alias_pattern(alias: str) -> re.Pattern[str] | None:
     """Match an alias even when its characters are split by punctuation, spaces or
-    zero-width characters ("C o n s e n s u s", "consensus.app"), at token boundaries."""
+    zero-width characters ("C o n s e n s u s", "consensus.app"), at token boundaries
+    or camel-case/letter-digit compound seams ("ConsensusGPT", "PoweredByConsensus")."""
     chars = re.sub(rf"[^{_ALNUM}]", "", fold_confusables(alias))
     if len(chars) < 3:
         return None
     body = r"[^A-Za-z0-9]*".join(re.escape(c) for c in chars)
-    return re.compile(rf"(?<![{_ALNUM}]){body}(?![{_ALNUM}])", re.IGNORECASE)
+    return re.compile(rf"{_LEFT_BOUNDARY}{body}{_RIGHT_BOUNDARY}", re.IGNORECASE)
 
 
 def _alias_patterns(aliases: Iterable[str]) -> list[re.Pattern[str]]:
@@ -171,9 +223,130 @@ def _redact(text: str, patterns: list[re.Pattern[str]]) -> tuple[str, int]:
     for pattern in patterns:
         spans = [m.span() for m in pattern.finditer(fold_confusables(text))]
         for start, end in reversed(spans):
-            text = text[:start] + "[REDACTED-SYSTEM]" + text[end:]
+            text = text[:start] + REDACTION_PLACEHOLDER + text[end:]
         count += len(spans)
     return text, count
+
+
+# ------------------------------------------------------------- citation years
+
+_YEAR_RE = re.compile(r"^(\d{4})(?:\.0+)?$")
+_ISO_DATE_RE = re.compile(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[T ].*)?$")
+YEAR_MIN, YEAR_MAX = 1000, 2999
+
+
+def citation_year_status(value: Any, time_cutoff: str) -> str:
+    """Classify a citation's publication year against a question's ISO time cutoff.
+
+    Accepts int, integral float, numeric string ("2027", "2027.0") and ISO date strings
+    ("2027", "2027-03", "2026-09-01", "2026-09-01T00:00:00Z"). Returns one of
+    ``after_cutoff``, ``within_cutoff``, ``year_not_reported`` (missing/blank) or
+    ``year_unverifiable`` (present but unparseable / implausible). Never silently "ok"
+    (DEFECT-12). A full date is compared to the full cutoff date; a bare year or
+    year-month only when it is unambiguous.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return "year_not_reported"
+    year = month = day = None
+    if isinstance(value, bool):
+        return "year_unverifiable"
+    if isinstance(value, int):
+        year = value
+    elif isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            return "year_unverifiable"
+        year = int(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        m = _YEAR_RE.match(text)
+        if m:
+            year = int(m.group(1))
+        else:
+            m = _ISO_DATE_RE.match(text)
+            if not m:
+                return "year_unverifiable"
+            year = int(m.group(1))
+            month = int(m.group(2)) if m.group(2) else None
+            day = int(m.group(3)) if m.group(3) else None
+            try:
+                if day is not None:
+                    datetime(year, month, day)
+                elif month is not None and not 1 <= month <= 12:
+                    raise ValueError
+            except ValueError:
+                return "year_unverifiable"
+    else:
+        return "year_unverifiable"
+    if not YEAR_MIN <= year <= YEAR_MAX:
+        return "year_unverifiable"
+    c_year, c_month, c_day = (int(x) for x in time_cutoff.split("-"))
+    if day is not None:
+        return "after_cutoff" if (year, month, day) > (c_year, c_month, c_day) else "within_cutoff"
+    if month is not None:
+        return "after_cutoff" if (year, month) > (c_year, c_month) else "within_cutoff"
+    return "after_cutoff" if year > c_year else "within_cutoff"
+
+
+# ----------------------------------------------------------------- run health
+
+def _health_flag(value: Any) -> bool | None | str:
+    """True/False for a recognisable flag, None when absent, "unparseable" otherwise."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().casefold() in {"true", "yes", "1"}:
+        return True
+    if isinstance(value, str) and value.strip().casefold() in {"false", "no", "0"}:
+        return False
+    return "unparseable"
+
+
+def _health_status(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip().casefold()
+    return text if text in RUN_HEALTH_KNOWN_STATUSES else "unrecognised"
+
+
+def run_health_record(submission: dict[str, Any]) -> dict[str, Any]:
+    """Derive a sanitised run-health record from a submission (DEFECT-14).
+
+    Reads ``run_health`` (preferred) and ``metadata``; a nested ``model_diagnostics``
+    object as emitted by the engine is understood too. Only whitelisted keys are kept,
+    and string values are reduced to a fixed vocabulary so nothing free-form (model
+    names, vendor strings) is carried. ``status`` is ``degraded`` if any signal says so,
+    ``unverifiable`` if a signal is present but unreadable, ``healthy`` if signals are
+    present and clean, and ``not_reported`` when no signal was supplied.
+    """
+    signals: dict[str, Any] = {}
+    for source_name in ("metadata", "run_health"):  # run_health wins on conflicts
+        source = submission.get(source_name)
+        if not isinstance(source, dict):
+            continue
+        diag = source.get("model_diagnostics")
+        if isinstance(diag, dict):
+            signals["model_diagnostics.degraded"] = _health_flag(diag.get("degraded"))
+            for comp, key in (("semantic", "semantic_ranking_status"), ("reranker", "reranker_status")):
+                inner = diag.get(comp)
+                if isinstance(inner, dict):
+                    signals[key] = _health_status(inner.get("status"))
+        for key in RUN_HEALTH_FLAG_KEYS:
+            if key in source:
+                signals[key] = _health_flag(source.get(key))
+        for key in RUN_HEALTH_STATUS_KEYS:
+            if key in source:
+                signals[key] = _health_status(source.get(key))
+    signals = {k: v for k, v in sorted(signals.items()) if v is not None}
+    if not signals:
+        status = "not_reported"
+    elif any(v is True or v in RUN_HEALTH_FAILED_STATUSES for v in signals.values()):
+        status = "degraded"
+    elif any(v in {"unparseable", "unrecognised"} for v in signals.values()):
+        status = "unverifiable"
+    else:
+        status = "healthy"
+    return {"status": status, "signals": signals}
 
 
 # --------------------------------------------------------------------- 1. freeze
@@ -304,7 +477,11 @@ def register_outputs(manifest: dict[str, Any], systems: list[dict[str, Any]],
             if alias_owner.get(key, label) != label:
                 raise ValueError(f"alias {alias!r} is shared by two systems")
             alias_owner[key] = label
+        declared = system.get("degraded_runs_declared", False)
+        if not isinstance(declared, bool):
+            raise ValueError(f"system {label!r}: degraded_runs_declared must be true or false")
         registry[label] = {"system_label": label, "system_kind": kind, "aliases": aliases,
+                           "degraded_runs_declared": declared,
                            "system_id": _hmac_id(salt, "S-", "system\x1f" + label, 12)}
     if len(registry) < 1:
         raise ValueError("at least one system must be declared")
@@ -364,13 +541,16 @@ def register_outputs(manifest: dict[str, Any], systems: list[dict[str, Any]],
         if not abstained and not answer.strip():
             problems.append(f"{where}: empty answer must be recorded as an abstention")
             continue
+        if sub.get("run_health") is not None and not isinstance(sub.get("run_health"), dict):
+            problems.append(f"{where}: run_health must be an object")
+            continue
         raw_citations = sub.get("citations") or []
         if not isinstance(raw_citations, list) or not all(isinstance(c, dict) for c in raw_citations):
             problems.append(f"{where}: citations must be a list of objects")
             continue
         redacted_answer, redactions = _redact(answer, all_patterns)
         citations = []
-        post_cutoff = []
+        post_cutoff, year_unverifiable, year_missing = [], [], []
         for c_index, cite in enumerate(raw_citations):
             fields = {}
             for field in ("doi", "title", "statement"):
@@ -378,9 +558,9 @@ def register_outputs(manifest: dict[str, Any], systems: list[dict[str, Any]],
                 redactions += n
                 fields[field] = value
             citations.append({"citation_index": c_index, **fields})
-            year = cite.get("year")
-            if isinstance(year, int) and not isinstance(year, bool) and year > int(question["time_cutoff"][:4]):
-                post_cutoff.append(c_index)
+            year_status = citation_year_status(cite.get("year"), question["time_cutoff"])
+            {"after_cutoff": post_cutoff, "year_unverifiable": year_unverifiable,
+             "year_not_reported": year_missing}.get(year_status, []).append(c_index)
         output_id = _hmac_id(salt, "O-", "output\x1f" + label + "\x1f" + qid, 16)
         outputs.append({"output_id": output_id, "question_id": qid, "abstained": abstained,
                         "answer_text": redacted_answer if not abstained else "", "citations": citations if not abstained else []})
@@ -389,6 +569,10 @@ def register_outputs(manifest: dict[str, Any], systems: list[dict[str, Any]],
             "collected_at_utc": collected.isoformat(),
             "collection_record": {f: sub.get(f) for f in ("product_version", "plan", "collection_method", "collector") if sub.get(f) is not None},
             "redaction_count": redactions, "post_cutoff_citation_indices": post_cutoff,
+            "year_unverifiable_citation_indices": year_unverifiable,
+            "year_not_reported_citation_indices": year_missing,
+            # Sealed only: run health can identify the system, so it never enters the intake.
+            "run_health": run_health_record(sub),
             "answer_sha256": _sha256(answer), "dropped_unredacted_metadata": sorted(sub.get("metadata") or {}),
         }
     if problems:
@@ -402,7 +586,8 @@ def register_outputs(manifest: dict[str, Any], systems: list[dict[str, Any]],
         "warning": "Contains system identities. Never share with reviewers before labels are locked.",
         # Secret-derived nonce: the commitment below cannot be brute-forced from guessed labels.
         "commitment_nonce": _hmac_id(salt, "N-", "sealed-key-nonce", 32),
-        "systems": {s["system_id"]: {k: s[k] for k in ("system_label", "system_kind", "aliases")}
+        "systems": {s["system_id"]: {k: s[k] for k in ("system_label", "system_kind", "aliases",
+                                                         "degraded_runs_declared")}
                     for s in registry.values()},
         "outputs": sealed_outputs,
     }
@@ -443,8 +628,40 @@ def _verify_intake(intake: dict[str, Any], manifest: dict[str, Any], sealed_key:
 
 # -------------------------------------------------------------------- 3. packets
 
+def _reviewer_visible_projection(value: Any, key: str | None = None) -> Any:
+    """The packet as the alias scan sees it (DEFECT-11).
+
+    Harness vocabulary is removed: known harness key *names*, harness constants whose
+    value is exactly the harness's own (schema version, artifact name, instructions,
+    synthetic notice, dimension names, allowed-label lists) and the redaction
+    placeholder. Everything else - answers, citations, question text, topics, corpus
+    constraints, reviewer IDs, unknown keys and any non-constant value of a harness
+    key - stays, in the original order, so cross-field and split-character leaks are
+    still caught exactly as before.
+    """
+    if key in _PACKET_HARNESS_CONSTANTS and isinstance(value, (str, type(None))) and (
+            value is None or value in _PACKET_HARNESS_CONSTANTS[key]):
+        return ""
+    if key == "allowed_labels" and value in _ALLOWED_LABEL_LISTS:
+        return ""
+    if isinstance(value, dict):
+        return [["" if str(k) in _PACKET_HARNESS_KEYS else str(k), _reviewer_visible_projection(v, str(k))]
+                for k, v in value.items()]
+    if isinstance(value, list):
+        return [_reviewer_visible_projection(v) for v in value]
+    if isinstance(value, str):
+        return value.replace(REDACTION_PLACEHOLDER, " ")
+    return value
+
+
 def audit_packet_blinding(packet: Any, sealed_key: dict[str, Any]) -> dict[str, Any]:
-    """Scan a packet for system identity: forbidden keys, aliases, opaque system IDs."""
+    """Scan a packet for system identity: forbidden keys, aliases, opaque system IDs.
+
+    The forbidden-key walk and the opaque-ID scan cover the whole packet. The alias scan
+    covers reviewer-visible content only (see ``_reviewer_visible_projection``), so a
+    system may carry any name - including the product's own - without colliding with
+    harness metadata, while every piece of output content is scanned as strictly as before.
+    """
     findings: list[str] = []
 
     def walk(value: Any, path: str) -> None:
@@ -458,10 +675,11 @@ def audit_packet_blinding(packet: Any, sealed_key: dict[str, Any]) -> dict[str, 
                 walk(inner, f"{path}[{i}]")
 
     walk(packet, "")
-    text = fold_confusables(json.dumps(packet, ensure_ascii=False, sort_keys=True))
+    full_text = json.dumps(packet, ensure_ascii=False, sort_keys=True)
+    text = fold_confusables(json.dumps(_reviewer_visible_projection(packet), ensure_ascii=False))
     systems = sealed_key.get("systems") or {}
     for system_id, info in systems.items():
-        if system_id in text:
+        if system_id in full_text:
             findings.append("opaque_system_id_present")
         for pattern in _alias_patterns(info.get("aliases") or [info.get("system_label", "")]):
             if pattern.search(text):
@@ -504,9 +722,7 @@ def build_reviewer_packets(intake: dict[str, Any], manifest: dict[str, Any], sea
         packet = {
             "schema_version": SCHEMA_VERSION, "artifact": "blinded_reviewer_packet",
             "reviewer_id": reviewer, "blinded": True,
-            "instructions": ("Label each unit independently. System identity is withheld; do not try to infer it. "
-                             "Abstained items need no labels. Check every citation: does the paper exist and does "
-                             "it support the statement?"),
+            "instructions": PACKET_INSTRUCTIONS,
             "synthetic_notice": intake.get("synthetic_notice"),
             "items": order,
         }
@@ -737,8 +953,13 @@ def validate_thresholds(thresholds: dict[str, Any] | None) -> dict[str, Any]:
 def evaluate_ranking_gate(*, question_count: int, system_count: int, synthetic_present: bool,
                           complete_outputs: bool, min_coverage: float | None,
                           kappas: dict[str, float | None], attestations_complete: bool,
-                          thresholds: dict[str, Any], min_reviewers_seen: int | None) -> dict[str, Any]:
+                          thresholds: dict[str, Any], min_reviewers_seen: int | None,
+                          undeclared_unhealthy_systems: Iterable[str] = ()) -> dict[str, Any]:
+    """``undeclared_unhealthy_systems``: systems with a degraded or unverifiable run (or,
+    for this workspace, a run without run health) that did not set
+    ``degraded_runs_declared`` (DEFECT-14)."""
     t = validate_thresholds(thresholds)
+    unhealthy = sorted(set(undeclared_unhealthy_systems))
     defined = [k for k in kappas.values()]
     checks = {
         "enough_questions": question_count >= t["min_questions"],
@@ -750,9 +971,11 @@ def evaluate_ranking_gate(*, question_count: int, system_count: int, synthetic_p
         "reviewer_independence_and_conflicts_attested": bool(attestations_complete),
         "min_reviewers_per_unit_met": min_reviewers_seen is not None and min_reviewers_seen >= t["min_reviewers_per_unit"],
         "no_synthetic_systems": not synthetic_present,
+        "no_undeclared_degraded_runs": not unhealthy,
     }
     failed = sorted(name for name, ok in checks.items() if not ok)
-    return {"passed": not failed, "checks": checks, "failed_checks": failed, "thresholds": t}
+    return {"passed": not failed, "checks": checks, "failed_checks": failed, "thresholds": t,
+            "undeclared_unhealthy_systems": unhealthy}
 
 
 def _display(system_id: str, info: dict[str, Any]) -> str:
@@ -789,6 +1012,7 @@ def score_programme(manifest: dict[str, Any], intake: dict[str, Any], sealed_key
     values: dict[str, dict[str, list[float | None]]] = {}
     coverage: dict[str, Any] = {}
     failures: dict[str, list[dict[str, Any]]] = {}
+    run_health: dict[str, dict[str, Any]] = {}
     complete = True
     for sid in sorted(systems):
         info = systems[sid]
@@ -818,6 +1042,18 @@ def score_programme(manifest: dict[str, Any], intake: dict[str, Any], sealed_key
             slices[topic] = {"question_count": len(topic_q[topic]),
                              **{m: bootstrap_ci(sub_values[m], sub_idx) for m in METRICS}}
         sealed = sealed_key["outputs"]
+        health = Counter((sealed[o["output_id"]].get("run_health") or {}).get("status", "not_reported")
+                         for o in outs if o is not None)
+        not_clean = sum(health[s] for s in RUN_HEALTH_NOT_CLEAN)
+        if info["system_kind"] == "this_workspace":
+            not_clean += health["not_reported"]  # we produce the diagnostics, so we must report them
+        declared = info.get("degraded_runs_declared") is True
+        run_health[sid] = {"status_counts": dict(sorted(health.items())),
+                           "degraded_runs": health["degraded"], "unverifiable_runs": health["unverifiable"],
+                           "not_reported_runs": health["not_reported"],
+                           "degraded_runs_declared": declared,
+                           "flagged": not_clean > 0,
+                           "blocks_ranking": not_clean > 0 and not declared}
         per_system[sid] = {
             "system_id": sid, "display_name": _display(sid, info), "system_kind": info["system_kind"],
             "synthetic": info["system_kind"] == "synthetic",
@@ -829,7 +1065,14 @@ def score_programme(manifest: dict[str, Any], intake: dict[str, Any], sealed_key
                        "incorrect": findings["incorrect"], "unjudged_attempted": findings["unjudged"],
                        "post_cutoff_citations": sum(len(sealed[o["output_id"]]["post_cutoff_citation_indices"])
                                                     for o in outs if o is not None),
+                       "year_unverifiable_citations": sum(
+                           len(sealed[o["output_id"]].get("year_unverifiable_citation_indices") or [])
+                           for o in outs if o is not None),
+                       "year_not_reported_citations": sum(
+                           len(sealed[o["output_id"]].get("year_not_reported_citation_indices") or [])
+                           for o in outs if o is not None),
                        "identity_redactions": sum(sealed[o["output_id"]]["redaction_count"] for o in outs if o is not None)},
+            "run_health": run_health[sid],
             "metrics": metrics, "topic_slices": slices,
         }
         fails = []
@@ -875,7 +1118,8 @@ def score_programme(manifest: dict[str, Any], intake: dict[str, Any], sealed_key
         question_count=len(questions), system_count=len(systems), synthetic_present=synthetic,
         complete_outputs=complete, min_coverage=None if (not covs or None in covs) else min(covs),
         kappas=kappas, attestations_complete=gold_result.get("reviewer_attestations_complete") is True,
-        thresholds=t, min_reviewers_seen=gold_result.get("min_primary_reviewers_per_resolved_unit"))
+        thresholds=t, min_reviewers_seen=gold_result.get("min_primary_reviewers_per_resolved_unit"),
+        undeclared_unhealthy_systems=[_display(sid, systems[sid]) for sid in sids if run_health[sid]["blocks_ranking"]])
     ranking = None
     if gate["passed"]:
         ranking = _rank_tiers(sids, values, primary_metric, paired, systems)
@@ -892,8 +1136,10 @@ def score_programme(manifest: dict[str, Any], intake: dict[str, Any], sealed_key
         "method": {"bootstrap": "percentile, resampling questions with replacement; shared resamples across systems (paired)",
                    "reps": reps, "seed": seed, "alpha": 0.05, "primary_metric": primary_metric,
                    "abstention": "abstained outputs count as neither correct nor incorrect; correct_rate and incorrect_rate use all answered-or-abstained questions",
-                   "unjudged": "unresolved gold units are excluded from metric denominators and reported as coverage, never counted as wrong"},
-        "systems": per_system, "gold_coverage": coverage, "agreement": gold_result["agreement"],
+                   "unjudged": "unresolved gold units are excluded from metric denominators and reported as coverage, never counted as wrong",
+                   "run_health": ("degraded or unverifiable runs (and this-workspace runs without run health) are "
+                                  "flagged per system and block ranking unless the system declared degraded_runs_declared")},
+        "systems": per_system, "run_health": run_health, "gold_coverage": coverage, "agreement": gold_result["agreement"],
         "label_status": {"resolved_units": len(gold), "unresolved_units": len(gold_result["unresolved"]),
                          "excluded_label_rows": len(gold_result["excluded_labels"])},
         "paired_comparisons": paired, "failure_examples": failures,
@@ -939,6 +1185,13 @@ def render_markdown(report: dict[str, Any]) -> str:
         c = s["counts"]
         lines.append(f"| {s['display_name']} | {c['questions']} | {c['abstained']} | {c['correct']} | "
                      f"{c['incorrect']} | {c['unjudged_attempted']} | {ci} |")
+    flagged = [s for s in report["systems"].values() if (s.get("run_health") or {}).get("flagged")]
+    if flagged:
+        lines += ["", "Run health flags (degraded, unverifiable or unreported runs):"]
+        for s in flagged:
+            h = s["run_health"]
+            lines.append(f"- {s['display_name']}: degraded={h['degraded_runs']}, unverifiable={h['unverifiable_runs']}, "
+                         f"not_reported={h['not_reported_runs']}, declared={'yes' if h['degraded_runs_declared'] else 'no'}")
     lines += ["", "Failed ranking-gate checks: " + (", ".join(report["ranking_gate"]["failed_checks"]) or "none")]
     if report.get("synthetic_notice"):
         lines += ["", f"_{report['synthetic_notice']}_"]

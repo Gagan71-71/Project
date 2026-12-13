@@ -147,3 +147,96 @@ Three test-authoring errors were also corrected. None of them was a harness defe
 ## 7. Shared files
 
 No shared files were edited. No `FIXTURE_MANIFEST.json` entries are needed, because the harness adds only `.py`/`.md` files and all test fixtures are generated in memory or in `tmp_path`. Two follow-ups are suggested for the integrator: a `GAP_REGISTER.md` entry marking the P4 *harness* as built, with the competitive evaluation itself still open pending real collection and reviewers, and an optional README pointer to this document.
+
+## 8. Defect fixes 2026-12-13
+
+These fixes address DEFECT-11 to DEFECT-14 from `docs/INDEPENDENT_REVIEW_2026-12-13.md`. The strict xfail markers for those defects in `tests/test_product_strength_cross_feature.py` are removed, and those tests now pass normally. The new regression tests are in `tests/test_competitive_benchmark_defect_fixes.py` (127 cases, testing both directions). Against the pre-fix code, 113 of those cases fail. The 14 that pass are the negative-direction cases, which describe behaviour that was already correct and must stay that way.
+
+### DEFECT-11 (high): the product could not be benchmarked under its own name
+
+- **Why the design allowed it.** The packet audit serialised the *whole* packet and alias-scanned it. That scan included the harness's own metadata, and `SCHEMA_VERSION` was `"formidable-competitive-benchmark-v1"`. Harness vocabulary and reviewer-visible content were treated as the same thing, so a system aliased "Formidable" (or "Relevance", "Statement", …) collided with harness text.
+- **Fix.**
+  - `SCHEMA_VERSION` is now product-neutral (`competitive-benchmark-v2`).
+  - The alias scan runs over a *reviewer-visible projection* of the packet (`_reviewer_visible_projection`), which removes only harness vocabulary:
+    - known harness key *names*
+    - harness constants whose value equals the harness's own (`schema_version`, `artifact`, `instructions` = `PACKET_INSTRUCTIONS`, `synthetic_notice`, dimension names, allowed-label lists)
+    - the `[REDACTED-SYSTEM]` placeholder
+  - Everything else stays in the projection, in packet order: answers, citations, question text, topics, corpus constraints (keys and values), reviewer IDs, unknown keys, and any *non-constant* value of a harness key (for example a tampered `schema_version`). So the scan is as strict as before for output content and cross-field or split-character leaks.
+  - The forbidden-key walk and the opaque-system-ID scan still cover the whole raw packet.
+- **Tests.**
+  - The product under its own name gets packets.
+  - Harness strings are product-neutral.
+  - Product mentions in answers are still redacted.
+  - 15 injection sites are still caught, including tampered `schema_version`, `instructions`, `synthetic_notice` and `dimension`, corpus-constraint keys, zero-width spellings and homoglyph spellings.
+  - Systems named after harness words (Relevance, Statement, Citations, Dimension, Blinded, Artifact) are benchmarkable.
+  - Opaque IDs are caught in harness fields.
+  - The forbidden-key walk is unchanged.
+  - A question that mentions the product still refuses packets.
+
+### DEFECT-12 (medium): string and float citation years were not checked against the cutoff
+
+- **Why the design allowed it.** The check was `isinstance(year, int)`, and every other type fell through to "not flagged". There was no state for "could not check", so a failure to parse looked the same as a pass.
+- **Fix.** `citation_year_status(value, time_cutoff)` accepts:
+  - int
+  - integral float
+  - numeric strings (`"2027"`, `"2027.0"`)
+  - ISO dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, with or without a time part)
+
+  It returns `after_cutoff`, `within_cutoff`, `year_not_reported` (missing or blank) or `year_unverifiable` (present but unparseable: bool, non-integral or non-finite float, invalid date, a year outside 1000–2999, or a non-scalar value).
+
+  Full dates are compared with the full cutoff date, and year-month values with the cutoff's year-month. A bare year counts as after the cutoff only when it is greater than the cutoff year, as before.
+
+  The sealed key records `post_cutoff_citation_indices`, `year_unverifiable_citation_indices` and `year_not_reported_citation_indices`. The report counts each of them per system. None of them reaches the intake or the packets.
+- **Tests.**
+  - 35 classifier cases.
+  - Post-cutoff strings, floats and dates are flagged at intake.
+  - Valid pre-cutoff years are not flagged.
+  - Mixed-year outputs are classified correctly, appear in report counts and stay out of reviewer artefacts.
+
+### DEFECT-13 (low): compound spellings of an alias leaked identity
+
+- **Why the design allowed it.** An alias had to be surrounded by non-alphanumerics. That rule is right for ordinary words ("elicited" must not match "Elicit"), but brand compounds have no such separator.
+- **Fix (the rule).** An alias still matches case-insensitively, and only at a boundary on both sides. A boundary is any of:
+  - a non-alphanumeric character, or the edge of the text
+  - a **camel-case seam** in the text: a lowercase letter followed by an uppercase letter (`PoweredBy|Elicit`, `WorkspaceEngine|GPT`). This test is case-sensitive, scoped with `(?-i:…)`.
+  - a **letter-digit seam** in either direction (`Elicit|2`, `v2|Elicit`)
+
+  Ordinary words that only contain an alias have no seam, so they are neither redacted nor flagged. Examples: `elicited`, `ELICITED`, `unelicited`, `elicitation`, `illicit`. Redaction and the packet audit use the same patterns.
+
+  **Documented limit:** a fusion with no case or digit seam is not detected, for example all-lowercase `workspaceenginegpt` or all-caps `SIMSYSAGPT`. The review's alternative was to fail closed on any substring of six or more characters. It was rejected because it would refuse packets over ordinary scientific words when a competitor's name is a common word ("Elicit", "Consensus").
+- **Tests.**
+  - 10 compound spellings are redacted.
+  - 10 ordinary words are left untouched.
+  - Ordinary words do not block packets.
+  - Compound leaks never reach a packet.
+  - The audit catches a compound injected after redaction.
+  - Standalone matching is unchanged.
+
+### DEFECT-14 (medium): degraded-model runs could not be told apart after intake
+
+- **Why the design allowed it.** Intake was designed to minimise what survives about a system, to protect blinding. It kept only metadata key names. Run health was never modelled as part of the evidence, so the engine's `model_diagnostics.degraded` signal was dropped at the boundary.
+- **Fix.**
+  - `run_health_record(submission)` reads a submission's `run_health` object (preferred) and its `metadata`, including a nested engine `model_diagnostics`. It keeps only whitelisted signals:
+    - `model_ranking_degraded` and `degraded`, as booleans or boolean strings
+    - `semantic_ranking_status` and `reranker_status`, from a fixed vocabulary; anything else becomes `unrecognised`, so no free-form model or vendor strings are carried
+  - It derives a `status` of `degraded`, `unverifiable`, `healthy` or `not_reported`.
+  - The record is stored per output in the **sealed key only**. It never enters the intake or the packets, because run health could identify the system.
+  - Because it is in the sealed body, the existing `sealed_key_commitment` covers it. Editing a run's health, or a system's `degraded_runs_declared`, fails scoring with a commitment mismatch, and this is tested.
+  - A system may declare `degraded_runs_declared: true`, which must be a boolean.
+  - Scoring reports `run_health` per system (status counts, `flagged`, `blocks_ranking`) at the top level and in each system entry. The Markdown report lists flagged systems.
+  - The ranking gate gains a check, `no_undeclared_degraded_runs`. A system with a degraded or unverifiable run, or a this-workspace run with no run health, blocks a ranking unless the system declared it. Declared degraded systems may be ranked but stay flagged.
+  - A non-object `run_health` refuses the intake.
+  - The CLI `score` summary prints `run_health_flagged`.
+- **Tests.**
+  - 13 status-derivation cases.
+  - Free-form values are dropped.
+  - Clean and degraded runs have identical intakes but different sealed keys, and nothing leaks to packets.
+  - A malformed `run_health` or declaration is refused.
+  - Tampering is detected.
+  - Gate unit tests.
+  - End-to-end runs on 30 questions with competitor fixtures:
+    - healthy runs → ranking permitted
+    - an undeclared degraded system → `failed_checks == ["no_undeclared_degraded_runs"]` and no ranking
+    - a declared degraded system → ranking permitted, but the system stays flagged
+    - this-workspace runs without run health → blocked
+    - unverifiable run health → blocked

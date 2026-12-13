@@ -5,6 +5,11 @@ Commands (all refuse to overwrite existing outputs and fail closed):
   freeze   Content-hash a question set (JSONL) with time cutoffs and corpus constraints.
   intake   Register manually collected outputs (JSONL) from this workspace and competitor
            products under opaque IDs; writes a blinded intake and a separate sealed key.
+           Each submission may carry a ``run_health`` object (model_ranking_degraded,
+           semantic_ranking_status, reranker_status or the engine's model_diagnostics);
+           it is kept, sanitised, in the sealed key only. This-workspace runs without
+           run health, and degraded/unverifiable runs of any system, block a ranking
+           unless the system declares ``degraded_runs_declared: true``.
   packets  Write one shuffled, identity-audited reviewer packet per reviewer.
   score    Resolve double-reviewed gold labels (CSV or JSONL), report kappa, bootstrap CIs,
            per-topic slices, failure examples, and apply the ranking gate.
@@ -128,6 +133,8 @@ def cmd_score(args: argparse.Namespace) -> None:
     write_new(args.out_dir / "report.md", render_markdown(report))
     print(json.dumps({"status": "SCORED", "evidence_class": report["evidence_class"],
                       "ranking_statement": report["ranking_statement"],
+                      "run_health_flagged": sorted(s["display_name"] for s in report["systems"].values()
+                                                   if s["run_health"]["flagged"]),
                       "synthetic_notice": report["synthetic_notice"]}, indent=2))
 
 
