@@ -1,0 +1,124 @@
+name: Ratification Hotfix Validation
+
+on:
+  pull_request:
+    branches:
+      - "hotfix/**"
+    paths:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ratification-hotfix-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-regression:
+    name: Full Python regression — ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --timeout 60 --retries 5 --upgrade pip
+          python -m pip install --timeout 60 --retries 5 -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
+          if ! command -v tesseract >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y tesseract-ocr
+          fi
+      - name: Run full regression suite
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          mkdir -p test-results
+          python -m pytest -q --junitxml=test-results/junit.xml
+      - name: Compile application and tests
+        run: python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
+      - name: Build and inspect wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          wheel="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+          test -n "$wheel"
+          python -m zipfile -t "$wheel"
+          python scripts/verify_wheel_licensing.py
+
+  browser-e2e:
+    name: Chromium browser E2E (hosted runner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install browser dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[app,test,browser]" -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Run Chromium workflow
+        env:
+          DISABLE_EMBEDDINGS: "1"
+          RUN_NATIVE_BROWSER_E2E: "1"
+          SYCO_BROWSER_E2E: "1"
+        run: python -m pytest -q tests/e2e/test_causal_research_browser.py
+
+  dependency-security:
+    name: Dependency and benchmark fixture security checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Audit dependencies and fixtures
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r requirements.txt --strict
+          python scripts/verify_benchmark_fixtures.py
+
+  release-gate:
+    name: Ratification candidate gate
+    if: always()
+    needs: [python-regression, browser-e2e, dependency-security]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every mandatory job to pass
+        env:
+          PYTHON_RESULT: ${{ needs.python-regression.result }}
+          BROWSER_RESULT: ${{ needs.browser-e2e.result }}
+          SECURITY_RESULT: ${{ needs.dependency-security.result }}
+        run: |
+          printf 'python=%s browser=%s security=%s\n' "$PYTHON_RESULT" "$BROWSER_RESULT" "$SECURITY_RESULT"
+          test "$PYTHON_RESULT" = success
+          test "$BROWSER_RESULT" = success
+          test "$SECURITY_RESULT" = success
