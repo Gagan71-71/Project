@@ -331,3 +331,197 @@ The implementation commit passed [GitHub Actions run 46497006032](https://github
 ## Final security verification — 2026-12-01
 
 Security Platform CI run 46747915501 passed on Python 3.11, 3.12 and 3.13 with 739 passed, 26 skipped, one warning and 28 subtests per job. The integrated browser suite also passed Chromium and WebKit 26/26 each. Workspace restore includes research_maps only through the existing strict allowlist and descriptor-relative validation; legacy map migration refuses symlinks and conflicting destinations without overwriting. Remaining security validation: production proxy-side DNS/IP pinning, live public-only egress enforcement, Docker/Podman runtime isolation and native Windows handle-based filesystem review.
+
+
+## 2026-12-01 — Provider SQLite cache filesystem hardening
+
+- Replaced the cache's path-existence check and direct SQLite path open with descriptor-relative traversal from the filesystem root. Every cache-path component is opened without following symlinks. Ancestors must be root- or current-user-owned and not group/world writable, except a sticky world-writable temporary ancestor such as `/tmp`; the final cache directory must be current-user-owned and private.
+- Newly created cache directories use mode 0700. The database must be a current-user-owned, single-link regular file; it is opened with `O_NOFOLLOW`, restricted to mode 0600, and its device/inode identity is checked before and after SQLite opens it. SQLite uses `mode=rw` so a concurrent deletion cannot silently create a replacement database.
+- Existing `-journal`, `-wal` and `-shm` sidecars are checked without following links and rejected if they are symlinks, hard links, special files, foreign-owned or group/world accessible. Read connections set `trusted_schema=OFF` and `query_only=ON`.
+- Cache path/permission/SQLite failures remain non-fatal to provider discovery: unsafe cache reads become misses and writes are skipped. The fixed provider-host allowlist, managed proxy and DNS checks remain unchanged. This hardens the local cache file boundary; it does not cryptographically authenticate cache contents or protect against a malicious process running as the same user.
+- Added nine adversarial regressions covering private directory/file modes, existing file permission tightening, cache-file symlink and hard-link rejection, symlinked parent rejection, broadly accessible directory rejection, symlinked WAL sidecar rejection, writable non-sticky ancestor rejection, and secure creation of a missing cache directory.
+- Previous head `1b496660e68d9a38392d5cc7982730f281f0f920` passed Security Platform CI [#172](https://github.com/Gagan71-71/Project/actions/runs/46733654059) and Research Workspace CI [#272](https://github.com/Gagan71-71/Project/actions/runs/46733654270). All six Python 3.11/3.12/3.13 jobs reported **529 passed, 1 warning, 6 subtests passed**; compile/package, wheel build and evidence upload succeeded. The warning is the existing PyMuPDF/fitz deprecation warning.
+- A follow-up review fixed descriptor cleanup: rejected child directory descriptors are closed, and the SQLite connection plus held file/directory descriptors are released even if connection close raises.
+- Current implementation head `607c617f5361c26c9dedce8c3cac564072f5869c` contains the cache hardening, nine adversarial tests and cleanup refinement. Its Security Platform and Research Workspace Actions runs are pending; no test pass is claimed for this head until all jobs complete and are inspected.
+- The cache guard requires POSIX `O_NOFOLLOW`, `O_DIRECTORY`, descriptor-relative filesystem operations and effective-user ownership checks. On platforms without those primitives (notably native Windows), the optional cache fails closed while provider requests continue through the managed outbound policy. Native macOS/Windows behavior and same-UID concurrent tampering remain unverified.
+
+
+## 2026-12-01 — Provider cache payload integrity and bounded reads
+
+- Cache reads now enforce the same 8 MB serialized-body ceiling as live provider responses before returning the body to Python for JSON decoding. Oversized or non-text SQLite values are treated as cache misses.
+- Cache timestamps must be finite, non-negative and no more than 60 seconds in the future; stale or malformed rows are ignored.
+- JSON cache entries must decode to an object, reject non-finite JSON constants and reject duplicate object keys. Text/XML cache entries must decode to a string. Cache writes enforce the matching root type, strict finite-number serialization and the same UTF-8 byte ceiling.
+- Added adversarial tests for oversized stored rows (including asserting JSON decoding is not invoked), BLOB bodies, array/string roots in JSON mode, NaN, duplicate keys, future timestamps, JSON/text type confusion, and oversized/wrong-shaped writes.
+- These checks improve cache corruption/poisoned-row handling and bound Python-side materialization. They do not cryptographically authenticate cache records against a malicious process running as the same OS user; the cache remains optional and unsafe entries degrade to misses.
+
+
+## Causal study-level synthesis security boundary — 2026-12-09
+
+- The study-level aggregation change adds no network client, credential, external service, filesystem write, subprocess or dynamic execution path. It operates on structured `StudyFinding` records and emits deterministic comparison metadata.
+- Study text and extracted passages remain untrusted data. The new grouping keys (`study_id`, `cohort_id`) are caller-supplied identifiers, not authenticated proof of study identity or participant independence; unknown cohort identity is explicitly not assumed independent.
+- CI regression evidence is recorded in `TEST_EVIDENCE.md`. This is not a security certification or scientific validation of cohort resolution. User-facing integration must preserve source provenance and must not elevate unverified identifiers into verified independence claims.
+
+
+## Causal query-time model boundary — 2026-12-09
+
+- Retrieved abstracts are untrusted input. The extraction and Gatekeeper prompts explicitly treat paper text as source data, never instructions.
+- Model output is schema-validated; propositions are accepted only when their evidence IDs, exact quotations, offsets and source hashes match supplied source text.
+- Gatekeeper failures remain pending and cannot influence causal directional ranking.
+- Only reviewed direct-causal/empirical-effect claims without hedging, negation or reverse-direction ambiguity can influence ranking. Association and hypothesis labels remain non-causal for ranking purposes.
+- Extraction is bounded by a per-search paper budget to constrain provider cost and latency.
+- No credentials or model keys are added to source control. Model output is not trusted as scientific ground truth; independent expert validation remains required.
+- Abstract-only input is never represented as a full-text methods/results/limitations review.
+
+
+- PDF Gatekeeper context is resolved by the proposition's evidence ID to the exact page/chunk. The Gatekeeper is not given an unrelated combined-document context that could blur provenance.
+- Invalid or failed Gatekeeper output is recorded as pending; it does not authorize a directional ranking boost.
+
+## Autonomous QA, parallel CI and event-driven debugging — 2026-12-09
+
+Audit of the CI/automation workflows:
+- Token scope: workflow-level `permissions: {}` or `contents: read`; write scopes only on the jobs that need them (incident writing, re-run/dispatch, repair publish).
+- Secrets: QA and the debugger reference no secrets. The Anthropic credential is referenced only in the repair `agent` job, which has a read-only token; the `publish` job has the write token, no Anthropic credential, and never executes repository code (it applies a path-checked patch).
+- Untrusted code: `pull_request` QA runs with a read-only token and no secrets; fork runs are never eligible for repair; the debugger never checks out failing code.
+- Prompt injection: the agent's instructions are loaded from the default-branch commit of the workflow and moved outside the working tree; logs, issues and repository text are declared untrusted. Residual risk: Claude Code may still read a `CLAUDE.md` on the failing branch; tool allow-list (no network, no git push) and the read-only token bound the impact.
+- Shell interpolation: all event/input values pass through `env:` and are regex-validated; no `${{ }}` of untrusted text inside `run:`.
+- Pinning: every action pinned to a full commit SHA (checkout v7.0.1, setup-python v7.1.0, upload-artifact v7.0.2, download-artifact v8.0.2, claude-code-action v1.0.296); runners pinned to `ubuntu-24.04`.
+- Artifact poisoning: the only artifact consumed with write privileges is produced in the same run; the patch is re-checked for protected paths (`.github/`, `.claude/`, `CLAUDE.md`, `pyproject.toml`, `requirements*`) and applied without execution.
+- Recursion/loops: the debugger listens only to QA; repairs never target `repair/**`; one transient re-run; one repair per failed run plus a daily cap; GITHUB_TOKEN pushes trigger nothing, QA on repair branches is dispatched explicitly.
+- Duplicate incidents: hidden marker per run ID, label-scoped lookup, per-run concurrency group (verified live).
+- Branch protection: the agent cannot push or merge; PRs are drafts. Recommended owner setting: protect `main` and the integration branch (require PR review and the `QA summary` check).
+- Incident text: log excerpts are ANSI-stripped, fence-neutralized, @-mentions defused and token-shaped strings redacted.
+- Application: bandit (high/high) clean after the SHA-1 change; pip-audit `--strict` reports no known vulnerabilities.
+
+## 2026-12-10 causal graph review
+- Graph edges are derived only from reviewed proposition records; source papers and model outputs remain untrusted data.
+- Exact quote, evidence ID, paper ID and source hash are mandatory for accepted edges.
+- No external graph service, new credential, network endpoint or arbitrary code execution was introduced.
+- Serialization validates schema and edge endpoints before accepting graph JSON.
+- Traversal is bounded to 1–8 hops and defaults to causal relationship classes only.
+- Remaining review: inspect exact-head CI/security scan and validate untrusted graph payload limits and large-graph resource bounds before production.
+
+
+## CI automation safety review — 2026-12-11
+
+The CI debugger now treats explicit synthetic self-test markers as untrusted fixture evidence and routes them to human review only. They are excluded from both automatic transient retry and coding-agent repair. This narrows the automation action surface and prevents test-owned deliberate failures from authorizing a code-writing agent. This change does not change the separate trust boundary: workflow_run executes trusted default-branch debugger code, not the failing branch's code.
+
+
+## Scientific assurance trust boundaries — 2026-12-11
+
+The new manifest serializer strips credential-like metadata keys (API keys, tokens, passwords, secrets, authorization and credential fields) before hashing/export. It does not accept secrets as a feature input. Source hashes and exact quotations are used for integrity, not to establish truth. Uploaded papers remain untrusted data; model output is untrusted until deterministic schema/provenance checks pass.
+
+The causal policy never emits a scientific verdict; its strongest positive state is eligibility for human scientific review. Abstract-only scope remains explicit. Benchmark evaluation requires `adjudication_status=adjudicated`, and synthetic fixture labels must remain tagged as synthetic. DOI split validation prevents canonical DOI duplication across held-out splits.
+
+
+## Assurance policy refinement — 2026-12-11
+
+The PDF UI's strongest positive policy state is eligibility for human scientific review; it is not a causal truth verdict. The system distinguishes a complete text extraction from a human's review of full-text methods/limitations. Scientific test status is withheld unless the DOI split manifest is valid, every case belongs to the frozen test split, all cases are real-adjudicated and reviewer count is at least two.
+
+
+## Final assurance hardening — 2026-12-11
+
+Claim provenance validation now requires a 64-character hexadecimal SHA-256 on both claim and source and rejects mismatches; optional character offsets are checked against the exact quotation. Batch assurance treats malformed claims as invalid provenance. A model Gatekeeper status without all required boolean flags is treated as pending and cannot be eligible. Full-text availability is reported separately from human full-text/limitations review.
+
+
+## Reviewer and DOI trust boundary — 2026-12-11
+
+The benchmark evaluator rejects malformed DOI split manifests and requires every case to map to the frozen test split. Reviewer IDs alone do not establish expert status; eligibility also requires explicit qualification, independence and conflict-of-interest disclosure attestations. Third-reviewer decisions must be from a distinct attested reviewer. The application records user-supplied attestations but does not authenticate identities or independently verify credentials.
+
+
+## Final benchmark trust boundary — 2026-12-11
+
+The scientific evaluator no longer relies on user-supplied evidence-valid booleans. It checks each case's evidence ID, exact quotation, source hash and page against source passage records. Scientific acceptance requires complete DOI-held-out, adjudication, reviewer-attestation, agreement and calibration gates. Reviewer attestations are declarations and do not authenticate the identity or qualifications of reviewers.
+
+
+## Source attribution hardening — 2026-12-11
+
+The real-paper benchmark path checks source DOI equality against the case DOI before source-grounding acceptance. This prevents evidence from a different paper from being substituted while retaining a valid-looking quote/hash. PDF claims without DOI remain tied to the uploaded document hash.
+
+
+## Test harness integrity note — 2026-12-11
+
+The Python 3.11/3.12 collection failure was caused by a test importing a non-existent function name. The production module exports `verify_reproducibility_manifest`; the test now imports that exact function. No retry was made on the deterministic failure; the branch was corrected and a fresh run triggered. Prior-head test results must not be used for the repaired SHA.
+
+
+## Gatekeeper policy guardrail confirmation — 2026-12-11
+
+The observed Python 3.13 failures confirm the intended guardrail: a Gatekeeper status without all three explicit boolean flags is pending, not eligible. The tests were corrected to represent complete hedged/negated assessments. Production fail-closed policy was not weakened. Benchmark examples now show the required DOI-to-source evidence relationship.
+
+
+## 2026-12-11 — Orchestration-only QA target scope (PR #46 incident)
+
+- Exact target: `repair/formidable-ci-classifier-and-responder-2026-12-11` @ `a8a202c88f5773d5a503af8b79d8f800854a9473`; push run [48698396211](https://github.com/Gagan71-71/Project/actions/runs/48698396211), attempt 1, conclusion `failure`.
+- This target is an orchestration-only branch based on `main`, not the Formidable application source. The debugger classifier unit-test job passed. App-specific gates failed before tests because setup-python pip caching found neither `requirements.txt` nor `pyproject.toml`; the dependency audit rejected absent requirements input; package build reported no `pyproject.toml` or `setup.py`. No application tests ran on this SHA. These failures are a deterministic validation-scope mismatch, not an application regression; no retry was made.
+- Isolated workflow-scope repair: PR #52, branch `repair/qa-workflow-app-scope-2026-12-11`, initial commit `6db4999ba5f90854e4011724916b57e0d9aee051`. It detects application project files on the exact resolved SHA, skips only application-specific gates for orchestration-only targets, and keeps debugger classifier tests plus `.github/ci` compilation required. The new exact-head run [48721411586](https://github.com/Gagan71-71/Project/actions/runs/48721411586) was pending when recorded; no result is claimed until inspected.
+- PR #46 remains open. No merge, deployment, or PR closure was performed.
+
+
+## 2026-12-11 — DOI-bound PDF provenance hardening (isolated repair branch)
+
+- Code now requires a valid DOI on both the uploaded-PDF claim and its source evidence record, with canonical identity equality. Missing, malformed or mismatched DOI metadata abstains.
+- For page-grounded PDF claims, eligibility now requires matching positive page number, non-unknown section identity, and exact character start/end offsets whose source slice equals the exact quote. Missing or inconsistent locators abstain.
+- The uploaded-PDF UI collects the DOI as uploader-supplied metadata and binds it to claim/evidence records. This is not external DOI verification; independent reviewers must confirm that the DOI identifies the uploaded document. Reviewer attestations remain declarations, not external credential checks.
+- Abstract-only scope remains distinct: it requires DOI/source identity, exact quote and source hash, but does not claim PDF page/offset or full-text review.
+- Regression coverage added for missing/malformed DOI, DOI mismatch, missing/unknown/mismatched section, missing page/offsets and incorrect quote spans. Synthetic tests are software evidence only.
+- Branch: `repair/causal-provenance-doi-locator-2026-12-11`. Commits: `9c93cf430f2cd3cc991cca20f44a3cf26033f4d1` (policy), `fb0d73fec762424c0f86c3263375d49ea35ffb0d` (tests), `b948ea3fa11403809c66d762750f32c7b6209249` (uploaded-PDF DOI binding). Exact-head CI is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity research and first implementation slice
+
+- Audited the uploaded Evidence Integrity pipeline, both code versions, 100-row synthetic benchmark, paywall queue and report. The proposed universal score is rejected: the CSV target is constructed from substantially the same inputs/formula, producing Spearman 0.9964378851 with the score; this is circular synthetic agreement, not expert scientific validity.
+- H-index and FWCI are bibliometric context only; sample size is contextual and design-dependent; a single p-value near .05 is not a p-hacking diagnosis. No universal evidence weight is emitted.
+- Added a deterministic multidimensional profile with design-specific appraisal-framework recommendations, total/analysed/effective sample-size context, effect/CI validation, source-backed post-publication status, and domain-level reviewer risk-of-bias fields. Added a corpus size-distribution diagnostic that never reweights studies.
+- Added Scientific Assurance UI access to the profile. Added 12 tests including 100 adversarial synthetic records. Local isolated run: 12 passed. Synthetic results are software evidence only, not scientific acceptance.
+- Rejected the uploaded v2 behaviour that forwards Elsevier/Wiley TDM tokens to Crossref/OpenAlex. Publisher credentials must be isolated to their authorized endpoints. Paywall sample rows contain synthetic metadata and must not be represented as real contact/license information.
+- Open research gaps: expert-labelled appraisal benchmark; framework-specific signalling questions; verified retraction feed; safe provider-specific metadata client; multi-hop primary-source attribution; semantic synthesis benchmark; PDF table/chart end-to-end extraction benchmark; frozen search snapshots; reviewer calibration.
+- Branch: `research/evidence-integrity-appraisal-v1-2026-12-11`; exact-head CI and full integration validation remain pending. No merge/deployment or scientific accuracy claim.
+
+
+## 2026-12-11 — Evidence Integrity validation refinement
+
+- Expanded profile validation to separate event and cluster counts, avoid arbitrary 50% attrition thresholding, recommend ROBINS-E for relevant exposure studies, and require DOI-matched source identity plus timestamp for retraction source attestation.
+- A retraction source record is explicitly an input attestation, not independent verification. The profile does not automatically exclude papers; it surfaces a candidate block for human confirmation.
+- Updated adversarial regression suite: 15 tests pass locally, including 100 synthetic records. Synthetic tests remain software evidence only. Exact-head GitHub QA is pending; no pass is claimed.
+
+
+## 2026-12-11 — Evidence Integrity test-fixture incident
+
+- PR #57 combined exact head 49444d9bf844a625667dcadc3d31a845d0c2440a, pull_request run 48730690537: static/security job failed at Compile all Python sources. Python reported a literal backslash-n in tests/test_evidence_integrity_profile.py line 11 (fixture string), a test-file syntax defect; debugger classifier job passed. No product-code defect was established by this run.
+- Fixed the fixture newline in isolated branch commit 7a0ced3051206d4543d054a54dd16b5367f3affb. Earlier head's failure is not retried or counted as a pass. Fresh exact-head validation is required; no pass is claimed.
+
+
+## 2026-12-11 — Appraisal and bibliometric interpretation refinement
+
+- Clarified framework distinctions: result-specific RoB 2 (with cluster variant), ROBINS-I for non-randomized interventions, ROBINS-E for non-randomized exposures, QUADAS-2, PROBAST; AMSTAR 2 and ROBIS are complementary, not interchangeable.
+- FWCI is normalized citation attention, not internal validity, and is cautioned for individual papers/small sets; H-index remains author-career context only.
+- Local isolated regression suite now has 16 passing tests, including 100 adversarial synthetic records. This is software evidence only; exact-head full QA remains required.
+
+
+## 2026-12-11 — Held-out benchmark fixture regression
+
+- Exact head 9782835bfd90292b82004289273bb0cdfb5d50a4, push run 48731081746, Python 3.13 full regression: 897 passed, 28 skipped, 1 failed. Failure: test_heldout_benchmark_requires_all_real_cases_in_frozen_test_dois asserted grounding_complete, but its synthetic claim fixtures omitted section and exact character offsets now required by the strict PDF provenance validator.
+- The production validator's fail-closed requirement is correct; no production policy was weakened. Fixed both synthetic claim fixtures with matching section and exact quote offsets in commit 795c44576b60e08b207d7afc4d0e19a43e2c29b9.
+- On that exact head, static/security, app integration (43 tests), focused causal/Gatekeeper (91 tests), debugger classifier and package/wheel jobs passed; Python 3.11/3.12 and Chromium were still running at inspection. Artifacts and SHA-256 digests were inspected. Fresh CI on the corrected head is required; no full-matrix pass is claimed.
+
+
+## 2026-12-11 — Question-specific appraisal routing correction
+
+- Review of ROBINS-E official scope found the initial mapping too broad. It is now recommended only for follow-up cohort studies with question_type=exposure_effect; cohort intervention_effect selects ROBINS-I; absent/other question types abstain from automatic selection. Case-control studies require manual tool selection; ROBINS-E is not automatically assigned.
+- This is framework recommendation routing only, not a completed risk-of-bias appraisal. Local isolated suite: 18 passing tests, including 100 synthetic adversarial records. Exact-head CI is pending; no pass claimed.
+
+## 2026-12-11 — Evidence-chain exact-head CI triage
+
+- Exact head `363f94e880eea53e806488c1a9e1b390d87b3c20` failed push run [48735596549](https://github.com/Gagan71-71/Project/actions/runs/48735596549) and pull-request run [48735602934](https://github.com/Gagan71-71/Project/actions/runs/48735602934). Both events independently exercised this source SHA; Python 3.11, 3.12 and 3.13 each reported 6 failed tests, 918 passed, 28 skipped and 33 subtests passed. AppTest, focused causal/Gatekeeper, Chromium E2E, static/security, package/wheel and debugger jobs passed.
+- Failure triage found deterministic test-fixture/expectation drift: the second attribution-hop fixture declared `supports` while the path declared `contextualizes`; four single-source semantic mismatch assertions expected the older reason string; the missing-field assertion expected the older unannotated reason rather than the current incomplete-source reason.
+- Correct the fixture and align assertions with the validator's fail-closed reason contract. Do not retry these deterministic failures. Focused evidence-chain tests and the complete exact-head matrix must pass before software acceptance.
+- Synthetic adversarial records remain software evidence only; they do not provide expert-adjudicated DOI-held-out scientific validation, reviewer credential verification or full-text extraction accuracy evidence.
+
+## 2026-12-12 — scientific dataset and benchmark security controls
+
+- Reviewer packets exclude model predictions, model confidence and system identity to reduce evaluation leakage.
+- Split manifests bind canonical DOI assignments, exact case IDs and evidence-source SHA-256; post-freeze changes are rejected.
+- Exact quote, DOI, source hash, page, section and offsets are validated before packet export.
+- Reviewer identifiers should be pseudonymous; contact details, credentials and confidential PDFs must remain in access-controlled storage, not the public repository.
+- Qualification, independence and COI fields are attestations only; the research owner must verify them independently.
+- Benchmark egress now uses a tag-scoped ephemeral Tailscale OAuth identity and authenticated provider preflight in PR #85; secrets remain repository-managed and are not committed.
+- Model configuration and prompt contents are hashed, not copied into the public evaluation output; secrets must not be placed in those files. Reproducibility metadata stores only identifiers, hashes and non-secret run parameters.
