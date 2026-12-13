@@ -323,3 +323,26 @@ Severity scale:
 ## Suite result
 
 `/home/claude/runtests.sh <review-commit> ci-review` (non-root, umask 022): **2233 passed, 31 skipped, 38 xfailed** (1 warning, 33 subtests passed). That is 2,108 previously, plus the 125 passing cases added here; the 38 xfails are the pinned defects. Measured on d316dc0; this follow-up commit changes only this line.
+
+## Resolution status (2026-12-13)
+
+All 16 defects are fixed on `integration/formidable-roadmap-2026-12-13`. Each
+strict-xfail test now passes as an ordinary test with its assertions unchanged.
+Regression tests were added for every defect class.
+
+| Defects | Fix branch | Commit |
+|---|---|---|
+| 1 | integration (engine DOI identity) | 57e7e11 |
+| 2, 15, 16 | fix/defects-review-secrets-2026-12-13 (shared `secret_redaction.py`; PRISMA status re-derivation) | 0e54434 |
+| 3–7 | fix/defects-causal-2026-12-13 | bfd7a77 |
+| 8–10 | fix/defects-representation-2026-12-13 | 976e18a |
+| 11–14 | fix/defects-benchmark-2026-12-13 | d8b18ca |
+
+Still open (not defects in the shipped guarantees, but recorded limits):
+- Fabricated decision rows from invented reviewers can't be detected without a
+  signed or externally anchored reviewer log.
+- `dataset_provenance`, `providers` and `link_validation` still use their own
+  redaction patterns; they should move to `secret_redaction.py`.
+- Fused alias spellings with no case or digit step (e.g. "workspaceenginegpt")
+  are not redacted.
+- Observations O-1 to O-4 are unchanged.

@@ -955,7 +955,7 @@ def test_held_model_failure_never_added_to_provider_errors(monkeypatch):
 
 
 # =============================================================================
-# G. Adversarial review: defects (pinned, strict xfail)
+# G. Adversarial review: defects (originally pinned as strict xfail; all 16 fixed 2026-12-13)
 # =============================================================================
 
 @pytest.mark.parametrize("doi_a,doi_b", [("10.1002/14651858.CD001.pub2", "10.1002/14651858.CD001pub2"),
