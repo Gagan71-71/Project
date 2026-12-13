@@ -80,7 +80,15 @@ def test_topic_offset_outside_suite_is_rejected():
 
 
 def test_cached_revision_reads_hub_ref(tmp_path, monkeypatch):
-    from huggingface_hub import constants
+    # Runs with or without the optional huggingface_hub package (the QA matrix
+    # does not install it): cached_revision only needs constants.HF_HUB_CACHE.
+    import sys
+    import types
+    try:
+        from huggingface_hub import constants
+    except ImportError:
+        constants = types.SimpleNamespace(HF_HUB_CACHE="")
+        monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(constants=constants))
     ref = tmp_path / "models--org--name" / "refs"
     ref.mkdir(parents=True)
     (ref / "main").write_text("a" * 40)
