@@ -33,6 +33,8 @@ def test_accepts_valid_minimal_completion_event():
     ("status", "in_progress"),
     ("head_sha", "deadbeef"),
     ("workflow_path", "../run-me.yml"),
+    ("workflow_path", ".github/workflows/../../run-me.yml"),
+    ("conclusion", ["failure"]),
     ("conclusion", "unknown"),
 ])
 def test_rejects_out_of_scope_or_malformed_fields(field, value):
