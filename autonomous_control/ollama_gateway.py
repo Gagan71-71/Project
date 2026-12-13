@@ -27,12 +27,18 @@ def redact_sensitive_values(value):
 
 def validate_request(data):
     required = {"schema_version", "event_id", "failure_class", "summary", "evidence", "changed_files"}
-    if not isinstance(data, dict) or set(data) != required or data["schema_version"] != 1:
+    if (
+        not isinstance(data, dict)
+        or set(data) != required
+        or not isinstance(data["schema_version"], int)
+        or isinstance(data["schema_version"], bool)
+        or data["schema_version"] != 1
+    ):
         raise ValueError("invalid request schema")
     event_id = data["event_id"]
     if not isinstance(event_id, str) or not re.fullmatch(r"Gagan71-71/Project:[0-9]+:[0-9]+", event_id):
         raise ValueError("invalid event identity")
-    if data["failure_class"] not in FAILURE_CLASSES:
+    if not isinstance(data["failure_class"], str) or data["failure_class"] not in FAILURE_CLASSES:
         raise ValueError("invalid failure class")
     summary = data["summary"]
     if not isinstance(summary, str) or not summary.strip() or len(summary) > 2000:
@@ -47,7 +53,7 @@ def validate_request(data):
         item_id, kind, text = item["id"], item["kind"], item["text"]
         if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", item_id) or item_id in seen:
             raise ValueError("invalid or duplicate evidence id")
-        if kind not in EVIDENCE_KINDS or not isinstance(text, str) or len(text) > 3000:
+        if not isinstance(kind, str) or kind not in EVIDENCE_KINDS or not isinstance(text, str) or len(text) > 3000:
             raise ValueError("invalid evidence kind or size")
         seen.add(item_id)
         safe_evidence.append({"id": item_id, "kind": kind, "text": redact_sensitive_values(text)})
@@ -67,9 +73,16 @@ def validate_request(data):
 
 def validate_response(data, event_id, allowed_ids):
     required = {"schema_version", "event_id", "classification", "confidence", "diagnosis", "evidence_ids", "next_checks", "patch_hypothesis", "requires_human_review"}
-    if not isinstance(data, dict) or set(data) != required or data["schema_version"] != 1 or data["event_id"] != event_id:
+    if (
+        not isinstance(data, dict)
+        or set(data) != required
+        or not isinstance(data["schema_version"], int)
+        or isinstance(data["schema_version"], bool)
+        or data["schema_version"] != 1
+        or data["event_id"] != event_id
+    ):
         raise ValueError("invalid model response identity or schema")
-    if data["classification"] not in CLASSIFICATIONS:
+    if not isinstance(data["classification"], str) or data["classification"] not in CLASSIFICATIONS:
         raise ValueError("invalid model classification")
     confidence = data["confidence"]
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
@@ -77,7 +90,7 @@ def validate_response(data, event_id, allowed_ids):
     if not isinstance(data["diagnosis"], str) or not data["diagnosis"].strip() or len(data["diagnosis"]) > 1200:
         raise ValueError("invalid model diagnosis")
     ids = data["evidence_ids"]
-    if not isinstance(ids, list) or len(ids) > 6 or len(set(ids)) != len(ids) or not set(ids).issubset(allowed_ids):
+    if not isinstance(ids, list) or len(ids) > 6 or not all(isinstance(item, str) for item in ids) or len(set(ids)) != len(ids) or not set(ids).issubset(allowed_ids):
         raise ValueError("model referenced unknown evidence")
     checks = data["next_checks"]
     if not isinstance(checks, list) or len(checks) > 5:
@@ -184,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = validate_request(json.loads(self.rfile.read(length)))
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, TypeError, json.JSONDecodeError):
             self.send_json(400, {"error": "invalid_request"})
             return
         if not LOCK.acquire(blocking=False):
