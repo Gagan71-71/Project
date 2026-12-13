@@ -42,7 +42,7 @@
   },
   "ratification": {
     "eligible": false,
-    "reason": "PR #85 real-corpus/egress candidate remains unintegrated; Mac reachability and Semantic Scholar key need resolution; scientific adjudication and main branch protection remain outstanding."
+    "reason": "PR #85 egress/real-corpus candidate remains pending Mac reachability and provider-key evidence; live-provider validation, scientific adjudication and main branch protection remain outstanding."
   },
   "deployment": {
     "authorized": false
@@ -68,7 +68,9 @@
       "branch": "engineering/autonomy-control-plane-m0-m1-2026-12-12",
       "source_sha": "1729f4d209b25146457a807b10383620939335a4",
       "integration_pr": 98,
-      "integration_candidate_commit": "f6bb882597bec7fbef5f36e61e9c2c95e226d530"
+      "integration_candidate_commit": "f6bb882597bec7fbef5f36e61e9c2c95e226d530",
+      "merge_commit": "6e27459287a7b8045198ee3d5f7ad63669e55c7a",
+      "integration_tree": "a95607546d08c605667aed244d8f8fda63545511"
     }
   ],
   "last_validation": {
@@ -84,6 +86,9 @@
       "Chromium browser E2E",
       "dependency security",
       "benchmark fixture security"
-    ]
+    ],
+    "final_merge_commit": "6e27459287a7b8045198ee3d5f7ad63669e55c7a",
+    "final_merge_tree": "a95607546d08c605667aed244d8f8fda63545511",
+    "note": "Validation run #49080000845 tested code tree a2be5a868cce2bc2da16b0c643ed82d8c64c77f2. The final PR #98 merge tree adds only release/state documentation changes; application and control-plane source files are unchanged."
   }
 }

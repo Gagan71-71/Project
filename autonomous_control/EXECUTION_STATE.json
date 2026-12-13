@@ -51,11 +51,11 @@
   ],
   "last_updated": "2026-12-13",
   "notes": [
-    "PR #94 and PR #97 are merged into the hotfix branch; PR #98 control-plane integration is validated but its manifest update requires a fresh run before merge.",
     "Event schema, normalizer, immutable GitHub ledger and trusted workflow_run consumer have passing unit/CI tests; the consumer is not active until main reconciliation.",
     "Tailscale/Squid smoke passed 31 checks with 3 not tested on PR #85 branch; later real-corpus run failed when the Mac stopped answering Tailscale ping.",
     "No secrets or credential values belong in this file.",
-    "No main reconciliation or deployment."
+    "No main reconciliation or deployment.",
+    "PR #98 is merged into the hotfix branch; control-plane event schema, normalizer and immutable ledger are implemented and CI-tested. The event consumer is not active until default-branch reconciliation."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -80,12 +80,15 @@
     "base_main_sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9",
     "integrated_prs": [
       94,
-      97
+      97,
+      98
     ],
-    "pending_integration_pr": 98,
+    "pending_integration_pr": null,
     "control_plane_source_sha": "1729f4d209b25146457a807b10383620939335a4",
     "candidate_tree_sha": "a2be5a868cce2bc2da16b0c643ed82d8c64c77f2",
     "last_gate_run": 49080000845,
-    "ratified": false
+    "ratified": false,
+    "current_commit": "6e27459287a7b8045198ee3d5f7ad63669e55c7a",
+    "current_tree_sha": "a95607546d08c605667aed244d8f8fda63545511"
   }
 }

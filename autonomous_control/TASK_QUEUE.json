@@ -6,7 +6,7 @@
       "id": "REL-00",
       "milestone": "Release Governance",
       "title": "Establish per-release hotfix integration and main reconciliation gate",
-      "status": "in_progress_hotfix_PR11_PR86_integrated_PR92_candidate_validated_egress_pending",
+      "status": "in_progress_hotfix_PR11_PR86_PR92_integrated_PR85_egress_pending",
       "priority": "critical",
       "acceptance": [
         "Create a unique hotfix/<release-id> branch from exact current main SHA for each release",

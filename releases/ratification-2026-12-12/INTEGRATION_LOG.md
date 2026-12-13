@@ -23,18 +23,20 @@
 - Hotfix merge commit: `c40b17a4172d93a8602c218b1faadc8a9f8c770f`
 - Conflict policy: selected application tree is canonical for common application/shared CI files; hotfix-only default-branch failure responder/repair workflows, Mac diagnostic workflows, hosted ratification validation workflow and release artifacts were preserved.
 - Final merge tree: `9f3910f64105aa7221cd779384201156561a5d99`
-- [Validation run #49079540495](https://github.com/Gagan71-71/Project/actions/runs/49079540495) passed all six hosted jobs. The final merge tree was identical to the tested PR head tree.
+- [Validation run #49079540495](https://github.com/Gagan71-71/Project/actions/runs/49079540495) passed all six hosted jobs.
 
-## Integration 3 — PR #98 (control plane)
+## Integration 3 — PR #98
 
 - Source: `engineering/autonomy-control-plane-m0-m1-2026-12-12`
 - Exact source SHA: `1729f4d209b25146457a807b10383620939335a4`
 - [Integration PR #98](https://github.com/Gagan71-71/Project/pull/98)
-- Integration candidate merge commit: `f6bb882597bec7fbef5f36e61e9c2c95e226d530`
-- Candidate tree: `a2be5a868cce2bc2da16b0c643ed82d8c64c77f2`
+- Source integration candidate: `f6bb882597bec7fbef5f36e61e9c2c95e226d530`
+- Hotfix merge commit: `6e27459287a7b8045198ee3d5f7ad63669e55c7a`
+- Final merge tree: `a95607546d08c605667aed244d8f8fda63545511`
 - Includes normalized workflow event contract, strict schema, fork/workflow allowlist, immutable idempotent GitHub contents ledger, trusted `workflow_run` ledger consumer, unit tests, Mac inventory script and setup guide.
 - [Validation run #49080000845](https://github.com/Gagan71-71/Project/actions/runs/49080000845) passed all six hosted jobs: Python 3.11/3.12/3.13, Chromium E2E, dependency security and benchmark fixture security.
-- PR #98 remains a candidate integration; the manifest update and final merge still need a fresh validation run.
+- The validation run tested source tree `a2be5a868cce2bc2da16b0c643ed82d8c64c77f2`; the final merge tree adds release/state documentation only, not source code.
+- The event consumer is not active until reconciled to the default branch. Ollama gateway and repair controller remain unimplemented.
 
 ## External egress evidence
 
@@ -44,7 +46,7 @@
 
 ## Remaining integration and ratification work
 
-1. Integrate the latest PR #85 egress/real-corpus candidate after host reachability and provider-key blockers are addressed; retain the exact source SHA and rerun the full gate.
+1. Integrate the latest PR #85 egress/real-corpus candidate after host reachability and provider-key blockers are addressed; retain exact source SHA and rerun the full gate.
 2. Review test-only/legacy branches for any unique value not already present in the selected application tree; do not re-import superseded code.
 3. Complete the Ollama gateway, triage-only controller and safe repair controller.
 4. Run the full release matrix, live-provider/real-corpus tests, egress negative tests and independent scientific adjudication on the frozen candidate.

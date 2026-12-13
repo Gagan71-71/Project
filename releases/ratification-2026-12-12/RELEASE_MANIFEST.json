@@ -38,10 +38,10 @@
       "base": "research/scientific-adjudication-dataset-kit-2026-12-12",
       "draft": true,
       "role": "control_plane",
-      "status": "control_plane_implemented_and_validated_pending_hotfix_merge",
+      "status": "integrated_into_hotfix_control_plane_gate_passed",
       "include": true,
-      "integration_commit": "f6bb882597bec7fbef5f36e61e9c2c95e226d530",
-      "integration_tree": "a2be5a868cce2bc2da16b0c643ed82d8c64c77f2",
+      "integration_commit": "6e27459287a7b8045198ee3d5f7ad63669e55c7a",
+      "integration_tree": "a95607546d08c605667aed244d8f8fda63545511",
       "integration_pr": 98
     },
     {
@@ -278,9 +278,9 @@
   "integration_order": [
     "PR #11 consolidated application foundation",
     "PR #86 selected application baseline",
-    "PR #92 autonomy control plane (PR #98 candidate integration)"
+    "PR #92 autonomous control plane"
   ],
-  "integration_status": "partial_integration_control_plane_validation_passed",
+  "integration_status": "partial_integration_control_plane_merged_egress_pending",
   "validation_status": "application_and_control_plane_hosted_gates_passed_live_egress_and_scientific_gates_pending",
   "ratification_status": "blocked_pending_feature_promotion_branch_protection_and_full_validation",
   "notes": [
@@ -290,6 +290,7 @@
     "PR #52, #46 and #43 add no paths absent from the current hotfix tree and are superseded by the selected application/hotfix versions.",
     "PR #30, #28, #27, #26, #20, #13 and #3 are older branches with no unique runtime feature paths relative to the selected application tree.",
     "PR #85 is the latest egress/real-corpus candidate. Its Tailscale smoke passed 31 checks with 3 not tested, but the real-corpus run later failed because the Mac did not answer a Tailscale ping; its log also emitted a missing Semantic Scholar API key error annotation.",
-    "No final release freeze, scientific ratification, main reconciliation or deployment has occurred."
+    "No final release freeze, scientific ratification, main reconciliation or deployment has occurred.",
+    "PR #98 is merged into the hotfix branch; final merge tree is a95607546d08c605667aed244d8f8fda63545511. Hosted validation run #49080000845 passed on code tree a2be5a868cce2bc2da16b0c643ed82d8c64c77f2; subsequent tree changes were release/state documentation only."
   ]
 }

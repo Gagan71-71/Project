@@ -6,10 +6,11 @@
 - Hotfix branch: `hotfix/ratification-2026-12-12`.
 - Hotfix base: exact `main` SHA above.
 - Branch protection: GitHub branch listing reported `protected: false`; the branch-protection endpoint returned 403 for the connected integration. Owner-side configuration and verification are required.
-- Integrated: PR #11 consolidated foundation and PR #86 selected application baseline.
-- Pending integration: PR #92 control plane is in candidate PR #98; PR #85 egress/real-corpus candidate remains blocked on Mac reachability/provider-key evidence.
-- Candidate SHA/tree: not frozen.
-- Full release validation: application/control-plane hosted gates passed, but live-provider/real-corpus, final egress and scientific acceptance remain outstanding.
+- Integrated: PR #11 consolidated foundation, PR #86 selected application baseline, and PR #92 autonomous control plane (hotfix PRs #94, #97 and #98).
+- Pending integration: PR #85 egress/real-corpus candidate remains blocked on Mac reachability and Semantic Scholar API key evidence.
+- Application/control-plane hosted gates: passed (Actions runs #49079540495 and #49080000845).
+- Candidate SHA/tree: not frozen; additional feature integration and external validation remain.
+- Full release validation: live-provider/real-corpus, final egress and scientific acceptance remain outstanding.
 - Human ratification: pending.
 - Reconciliation PR to `main`: not opened.
 - Merge to `main`: not authorized.
