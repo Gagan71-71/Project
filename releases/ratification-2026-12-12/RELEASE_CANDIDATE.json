@@ -5,7 +5,7 @@
   "base_main_sha": "d8734670b2b1a792c2d17f9baa0ef305c4bfe2c9",
   "candidate_sha": null,
   "tree_sha": null,
-  "state": "inventory_pending",
+  "state": "partial_integration",
   "validation": {
     "status": "not_started",
     "required_gates": [],
@@ -13,9 +13,18 @@
   },
   "ratification": {
     "eligible": false,
-    "reason": "Feature set not yet promoted; branch protection not verified; candidate tree not frozen."
+    "reason": "Selected PR #86 baseline and other promoted features are not yet integrated; full release validation and branch-protection verification are outstanding."
   },
   "deployment": {
     "authorized": false
-  }
+  },
+  "integrated_sources": [
+    {
+      "pr": 11,
+      "branch": "integration/release-candidate-2026-12-01",
+      "source_sha": "82ecf37928a16483e4e05782f439537033c7144d",
+      "integration_pr": 94,
+      "merge_commit": "e1d22cda7110201fdd5d293e689795ef73957580"
+    }
+  ]
 }
