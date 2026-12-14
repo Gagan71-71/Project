@@ -454,6 +454,55 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
     return reasons
 
 
+
+def reconcile_repair_pull_request(repo: str, run: dict, action: str) -> str:
+    """Keep repair PR state truthful after its independent QA workflow completes."""
+    branch = run.get("head_branch") or ""
+    if not re.fullmatch(r"repair/claude-[0-9a-f]{7}-run-[0-9]{1,20}", branch):
+        return "not a managed repair branch"
+    owner = repo.split("/", 1)[0]
+    pulls = gh(f"repos/{repo}/pulls?head={owner}:{urllib.parse.quote(branch, safe='/')}&state=open")
+    if not isinstance(pulls, list):
+        raise RuntimeError("GitHub returned an invalid repair PR listing")
+    if not pulls:
+        return "no open repair PR found"
+    if len(pulls) != 1:
+        raise RuntimeError("multiple open PRs share one repair branch; refusing automated reconciliation")
+    pr = pulls[0]
+    number = int(pr["number"])
+    ensure_labels(repo, {
+        "repair-validation-passed": "0e8a16",
+        "repair-validation-pending-retry": "fbca04",
+        "repair-validation-failed": "b60205",
+    })
+    if run.get("conclusion") == "success":
+        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+           data={"labels": ["repair-validation-passed"]})
+        gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+           f"Independent QA passed for repair branch {branch} at {run.get('head_sha')}. "
+           "The PR remains a draft and still requires human review; no merge or deployment was performed."})
+        return "QA passed; draft PR retained for human review"
+    if action.startswith("re-ran failed jobs once"):
+        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+           data={"labels": ["repair-validation-pending-retry"]})
+        gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+           f"Repair QA attempt {run.get('run_attempt')} failed with a transient infrastructure classification. "
+           "One bounded retry was requested. The draft PR remains blocked and will not be merged."})
+        return "transient retry pending; draft PR remains blocked"
+    gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+       data={"labels": ["repair-validation-failed"]})
+    gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+       f"Repair QA did not pass after the permitted retry policy (conclusion: {run.get('conclusion')}, "
+       f"attempt: {run.get('run_attempt')}). This repair is rejected. The draft PR is being closed and "
+       "its repair branch removed; no merge or deployment occurred."})
+    closed = gh(f"repos/{repo}/pulls/{number}", "-X", "PATCH", data={"state": "closed"})
+    if not isinstance(closed, dict) or closed.get("state") != "closed":
+        raise RuntimeError("repair PR could not be confirmed closed; repair branch retained")
+    gh(f"repos/{repo}/git/refs/heads/{urllib.parse.quote(branch, safe='/')}",
+       "-X", "DELETE", check=False)
+    return "QA failed; PR closed and repair branch cleanup attempted"
+
+
 def main() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
@@ -466,6 +515,9 @@ def main() -> int:
               "repair-dispatched": "5319e7", **{f"ci:{c}": "c5def5" for c in CATEGORIES}}
 
     if run.get("conclusion") == "success":
+        if (run.get("head_branch") or "").startswith("repair/claude-"):
+            outcome = reconcile_repair_pull_request(repo, run, "QA passed")
+            summary.write(f"Repair PR outcome: {outcome}\n")
         # A re-run attempt succeeded: record it, keep the incident open.
         incident = find_incident(repo, run_id)
         if incident and attempt > 1:
@@ -525,6 +577,10 @@ def main() -> int:
                     data={"title": title, "body": body, "labels": [INCIDENT_LABEL]})["number"]
         dedup = "created new incident"
     gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", data={"labels": extra_labels})
+
+    if (run.get("head_branch") or "").startswith("repair/claude-"):
+        outcome = reconcile_repair_pull_request(repo, run, action)
+        summary.write(f"Repair PR outcome: {outcome}\n")
 
     if action.startswith("repair agent dispatched"):
         gh(f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/dispatches", "-X", "POST", data={
