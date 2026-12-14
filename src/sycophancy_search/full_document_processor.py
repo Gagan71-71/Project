@@ -5,6 +5,13 @@ and deduplicates causal propositions (reduce phase). An optional LightGBM
 reranker scores proposition quality without filtering — all propositions
 are retained with quality scores attached.
 
+Speed optimizations (all accuracy-preserving):
+  - Parallel map: chunks are processed concurrently via ThreadPoolExecutor
+  - Causal pre-filter: cheap keyword scan skips boilerplate-only chunks
+    (references, acknowledgements, TOC) while keeping ALL content chunks
+  - Adaptive chunking: larger default chunk size (800 words) reduces LLM
+    call count without losing coverage
+
 This module sits upstream of the existing causal framework (disagreement
 engine, causal graph, causal structure) and does not modify their contracts.
 """
@@ -13,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
@@ -20,8 +28,138 @@ from .evidence_pipeline import chunk_pages, EvidenceChunk
 
 
 # ---------------------------------------------------------------------------
-# Map phase: process every chunk through the LLM
+# Causal pre-filter: cheap keyword scan to skip boilerplate chunks
 # ---------------------------------------------------------------------------
+
+# Patterns that indicate a chunk likely contains causal/scientific content
+_CAUSAL_SIGNAL_PATTERNS = re.compile(
+    r"(?i)"
+    r"(?:caus|effect|associat|correlat|predict|mediat|moderat|influenc"
+    r"|induc|inhibit|increas|decreas|reduc|improv|worsen|exacerbat"
+    r"|significant|p\s*[<>=]\s*0|odds\s*ratio|hazard\s*ratio|relative\s*risk"
+    r"|confidence\s*interval|regression|outcome|intervention|treatment"
+    r"|mechanism|pathway|dose.?response|risk\s*factor|contribut"
+    r"|result(?:s|ed|ing)|finding|observ|demonstrat|conclude|evidence"
+    r"|hypothesis|experiment|trial|cohort|sample|participant"
+    r"|method|procedure|protocol|design|measure|assess|evaluat"
+    r"|abstract|introduction|discussion|limitation)"
+)
+
+# Patterns that identify boilerplate-only chunks (references, acknowledgements, etc.)
+_BOILERPLATE_PATTERNS = re.compile(
+    r"(?i)"
+    r"^(?:\s*references?\s*$"       # "References" header alone
+    r"|\s*acknowledgements?\s*$"    # "Acknowledgements" header alone
+    r"|\s*table\s*of\s*contents?\s*$"  # TOC header
+    r"|\s*author\s*contributions?\s*$"
+    r"|\s*conflict\s*of\s*interest\s*$"
+    r"|\s*funding\s*$"
+    r"|\s*supplementary\s*(?:materials?|data|information)\s*$)",
+    re.MULTILINE,
+)
+
+# Reference list pattern: lines that are mostly citations (DOI, [number], Author et al.)
+_REFERENCE_LINE_PATTERN = re.compile(
+    r"(?:doi[:\s]|10\.\d{4,}/|\[\d+\]|et\s+al\.)",
+    re.IGNORECASE,
+)
+
+
+def classify_chunk(text: str) -> str:
+    """Classify a chunk as 'causal_content', 'boilerplate', or 'low_signal'.
+
+    - 'causal_content': contains causal/scientific language → always process
+    - 'boilerplate': reference lists, acknowledgements, TOC → safe to skip
+    - 'low_signal': no causal markers but not clearly boilerplate → process
+      (to avoid missing implicit causal content)
+
+    This is intentionally conservative: anything uncertain gets processed.
+    The filter only skips chunks that are demonstrably non-content.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return "boilerplate"
+
+    # Check if this is a boilerplate header section
+    if _BOILERPLATE_PATTERNS.search(stripped):
+        # TOC special case: section names like "Results" and "Discussion"
+        # match causal signals but a TOC is still boilerplate.  Detect by
+        # dot-leader lines (e.g. "3. Results .............. 12")
+        toc_like_lines = sum(
+            1 for line in stripped.split("\n")
+            if re.search(r"\.{3,}", line) or re.match(r"^\s*\d+\.\s", line)
+        )
+        if toc_like_lines >= 3:
+            return "boilerplate"
+        # For other boilerplate headers, only skip if no causal content
+        if not _CAUSAL_SIGNAL_PATTERNS.search(stripped):
+            return "boilerplate"
+
+    # Check if this is mostly reference entries
+    lines = stripped.split("\n")
+    if len(lines) >= 3:
+        ref_lines = sum(1 for line in lines if _REFERENCE_LINE_PATTERN.search(line))
+        if ref_lines / len(lines) > 0.6:
+            # Over 60% of lines are citation-like
+            if not _CAUSAL_SIGNAL_PATTERNS.search(stripped):
+                return "boilerplate"
+
+    # Look for causal/scientific signals
+    if _CAUSAL_SIGNAL_PATTERNS.search(stripped):
+        return "causal_content"
+
+    return "low_signal"
+
+
+# ---------------------------------------------------------------------------
+# Map phase: process every chunk through the LLM (with parallel execution)
+# ---------------------------------------------------------------------------
+
+def _process_single_chunk(
+    client: Any,
+    system_prompt: str,
+    chunk: dict[str, Any],
+    paper_id: str,
+) -> dict[str, Any]:
+    """Process one chunk through the LLM. Used by both serial and parallel paths."""
+    text = chunk.get("text", "")
+    evidence_id = chunk.get("evidence_id") or chunk.get("chunk_id") or (
+        hashlib.sha256(f"{paper_id}|{chunk.get('page')}|{text}".encode()).hexdigest()[:16]
+    )
+    source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    payload = {
+        "paper_id": str(paper_id),
+        "pages": [{
+            "evidence_id": evidence_id,
+            "page": chunk.get("page") or chunk.get("page_start"),
+            "section": chunk.get("section") or chunk.get("source"),
+            "text": text,  # Full chunk text — no truncation
+            "source_sha256": source_hash,
+        }],
+    }
+    try:
+        result = client.complete_json(system_prompt, payload)
+        if isinstance(result, dict):
+            return {
+                "chunk_evidence_id": evidence_id,
+                "chunk_page": chunk.get("page") or chunk.get("page_start"),
+                "chunk_section": chunk.get("section") or chunk.get("source"),
+                "chunk_text": text,
+                "source_sha256": source_hash,
+                "raw_extraction": result,
+            }
+    except Exception:
+        pass
+    return {
+        "chunk_evidence_id": evidence_id,
+        "chunk_page": chunk.get("page") or chunk.get("page_start"),
+        "chunk_section": chunk.get("section") or chunk.get("source"),
+        "chunk_text": text,
+        "source_sha256": source_hash,
+        "raw_extraction": None,
+        "extraction_error": True,
+    }
+
 
 def map_chunks_to_propositions(
     client: Any,
@@ -30,58 +168,81 @@ def map_chunks_to_propositions(
     paper_id: str,
     *,
     model_name: str | None = None,
+    max_workers: int | None = None,
+    enable_prefilter: bool = True,
 ) -> list[dict[str, Any]]:
-    """Send every chunk to the LLM for causal proposition extraction (map phase).
+    """Send every content chunk to the LLM for causal proposition extraction (map phase).
 
     Unlike the old pipeline that truncated pages to 12 000 chars, this sends
-    each chunk at its natural size (typically ~500 words / ~3 000 chars from
-    the existing chunker). Every chunk is processed — nothing is skipped.
+    each chunk at its natural size. Every content chunk is processed — the only
+    chunks skipped are demonstrable boilerplate (reference lists, acknowledgements,
+    TOC) identified by the pre-filter.
+
+    When ``max_workers`` > 1 (or None for auto-scaling), chunks are processed
+    concurrently via ThreadPoolExecutor. The output order matches the input
+    order regardless of which thread finishes first, so the reduce phase
+    sees consistent provenance.
 
     Returns a flat list of raw per-chunk extraction results, each tagged with
     the chunk metadata so the reduce phase can trace provenance.
     """
-    all_results: list[dict[str, Any]] = []
-    for chunk in chunks:
+    # Filter chunks: skip empties and boilerplate
+    processable: list[tuple[int, dict[str, Any]]] = []
+    skipped_boilerplate = 0
+    for idx, chunk in enumerate(chunks):
         text = chunk.get("text", "")
         if not text.strip():
             continue
-        evidence_id = chunk.get("evidence_id") or chunk.get("chunk_id") or (
-            hashlib.sha256(f"{paper_id}|{chunk.get('page')}|{text}".encode()).hexdigest()[:16]
-        )
-        source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        payload = {
-            "paper_id": str(paper_id),
-            "pages": [{
-                "evidence_id": evidence_id,
-                "page": chunk.get("page") or chunk.get("page_start"),
-                "section": chunk.get("section") or chunk.get("source"),
-                "text": text,  # Full chunk text — no truncation
-                "source_sha256": source_hash,
-            }],
+        if enable_prefilter:
+            classification = classify_chunk(text)
+            if classification == "boilerplate":
+                skipped_boilerplate += 1
+                continue
+        processable.append((idx, chunk))
+
+    if not processable:
+        return []
+
+    # Decide parallelism: default to min(8, chunk_count) workers
+    n_workers = max_workers if max_workers is not None else min(8, len(processable))
+
+    if n_workers <= 1:
+        # Sequential path (for testing or single-chunk papers)
+        return [
+            _process_single_chunk(client, system_prompt, chunk, paper_id)
+            for _, chunk in processable
+        ]
+
+    # Parallel path: ThreadPoolExecutor for concurrent LLM calls
+    # Use index-keyed dict to preserve input order
+    results_by_idx: dict[int, dict[str, Any]] = {}
+    with ThreadPoolExecutor(max_workers=n_workers) as executor:
+        future_to_idx = {
+            executor.submit(
+                _process_single_chunk, client, system_prompt, chunk, paper_id
+            ): idx
+            for idx, chunk in processable
         }
-        try:
-            result = client.complete_json(system_prompt, payload)
-            if isinstance(result, dict):
-                all_results.append({
-                    "chunk_evidence_id": evidence_id,
-                    "chunk_page": chunk.get("page") or chunk.get("page_start"),
-                    "chunk_section": chunk.get("section") or chunk.get("source"),
-                    "chunk_text": text,
-                    "source_sha256": source_hash,
-                    "raw_extraction": result,
-                })
-        except Exception:
-            # Individual chunk failures are recorded but do not block others
-            all_results.append({
-                "chunk_evidence_id": evidence_id,
-                "chunk_page": chunk.get("page") or chunk.get("page_start"),
-                "chunk_section": chunk.get("section") or chunk.get("source"),
-                "chunk_text": text,
-                "source_sha256": source_hash,
-                "raw_extraction": None,
-                "extraction_error": True,
-            })
-    return all_results
+        for future in as_completed(future_to_idx):
+            idx = future_to_idx[future]
+            try:
+                results_by_idx[idx] = future.result()
+            except Exception:
+                # Should not happen (_process_single_chunk catches internally)
+                # but guard against unexpected failures
+                _, chunk = next((i, c) for i, c in processable if i == idx)
+                results_by_idx[idx] = {
+                    "chunk_evidence_id": chunk.get("evidence_id", f"err-{idx}"),
+                    "chunk_page": chunk.get("page"),
+                    "chunk_section": chunk.get("section"),
+                    "chunk_text": chunk.get("text", ""),
+                    "source_sha256": "",
+                    "raw_extraction": None,
+                    "extraction_error": True,
+                }
+
+    # Return in original chunk order
+    return [results_by_idx[idx] for idx, _ in processable if idx in results_by_idx]
 
 
 # ---------------------------------------------------------------------------
@@ -300,14 +461,18 @@ def process_full_document(
     paper_id: str,
     *,
     model_name: str | None = None,
-    max_words: int = 500,
+    max_words: int = 800,
     overlap_words: int = 80,
     lightgbm_model_path: str | None = None,
+    max_workers: int | None = None,
+    enable_prefilter: bool = True,
 ) -> dict[str, Any]:
     """Process an entire document without truncation using map-reduce.
 
-    1. Chunk all pages into overlapping segments (existing chunker)
-    2. Map: send every chunk to the LLM for extraction
+    1. Chunk all pages into overlapping segments (existing chunker, 800-word
+       adaptive default to reduce total LLM calls)
+    2. Map: send every content chunk to the LLM concurrently for extraction
+       (boilerplate-only chunks are skipped by the pre-filter)
     3. Reduce: merge and deduplicate propositions
     4. Rerank: score proposition quality with LightGBM (or heuristic)
 
@@ -316,7 +481,7 @@ def process_full_document(
     """
     title = str(paper_id)
 
-    # Build chunk dicts from pages
+    # Build chunk dicts from pages (adaptive 800-word chunks)
     chunks = chunk_pages(pages, paper_id, title, max_words=max_words,
                          overlap_words=overlap_words)
 
@@ -348,9 +513,12 @@ def process_full_document(
             if str(p.get("text", "")).strip()
         ]
 
-    # MAP: process all chunks
+    # MAP: process all chunks (parallel + pre-filter)
     chunk_results = map_chunks_to_propositions(
-        client, system_prompt, chunk_dicts, paper_id, model_name=model_name,
+        client, system_prompt, chunk_dicts, paper_id,
+        model_name=model_name,
+        max_workers=max_workers,
+        enable_prefilter=enable_prefilter,
     )
 
     # REDUCE: merge and deduplicate

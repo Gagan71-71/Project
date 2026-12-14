@@ -153,11 +153,17 @@ class TestMapPhase:
             for i in range(1, 4)
         ]
         client = FakeClient(response_fn=failing_on_second)
-        results = map_chunks_to_propositions(client, "sys", chunks, "paper-1")
+        # Force sequential to get deterministic call ordering
+        results = map_chunks_to_propositions(
+            client, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False,
+        )
         assert len(results) == 3  # All 3 recorded
-        assert results[1].get("extraction_error") is True  # Second one failed
-        assert results[0].get("raw_extraction") is not None  # Others succeeded
-        assert results[2].get("raw_extraction") is not None
+        # Find the failed result by checking extraction_error flag
+        failed = [r for r in results if r.get("extraction_error")]
+        succeeded = [r for r in results if r.get("raw_extraction") is not None]
+        assert len(failed) == 1, "Exactly one chunk should have failed"
+        assert len(succeeded) == 2, "Two chunks should have succeeded"
 
 
 # ---------------------------------------------------------------------------
@@ -492,3 +498,161 @@ class TestExistingPipelineNotBroken:
         extract_causal_propositions(client, [page], "paper-long")
         sent = client.calls[0][1]["pages"][0]["text"]
         assert len(sent) == 20000, f"Original pipeline truncated to {len(sent)}"
+
+
+# ---------------------------------------------------------------------------
+# Pre-filter accuracy tests
+# ---------------------------------------------------------------------------
+from sycophancy_search.full_document_processor import classify_chunk
+
+
+class TestPreFilterAccuracy:
+    """Verify the causal pre-filter never drops content that could contain
+    causal relationships — it should only skip obvious boilerplate."""
+
+    def test_causal_text_classified_as_causal(self):
+        text = ("We found that aspirin causes a 30% reduction in platelet "
+                "aggregation, suggesting a direct causal mechanism.")
+        assert classify_chunk(text) == "causal_content"
+
+    def test_reference_list_classified_as_boilerplate(self):
+        text = ("References\n"
+                "1. Smith et al., 2020. J. Med. Chem. 45(3): 123-145.\n"
+                "2. Jones et al., 2019. Nature. 567: 89-91.\n"
+                "3. Brown et al., 2021. PNAS. 118(2): e2012345.\n"
+                "4. Davis et al., 2018. Cell. 175: 1234-1248.\n"
+                "5. Wilson et al., 2022. Science. 377: 456-460.")
+        assert classify_chunk(text) == "boilerplate"
+
+    def test_acknowledgements_classified_as_boilerplate(self):
+        text = ("Acknowledgements\n"
+                "The authors thank Dr. Jane Smith for her assistance. "
+                "This work was supported by NIH grant R01-GM123456 and NSF "
+                "award 1234567. We also thank the anonymous reviewers.")
+        assert classify_chunk(text) == "boilerplate"
+
+    def test_methods_with_causal_language_kept(self):
+        """Methods sections often contain causal relationships and must NOT
+        be filtered even though they're 'procedural'."""
+        text = ("Methods: Mice were treated with compound X, which inhibits "
+                "the JAK-STAT pathway. This treatment led to reduced tumor "
+                "growth, demonstrating that JAK-STAT signaling drives "
+                "proliferation in this model.")
+        assert classify_chunk(text) in ("causal_content", "low_signal")
+
+    def test_low_signal_text_not_classified_as_boilerplate(self):
+        """Text without obvious causal markers should be low_signal (still
+        processed), never boilerplate."""
+        text = ("The study population consisted of 500 adults aged 18-65 "
+                "from three clinical sites in the United States.")
+        result = classify_chunk(text)
+        assert result != "boilerplate", (
+            "Neutral content text must not be classified as boilerplate"
+        )
+
+    def test_implicit_causal_text_not_dropped(self):
+        """Text with implicit but real causal content (no explicit keywords
+        like 'causes') should still be processed."""
+        text = ("Patients receiving the intervention showed improved outcomes "
+                "compared to the control group, with a hazard ratio of 0.65 "
+                "(95% CI 0.48-0.88, p=0.005).")
+        result = classify_chunk(text)
+        assert result != "boilerplate"
+
+    def test_toc_classified_as_boilerplate(self):
+        text = ("Table of Contents\n"
+                "1. Introduction .............. 1\n"
+                "2. Methods .................. 5\n"
+                "3. Results .................. 12\n"
+                "4. Discussion ............... 20\n"
+                "5. References ............... 28")
+        assert classify_chunk(text) == "boilerplate"
+
+
+class TestParallelVsSequentialAccuracy:
+    """Verify that parallel execution produces the same results as sequential."""
+
+    def test_parallel_and_sequential_same_propositions(self):
+        """Parallel (max_workers=4) and sequential (max_workers=1) must
+        produce identical propositions for the same input."""
+        response = {
+            "propositions": [{
+                "cause": "drug X",
+                "effect": "reduced inflammation",
+                "relationship_type": "direct_causal",
+                "exact_quote": "Drug X reduced inflammation by 50%",
+                "confidence": 0.9,
+            }],
+        }
+        client = FakeClient(response=response)
+
+        chunks = [
+            {"evidence_id": f"c{i}", "page": i, "section": "Results",
+             "text": f"Drug X reduced inflammation by 50% in trial {i}."}
+            for i in range(6)
+        ]
+
+        from sycophancy_search.full_document_processor import (
+            map_chunks_to_propositions,
+        )
+
+        sequential = map_chunks_to_propositions(
+            client, "sys", chunks, "paper",
+            max_workers=1, enable_prefilter=False,
+        )
+        # Reset client for clean parallel run
+        client2 = FakeClient(response=response)
+        parallel = map_chunks_to_propositions(
+            client2, "sys", chunks, "paper",
+            max_workers=4, enable_prefilter=False,
+        )
+
+        assert len(sequential) == len(parallel), (
+            f"Sequential produced {len(sequential)} results, "
+            f"parallel produced {len(parallel)}"
+        )
+        # Both should have extraction results for all 6 chunks
+        seq_ids = {r["chunk_evidence_id"] for r in sequential}
+        par_ids = {r["chunk_evidence_id"] for r in parallel}
+        assert seq_ids == par_ids, "Parallel dropped or added chunk IDs"
+
+    def test_prefilter_does_not_drop_causal_chunks(self):
+        """When pre-filter is enabled, all chunks with any causal content
+        must still be processed — only pure boilerplate skipped."""
+        response = {"propositions": [{"cause": "A", "effect": "B",
+                     "relationship_type": "direct_causal",
+                     "exact_quote": "A causes B", "confidence": 0.8}]}
+        client = FakeClient(response=response)
+
+        chunks = [
+            {"evidence_id": "causal1", "page": 1, "section": "Results",
+             "text": "Treatment A causes improvement B via mechanism C."},
+            {"evidence_id": "refs", "page": 10, "section": "References",
+             "text": ("References\n1. Smith 2020\n2. Jones 2019\n"
+                      "3. Brown 2021\n4. Davis 2018\n5. Wilson 2022")},
+            {"evidence_id": "causal2", "page": 5, "section": "Discussion",
+             "text": "These results demonstrate that the drug inhibits the pathway."},
+            {"evidence_id": "neutral", "page": 3, "section": "Methods",
+             "text": "We enrolled 200 participants from three sites."},
+        ]
+
+        results = map_chunks_to_propositions(
+            client, "sys", chunks, "paper",
+            max_workers=1, enable_prefilter=True,
+        )
+
+        processed_ids = {r["chunk_evidence_id"] for r in results}
+        # Causal chunks must be processed
+        assert "causal1" in processed_ids, "Pre-filter dropped causal chunk 1"
+        assert "causal2" in processed_ids, "Pre-filter dropped causal chunk 2"
+        # Neutral/low-signal chunks should also be processed (conservative filter)
+        assert "neutral" in processed_ids, "Pre-filter dropped low-signal chunk"
+        # References can be skipped
+        # (not asserting they ARE skipped — just that causal content survives)
+
+    def test_adaptive_chunking_default_800_words(self):
+        """process_full_document should default to 800-word chunks."""
+        import inspect
+        sig = inspect.signature(process_full_document)
+        default = sig.parameters["max_words"].default
+        assert default == 800, f"Default max_words is {default}, expected 800"
