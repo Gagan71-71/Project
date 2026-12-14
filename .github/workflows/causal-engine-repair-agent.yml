@@ -529,12 +529,17 @@ jobs:
           set -euo pipefail
           test -s "$E/repair.patch"
           test -s "$E/publication-gate.json"
-          python3 - "$E/publication-gate.json" "$E/repair.patch" <<'PY'
+          python3 - "$E/publication-gate.json" "$E/repair.patch" "$E/diagnosis/ollama-diagnosis.json" "$HEAD_SHA" <<'PY'
           import hashlib, json, pathlib, sys
           gate = json.load(open(sys.argv[1], encoding="utf-8"))
+          diagnosis = json.load(open(sys.argv[3], encoding="utf-8"))
           patch_sha = hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
           if gate.get("publish_allowed") is not True or gate.get("patch_sha256") != patch_sha:
               raise SystemExit("Publication gate is absent, blocked or bound to a different patch.")
+          if gate.get("source_sha") != sys.argv[4] or diagnosis.get("source_sha") != sys.argv[4]:
+              raise SystemExit("Publication gate or diagnosis is bound to a different source SHA.")
+          if gate.get("event_id") != diagnosis.get("event_id"):
+              raise SystemExit("Publication gate and diagnosis event identities do not match.")
           if gate.get("merge_authorized") is not False or gate.get("deploy_authorized") is not False:
               raise SystemExit("Automated repair may not merge or deploy.")
           PY
