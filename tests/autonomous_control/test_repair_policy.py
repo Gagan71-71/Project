@@ -262,3 +262,10 @@ def test_independent_review_must_cite_at_least_one_evidence_id():
             value, event_id=EVENT["event_id"], source_sha=SHA, patch_sha256=PATCH,
             evidence_ids={"LOG-0001"}, changed_files=["src/example.py", "tests/test_example.py"],
         )
+
+
+def test_candidate_accepts_ollama_sha256_prefixed_model_digests():
+    diagnosis = copy.deepcopy(DIAGNOSIS)
+    diagnosis["models"]["triage"]["model_digest"] = "sha256:" + "d" * 64
+    diagnosis["models"]["rca"]["model_digest"] = "sha256:" + "e" * 64
+    assert evaluate_repair_candidate(EVENT, diagnosis, EVIDENCE)["eligible"] is True
