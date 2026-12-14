@@ -313,3 +313,12 @@ def test_repair_workflow_rechecks_exact_staged_patch_after_reviewer_and_tests():
     assert "Tests or verification changed staged patch content." in text
     assert "Credentialed reviewer created untracked repository files." in text
     assert "Tests or verification created untracked repository files." in text
+
+
+def test_repair_workflow_requires_exact_test_collection_and_real_pytest_failure():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "Exact failed test IDs are not present in the checked-out source" in text
+    assert "Expected the exact original failing tests to reproduce with pytest exit 1" in text
+    assert "JUnit testcase failure/error" in text
+    assert "result.returncode != 1" in text
