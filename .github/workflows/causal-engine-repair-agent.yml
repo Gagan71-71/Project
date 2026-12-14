@@ -114,7 +114,7 @@ jobs:
           PY
           ledger_path="$(cat "$RUNNER_TEMP/ledger-path.txt")"
           verified="false"
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if gh api "repos/$GITHUB_REPOSITORY/contents/$ledger_path?ref=autonomous-ledger"                 > "$RUNNER_TEMP/ledger-record.json" 2>/dev/null; then
               python3 - "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/ledger-record.json" <<'PY'
           import base64, json, sys
@@ -299,11 +299,13 @@ jobs:
           mv .trusted/.github/claude/review-instructions.md "$INCIDENT_DIR/review-instructions.md"
           mv .trusted/autonomous_control "$INCIDENT_DIR/trusted/autonomous_control"
           rm -rf .trusted
-          echo "diagnosis_sha=$(shasum -a 256 "$INCIDENT_DIR/diagnosis/ollama-diagnosis.json" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "candidate_sha=$(shasum -a 256 "$INCIDENT_DIR/diagnosis/repair-candidate.json" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "review_instructions_sha=$(shasum -a 256 "$INCIDENT_DIR/review-instructions.md" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "policy_sha=$(shasum -a 256 "$INCIDENT_DIR/trusted/autonomous_control/repair_policy.py" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          echo "contract_sha=$(shasum -a 256 "$INCIDENT_DIR/trusted/autonomous_control/event_contract.py" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          {
+            echo "diagnosis_sha=$(shasum -a 256 "$INCIDENT_DIR/diagnosis/ollama-diagnosis.json" | awk '{print $1}')"
+            echo "candidate_sha=$(shasum -a 256 "$INCIDENT_DIR/diagnosis/repair-candidate.json" | awk '{print $1}')"
+            echo "review_instructions_sha=$(shasum -a 256 "$INCIDENT_DIR/review-instructions.md" | awk '{print $1}')"
+            echo "policy_sha=$(shasum -a 256 "$INCIDENT_DIR/trusted/autonomous_control/repair_policy.py" | awk '{print $1}')"
+            echo "contract_sha=$(shasum -a 256 "$INCIDENT_DIR/trusted/autonomous_control/event_contract.py" | awk '{print $1}')"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12", cache: pip }
       - name: Install project
