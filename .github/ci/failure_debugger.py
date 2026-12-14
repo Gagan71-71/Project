@@ -410,7 +410,7 @@ def collect(repo: str, run_id: int, attempt: int) -> tuple[list[dict], dict[str,
 
 
 def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
-                         fingerprint: str) -> list[str]:
+                         fingerprint: str, failing_tests: list[str]) -> list[str]:
     reasons = []
     if os.environ.get("ENABLE_CLAUDE_REPAIR", "").lower() != "true":
         reasons.append("repair agent disabled (repository variable ENABLE_CLAUDE_REPAIR is not 'true')")
@@ -422,6 +422,9 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
         reasons.append(f"event {run.get('event')} is not eligible")
     if run.get("conclusion") != "failure":
         reasons.append("only reproducible failed conclusions, not timeouts, are repair eligible")
+    if not isinstance(failing_tests, list) or not failing_tests:
+        reasons.append("no deterministic failing test identifiers were recovered; refusing source repair")
+        return reasons
     if incident and any(l["name"] == "repair-dispatched" for l in incident.get("labels", [])):
         reasons.append("a repair was already dispatched for this incident")
     workflow_path = f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
@@ -496,7 +499,8 @@ def main() -> int:
             action = f"no retry: the single transient retry was already used (attempt {attempt})"
     elif result.category in REPAIRABLE:
         reasons = repair_block_reasons(
-            repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")), fingerprint
+            repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")),
+            fingerprint, result.failing_tests
         )
         if reasons:
             action = "repair agent not dispatched: " + "; ".join(reasons)
@@ -527,7 +531,8 @@ def main() -> int:
             "ref": os.environ.get("REPAIR_REF") or "main",
             "inputs": {"incident": str(number), "failed_run_id": str(run_id),
                        "head_sha": run["head_sha"], "head_branch": run.get("head_branch") or "",
-                       "failure_fingerprint": fingerprint}})
+                       "failure_fingerprint": fingerprint,
+                       "failed_tests_json": json.dumps(result.failing_tests[:30])}})
         gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", data={"labels": ["repair-dispatched"]})
 
     summary.write(f"## Failure debugger\n- Run: {run['html_url']} (attempt {attempt})\n"
