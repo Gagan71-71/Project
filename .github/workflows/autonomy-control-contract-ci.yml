@@ -11,6 +11,9 @@ on:
       - "autonomous_control/**"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
+      - ".github/workflows/causal-engine-repair-agent.yml"
+      - ".github/claude/repair-instructions.md"
+      - ".github/ci/**"
   pull_request:
     paths:
       - "autonomous_control/**"
@@ -48,5 +51,6 @@ jobs:
           python -m pip install --disable-pip-version-check "pytest==8.3.4"
       - name: Validate event contract (stdlib only, no network)
         run: |
-          python -m pytest -q -p no:cacheprovider tests/autonomous_control
-          python -m compileall -q autonomous_control
+          python -m pytest -q -p no:cacheprovider tests/autonomous_control .github/ci
+          python -m compileall -q autonomous_control .github/ci
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/causal-engine-repair-agent.yml
