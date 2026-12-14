@@ -218,3 +218,22 @@ def test_echoed_install_commands_do_not_look_like_dependency_failures():
            "python -m pip install -e '.[app,test]'\nSuccessfully installed streamlit-1.68.0\n" + PRODUCT_LOG)
     r = fd.classify([job(steps=(("Run browser end-to-end suite", "failure"),))], {"Focused tests": log})
     assert r.category == "product_code_defect"
+
+
+# Restored from main (a4ff620): a genuine assertion failure in an ordinary test,
+# with no synthetic self-test marker, must still be treated as a product defect.
+REAL_ASSERT_IN_TEST_LOG = """
+____________ test_qa_selftest_synthetic_failure ____________
+    def test_qa_selftest_synthetic_failure():
+>       assert compute() == 3
+E       assert 2 == 3
+tests/test_qa_selftest.py:5: AssertionError
+FAILED tests/test_qa_selftest.py::test_qa_selftest_synthetic_failure - assert 2 == 3
+"""
+
+
+
+def test_assertion_failure_in_test_is_product_behaviour_not_test_defect():
+    # An assertion about behaviour failing means the product diverged from the contract.
+    r = fd.classify([job()], {"Focused tests": REAL_ASSERT_IN_TEST_LOG})
+    assert r.category == "product_code_defect"
