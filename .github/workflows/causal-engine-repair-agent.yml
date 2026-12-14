@@ -371,8 +371,8 @@ jobs:
 
   report:
     name: Record outcome on incident
-    needs: [gate, agent, publish]
-    if: always() && needs.gate.outputs.proceed == 'true'
+    needs: [diagnose, gate, agent, publish]
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -380,14 +380,22 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          DIAGNOSE: ${{ needs.diagnose.result }}
+          ELIGIBLE: ${{ needs.diagnose.outputs.eligible }}
+          GATE: ${{ needs.gate.result }}
+          PROCEED: ${{ needs.gate.outputs.proceed }}
           AGENT: ${{ needs.agent.result }}
           PUBLISH: ${{ needs.publish.result }}
         run: |
           set -euo pipefail
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          if [[ "$PUBLISH" == "success" ]]; then
-            msg="Repair agent opened a draft PR for human review (run $run_url). It is not merged automatically; QA was dispatched on the repair branch."
+          if [[ "$DIAGNOSE" != "success" || "$ELIGIBLE" != "true" ]]; then
+            msg="Repair stopped before Claude: private Ollama triage/RCA or deterministic candidate eligibility did not pass (diagnose: $DIAGNOSE, eligible: $ELIGIBLE). No source patch was generated. Details: $run_url."
+          elif [[ "$PROCEED" != "true" ]]; then
+            msg="Repair candidate was eligible, but the credential/limits gate blocked the repair agent (gate: $GATE). No source patch was generated. Details: $run_url."
+          elif [[ "$PUBLISH" == "success" ]]; then
+            msg="Verified repair agent opened a draft PR for human review (run $run_url). It is not merged automatically; QA was dispatched on the repair branch."
           else
-            msg="Repair agent stopped without a PR (agent: $AGENT, publish: $PUBLISH). It could not confidently resolve the defect or a guard rejected the change. Evidence: artifact repair-evidence-$GITHUB_RUN_ID in $run_url. No further automatic attempt will be made for this commit."
+            msg="Repair agent stopped without a PR (agent: $AGENT, publish: $PUBLISH). A reproduction, patch guard, test, audit, or package gate failed. No patch was published. Evidence: artifact repair-evidence-$GITHUB_RUN_ID in $run_url."
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$INCIDENT/comments" -f body="$msg" >/dev/null
