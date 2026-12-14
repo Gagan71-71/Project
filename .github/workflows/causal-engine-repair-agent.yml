@@ -576,9 +576,36 @@ jobs:
           gh workflow run causal-engine-autonomous-qa.yml --repo "$GITHUB_REPOSITORY" \
             --ref "$GITHUB_REF_NAME" -f target_ref="$BRANCH"
 
+  cleanup:
+    name: Remove orphaned repair branch if PR creation failed
+    needs: [gate, publish]
+    if: always() && needs.publish.result == 'failure' && needs.gate.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Delete only the exact orphaned repair branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.gate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^repair/claude-[0-9a-f]{7}-run-[0-9]{1,20}$ ]] || {
+            echo "::error::refusing cleanup of an unexpected branch name"; exit 1;
+          }
+          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --json number --jq 'length')
+          if [[ "$count" -eq 0 ]]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" >/dev/null 2>&1 || true
+            echo "No PR exists; orphaned repair branch cleanup attempted."
+          else
+            echo "Repair PR exists; branch retained for review."
+          fi
+
   report:
     name: Record outcome on incident
-    needs: [diagnose, gate, agent, publish]
+    needs: [diagnose, gate, agent, publish, cleanup]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -593,6 +620,7 @@ jobs:
           PROCEED: ${{ needs.gate.outputs.proceed }}
           AGENT: ${{ needs.agent.result }}
           PUBLISH: ${{ needs.publish.result }}
+          CLEANUP: ${{ needs.cleanup.result }}
         run: |
           set -euo pipefail
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -603,6 +631,6 @@ jobs:
           elif [[ "$PUBLISH" == "success" ]]; then
             msg="Verified repair agent opened a draft PR for human review (run $run_url). It is not merged automatically; QA was dispatched on the repair branch."
           else
-            msg="Repair agent stopped without a PR (agent: $AGENT, publish: $PUBLISH). A reproduction, patch guard, test, audit, or package gate failed. No patch was published. Evidence: artifact repair-evidence-$GITHUB_RUN_ID in $run_url."
+            msg="Repair agent stopped without a verified PR (agent: $AGENT, publish: $PUBLISH, cleanup: $CLEANUP). A reproduction, independent review, patch guard, test, audit, or package gate failed. No patch was merged or deployed. Any orphaned branch cleanup was attempted. Evidence: artifact repair-evidence-$GITHUB_RUN_ID in $run_url."
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$INCIDENT/comments" -f body="$msg" >/dev/null
