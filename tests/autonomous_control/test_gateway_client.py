@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from urllib.error import HTTPError
 
 import pytest
@@ -153,6 +154,13 @@ def test_call_gateway_accepts_matching_triage_response(monkeypatch):
                 "source_sha": valid_event()["head_sha"],
                 "status": "partial",
                 "repair_authorized": False,
+                "evidence_sha256": hashlib.sha256(
+                    json.dumps(
+                        [{"evidence_id": "LOG-0001", "source": "failed_job_log",
+                          "line_number": 1, "text": "failure"}],
+                        sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                    ).encode("utf-8")
+                ).hexdigest(),
                 "models": {"triage": {"status": "ok"}, "rca": {"status": "unavailable"}},
             }).encode()
 
@@ -172,3 +180,31 @@ def test_call_gateway_accepts_matching_triage_response(monkeypatch):
     assert result["status"] == "partial"
     assert result["worker_metadata"]["evidence_count"] == 1
     assert result["worker_metadata"]["evidence_ids"] == ["LOG-0001"]
+
+
+def test_call_gateway_rejects_mismatched_evidence_digest(monkeypatch):
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1):
+            return json.dumps({
+                "schema_version": 1,
+                "event_id": valid_event()["event_id"],
+                "source_sha": valid_event()["head_sha"],
+                "status": "ok",
+                "repair_authorized": False,
+                "evidence_sha256": "0" * 64,
+            }).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse()
+
+    monkeypatch.setattr(client, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(ValueError, match="evidence digest"):
+        client.call_gateway(
+            valid_event(),
+            [{"evidence_id": "LOG-0001", "source": "failed_job_log", "line_number": 1, "text": "failure"}],
+            "https://mac.example.ts.net/v1/triage",
+            "x" * 40,
+        )
