@@ -313,3 +313,22 @@ def test_ollama_chat_uses_json_schema_for_rca_and_larger_output_budget(monkeypat
     assert captured["payload"]["format"] == gateway.RCA_JSON_SCHEMA
     assert captured["payload"]["options"]["num_predict"] == 1400
     assert metadata["done"] is True
+
+
+
+def test_rca_contract_verifies_quotes_are_exact_fragments_of_cited_evidence():
+    evidence = {"LOG-0001": "pytest assertion: expected 200, got 500"}
+    result = valid_rca()
+    result["supporting_evidence"] = [{
+        "evidence_id": "LOG-0001",
+        "quote": "expected 200, got 500",
+    }]
+    assert gateway.validate_rca_result(result, evidence)["confidence"] == "moderate"
+
+    fabricated_quote = valid_rca()
+    fabricated_quote["supporting_evidence"] = [{
+        "evidence_id": "LOG-0001",
+        "quote": "database credentials were rejected",
+    }]
+    with pytest.raises(gateway.GatewayError, match="not an exact fragment"):
+        gateway.validate_rca_result(fabricated_quote, evidence)
