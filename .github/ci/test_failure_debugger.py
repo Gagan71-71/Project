@@ -237,3 +237,24 @@ def test_assertion_failure_in_test_is_product_behaviour_not_test_defect():
     # An assertion about behaviour failing means the product diverged from the contract.
     r = fd.classify([job()], {"Focused tests": REAL_ASSERT_IN_TEST_LOG})
     assert r.category == "product_code_defect"
+
+
+# Ported from #43 (19faf12): fault-injection fixtures raise network-shaped errors on
+# purpose; they must never be mistaken for an outage and consume the retry.
+import pytest as _pytest
+
+
+@_pytest.mark.parametrize("kind", ["persistent", "transient"])
+def test_synthetic_connection_reset_fixture_is_not_infrastructure(kind):
+    log = f"""FAILED tests/test_qa_selftest_persistent.py::test_qa_selftest_persistent_network_reset
+E       ConnectionResetError: [Errno 104] Connection reset by peer (synthetic {kind} failure for CI self-test)
+"""
+    r = fd.classify([job()], {"Full regression": log})
+    assert r.category == "synthetic_test_failure"
+    assert "no retry" in r.rationale
+
+
+def test_real_connection_reset_is_still_transient():
+    log = "E       ConnectionResetError: [Errno 104] Connection reset by peer\n"
+    r = fd.classify([job()], {"Full regression": log})
+    assert r.category == "infrastructure_transient"
