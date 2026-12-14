@@ -208,3 +208,48 @@ def test_call_gateway_rejects_mismatched_evidence_digest(monkeypatch):
             "https://mac.example.ts.net/v1/triage",
             "x" * 40,
         )
+
+
+
+def test_call_gateway_rejects_ok_status_without_both_verified_model_digests(monkeypatch):
+    evidence = [{
+        "evidence_id": "LOG-0001",
+        "source": "failed_job_log",
+        "line_number": 1,
+        "text": "failure",
+    }]
+    payload = {
+        "schema_version": 1,
+        "event_id": valid_event()["event_id"],
+        "source_sha": valid_event()["head_sha"],
+        "status": "ok",
+        "repair_authorized": False,
+        "evidence_sha256": hashlib.sha256(
+            json.dumps(evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            .encode("utf-8")
+        ).hexdigest(),
+        "models": {
+            "triage": {
+                "status": "ok", "model": "engineering-triage:v4",
+                "model_digest": "sha256-triage", "result": {"classification": "unknown"},
+            },
+            "rca": {
+                "status": "ok", "model": "engineering-rca:v1",
+                "model_digest": None, "result": {"primary_hypothesis": "hypothesis"},
+            },
+        },
+    }
+
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1): return json.dumps(payload).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout): return FakeResponse()
+
+    monkeypatch.setattr(client, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(ValueError, match="incomplete rca model evidence"):
+        client.call_gateway(
+            valid_event(), evidence, "https://mac.example.ts.net/v1/triage", "x" * 40
+        )
