@@ -144,7 +144,7 @@ def referenced_evidence_ids(value: Any) -> set[str]:
 def validate_triage_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]:
     required = {
         "classification", "severity", "observed_facts", "root_cause_status",
-        "root_cause_hypotheses", "supporting_evidence_ids", "missing_evidence",
+        "root_cause_hypotheses", "supporting_evidence", "missing_evidence",
         "recommended_actions", "repair_authorized",
     }
     if not isinstance(value, dict) or not required.issubset(value):
@@ -155,7 +155,7 @@ def validate_triage_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]
         raise GatewayError("triage severity is outside the contract")
     if value["root_cause_status"] not in ALLOWED_ROOT_CAUSE_STATUS:
         raise GatewayError("triage root_cause_status is outside the contract")
-    for field in ("observed_facts", "root_cause_hypotheses", "supporting_evidence_ids",
+    for field in ("observed_facts", "root_cause_hypotheses", "supporting_evidence",
                   "missing_evidence", "recommended_actions"):
         if not isinstance(value[field], list):
             raise GatewayError(f"triage {field} must be an array")
@@ -165,17 +165,13 @@ def validate_triage_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]
     unknown = cited - evidence_ids
     if unknown:
         raise GatewayError("triage response cites evidence IDs not present in this request")
-    if any(not isinstance(x, str) for x in value["supporting_evidence_ids"]):
-        raise GatewayError("supporting_evidence_ids must contain strings")
-    if not set(value["supporting_evidence_ids"]).issubset(evidence_ids):
-        raise GatewayError("triage response contains an unknown supporting evidence ID")
     return value
 
 
 def validate_rca_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]:
     required = {
         "primary_hypothesis", "causal_mechanism", "alternative_hypotheses",
-        "supporting_evidence_ids", "contradictory_evidence_ids",
+        "supporting_evidence", "contradictory_evidence",
         "verification_plan", "confidence", "root_cause_status",
     }
     if not isinstance(value, dict) or not required.issubset(value):
@@ -184,17 +180,14 @@ def validate_rca_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]:
         raise GatewayError("RCA confidence is outside the contract")
     if value["root_cause_status"] not in ALLOWED_ROOT_CAUSE_STATUS:
         raise GatewayError("RCA root_cause_status is outside the contract")
-    for field in ("alternative_hypotheses", "supporting_evidence_ids",
-                  "contradictory_evidence_ids", "verification_plan"):
+    for field in ("alternative_hypotheses", "supporting_evidence",
+                  "contradictory_evidence", "verification_plan"):
         if not isinstance(value[field], list):
             raise GatewayError(f"RCA {field} must be an array")
     cited = referenced_evidence_ids(value)
     unknown = cited - evidence_ids
     if unknown:
         raise GatewayError("RCA response cites evidence IDs not present in this request")
-    for field in ("supporting_evidence_ids", "contradictory_evidence_ids"):
-        if any(not isinstance(x, str) for x in value[field]) or not set(value[field]).issubset(evidence_ids):
-            raise GatewayError(f"RCA {field} contains an unknown evidence ID")
     return value
 
 
@@ -263,7 +256,22 @@ def ollama_chat(model: str, system_prompt: str, evidence: list[dict[str, Any]]) 
 
 def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[str, Any]:
     ids = {item["evidence_id"] for item in evidence}
-    tags = ollama_tags()
+    try:
+        tags = ollama_tags()
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError):
+        return {
+            "schema_version": 1,
+            "event_id": event["event_id"],
+            "source_sha": event["head_sha"],
+            "prompt_version": PROMPT_VERSION,
+            "evidence_sha256": hashlib.sha256(canonical_json(evidence)).hexdigest(),
+            "models": {
+                "triage": {"status": "unavailable", "model": TRIAGE_MODEL},
+                "rca": {"status": "unavailable", "model": RCA_MODEL},
+            },
+            "status": "unavailable",
+            "repair_authorized": False,
+        }
     output: dict[str, Any] = {
         "schema_version": 1,
         "event_id": event["event_id"],
@@ -276,7 +284,7 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
     triage_prompt = (
         "You are an evidence-grounded engineering failure triage classifier. "
         "Return one JSON object with fields classification, severity, observed_facts, "
-        "root_cause_status, root_cause_hypotheses, supporting_evidence_ids, missing_evidence, "
+        "root_cause_status, root_cause_hypotheses, supporting_evidence, missing_evidence, "
         "recommended_actions, repair_authorized. Allowed classification values: "
         + ", ".join(sorted(ALLOWED_CLASSIFICATIONS))
         + ". Allowed severity values: critical, high, medium, low, undetermined. "
@@ -287,7 +295,7 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
     rca_prompt = (
         "You are an evidence-grounded engineering root-cause analyst. Return one JSON object "
         "with fields primary_hypothesis, causal_mechanism, alternative_hypotheses, "
-        "supporting_evidence_ids, contradictory_evidence_ids, verification_plan, confidence, "
+        "supporting_evidence, contradictory_evidence, verification_plan, confidence, "
         "root_cause_status. Confidence must be low, moderate or high. "
         "root_cause_status must be verified, unverified or insufficient_evidence. "
         "Cite only exact supplied evidence IDs. Distinguish facts from hypotheses. "
