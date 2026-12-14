@@ -2,6 +2,8 @@ name: Autonomous Ollama Gateway Triage
 
 # M1.2/M1.3 one-shot, read-only triage worker. Manual-only until event replay,
 # redaction, gateway and tailnet trust acceptance criteria are signed off.
+# Tailscale's GitHub OIDC trust credential is pinned to the exact immutable-ID
+# subject for refs/heads/main. Dispatch this workflow from main only.
 # The immutable event must already exist on autonomous-ledger. This workflow
 # cannot write the ledger, source, branches, PRs, releases or deployments.
 
@@ -32,7 +34,17 @@ jobs:
       - name: Check out trusted worker code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Dispatch this workflow from main. Tailscale OIDC trust is bound to refs/heads/main."
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -75,6 +87,12 @@ jobs:
           PY
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed | tail -c 1000000 > "$RUNNER_TEMP/failed.log"
           test -s "$RUNNER_TEMP/failed.log"
+      - name: Pre-flight GitHub OIDC claims against the main-only Tailscale trust credential
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+        run: python3 scripts/ci/tailscale_oidc_preflight.py "$RUNNER_TEMP/tailscale-oidc-preflight.json"
       - name: Join the tailnet using short-lived GitHub OIDC identity
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
