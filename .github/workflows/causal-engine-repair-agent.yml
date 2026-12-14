@@ -175,7 +175,7 @@ jobs:
           python3 - "$FAILED_TESTS_JSON" <<'PY'
           import json, pathlib, re, sys
           tests = json.loads(sys.argv[1])
-          pattern = re.compile(r"^tests?/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.py(?:::[A-Za-z0-9_.:\\[\\]-]+)?$")
+          pattern = re.compile(r"^tests?/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.py(?:::[A-Za-z0-9_.:\[\]-]+)?$")
           if not isinstance(tests, list) or not tests or len(tests) > 30:
               raise SystemExit("Repair requires 1 to 30 exact failing test identifiers.")
           for item in tests:
@@ -291,7 +291,7 @@ jobs:
               raise SystemExit("No bounded failing-test list was supplied.")
           if any(not isinstance(item, str) or not pattern.fullmatch(item) for item in tests):
               raise SystemExit("Failing-test list failed path validation.")
-          pathlib.Path(sys.argv[2]).write_text(json.dumps(tests, indent=2) + "\\n")
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(tests, indent=2) + "\n")
           PY
           python -m pytest --collect-only -q | grep '::' | sort > "$INCIDENT_DIR/tests-before.txt"
           test -s "$INCIDENT_DIR/tests-before.txt" || { echo "::error::test inventory could not be collected"; exit 1; }
@@ -303,7 +303,7 @@ jobs:
           result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           pathlib.Path(sys.argv[3]).write_text(result.stdout, encoding="utf-8")
           with open(sys.argv[4], "a", encoding="utf-8") as output:
-              output.write("exit=" + str(result.returncode) + "\\n")
+              output.write("exit=" + str(result.returncode) + "\n")
           print(result.stdout[-12000:])
           PY
       - name: Stop when the failure does not reproduce
@@ -359,7 +359,7 @@ jobs:
               output.write("patch_sha=" + digest + "\n")
               output.write("changed_sha=" + hashlib.sha256(
                   pathlib.Path(sys.argv[1]).parent.joinpath("changed-files.txt").read_bytes()
-              ).hexdigest() + "\\n")
+              ).hexdigest() + "\n")
           PY
       - name: Independent Claude review of the exact patch
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
