@@ -284,6 +284,7 @@ def _repair_run():
         "head_repository": {"full_name": "Gagan71-71/Project"},
         "head_branch": "feature/example",
         "event": "push",
+        "conclusion": "failure",
         "head_sha": "a" * 40,
     }
 
@@ -306,7 +307,8 @@ def test_repair_attempt_budget_blocks_third_matching_fingerprint(monkeypatch):
 
     monkeypatch.setattr(fd, "gh", fake_gh)
     reasons = fd.repair_block_reasons(
-        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint,
+        ["tests/test_x.py::test_x"]
     )
     assert "maximum two repair attempts for this failure fingerprint reached" in reasons
 
@@ -339,7 +341,8 @@ def test_timed_out_runs_are_not_eligible_for_source_repair(monkeypatch):
     run = _repair_run()
     run["conclusion"] = "timed_out"
     reasons = fd.repair_block_reasons(
-        "Gagan71-71/Project", run, None, 3, "d" * 64
+        "Gagan71-71/Project", run, None, 3, "d" * 64,
+        ["tests/test_x.py::test_x"]
     )
     assert "only reproducible failed conclusions, not timeouts, are repair eligible" in reasons
 
@@ -349,7 +352,8 @@ def test_repair_history_lookup_failure_fails_closed(monkeypatch):
     monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
     monkeypatch.setattr(fd, "gh", lambda *args, **kwargs: None)
     reasons = fd.repair_block_reasons(
-        "Gagan71-71/Project", _repair_run(), None, 3, "c" * 64
+        "Gagan71-71/Project", _repair_run(), None, 3, "c" * 64,
+        ["tests/test_x.py::test_x"]
     )
     assert "unable to verify lifetime repair history; refusing autonomous repair" in reasons
 
@@ -366,6 +370,16 @@ def test_daily_history_lookup_failure_fails_closed(monkeypatch):
 
     monkeypatch.setattr(fd, "gh", fake_gh)
     reasons = fd.repair_block_reasons(
-        "Gagan71-71/Project", _repair_run(), None, 3, "b" * 64
+        "Gagan71-71/Project", _repair_run(), None, 3, "b" * 64,
+        ["tests/test_x.py::test_x"]
     )
     assert "unable to verify daily repair history; refusing autonomous repair" in reasons
+
+
+def test_repair_blocked_when_failure_has_no_test_identifiers(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "a" * 64, []
+    )
+    assert "no deterministic failing test identifiers were recovered; refusing source repair" in reasons
