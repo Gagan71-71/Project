@@ -134,3 +134,39 @@ authenticated Mac diagnostic is not a substitute for the GitHub-hosted OIDC work
    artifact and summary. A partial/unavailable response is a failed gate.
 5. Keep automatic repair disabled until the separate Claude OAuth and end-to-end repair
    acceptance gates are complete. Do not merge or deploy the application.
+
+## 9. Tailscale GitHub OIDC trust is main-only — verified 2026-12-14
+
+The Tailscale trust credential is intentionally restricted to this exact GitHub
+immutable-ID subject:
+
+```text
+repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+```
+
+Do not replace it with a wildcard, a hotfix subject, or a subject copied from
+the branch that happens to trigger a run. Checking out `main` does not change
+the OIDC `sub` claim: the triggering ref must itself be `refs/heads/main`.
+
+Every workflow that invokes `tailscale/github-action` now:
+- guards `GITHUB_REF == refs/heads/main` before requesting the OIDC token;
+- runs the shared OIDC preflight with the exact subject above;
+- uses the existing `TAILSCALE_OIDC_CLIENT_ID` and
+  `TAILSCALE_OIDC_AUDIENCE` repository secrets; and
+- joins with `tags: tag:ci`.
+
+This is enforced in the infrastructure smoke and large-corpus workflow on
+`main`, and in the new gateway-triage and repair-diagnosis workflows on the
+hotfix branch. The latter workflows must be reconciled into the default branch
+before they can be dispatched as the active default-branch workflows. Dispatch
+them from `main` only.
+
+**Live verification:** GitHub Actions run
+[49367523398](https://github.com/Gagan71-71/Project/actions/runs/49367523398)
+passed on `main`. The preflight confirmed that the issued subject exactly
+matched the configured immutable-ID subject, the audience matched the client
+ID, the token was valid, and Tailscale accepted the OIDC join. The runner
+reported `tag:ci`, reached the Mac peer, and passed the configured Squid
+allow/deny checks. This verifies the GitHub-to-Tailscale OIDC join and tag
+assignment; it is not a substitute for the separate authenticated
+GitHub-to-Ollama inference test.
