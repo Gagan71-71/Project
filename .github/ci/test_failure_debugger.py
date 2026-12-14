@@ -384,3 +384,82 @@ def test_repair_blocked_when_failure_has_no_test_identifiers(monkeypatch):
         "Gagan71-71/Project", _repair_run(), None, 3, "a" * 64, []
     )
     assert "no deterministic failing test identifiers were recovered; refusing source repair" in reasons
+
+
+def test_repair_pr_outcome_pass_keeps_draft_for_human_review(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 91, "draft": True, "head": {"ref": "repair/claude-abcdef0-run-42"}}]
+        return {"state": "open"}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef0-run-42", "head_sha": "a" * 40,
+         "conclusion": "success", "run_attempt": 1},
+        "QA passed",
+    )
+    assert "draft PR retained" in outcome
+    assert any("/issues/91/labels" in call[0] for call in calls)
+    assert any("/issues/91/comments" in call[0] for call in calls)
+    assert not any("/pulls/91" in call[0] for call in calls)
+
+
+def test_repair_pr_transient_failure_waits_for_one_retry(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 92, "draft": True}]
+        return {"state": "open"}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef1-run-43", "conclusion": "failure", "run_attempt": 1},
+        "re-ran failed jobs once (transient retry 1 of 1)",
+    )
+    assert "retry pending" in outcome
+    assert not any("/pulls/92" in call[0] for call in calls)
+    assert not any("/git/refs/" in call[0] for call in calls)
+
+
+def test_repair_pr_terminal_failure_closes_pr_then_deletes_branch(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 93, "draft": True}]
+        if path == "repos/Gagan71-71/Project/pulls/93":
+            return {"state": "closed"}
+        return {}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef2-run-44", "conclusion": "failure", "run_attempt": 2},
+        "no retry: the single transient retry was already used",
+    )
+    assert "PR closed" in outcome
+    close_index = next(i for i, call in enumerate(calls) if call[0].endswith("/pulls/93"))
+    delete_index = next(i for i, call in enumerate(calls) if "/git/refs/heads/" in call[0])
+    assert close_index < delete_index
+
+
+def test_repair_pr_cleanup_fails_closed_if_close_not_confirmed(monkeypatch):
+    def fake_gh(path, *args, **kwargs):
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 94, "draft": True}]
+        if path == "repos/Gagan71-71/Project/pulls/94":
+            return {"state": "open"}
+        return {}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="branch retained"):
+        fd.reconcile_repair_pull_request(
+            "Gagan71-71/Project",
+            {"head_branch": "repair/claude-abcdef3-run-45", "conclusion": "failure", "run_attempt": 2},
+            "terminal failure",
+        )
