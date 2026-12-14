@@ -125,7 +125,7 @@ jobs:
           PY
           ledger_path="$(cat "$RUNNER_TEMP/ledger-path.txt")"
           verified="false"
-          for _ in $(seq 1 30); do
+          for _ in $(seq 1 60); do
             if gh api "repos/$GITHUB_REPOSITORY/contents/$ledger_path?ref=autonomous-ledger"                 > "$RUNNER_TEMP/ledger-record.json" 2>/dev/null; then
               python3 - "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/ledger-record.json" <<'PY'
           import base64, json, sys
@@ -139,7 +139,7 @@ jobs:
               verified="true"
               break
             fi
-            sleep 2
+            sleep 5
           done
           [ "$verified" = "true" ] || { echo "::error::Exact event was not found on autonomous-ledger; repair is blocked."; exit 1; }
       - name: Pre-flight GitHub OIDC claims against the main-only Tailscale trust credential
