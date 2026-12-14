@@ -6,18 +6,17 @@ run-name: Repair ${{ inputs.head_sha }} fingerprint-${{ inputs.failure_fingerpri
 # repository secret CLAUDE_CODE_OAUTH_TOKEN created from an eligible Claude subscription.
 # This workflow deliberately does not use ANTHROPIC_API_KEY or paid API billing.
 #
-# Dispatched by causal-engine-failure-responder.yml for product-code/test defects,
-# once per commit, under a daily cap, never for repair/** branches or forks.
+# Dispatched by the trusted failure responder for product/test defects: one attempt per
+# commit, at most two per stable failure fingerprint, daily capped, never on repair/** or forks.
 #
-# Isolation (three jobs, least privilege):
-#   gate     no secrets, no checkout of the failing code; validates inputs and bounds
-#   agent    contents/actions READ only; runs Claude Code on the failing SHA with
-#            instructions from the default branch; independently re-verifies;
-#            emits a patch artifact. The Anthropic credential exists only here.
-#   publish  contents/PR WRITE, no Anthropic credential, never executes repository
-#            code; applies the guarded patch to a new repair/** branch, opens a PR
-#            (never merged automatically) and dispatches QA on it.
-#   report   records the outcome on the incident issue.
+# Isolation (separate least-privilege jobs):
+#   diagnose uses OIDC + Tailscale to call the private Ollama gateway; no Claude token.
+#   gate checks subscription OAuth, attempt budgets and branch bounds.
+#   agent authors a patch with Claude OAuth but cannot execute project code.
+#   the independent Claude reviewer also has no shell; deterministic policy verifies it.
+#   tests/audit/build run after both credentialed steps; failures never reach publish.
+#   publish has write permissions but never executes project code; cleanup removes an
+#   orphan branch if PR creation fails; report records the outcome. No auto-merge/deploy.
 
 on:
   workflow_dispatch:
