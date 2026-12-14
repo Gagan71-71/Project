@@ -1,6 +1,6 @@
 name: Autonomy Control Contract CI
 
-# Read-only contract tests for autonomous_control/ (stdlib-only event
+# Read-only contract tests for autonomous_control/ (stdlib-only event, M1.2 gateway and worker contracts)
 # validator, normalizer and dormant ledger client). Reviewed in
 # docs/PR92_REVIEW_2026-12-13.md: triggers are path-filtered push/PR plus
 # manual dispatch, the token is read-only, no secrets are used and nothing is
