@@ -125,7 +125,7 @@
       "id": "M1-04",
       "milestone": "M1",
       "title": "Implement Mac Ollama gateway and worker protocol",
-      "status": "gateway_worker_source_added_pending_ci_and_m0_runtime_validation",
+      "status": "source_and_contract_ci_green_pending_mac_tailnet_runtime_validation",
       "priority": "high",
       "acceptance": [
         "Authenticated narrow gateway with model allowlist",
@@ -138,7 +138,7 @@
       "id": "M1-05",
       "milestone": "M1",
       "title": "Implement triage-only mode and historical replay tests",
-      "status": "pending_m1_2_acceptance_and_historical_replay",
+      "status": "blocked_until_m1_2_mac_gateway_and_historical_replay_acceptance",
       "priority": "high",
       "acceptance": [
         "Classifications cite actual failed job/log/test evidence",
@@ -164,6 +164,8 @@
   "last_updated": "2026-12-14",
   "notes": [
     "M1.2 gateway and worker source added on hotfix/autonomous-orchestrator-2026-12-14; offline/CI execution and Mac runtime validation are still pending.",
-    "The new workflow is manual-only, persists the event before attempting the Mac gateway, and cannot repair or modify source."
+    "The new workflow is manual-only, persists the event before attempting the Mac gateway, and cannot repair or modify source.",
+    "M1.2 gateway and worker contract tests: 79 passed on Python 3.11, 3.12 and 3.13; compileall passed (Actions run 49345965499).",
+    "Live gateway, Tailscale Serve, OIDC trust and credential provisioning remain unconfigured and untested."
   ]
 }
