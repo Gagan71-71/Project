@@ -188,7 +188,7 @@ def test_every_tailscale_oidc_workflow_is_pinned_to_main():
         assert "tags: tag:ci" in text, path.name
     for name in ("tailscale-infrastructure-smoke.yml", "large-corpus-retrieval-ablation.yml"):
         text = (root / name).read_text()
-        assert f"TAILSCALE_TRUST_SUBJECT: {IMMUTABLE_SUB}\\n" in text, name
+        assert f"TAILSCALE_TRUST_SUBJECT: {IMMUTABLE_SUB}\n" in text, name
         assert "IDENTITY_GATE: enforce" in text or "TAILNET_IDENTITY_GATE: enforce" in text
 
 
