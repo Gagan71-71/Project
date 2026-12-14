@@ -214,7 +214,7 @@ jobs:
             if [[ -z "$reason" ]]; then
               echo "prior_attempts=$prior_attempts" >> "$GITHUB_OUTPUT"
               day_ago=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
-              daily_count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/causal-engine-repair-agent.yml/runs?per_page=100&created=%3E%3D$day_ago" | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("workflow_runs", [])))')
+              daily_count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/causal-engine-repair-agent.yml/runs?per_page=100&created=%3E%3D$day_ago" | python3 -c 'import json,sys; current=int(sys.argv[1]); runs=json.load(sys.stdin).get("workflow_runs", []); print(sum(int(item.get("id", 0)) != current for item in runs))' "$GITHUB_RUN_ID")
               if [[ "$daily_count" -ge 3 ]]; then reason="daily repair cap of 3 reached"; fi
             fi
           fi
