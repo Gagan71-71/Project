@@ -3,7 +3,7 @@ name: Autonomy Control Contract CI
 # Read-only contract tests for autonomous_control/ plus the CI failure debugger and
 # repair workflow safety contracts (stdlib-only; no credentials or network). Reviewed in
 # docs/PR92_REVIEW_2026-12-13.md: tests are read-only, use no credentials and
-# verify the isolated automatic QA event ledger and repair workflow contracts.
+# verify the isolated automatic QA event ledger, bounded repair workflow and PR rollback contracts.
 on:
   push:
     paths:
