@@ -4,7 +4,7 @@
   python scripts/verify_benchmark_fixtures.py
   python scripts/verify_benchmark_fixtures.py --update --reason "Regenerated three-way audit after provider fix"
 
-Exit status 1 when any fixture is modified, missing or unlisted.
+Exit status 1 when any fixture is modified, missing, unlisted or unsafe (symlink/special file).
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from sycophancy_search.benchmark_fixtures import (  # noqa: E402
-    MANIFEST_RELATIVE_PATH, build_fixture_manifest, verify_fixture_manifest,
+    MANIFEST_RELATIVE_PATH, build_fixture_manifest, pinned_manifest_files, verify_fixture_manifest,
 )
 
 
@@ -28,7 +28,9 @@ def main() -> int:
     args = parser.parse_args()
     manifest_path = ROOT / MANIFEST_RELATIVE_PATH
     if args.update:
-        manifest = build_fixture_manifest(ROOT, reason=args.reason)
+        # Keep pinned non-data files (e.g. adjudication scripts) listed.
+        files = pinned_manifest_files(ROOT, manifest_path)
+        manifest = build_fixture_manifest(ROOT, reason=args.reason, files=files)
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"Wrote {len(manifest['files'])} fixture digests to {MANIFEST_RELATIVE_PATH}")
         return 0

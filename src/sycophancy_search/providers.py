@@ -1,5 +1,6 @@
 """Scholarly metadata providers with polite retries and a local SQLite response cache."""
 from __future__ import annotations
+from collections.abc import Mapping
 from contextlib import contextmanager
 import email.utils
 import hashlib
@@ -368,9 +369,47 @@ def _cache_put(key, payload, *, expect="json"):
         pass
 
 
+# The only caller-supplied header any provider needs, and the only origin it
+# may ever be sent to. Everything else (Host, Authorization, Cookie, proxy
+# credentials, duplicate spellings, CR/LF-bearing values) is refused.
+_API_KEY_HEADER = "x-api-key"
+_API_KEY_ORIGIN = "api.semanticscholar.org"
+
+
+def _validated_provider_headers(headers):
+    """Allow only the one provider-specific credential header; reject routing or ambient credentials.
+
+    Error messages never echo header names or values, so a rejected credential
+    cannot leak into diagnostics.
+    """
+    if headers is None:
+        headers = {}
+    if not isinstance(headers, Mapping):
+        raise ValueError("Provider request contains an unsupported or unsafe header.")
+
+    result = {"User-Agent": UA}
+    seen = set()
+    for name, value in headers.items():
+        if not isinstance(name, str) or name != name.strip():
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        normalized = name.casefold()
+        if normalized != _API_KEY_HEADER or normalized in seen:
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 4096
+            or any(ord(char) < 33 or ord(char) > 126 for char in value)
+        ):
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        seen.add(normalized)
+        result[_API_KEY_HEADER] = value
+    return result
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
-    h = {"User-Agent": UA}
-    if headers: h.update(headers)
+    # Header policy is enforced before any cache lookup, DNS check or socket.
+    h = _validated_provider_headers(headers)
     # Reject ambiguous raw authorities before Requests can normalize them.
     raw_parts = _strict_urlsplit(str(url))
     if (
@@ -415,6 +454,17 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                       "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
         _REQUEST_EVENTS.append(event)
         raise ValueError("Provider URL is outside the fixed HTTPS host allowlist") from None
+
+    # Bind the API credential to its exact provider origin (after the host has
+    # been canonicalized above), so it can never be forwarded to another
+    # allowlisted provider, and refuse before cache or network.
+    if _API_KEY_HEADER in h and host != _API_KEY_ORIGIN:
+        event.update({
+            "error": "ProviderRequestError: API key restricted to Semantic Scholar origin",
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        })
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Semantic Scholar API key may only be sent to its fixed provider origin.")
 
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
