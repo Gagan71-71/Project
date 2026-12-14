@@ -27,11 +27,11 @@ DIAGNOSIS = {
     "status": "ok", "event_id": EVENT["event_id"], "source_sha": SHA,
     "repair_authorized": False,
     "models": {
-        "triage": {"status": "ok", "result": {
+        "triage": {"status": "ok", "model": "engineering-triage:v4", "result": {
             "classification": "application_error", "severity": "medium",
             "root_cause_status": "unverified", "supporting_evidence": ["LOG-0001"],
         }},
-        "rca": {"status": "ok", "result": {
+        "rca": {"status": "ok", "model": "engineering-rca:v1", "result": {
             "primary_hypothesis": "Incorrect branch condition",
             "causal_mechanism": "The condition rejects valid input.",
             "confidence": "high", "root_cause_status": "unverified",
