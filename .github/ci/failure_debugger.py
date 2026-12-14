@@ -23,6 +23,7 @@ only ever written inside fenced code blocks, never interpreted.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -202,6 +203,29 @@ def classify_run(jobs: list[dict], logs: dict[str, str]) -> Classification:
     detail = "; ".join(f"{name}: {c.category}" for name, c in per_job)
     rationale = best.rationale if len(per_job) == 1 else f"{best.rationale}. Per job -> {detail}"
     return Classification(best.category, rationale, best.confidence, tests)
+
+
+def failure_fingerprint(result: Classification, logs: dict[str, str]) -> str:
+    """Stable, content-derived failure key; excludes timestamps and volatile line numbers."""
+    signatures = []
+    for name in sorted(logs):
+        lines = (logs[name] or "").splitlines()
+        selected = [line for line in lines if re.search(
+            r"(FAILED|ERROR|Traceback|AssertionError|Exception|ModuleNotFoundError|SyntaxError|"
+            r"ConnectionError|ConnectionResetError|HTTP [45][0-9]{2})", line, re.I
+        )]
+        for line in selected[:12]:
+            value = sanitize(line, limit=1200).lower()
+            value = re.sub(r"\\d{4}-\\d{2}-\\d{2}[t ][^ ]+", "<timestamp>", value)
+            value = re.sub(r"(?<=:)\\d+(?=[: ])", "#", value)
+            value = re.sub(r"\\b[0-9a-f]{12,64}\\b", "<hash>", value)
+            signatures.append(value)
+    material = "\\n".join([
+        result.category,
+        *sorted(result.failing_tests),
+        *signatures,
+    ])
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _is_test_path(path: str) -> bool:
@@ -385,7 +409,8 @@ def collect(repo: str, run_id: int, attempt: int) -> tuple[list[dict], dict[str,
     return failed, logs
 
 
-def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int) -> list[str]:
+def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
+                         fingerprint: str) -> list[str]:
     reasons = []
     if os.environ.get("ENABLE_CLAUDE_REPAIR", "").lower() != "true":
         reasons.append("repair agent disabled (repository variable ENABLE_CLAUDE_REPAIR is not 'true')")
@@ -397,13 +422,20 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int) 
         reasons.append(f"event {run.get('event')} is not eligible")
     if incident and any(l["name"] == "repair-dispatched" for l in incident.get("labels", [])):
         reasons.append("a repair was already dispatched for this incident")
-    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
     runs = gh(f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
               f"&created={urllib.parse.quote('>=' + since)}",
               check=False) or {"workflow_runs": []}
     prior = runs.get("workflow_runs", [])
     if any(run["head_sha"] in (r.get("display_title") or "") for r in prior):
-        reasons.append(f"a repair already ran for commit {run['head_sha'][:7]} in the last 24h")
+        reasons.append(f"a repair already ran for commit {run['head_sha'][:7]}")
+    fingerprint_runs = [
+        item for item in prior if fingerprint in (item.get("display_title") or "")
+    ]
+    if len(fingerprint_runs) >= 2:
+        reasons.append("maximum two repair attempts for this failure fingerprint reached")
+    elif len(prior) >= 100:
+        reasons.append("repair history is truncated at 100 runs; fingerprint attempt count is uncertain")
     if len(prior) >= cap:
         reasons.append(f"daily repair cap of {cap} reached")
     return reasons
@@ -439,6 +471,7 @@ def main() -> int:
 
     jobs, logs = collect(repo, run_id, attempt)
     result = classify_run(jobs, logs)
+    fingerprint = failure_fingerprint(result, logs)
     ensure_labels(repo, labels)
     incident = find_incident(repo, run_id)
 
@@ -452,7 +485,9 @@ def main() -> int:
         else:
             action = f"no retry: the single transient retry was already used (attempt {attempt})"
     elif result.category in REPAIRABLE:
-        reasons = repair_block_reasons(repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")))
+        reasons = repair_block_reasons(
+            repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")), fingerprint
+        )
         if reasons:
             action = "repair agent not dispatched: " + "; ".join(reasons)
         else:
@@ -481,7 +516,8 @@ def main() -> int:
         gh(f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/dispatches", "-X", "POST", data={
             "ref": os.environ.get("REPAIR_REF") or "main",
             "inputs": {"incident": str(number), "failed_run_id": str(run_id),
-                       "head_sha": run["head_sha"], "head_branch": run.get("head_branch") or ""}})
+                       "head_sha": run["head_sha"], "head_branch": run.get("head_branch") or "",
+                       "failure_fingerprint": fingerprint}})
         gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", data={"labels": ["repair-dispatched"]})
 
     summary.write(f"## Failure debugger\n- Run: {run['html_url']} (attempt {attempt})\n"
