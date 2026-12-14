@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "M1.2_source_and_ci_green_live_gateway_validation_pending",
-  "current_milestone": "M1.2-authenticated-ollama-gateway-and-worker",
-  "next_milestone": "M0-host-and-tailnet-preflight-before-live-gateway",
+  "status": "M1.3_repair_controller_source_and_contract_ci_green_live_acceptance_pending",
+  "current_milestone": "M1.3-evidence-gated-autonomous-repair",
+  "next_milestone": "M0-live-Mac-gateway-Tailscale-OIDC-and-Claude-OAuth-acceptance",
   "repository": "Gagan71-71/Project",
   "application_baseline": {
     "pull_request": 86,
@@ -20,7 +20,7 @@
   "decisions": {
     "orchestration": "cloud_github_actions_event_driven",
     "ollama_host": "same_mac_as_tailscale_and_squid",
-    "claude_qa": "risk_triggered_disabled_until_no_cost_auth_is_verified",
+    "claude_qa": "Claude subscription OAuth workflow implemented; credential validity and terms not yet live-verified",
     "additional_api_budget": 0,
     "autonomy": "complete_and_commit_milestones_within_approved_boundaries",
     "merge_allowed": false,
@@ -32,36 +32,44 @@
     "max_concurrent_repairs_per_branch": 1,
     "require_reproduction_before_patch": true,
     "require_focused_and_full_regression": true,
-    "human_review_for_security_or_scientific_acceptance": true
+    "human_review_for_security_or_scientific_acceptance": true,
+    "max_repairs_per_day": 3,
+    "max_repairs_per_commit": 1,
+    "repairable_patch_paths": [
+      "src/**",
+      "tests/**",
+      "app.py",
+      "api_server.py",
+      "mcp_server.py"
+    ]
   },
   "unknowns": [
-    "mac_host_inventory",
-    "ollama_version_and_models",
-    "tailscale_acl_and_device_identity",
-    "squid_policy_and_dns_rebinding_controls",
-    "self_hosted_runner_identity_and_isolation",
-    "github_branch_protection_and_required_checks",
-    "github_actions_minutes_and_storage_quota",
-    "claude_subscription_programmatic_auth_and_terms",
-    "current Tailscale Serve version and HTTPS hostname",
-    "branch-specific Tailscale OIDC trust for hotfix/autonomous-orchestrator-2026-12-14",
+    "corrected Ollama model digest capture and JSON-mode/think=false compatibility",
+    "Tailscale Serve configuration and MagicDNS HTTPS health",
+    "tailnet ACL for tag:ci to Mac gateway port 443",
+    "branch-specific GitHub OIDC trust for hotfix/autonomous-orchestrator-2026-12-14",
     "gateway bearer token provisioning and GitHub Actions secret",
     "gateway HTTPS URL GitHub Actions variable",
-    "live Ollama JSON-mode and think=false compatibility"
+    "Claude subscription OAuth token validity with pinned Claude Code action",
+    "live GitHub-to-Ollama triage and RCA",
+    "controlled end-to-end repair, PR and rollback simulations",
+    "GitHub branch protection and required checks",
+    "GitHub Actions minutes and artifact storage quota"
   ],
   "last_updated": "2026-12-14",
   "notes": [
-    "Planning state only; no runtime event consumer or repair loop is enabled.",
+    "M1.3 source implementation and contract CI are green; live Mac, tailnet, OIDC and Claude OAuth acceptance remain pending.",
     "No secrets or credential values belong in this file.",
-    "Do not merge or deploy.",
+    "Do not merge or deploy. Human approval remains required for main reconciliation and production deployment.",
     "Every release must integrate all approved latest feature SHAs into a dedicated hotfix/<release-id> branch, pass the full release gate, then undergo explicit human-approved reconciliation with main.",
-    "M1.2 source and manual-only worker workflow are being developed on a fresh hotfix branch from the exact current main SHA.",
     "The prior hotfix/ratification-2026-12-12 branch is diverged from current main (31 commits on its side and 256 on main); it was not merged or used as the base.",
-    "Gateway and worker code are triage-only. No repair, source writes, merge or deployment are enabled.",
-    "M0 Mac/Tailscale inventory and branch-specific OIDC trust remain prerequisites for live gateway validation.",
-    "M1.2 contract CI passed: 79 tests on each of Python 3.11, 3.12 and 3.13; compileall passed. CI run 49345965499.",
-    "The first CI attempt exposed a conflict with the existing ledger-only write safeguard. The worker was corrected to verify the prior immutable ledger record read-only; the safeguard test now passes.",
-    "No Mac gateway process was started, no Tailscale Serve configuration was changed, and no GitHub secrets or ACLs were modified.",
+    "M1.2 gateway and worker remain triage-only; the new M1.3 repair workflow requires Ollama triage/RCA, independent Claude review, deterministic policy and complete test gates.",
+    "M1.3 repair workflow remains disabled until live acceptance. No source repair, PR publication, merge or deployment has been run.",
+    "The repair controller requires exact failing test IDs, reproduces them before editing, allows at most two attempts per failure fingerprint, one per commit, three per day and one concurrent repair per branch.",
+    "Contract CI run 49356421265 validated commit 493917d3f11b75edabbf5dc265caf850f78e11f3: 155 tests passed on each of Python 3.11, 3.12 and 3.13; compileall and Ruby YAML parsing passed.",
+    "Mac preflight report: macOS 27.0.1 arm64, 8 GiB RAM, Tailscale 1.106.4 online, Ollama 0.40.22, both required models installed, raw Ollama bound to 127.0.0.1:11434. Tailscale Serve is not configured; gateway port 8766 is not listening.",
+    "The preflight script's model digest query failed because shell quoting removed Python string quotes; corrected digest collection and gateway installation are still required.",
+    "No Mac network settings, Tailscale ACLs, GitHub secrets or variables have been changed.",
     "Main advanced by one unrelated commit after the release branch base; no merge/rebase was performed."
   ],
   "release_policy": {
@@ -86,7 +94,7 @@
     "name": "hotfix/autonomous-orchestrator-2026-12-14",
     "base_branch": "main",
     "base_sha": "8ad3cc2d8689006713acd8a98204541799facf4e",
-    "latest_commit": "2a08510dc4bedff94bade1a474022dfca52d3a30",
+    "latest_commit": "a6cbaea1db99b5ddce5fc2fe62fa8a34daa96c2e",
     "merge_or_deploy_authorized": false
   },
   "m1_2_implementation": {
@@ -111,5 +119,39 @@
       "compileall": "success"
     },
     "workflow_activation": "manual_only"
+  },
+  "m1_3_implementation": {
+    "design": "docs/M1_3_AUTONOMOUS_REPAIR_ACCEPTANCE.md",
+    "repair_policy": "autonomous_control/repair_policy.py",
+    "failure_responder": ".github/ci/failure_debugger.py",
+    "repair_workflow": ".github/workflows/causal-engine-repair-agent.yml",
+    "reviewer_instructions": ".github/claude/review-instructions.md",
+    "status": "source_and_contract_ci_green_live_acceptance_pending",
+    "repair_enabled": false,
+    "default_branch_activation": "not_active_until_reviewed_reconciliation",
+    "workflow_activation": "failure_responder_dispatches_only_when_repository_variable_enabled; repair workflow gated by diagnosis and OAuth",
+    "ci": {
+      "workflow": "Autonomy Control Contract CI",
+      "run_id": 49356421265,
+      "validated_commit": "493917d3f11b75edabbf5dc265caf850f78e11f3",
+      "python_matrix": [
+        "3.11",
+        "3.12",
+        "3.13"
+      ],
+      "tests_per_version": 155,
+      "result": "success",
+      "compileall": "success",
+      "repair_workflow_yaml_parse": "success"
+    },
+    "runtime_status": "not_run",
+    "acceptance_pending": [
+      "corrected model digest capture",
+      "Mac loopback gateway service and Tailscale Serve",
+      "tailnet ACL and branch-specific OIDC trust",
+      "Claude subscription OAuth validation",
+      "live Ollama triage/RCA",
+      "end-to-end repair and rollback simulation"
+    ]
   }
 }
