@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "M1.2_gateway_implementation_in_progress_runtime_validation_pending",
+  "status": "M1.2_source_and_ci_green_live_gateway_validation_pending",
   "current_milestone": "M1.2-authenticated-ollama-gateway-and-worker",
   "next_milestone": "M0-host-and-tailnet-preflight-before-live-gateway",
   "repository": "Gagan71-71/Project",
@@ -58,7 +58,11 @@
     "M1.2 source and manual-only worker workflow are being developed on a fresh hotfix branch from the exact current main SHA.",
     "The prior hotfix/ratification-2026-12-12 branch is diverged from current main (31 commits on its side and 256 on main); it was not merged or used as the base.",
     "Gateway and worker code are triage-only. No repair, source writes, merge or deployment are enabled.",
-    "M0 Mac/Tailscale inventory and branch-specific OIDC trust remain prerequisites for live gateway validation."
+    "M0 Mac/Tailscale inventory and branch-specific OIDC trust remain prerequisites for live gateway validation.",
+    "M1.2 contract CI passed: 79 tests on each of Python 3.11, 3.12 and 3.13; compileall passed. CI run 49345965499.",
+    "The first CI attempt exposed a conflict with the existing ledger-only write safeguard. The worker was corrected to verify the prior immutable ledger record read-only; the safeguard test now passes.",
+    "No Mac gateway process was started, no Tailscale Serve configuration was changed, and no GitHub secrets or ACLs were modified.",
+    "Main advanced by one unrelated commit after the release branch base; no merge/rebase was performed."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -82,7 +86,7 @@
     "name": "hotfix/autonomous-orchestrator-2026-12-14",
     "base_branch": "main",
     "base_sha": "8ad3cc2d8689006713acd8a98204541799facf4e",
-    "latest_commit": "b6cf9a6b94144e2a2b5000dcffd5232b994ec522",
+    "latest_commit": "2a08510dc4bedff94bade1a474022dfca52d3a30",
     "merge_or_deploy_authorized": false
   },
   "m1_2_implementation": {
@@ -90,8 +94,22 @@
     "gateway": "autonomous_control/ollama_gateway.py",
     "worker_client": "autonomous_control/gateway_client.py",
     "workflow": ".github/workflows/autonomous-ollama-gateway-triage.yml",
-    "status": "source_added_offline_and_github_ci_validation_pending",
+    "status": "source_added_and_ci_green_runtime_validation_pending",
     "runtime_status": "not_run",
-    "repair_enabled": false
+    "repair_enabled": false,
+    "ci": {
+      "workflow": "Autonomy Control Contract CI",
+      "run_id": 49345965499,
+      "validated_commit": "dfaaa23584b81c48ba7a9593a6f08c9b114d27d1",
+      "python_matrix": [
+        "3.11",
+        "3.12",
+        "3.13"
+      ],
+      "tests_per_version": 79,
+      "result": "success",
+      "compileall": "success"
+    },
+    "workflow_activation": "manual_only"
   }
 }
