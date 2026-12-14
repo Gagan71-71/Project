@@ -228,7 +228,7 @@ jobs:
           if [[ -z "$reason" ]]; then
             year_ago=$(date -u -d '365 days ago' +%Y-%m-%dT%H:%M:%SZ)
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/causal-engine-repair-agent.yml/runs?per_page=100&created=%3E%3D$year_ago" > "$RUNNER_TEMP/repair-history.json"
-            prior_attempts=$(python3 - "$RUNNER_TEMP/repair-history.json" "$GITHUB_RUN_ID" "$FAILURE_FINGERPRINT" <<'PY'
+            prior_attempts=$(python3 - "$RUNNER_TEMP/repair-history.json" "$GITHUB_RUN_ID" "$FAILURE_FINGERPRINT" "$HEAD_SHA" <<'PY'
           import json, sys
           history = json.load(open(sys.argv[1], encoding="utf-8"))
           runs = history.get("workflow_runs", [])
@@ -236,9 +236,12 @@ jobs:
               raise SystemExit("Repair history is truncated; refusing an uncertain attempt count.")
           current_id = int(sys.argv[2])
           fingerprint = sys.argv[3]
-          count = sum(1 for item in runs
-                      if int(item.get("id", 0)) != current_id
-                      and fingerprint in (item.get("display_title") or ""))
+          source_sha = sys.argv[4]
+          prior = [item for item in runs if int(item.get("id", 0)) != current_id]
+          if any(source_sha in (item.get("display_title") or "") for item in prior):
+              raise SystemExit("One repair attempt per source commit has already been used.")
+          count = sum(1 for item in prior
+                      if fingerprint in (item.get("display_title") or ""))
           if count >= 2:
               raise SystemExit("Maximum two attempts for this failure fingerprint reached.")
           print(count)
