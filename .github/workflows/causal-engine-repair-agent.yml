@@ -2,6 +2,8 @@ name: Causal Engine Repair Agent
 run-name: Repair ${{ inputs.head_sha }} fingerprint-${{ inputs.failure_fingerprint }} (incident ${{ inputs.incident }}, run ${{ inputs.failed_run_id }})
 
 # Bounded autonomous repair, DISABLED BY DEFAULT.
+# Tailscale's GitHub OIDC trust credential is pinned to the exact immutable-ID
+# subject for refs/heads/main. Dispatch this workflow from main only.
 # Enable only after acceptance: repository variable ENABLE_CLAUDE_REPAIR=true and
 # repository secret CLAUDE_CODE_OAUTH_TOKEN created from an eligible Claude subscription.
 # This workflow deliberately does not use ANTHROPIC_API_KEY or paid API billing.
@@ -70,8 +72,17 @@ jobs:
       - name: Check out trusted autonomy controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: main
           persist-credentials: false
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Dispatch this workflow from main. Tailscale OIDC trust is bound to refs/heads/main."
+            exit 1
+          fi
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -131,6 +142,12 @@ jobs:
             sleep 2
           done
           [ "$verified" = "true" ] || { echo "::error::Exact event was not found on autonomous-ledger; repair is blocked."; exit 1; }
+      - name: Pre-flight GitHub OIDC claims against the main-only Tailscale trust credential
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+        run: python3 scripts/ci/tailscale_oidc_preflight.py "$RUNNER_TEMP/tailscale-oidc-preflight.json"
       - name: Join the private tailnet with GitHub OIDC
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
