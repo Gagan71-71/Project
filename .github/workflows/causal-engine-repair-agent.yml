@@ -2,8 +2,9 @@ name: Causal Engine Repair Agent
 run-name: Repair ${{ inputs.head_sha }} (incident ${{ inputs.incident }}, run ${{ inputs.failed_run_id }})
 
 # Bounded autonomous repair, DISABLED BY DEFAULT.
-# Enable: repository variable ENABLE_CLAUDE_REPAIR=true, plus repository secret
-# ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN for a Claude subscription).
+# Enable only after acceptance: repository variable ENABLE_CLAUDE_REPAIR=true and
+# repository secret CLAUDE_CODE_OAUTH_TOKEN created from an eligible Claude subscription.
+# This workflow deliberately does not use ANTHROPIC_API_KEY or paid API billing.
 #
 # Dispatched by causal-engine-failure-responder.yml for product-code/test defects,
 # once per commit, under a daily cap, never for repair/** branches or forks.
@@ -61,7 +62,7 @@ jobs:
       - id: check
         env:
           ENABLED: ${{ vars.ENABLE_CLAUDE_REPAIR }}
-          HAS_CREDENTIAL: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -73,7 +74,7 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           reason=""
           if [[ "${ENABLED,,}" != "true" ]]; then reason="disabled: repository variable ENABLE_CLAUDE_REPAIR is not 'true'"
-          elif [[ "$HAS_CREDENTIAL" != "true" ]]; then reason="no credential: set secret ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN)"
+          elif [[ "$HAS_CREDENTIAL" != "true" ]]; then reason="no subscription credential: set CLAUDE_CODE_OAUTH_TOKEN"
           elif [[ "$HEAD_BRANCH" == repair/* ]]; then reason="refusing to repair a repair/** branch"
           elif gh api "repos/$GITHUB_REPOSITORY/branches/$branch" >/dev/null 2>&1; then reason="bounded: $branch already exists (one attempt per failed run)"
           fi
@@ -144,13 +145,12 @@ jobs:
       - name: Run Claude Code (bounded)
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_code_oauth_token: ${{ secrets.ANTHROPIC_API_KEY == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           allowed_bots: "github-actions[bot]"
           claude_args: >-
             --max-turns 40
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(python -m pytest:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"
           prompt: |
             Follow the trusted instructions in ${{ env.INCIDENT_DIR }}/instructions.md exactly.
             Evidence files are in ${{ env.INCIDENT_DIR }} (incident.json, failed.log, before.txt, before.xml).
