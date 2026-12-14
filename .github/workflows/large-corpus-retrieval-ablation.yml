@@ -94,6 +94,19 @@ jobs:
       limit: ${{ steps.plan.outputs.limit }}
       per_provider: ${{ steps.plan.outputs.per_provider }}
     steps:
+      # All Tailscale OIDC jobs downstream of this plan must present the exact
+      # subject bound in Tailscale: refs/heads/main. Reject other manual refs
+      # before any hosted job requests an ID token or joins the tailnet.
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Run this workflow from main. The Tailscale trust credential is bound to refs/heads/main."
+            exit 1
+          fi
+
       - name: Plan topic shards
         id: plan
         env:
