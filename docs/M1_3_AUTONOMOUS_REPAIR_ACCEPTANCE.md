@@ -82,10 +82,13 @@ The failure responder now reconciles a repair draft PR when its follow-up QA wor
 
 Contract tests exercise the pass, transient-retry, terminal-failure cleanup and close-failure fail-closed paths.
 
-Latest contract CI for the repair outcome controller: [49359595675](https://github.com/Gagan71-71/Project/actions/runs/49359595675), 166 tests passed on each of Python 3.11, 3.12 and 3.13. Workflow lint for the current repair workflow structure: [49359291259](https://github.com/Gagan71-71/Project/actions/runs/49359291259), passed.
+Latest complete contract CI: [49360344036](https://github.com/Gagan71-71/Project/actions/runs/49360344036), 169 tests passed on each of Python 3.11, 3.12 and 3.13. Workflow lint: [49360344028](https://github.com/Gagan71-71/Project/actions/runs/49360344028), passed.
 
 ## 8. Mac gateway installer
 
 A consolidated Mac installer is prepared at `Install_Mac_Ollama_Gateway.command`. It fetches the approved hotfix branch, installs the gateway as a loopback-only LaunchAgent, checks both required model digests (accepting the optional `sha256:` prefix), configures Tailscale Serve only after explicit confirmation, verifies tailnet HTTPS health, tests unauthenticated rejection and runs a synthetic authenticated triage/RCA request. It copies the gateway token to the clipboard without printing or placing it in the report.
 
-The installer itself passed Bash syntax validation. It has **not** been run on the Mac; therefore no gateway, LaunchAgent, Serve configuration, GitHub secret or ACL change is claimed as complete.
+The installer itself passed Bash syntax validation after adding failure-report capture and optional sha256-prefixed model digest support. It has **not** been run on the Mac; therefore no gateway, LaunchAgent, Serve configuration, GitHub secret or ACL change is claimed as complete.
+
+
+The final publication controller also independently enforces one attempt per full source commit (not just per failed-run ID). The failure-publication cleanup job now closes an unverified PR and deletes its exact branch after publication or QA-dispatch failure; if multiple PRs exist or a human has merged it, cleanup refuses destructive action. The dependency audit now scans the complete installed project environment (`pip-audit --strict`), not only `requirements.txt`.
