@@ -420,6 +420,8 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
         reasons.append("failure is on a repair/** branch (no repair-of-repair loops)")
     if run.get("event") not in REPAIR_EVENTS:
         reasons.append(f"event {run.get('event')} is not eligible")
+    if run.get("conclusion") != "failure":
+        reasons.append("only reproducible failed conclusions, not timeouts, are repair eligible")
     if incident and any(l["name"] == "repair-dispatched" for l in incident.get("labels", [])):
         reasons.append("a repair was already dispatched for this incident")
     workflow_path = f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
