@@ -302,3 +302,14 @@ def test_automatic_ledger_workflow_concurrency_is_per_run_attempt():
     text = LEDGER_WF.read_text(encoding="utf-8")
     assert "group: autonomous-event-ledger-${{ github.event.workflow_run.id || inputs.run_id }}-${{ github.event.workflow_run.run_attempt || '1' }}" in text
     assert "cancel-in-progress: false" in text
+
+
+def test_repair_workflow_rechecks_exact_staged_patch_after_reviewer_and_tests():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert text.count('subprocess.check_output(["git", "diff", "--cached", "--binary"])') >= 2
+    assert text.count('subprocess.run(["git", "diff", "--quiet"], check=True)') >= 2
+    assert "Credentialed reviewer changed staged patch content." in text
+    assert "Tests or verification changed staged patch content." in text
+    assert "Credentialed reviewer created untracked repository files." in text
+    assert "Tests or verification created untracked repository files." in text
