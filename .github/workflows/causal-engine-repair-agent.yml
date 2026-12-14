@@ -721,8 +721,10 @@ jobs:
                 --title "repair: automated fix for QA run ${FAILED_RUN_ID} (incident #${INCIDENT})" \
                 --body-file "$RUNNER_TEMP/body.md")
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          # Dispatch from the repair ref so workflow_run reports the repair branch identity;
+          # the workflow itself is registered on main and the selected ref contains the same QA file.
           gh workflow run causal-engine-autonomous-qa.yml --repo "$GITHUB_REPOSITORY" \
-            --ref "$GITHUB_REF_NAME" -f target_ref="$BRANCH"
+            --ref "$BRANCH" -f target_ref="$BRANCH"
 
   cleanup:
     name: Remove orphaned repair branch if PR creation failed
