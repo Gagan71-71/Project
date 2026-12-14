@@ -7,6 +7,14 @@ name: Provider key check
 # one-request-per-second budget. Never prints keys, e-mails or the proxy URL.
 on:
   workflow_dispatch:
+  # Trusted branch only (no pull_request trigger, so secrets never reach
+  # untrusted code). Runs when the check itself changes.
+  push:
+    branches:
+      - fix/formidable-real-corpus-release-gates-2026-12-12
+    paths:
+      - .github/workflows/provider-key-check.yml
+      - scripts/ci/provider_preflight.py
 
 permissions:
   contents: read
