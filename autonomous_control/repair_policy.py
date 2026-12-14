@@ -95,6 +95,8 @@ def evaluate_repair_candidate(
         reasons.append("triage model did not return a valid result")
     elif triage.get("model") != "engineering-triage:v4":
         reasons.append("triage model identity is not allowlisted")
+    elif not isinstance(triage.get("model_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", triage["model_digest"]):
+        reasons.append("triage model digest is missing or malformed")
         triage_result = {}
     else:
         triage_result = triage.get("result") if isinstance(triage.get("result"), dict) else {}
@@ -102,6 +104,8 @@ def evaluate_repair_candidate(
         reasons.append("RCA model did not return a valid result")
     elif rca.get("model") != "engineering-rca:v1":
         reasons.append("RCA model identity is not allowlisted")
+    elif not isinstance(rca.get("model_digest"), str) or not re.fullmatch(r"[0-9a-f]{64}", rca["model_digest"]):
+        reasons.append("RCA model digest is missing or malformed")
         rca_result = {}
     else:
         rca_result = rca.get("result") if isinstance(rca.get("result"), dict) else {}
