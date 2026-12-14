@@ -254,3 +254,28 @@ def test_repair_publish_job_rechecks_gate_and_never_executes_project_code():
     assert "git apply --check" in publish
     assert "pytest" not in publish
     assert "python -m" not in publish
+
+
+def test_repair_workflow_reproduces_exact_original_test_ids_before_agent():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "failed_tests_json:" in text
+    assert "Reproduce exact original failing tests before any change" in text
+    assert "steps.before.outputs.exit == '0'" in text
+    assert "No bounded failing-test list was supplied." in text
+    assert "subprocess.run(command" in text
+
+
+def test_repair_workflow_reviewer_has_no_shell_and_cleanup_is_bounded():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    reviewer = text.split("      - name: Independent Claude review of the exact patch", 1)[1].split(
+        "      - name: Validate independent review", 1
+    )[0]
+    assert "claude_code_oauth_token:" in reviewer
+    assert '--allowedTools "Read,Write"' in reviewer
+    assert "Bash(" not in reviewer
+    cleanup = text.split("  cleanup:", 1)[1].split("  report:", 1)[0]
+    assert "git/refs/heads/$BRANCH" in cleanup
+    assert "gh pr list" in cleanup
+    assert "repair/claude-" in cleanup
