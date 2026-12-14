@@ -243,3 +243,22 @@ def test_independent_review_rejects_paths_outside_repair_allowlist(path):
             value, event_id=EVENT["event_id"], source_sha=SHA, patch_sha256=PATCH,
             evidence_ids={"LOG-0001"}, changed_files=value["reviewed_files"],
         )
+
+
+def test_candidate_requires_both_models_to_cite_real_evidence():
+    diagnosis = copy.deepcopy(DIAGNOSIS)
+    diagnosis["models"]["rca"]["result"]["supporting_evidence"] = []
+    assert evaluate_repair_candidate(EVENT, diagnosis, EVIDENCE)["eligible"] is False
+    diagnosis = copy.deepcopy(DIAGNOSIS)
+    diagnosis["models"]["triage"]["result"]["supporting_evidence"] = []
+    assert evaluate_repair_candidate(EVENT, diagnosis, EVIDENCE)["eligible"] is False
+
+
+def test_independent_review_must_cite_at_least_one_evidence_id():
+    value = review()
+    value["evidence_ids"] = []
+    with pytest.raises(ValueError, match="non-empty"):
+        validate_independent_review(
+            value, event_id=EVENT["event_id"], source_sha=SHA, patch_sha256=PATCH,
+            evidence_ids={"LOG-0001"}, changed_files=["src/example.py", "tests/test_example.py"],
+        )
