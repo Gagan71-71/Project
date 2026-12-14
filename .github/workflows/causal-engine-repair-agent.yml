@@ -98,6 +98,39 @@ jobs:
           PY
           gh run view "$FAILED_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed | tail -c 1000000 > "$RUNNER_TEMP/failed.log"
           test -s "$RUNNER_TEMP/failed.log"
+      - name: Wait for and verify the immutable ledger record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/ledger-path.txt" <<'PY'
+          import json, sys
+          from datetime import datetime
+          event = json.load(open(sys.argv[1], encoding="utf-8"))
+          completed = datetime.fromisoformat(event["completed_at"].replace("Z", "+00:00"))
+          path = (f"autonomous_control/ledger/{completed:%Y/%m}/"
+                  f"{event['run_id']}-{event['run_attempt']}.json")
+          open(sys.argv[2], "w", encoding="utf-8").write(path)
+          PY
+          ledger_path="$(cat "$RUNNER_TEMP/ledger-path.txt")"
+          verified="false"
+          for attempt in $(seq 1 30); do
+            if gh api "repos/$GITHUB_REPOSITORY/contents/$ledger_path?ref=autonomous-ledger"                 > "$RUNNER_TEMP/ledger-record.json" 2>/dev/null; then
+              python3 - "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/ledger-record.json" <<'PY'
+          import base64, json, sys
+          expected = json.load(open(sys.argv[1], encoding="utf-8"))
+          response = json.load(open(sys.argv[2], encoding="utf-8"))
+          encoded = response.get("content", "").replace("\\n", "")
+          stored = json.loads(base64.b64decode(encoded).decode("utf-8"))
+          if stored != expected:
+              raise SystemExit("Immutable ledger record does not match the exact failed event.")
+          PY
+              verified="true"
+              break
+            fi
+            sleep 2
+          done
+          [ "$verified" = "true" ] || { echo "::error::Exact event was not found on autonomous-ledger; repair is blocked."; exit 1; }
       - name: Join the private tailnet with GitHub OIDC
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
