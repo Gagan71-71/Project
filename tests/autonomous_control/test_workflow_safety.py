@@ -344,3 +344,10 @@ def test_publish_failure_cleanup_closes_existing_unverified_pr_before_branch_del
     assert cleanup.index("gh pr close") < cleanup.index("git/refs/heads/$BRANCH")
     assert "multiple PRs reference the repair branch; refusing cleanup." in cleanup
     assert "repair PR was merged by a human; branch is retained." in cleanup
+
+
+def test_repair_workflow_audits_the_installed_project_environment():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "pip-audit --strict" in text
+    assert "pip-audit -r requirements.txt" not in text
