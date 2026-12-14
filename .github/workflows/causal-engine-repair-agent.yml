@@ -449,7 +449,7 @@ jobs:
                       targets.add(case.get("classname", "").replace(".", "/") + ".py::" + case.get("name"))
           except Exception:
               pass
-          pathlib.Path(sys.argv[3]).write_text("\\n".join(sorted(targets)) + "\\n")
+          pathlib.Path(sys.argv[3]).write_text("\n".join(sorted(targets)) + "\n")
           PY
           git diff --cached --name-only | grep -E '^tests/.*\.py$' >> "$INCIDENT_DIR/targets.txt" || true
           sort -u -o "$INCIDENT_DIR/targets.txt" "$INCIDENT_DIR/targets.txt"
