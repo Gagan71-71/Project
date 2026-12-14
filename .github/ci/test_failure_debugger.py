@@ -330,3 +330,15 @@ def test_daily_repair_cap_is_independent_of_lifetime_fingerprint_budget(monkeypa
     )
     assert "daily repair cap of 3 reached" in reasons
     assert "maximum two repair attempts for this failure fingerprint reached" not in reasons
+
+
+def test_timed_out_runs_are_not_eligible_for_source_repair(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    monkeypatch.setattr(fd, "gh", lambda *args, **kwargs: {"workflow_runs": []})
+    run = _repair_run()
+    run["conclusion"] = "timed_out"
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", run, None, 3, "d" * 64
+    )
+    assert "only reproducible failed conclusions, not timeouts, are repair eligible" in reasons
