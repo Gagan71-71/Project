@@ -171,3 +171,4 @@ def test_call_gateway_accepts_matching_triage_response(monkeypatch):
     )
     assert result["status"] == "partial"
     assert result["worker_metadata"]["evidence_count"] == 1
+    assert result["worker_metadata"]["evidence_ids"] == ["LOG-0001"]
