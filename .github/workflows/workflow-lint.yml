@@ -2,7 +2,8 @@ name: Workflow lint
 
 # Catches workflow-file errors that plain YAML parsing misses and that GitHub
 # reports only as a failed run with zero jobs (for example env keys that
-# differ only by case, or contexts used where they are not available).
+# differ only by case, or contexts used where they are not available). This
+# workflow also validates the isolated M1.3 repair workflow before live activation.
 on:
   push:
     paths:
