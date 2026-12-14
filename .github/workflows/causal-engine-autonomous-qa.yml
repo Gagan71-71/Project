@@ -97,9 +97,7 @@ jobs:
           else
             application=false
           fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "application=$application" >> "$GITHUB_OUTPUT"
+          { echo "sha=$sha"; echo "ref=$ref"; echo "application=$application"; } >> "$GITHUB_OUTPUT"
           { echo "### Target revision"; echo "- Event: \`$EVENT\`"; echo "- Ref: \`$ref\`"; echo "- SHA: \`$sha\`"; echo "- Application project present: \`$application\`"; } >> "$GITHUB_STEP_SUMMARY"
 
   focused:
