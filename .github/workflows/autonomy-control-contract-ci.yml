@@ -20,6 +20,7 @@ on:
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
       - ".github/workflows/causal-engine-repair-agent.yml"
+      - ".github/workflows/autonomous-orchestrator-ledger.yml"
       - ".github/claude/repair-instructions.md"
       - ".github/ci/**"
   workflow_dispatch:
