@@ -56,7 +56,7 @@ def test_ledger_workflow_never_interpolates_the_input_into_shell():
     assert run_blocks
     for block in run_blocks:
         assert "${{" not in block
-    assert "RUN_ID: ${{ inputs.run_id }}" in text
+    assert "RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}" in text
     assert "^[0-9]{1,20}$" in text
 
 
@@ -281,3 +281,12 @@ def test_repair_workflow_reviewer_has_no_shell_and_cleanup_is_bounded():
     assert "git/refs/heads/$BRANCH" in cleanup
     assert "gh pr list" in cleanup
     assert "repair/claude-" in cleanup
+
+
+def test_repair_diagnosis_requires_exact_immutable_ledger_record():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "Wait for and verify the immutable ledger record" in text
+    assert "ref=autonomous-ledger" in text
+    assert "stored != expected" in text
+    assert "Exact event was not found on autonomous-ledger" in text
