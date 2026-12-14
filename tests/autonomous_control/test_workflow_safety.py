@@ -372,3 +372,13 @@ def test_repair_diagnosis_waits_for_parallel_ledger_writer_with_queue_tolerance(
     assert "for _ in $(seq 1 60)" in diagnosis
     assert "sleep 5" in diagnosis
     assert "stored != expected" in diagnosis
+
+
+def test_failure_responder_runs_after_first_successful_repair_branch_qa():
+    responder = WORKFLOWS / "causal-engine-failure-responder.yml"
+    text = responder.read_text(encoding="utf-8")
+    on_condition = text.split("    if: >-\n", 1)[1].split("    runs-on:", 1)[0]
+    assert "github.event.workflow_run.conclusion == 'success'" in on_condition
+    assert "github.event.workflow_run.run_attempt > 1" in on_condition
+    assert "startsWith(github.event.workflow_run.head_branch, 'repair/claude-')" in on_condition
+    assert "reconcile_repair_pull_request" in (ROOT / ".github" / "ci" / "failure_debugger.py").read_text(encoding="utf-8")
