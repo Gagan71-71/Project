@@ -68,3 +68,24 @@ The CI-validated code/test revision is `493917d3f11b75edabbf5dc265caf850f78e11f3
 ## 6. Activation rule
 
 Keep `ENABLE_CLAUDE_REPAIR` unset/false and the workflow manual until every live acceptance gate above passes. Do not enable automatic dispatch merely because contract CI is green. Once live acceptance is complete, automatic failure-response dispatch can be enabled while merge and deployment remain human-approved.
+
+
+## 7. Post-publication QA and rollback behavior
+
+The failure responder now reconciles a repair draft PR when its follow-up QA workflow completes:
+
+- A successful QA run adds `repair-validation-passed` and records that the PR remains a draft for human review.
+- A first failure classified as transient infrastructure adds `repair-validation-pending-retry` and allows only the existing single failed-job retry.
+- A terminal failure (including a failed retry) adds `repair-validation-failed`, closes the draft PR, and attempts to delete the exact managed `repair/claude-<sha>-run-<id>` branch.
+- Branch deletion is attempted only after GitHub confirms the PR is closed. If closure cannot be confirmed, the branch is retained.
+- A repair branch is never eligible for another repair dispatch. There is no repair-of-repair loop.
+
+Contract tests exercise the pass, transient-retry, terminal-failure cleanup and close-failure fail-closed paths.
+
+Latest contract CI for the repair outcome controller: [49359595675](https://github.com/Gagan71-71/Project/actions/runs/49359595675), 166 tests passed on each of Python 3.11, 3.12 and 3.13. Workflow lint for the current repair workflow structure: [49359291259](https://github.com/Gagan71-71/Project/actions/runs/49359291259), passed.
+
+## 8. Mac gateway installer
+
+A consolidated Mac installer is prepared at `Install_Mac_Ollama_Gateway.command`. It fetches the approved hotfix branch, installs the gateway as a loopback-only LaunchAgent, checks both required model digests (accepting the optional `sha256:` prefix), configures Tailscale Serve only after explicit confirmation, verifies tailnet HTTPS health, tests unauthenticated rejection and runs a synthetic authenticated triage/RCA request. It copies the gateway token to the clipboard without printing or placing it in the report.
+
+The installer itself passed Bash syntax validation. It has **not** been run on the Mac; therefore no gateway, LaunchAgent, Serve configuration, GitHub secret or ACL change is claimed as complete.
