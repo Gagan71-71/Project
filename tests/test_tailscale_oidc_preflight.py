@@ -17,7 +17,7 @@ _spec.loader.exec_module(pf)
 
 CID = "kExampleClientID123"
 AUD = "api.tailscale.com/" + CID
-SUB = "repo:Gagan71-71/Project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12"
+SUB = "repo:Gagan71-71/Project:ref:refs/heads/main"
 NOW = 1_800_000_000
 
 
@@ -78,11 +78,11 @@ def test_query_in_client_id_rejected():
 
 
 @pytest.mark.parametrize("sub, hint", [
-    ("repo:Gagan71-71/Project:ref:refs/heads/main", ""),
+    ("repo:Gagan71-71/Project:ref:refs/heads/develop", ""),
     ("repo:Gagan71-71/Project:environment:prod", "environment"),
     ("repo:Gagan71-71/Project:pull_request", "pull_request"),
     ("repo_owner_id:1:repo:Gagan71-71/Project", "customised"),
-    ("repo:gagan71-71/project:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12", ""),
+    ("repo:gagan71-71/project:ref:refs/heads/main", ""),
 ])
 def test_subject_mismatch_reported_with_cause(sub, hint):
     checks = pf.check_claims(_claims(sub=sub), expected_issuer=pf.GITHUB_ISSUER,
@@ -142,12 +142,12 @@ def test_main_fails_closed_on_subject_mismatch(monkeypatch, capsys):
     for k, v in _env().items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    bad = _jwt(_claims(sub="repo:Gagan71-71/Project:ref:refs/heads/main"))
+    bad = _jwt(_claims(sub="repo:Gagan71-71/Project:ref:refs/heads/develop"))
     assert pf.main(["x"], fetch=lambda a: bad, now=NOW) == 1
     assert "subject_matches_trust_credential" in capsys.readouterr().out
 
 
-IMMUTABLE_SUB = "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12"
+IMMUTABLE_SUB = "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main"
 
 
 def test_immutable_subject_vs_name_based_credential_explained():
@@ -165,9 +165,9 @@ def test_immutable_subject_exact_match_passes():
 
 
 @pytest.mark.parametrize("sub", [
-    "repo:Gagan71-71@999/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12",
-    "repo:Gagan71-71@353003840/Project@1:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12",
-    "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main",
+    "repo:Gagan71-71@999/Project@1475972552:ref:refs/heads/main",
+    "repo:Gagan71-71@353003840/Project@1:ref:refs/heads/main",
+    "repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/develop",
 ])
 def test_immutable_subject_wrong_ids_or_branch_rejected(sub):
     checks = pf.check_claims(_claims(sub=sub), expected_issuer=pf.GITHUB_ISSUER,
@@ -188,8 +188,8 @@ def test_workflows_pin_the_exact_immutable_subject():
 def test_other_branch_of_same_repo_gets_explicit_trusted_ref_diagnosis():
     # Runs 49004246771 / 49037832626: a stacked branch re-pointed the expected
     # subject at itself, so the pre-flight passed while Tailscale returned 403.
-    other = IMMUTABLE_SUB.replace("fix/formidable-real-corpus-release-gates-2026-12-12",
-                                  "fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12")
+    other = IMMUTABLE_SUB.replace("refs/heads/main",
+                                  "refs/heads/fix/some-feature-branch")
     checks = pf.check_claims(_claims(sub=other), expected_issuer=pf.GITHUB_ISSUER,
                              expected_subject=IMMUTABLE_SUB, audience=AUD, now=NOW)
     c = next(c for c in checks if c.id == "subject_matches_trust_credential")

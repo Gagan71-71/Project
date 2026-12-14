@@ -32,9 +32,7 @@ on:
   # 5-topic end-to-end check; the full study runs via manual dispatch.
   push:
     branches:
-      - fix/tailscale-egress-proxy-benchmark-2026-12-11
-      - fix/formidable-real-corpus-release-gates-2026-12-12
-      - fix/global-semantic-scholar-rate-limit-and-ranking-harness-2026-12-12
+      - main
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
@@ -85,7 +83,7 @@ env:
   # This value mirrors the credential configured in Tailscale (the authority).
   # Never edit it to the current branch: that makes the pre-flight self-confirming
   # while Tailscale still returns 403 (runs 49004246771, 49037832626).
-  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
+  TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
 
 jobs:
   plan:

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - fix/formidable-real-corpus-release-gates-2026-12-12
+      - main
     paths:
       - .github/workflows/tailscale-infrastructure-smoke.yml
       - scripts/ci/verify_tailscale_egress.sh
@@ -35,12 +35,12 @@ jobs:
       # GitHub sub claim comes from the triggering ref (github.ref), not from
       # the checkout ref below, so a workflow_dispatch from another branch
       # produces a different sub and is rejected by Tailscale (and here).
-      TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12
+      TAILSCALE_TRUST_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
     steps:
       - name: Check out repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: fix/formidable-real-corpus-release-gates-2026-12-12
+          ref: main
           persist-credentials: false
 
       # Diagnoses Tailscale's opaque 403 before it happens: requests the same
