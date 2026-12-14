@@ -8,6 +8,8 @@ on:
   push:
     paths:
       - "autonomous_control/**"
+      - "!autonomous_control/EXECUTION_STATE.json"
+      - "!autonomous_control/TASK_QUEUE.json"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
       - ".github/workflows/causal-engine-repair-agent.yml"
@@ -17,6 +19,8 @@ on:
   pull_request:
     paths:
       - "autonomous_control/**"
+      - "!autonomous_control/EXECUTION_STATE.json"
+      - "!autonomous_control/TASK_QUEUE.json"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
       - ".github/workflows/causal-engine-repair-agent.yml"
