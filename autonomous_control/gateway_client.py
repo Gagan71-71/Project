@@ -147,6 +147,7 @@ def call_gateway(event: dict, evidence: list[dict], url: str, token: str, timeou
     result["worker_metadata"] = {
         "elapsed_ms": int((time.monotonic() - started) * 1000),
         "evidence_count": len(evidence),
+        "evidence_ids": [item["evidence_id"] for item in evidence],
         "evidence_sha256": hashlib.sha256(
             json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest(),
