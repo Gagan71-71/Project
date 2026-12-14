@@ -164,7 +164,7 @@
       "id": "M1-07",
       "milestone": "M1.3",
       "title": "Connect Ollama evidence triage, independent Claude review and bounded repair publication",
-      "status": "implemented_in_source_contract_ci_green_live_runtime_pending",
+      "status": "source_complete_contract_ci_green_post_qa_rollback_added_live_runtime_pending",
       "priority": "critical",
       "acceptance": [
         "Exact immutable event record exists on autonomous-ledger before diagnosis or repair",
@@ -179,7 +179,10 @@
         "Maximum two attempts per failure fingerprint, one attempt per commit, daily cap three and one concurrent repair per branch",
         "Publication gate binds event, source SHA, patch SHA and all verification results",
         "Failed verification publishes no branch; failed PR creation cleans up only an orphaned repair branch",
-        "Draft PR and QA dispatch only; never merge or deploy"
+        "Draft PR and QA dispatch only; never merge or deploy",
+        "Follow-up QA success labels draft PR passed but keeps it draft for human approval",
+        "Transient follow-up QA failure permits only one retry; terminal failure closes PR then deletes exact repair branch",
+        "If PR close cannot be confirmed, retain branch; no repair-of-repair dispatch"
       ]
     },
     {
@@ -199,7 +202,9 @@
         "Validate Claude Pro OAuth with the pinned action without API-key billing",
         "Run a controlled synthetic defect through reproduction, patch, independent review, tests and draft PR",
         "Run failed-verification and publication-failure rollback simulations",
-        "Keep merge and deployment human-approved"
+        "Keep merge and deployment human-approved",
+        "Mac installer performs authenticated HTTPS smoke test and rejects unauthenticated requests",
+        "Ollama model digests accept optional sha256 prefix"
       ]
     },
     {
@@ -230,6 +235,8 @@
     "Mac preflight confirms Tailscale online and Ollama loopback-only; Tailscale Serve is not configured and the previous preflight model-digest query failed due shell quoting.",
     "No Mac network settings, GitHub secrets, Tailscale ACLs, merges or deployments have been changed.",
     "Automatic ledger workflow trigger, per-run/attempt concurrency and branch-conflict retries were added after CI run 49356421265. Latest contract CI run 49357909055 is pending for commit f4fb809f3dc1d83f09d98c006326c094d9536932.",
-    "Repair diagnosis now waits for and verifies the exact immutable autonomous-ledger event before joining Tailscale or calling Ollama."
+    "Repair diagnosis now waits for and verifies the exact immutable autonomous-ledger event before joining Tailscale or calling Ollama.",
+    "Repair PR outcome reconciliation added: QA pass labels draft PR for human review; transient infrastructure failure allows one retry; terminal failure closes PR and deletes branch only after close is confirmed.",
+    "Contract CI run 49359595675: 166 tests passed on Python 3.11, 3.12 and 3.13. Workflow lint run 49359291259 passed. CI test code commit 177f824448de76ff0dda0f8f62f1b4bf2c3acb7b; latest branch commit after CI workflow-comment-only update e01e8812f4767e8f4cd6319b77032b3f493c6724."
   ]
 }
