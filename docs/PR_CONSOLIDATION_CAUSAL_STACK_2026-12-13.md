@@ -121,5 +121,7 @@ were changed. No workflows were added or modified.
 
 ## Recording
 
-#20, #26, #27, #28 and #30 are recorded as integrated with `git merge -s ours` (in that
-order): no valuable PR content remains unported.
+#20, #26, #28 and #30 are recorded as integrated with `git merge -s ours` (in that
+order): no valuable PR content remains unported. #27 has the same head commit as #26
+(`4868220`), so recording #26 makes #27's head an ancestor of this branch; a separate
+merge for #27 was a no-op ("Already up to date").
