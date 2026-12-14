@@ -52,8 +52,10 @@ on:
       - tests/test_ranker_model_cache_policy.py
       - tests/test_engine_model_cache_wiring.py
       - tests/test_tailscale_oidc_preflight.py
-      - tests/test_semantic_scholar_preflight.py
+      - tests/test_semantic_scholar_preflight.py tests/test_provider_preflight.py
       - scripts/ci/semantic_scholar_preflight.py
+      - scripts/ci/provider_preflight.py
+      - tests/test_provider_preflight.py
       - src/sycophancy_search/engine.py
 
 permissions:
@@ -338,6 +340,17 @@ jobs:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
         run: python scripts/ci/semantic_scholar_preflight.py
 
+      # OpenAlex key and Crossref contact e-mail are optional (both providers work
+      # keyless), but a configured key that is rejected fails the run here.
+      - name: Verify OpenAlex and Crossref access
+        timeout-minutes: 6
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: python scripts/ci/provider_preflight.py openalex crossref
+
       # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
       #         (the provider client ignores ambient proxy variables). Models
       #         load offline from the shared cache: identical revisions in
@@ -347,6 +360,9 @@ jobs:
         env:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
           OFFSET: ${{ matrix.offset }}
