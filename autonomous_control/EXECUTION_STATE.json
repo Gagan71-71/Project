@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "M1.3_repair_controller_and_post_qa_rollback_contract_ci_green_live_acceptance_pending",
+  "status": "M1.3_repair_controller_complete_contract_ci_and_workflow_lint_green_live_acceptance_pending",
   "current_milestone": "M1.3-evidence-gated-autonomous-repair",
   "next_milestone": "M0-live-Mac-gateway-Tailscale-OIDC-and-Claude-OAuth-acceptance",
   "repository": "Gagan71-71/Project",
@@ -76,7 +76,9 @@
     "Latest contract CI run 49357909055 is pending for commit f4fb809f3dc1d83f09d98c006326c094d9536932; prior 155-test run 49356421265 predates these ledger changes.",
     "A single Mac installer artifact has been prepared. It fetches the working branch, installs a loopback LaunchAgent, checks model digests, configures Tailscale Serve only after confirmation, verifies HTTPS authentication and runs a synthetic two-model inference smoke test.",
     "Post-publication QA now labels passing repair PRs for human review and closes/deletes failed repair branches after the one permitted transient retry; branch retained if close is not confirmed.",
-    "Mac installer prepared and Bash syntax validated; not executed. No Mac network, gateway, Tailscale ACL, GitHub secrets or variables changed."
+    "Mac installer prepared and Bash syntax validated; not executed. No Mac network, gateway, Tailscale ACL, GitHub secrets or variables changed.",
+    "Latest final controller CI run 49360344036: 169 tests passed on each of Python 3.11, 3.12 and 3.13; workflow lint run 49360344028 passed.",
+    "Full installed dependency environment is audited; per-source-commit attempt cap and failed publication/QA dispatch rollback are enforced."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -100,7 +102,7 @@
     "name": "hotfix/autonomous-orchestrator-2026-12-14",
     "base_branch": "main",
     "base_sha": "8ad3cc2d8689006713acd8a98204541799facf4e",
-    "latest_commit": "420dbf9a20acadadb2ce69faf3c5b2b1973a1eee",
+    "latest_commit": "0044001b847dd8e432c3cd44d24a33e23f2b159c",
     "merge_or_deploy_authorized": false
   },
   "m1_2_implementation": {
@@ -138,16 +140,16 @@
     "workflow_activation": "failure_responder_dispatches_only_when_repository_variable_enabled; repair workflow gated by diagnosis and OAuth",
     "ci": {
       "workflow": "Autonomy Control Contract CI",
-      "run_id": 49359595675,
-      "validated_code_commit": "177f824448de76ff0dda0f8f62f1b4bf2c3acb7b",
+      "run_id": 49360344036,
+      "validated_code_commit": "fcac97c11a0180af98bb15cb63504eec4f200c5f",
       "python_matrix": [
         "3.11",
         "3.12",
         "3.13"
       ],
-      "tests_per_version": 166,
+      "tests_per_version": 169,
       "result": "success",
-      "workflow_lint_run_id": 49359291259,
+      "workflow_lint_run_id": 49360344028,
       "workflow_lint_result": "success"
     },
     "runtime_status": "not_run",
@@ -173,7 +175,17 @@
       "executed_on_mac": false,
       "gateway_live": false,
       "tailscale_serve_configured": false,
-      "authenticated_https_smoke_test": "pending"
+      "authenticated_https_smoke_test": "pending",
+      "report_includes_required_github_secrets_and_tailnet_acl": "yes",
+      "token_exposure": "token is clipboard-only; stored mode 600; excluded from report"
+    },
+    "rollback": {
+      "pre_publish_test_failure": "no publish job; no PR branch",
+      "publish_or_qa_dispatch_failure": "close any unverified PR, then delete exact branch; retain if closure not confirmed or human merged",
+      "post_qa_transient_failure": "one failed-job retry",
+      "post_qa_terminal_failure": "close PR and delete exact branch after closure confirmed",
+      "post_qa_success": "label repair-validation-passed; keep draft for human review",
+      "repair_of_repair": "blocked"
     }
   }
 }
