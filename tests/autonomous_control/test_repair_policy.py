@@ -217,3 +217,15 @@ def test_publication_gate_binds_exact_patch_digest():
     )
     assert result["publish_allowed"] is True
     assert result["patch_sha256"] == PATCH
+
+
+def test_publication_gate_preserves_event_and_source_identity():
+    result = authorize_publication(
+        candidate(), {"approved": True, "event_id": EVENT["event_id"],
+        "source_sha": SHA, "patch_sha256": PATCH}, verification(),
+        expected_event_id=EVENT["event_id"], expected_source_sha=SHA,
+        expected_patch_sha256=PATCH, attempts_for_fingerprint=0,
+        active_repairs_for_branch=0,
+    )
+    assert result["event_id"] == EVENT["event_id"]
+    assert result["source_sha"] == SHA
