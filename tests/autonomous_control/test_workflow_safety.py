@@ -157,3 +157,28 @@ def test_cli_persist_requires_token(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         orchestrator_cli.main()
     assert exc.value.code == 2
+
+
+
+def test_ollama_gateway_worker_is_manual_read_only_and_requires_ledger_record():
+    worker = WORKFLOWS / "autonomous-ollama-gateway-triage.yml"
+    text = worker.read_text(encoding="utf-8")
+    on_block = text.split("\\non:\\n", 1)[1].split("\\npermissions:", 1)[0]
+    triggers = set(re.findall(r"^  ([a-z_]+):", on_block, re.M))
+    assert triggers == {"workflow_dispatch"}
+    assert "\\npermissions: {}\\n" in text
+    assert "contents: write" not in text
+    assert "pull-requests: write" not in text
+    assert "autonomous_control.orchestrator_cli" not in text
+    assert "ref=autonomous-ledger" in text
+    assert "id-token: write" in text
+    assert "OLLAMA_GATEWAY_TOKEN" in text
+    assert "repair" in text.lower()
+
+
+def test_ollama_gateway_worker_actions_are_pinned_to_full_shas():
+    worker = WORKFLOWS / "autonomous-ollama-gateway-triage.yml"
+    uses = re.findall(r"uses:\\s*([^\\s#]+)", worker.read_text(encoding="utf-8"))
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\\w.-]+/[\\w.-]+@[0-9a-f]{40}", ref), ref
