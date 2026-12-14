@@ -206,3 +206,110 @@ def test_post_requires_bearer_authentication():
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+
+def test_rca_contract_rejects_missing_or_blank_analysis_fields():
+    missing = valid_rca()
+    del missing["causal_mechanism"]
+    with pytest.raises(gateway.GatewayError, match="missing required fields"):
+        gateway.validate_rca_result(missing, {"LOG-0001"})
+
+    blank = valid_rca()
+    blank["primary_hypothesis"] = "  "
+    with pytest.raises(gateway.GatewayError, match="non-empty string"):
+        gateway.validate_rca_result(blank, {"LOG-0001"})
+
+    no_alternatives = valid_rca()
+    no_alternatives["alternative_hypotheses"] = []
+    with pytest.raises(gateway.GatewayError, match="alternative_hypotheses"):
+        gateway.validate_rca_result(no_alternatives, {"LOG-0001"})
+
+
+def test_rca_contract_requires_grounded_support_and_actionable_verification():
+    no_support = valid_rca()
+    no_support["supporting_evidence"] = []
+    with pytest.raises(gateway.GatewayError, match="supporting_evidence"):
+        gateway.validate_rca_result(no_support, {"LOG-0001"})
+
+    malformed_quote = valid_rca()
+    malformed_quote["supporting_evidence"] = [{"evidence_id": "LOG-0001", "quote": ""}]
+    with pytest.raises(gateway.GatewayError, match="non-empty quote"):
+        gateway.validate_rca_result(malformed_quote, {"LOG-0001"})
+
+    no_plan = valid_rca()
+    no_plan["verification_plan"] = []
+    with pytest.raises(gateway.GatewayError, match="verification_plan"):
+        gateway.validate_rca_result(no_plan, {"LOG-0001"})
+
+
+def test_run_triage_retries_one_invalid_rca_response_and_keeps_model_digest(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+    calls = {"rca": 0}
+
+    def fake_chat(model, prompt, evidence):
+        if model == gateway.TRIAGE_MODEL:
+            return valid_triage(), {"elapsed_ms": 10, "content_chars": 200}
+        calls["rca"] += 1
+        if calls["rca"] == 1:
+            return {"primary_hypothesis": "incomplete"}, {"elapsed_ms": 11}
+        assert "failed contract validation" in prompt
+        return valid_rca(), {"elapsed_ms": 12, "content_chars": 250}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    assert calls["rca"] == 2
+    assert result["models"]["rca"]["model_digest"] == "sha256-rca"
+    assert result["models"]["rca"]["metadata"]["schema_retry_count"] == 1
+
+
+def test_run_triage_reports_rca_failure_with_digest_after_retry(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+
+    def fake_chat(model, prompt, evidence):
+        if model == gateway.TRIAGE_MODEL:
+            return valid_triage(), {"elapsed_ms": 10}
+        return {"primary_hypothesis": "still incomplete"}, {"elapsed_ms": 11}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "partial"
+    assert result["models"]["rca"]["status"] == "invalid_response"
+    assert result["models"]["rca"]["model_digest"] == "sha256-rca"
+    assert "missing required fields" in result["models"]["rca"]["error"]
+
+
+def test_ollama_chat_uses_json_schema_for_rca_and_larger_output_budget(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1):
+            return json.dumps({
+                "message": {"content": json.dumps(valid_rca())},
+                "done": True,
+                "done_reason": "stop",
+                "eval_count": 100,
+            }).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["payload"] = json.loads(request.data.decode("utf-8"))
+            return FakeResponse()
+
+    monkeypatch.setattr(gateway, "build_opener", lambda *args: FakeOpener())
+    parsed, metadata = gateway.ollama_chat(
+        gateway.RCA_MODEL, "Return the required RCA JSON.", valid_evidence()
+    )
+    assert parsed == valid_rca()
+    assert captured["payload"]["format"] == gateway.RCA_JSON_SCHEMA
+    assert captured["payload"]["options"]["num_predict"] == 1400
+    assert metadata["done"] is True
