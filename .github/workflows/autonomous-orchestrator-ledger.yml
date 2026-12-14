@@ -2,8 +2,8 @@ name: Autonomous Orchestrator Event Ledger
 
 # PR #92 ledger, enabled by the owner on 2026-12-13 WITH SAFEGUARDS
 # (docs/PR92_REVIEW_2026-12-13.md, "Owner decision"):
-#   * Manual runs only for now: record one named CI run per dispatch. The
-#     automatic workflow_run trigger stays off until the owner turns it on.
+#   * Automatic completion events are accepted only from Causal Engine Autonomous QA,
+#     plus manual replay by explicit run ID. The controller always runs from default branch.
 #   * Writes only to the 'autonomous-ledger' branch. GitHub cannot scope the
 #     Actions token to one branch, so the ledger client refuses every other
 #     branch in code (autonomous_control/github_ledger.py), and this file
@@ -12,6 +12,9 @@ name: Autonomous Orchestrator Event Ledger
 #     input is validated as a number before use and never interpolated into
 #     shell code.
 on:
+  workflow_run:
+    workflows: ["Causal Engine Autonomous QA"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
@@ -50,7 +53,7 @@ jobs:
       - name: Build the completion event for the requested run
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::run_id must be digits only"; exit 1; }
