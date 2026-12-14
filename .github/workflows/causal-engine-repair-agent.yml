@@ -335,16 +335,34 @@ jobs:
           PY
           python -m pytest --collect-only -q | grep '::' | sort > "$INCIDENT_DIR/tests-before.txt"
           test -s "$INCIDENT_DIR/tests-before.txt" || { echo "::error::test inventory could not be collected"; exit 1; }
+          python3 - "$INCIDENT_DIR/failing-tests.json" "$INCIDENT_DIR/tests-before.txt" <<'PY'
+          import json, pathlib, sys
+          expected = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          collected = set(pathlib.Path(sys.argv[2]).read_text().splitlines())
+          missing = [item for item in expected if item not in collected]
+          if missing:
+              raise SystemExit("Exact failed test IDs are not present in the checked-out source: " + repr(missing))
+          PY
           python3 - "$INCIDENT_DIR/failing-tests.json" "$INCIDENT_DIR/before.xml" "$INCIDENT_DIR/before.txt" "$GITHUB_OUTPUT" <<'PY'
-          import json, pathlib, subprocess, sys
+          import json, pathlib, subprocess, sys, xml.etree.ElementTree as ET
           tests = json.loads(pathlib.Path(sys.argv[1]).read_text())
           command = [sys.executable, "-m", "pytest", "-q", "-rfE",
                      "--junitxml=" + sys.argv[2], *tests]
           result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           pathlib.Path(sys.argv[3]).write_text(result.stdout, encoding="utf-8")
-          with open(sys.argv[4], "a", encoding="utf-8") as output:
-              output.write("exit=" + str(result.returncode) + "\n")
           print(result.stdout[-12000:])
+          if result.returncode != 1:
+              raise SystemExit(
+                  f"Expected the exact original failing tests to reproduce with pytest exit 1; got {result.returncode}."
+              )
+          root = ET.parse(sys.argv[2]).getroot()
+          cases = list(root.iter("testcase"))
+          failures = sum(case.find("failure") is not None or case.find("error") is not None
+                         for case in cases)
+          if not cases or failures < 1:
+              raise SystemExit("Pytest exit 1 was not backed by a JUnit testcase failure/error.")
+          with open(sys.argv[4], "a", encoding="utf-8") as output:
+              output.write("exit=1\n")
           PY
       - name: Stop when the failure does not reproduce
         if: steps.before.outputs.exit == '0'
