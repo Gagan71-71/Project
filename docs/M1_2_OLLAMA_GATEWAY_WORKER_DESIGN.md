@@ -90,3 +90,47 @@ No repository secret, Tailscale policy, branch protection, GitHub variable or Ma
 ## 8. Deferred work
 
 The M1.2 gateway is not the full autonomous loop. Research synthesis, research acceptance, isolated coding, focused tests, full regression, bounded repair attempts, release candidate packaging and human release acceptance remain separate gated stages. The existing `autonomous_cycle` runner is reused only after the worker protocol and trust boundaries are accepted.
+
+## 7. RCA structured-output correction — 2026-12-14
+
+The first live authenticated HTTPS diagnostic established that the gateway, tailnet HTTPS,
+bearer authentication, local Ollama listener and triage model were healthy. The RCA model
+was the only failing component: its output omitted one or more required RCA fields. The
+gateway correctly returned `partial` and kept `repair_authorized=false`.
+
+The gateway correction on the working hotfix branch:
+
+- Uses Ollama structured JSON Schema output for `engineering-rca:v1`, with all eight
+  required RCA fields, strict field types, enumerated confidence/status values and no
+  additional keys.
+- Expands the generation budget to 1,400 tokens to reduce truncation of the causal
+  explanation and ordered verification plan.
+- Requires substantive primary hypothesis and causal mechanism, at least one alternative,
+  at least one evidence-linked supporting quote, and a non-empty verification plan.
+- Allows an empty contradictory-evidence list when the supplied evidence contains no
+  contradiction; it does not invent contradictory evidence.
+- Retries one malformed or contract-invalid RCA response using the same immutable evidence
+  and a stricter correction prompt. No unbounded retry loop is allowed.
+- Records the installed model digest even when inference returns an HTTP error, unavailable
+  state or invalid response.
+- Keeps the triage model and RCA model allowlisted; model output cannot authorize repair.
+
+The cloud worker remains read-only and the gateway workflow remains manual-dispatch only
+until the updated code has been deployed to the Mac LaunchAgent and a live synthetic
+two-model HTTPS inference returns `status=ok` with both model digests present. The
+authenticated Mac diagnostic is not a substitute for the GitHub-hosted OIDC worker test.
+
+### Required acceptance after code CI
+
+1. Deploy the committed gateway source to the Mac LaunchAgent and restart only that
+   gateway service; preserve loopback binding and existing Tailscale Serve configuration.
+2. Confirm local and tailnet `/health` both return HTTP 200 and unauthenticated POST
+   returns HTTP 401.
+3. Run authenticated synthetic inference and require triage and RCA statuses `ok`,
+   both model digests present, matching event ID/source SHA/evidence digest, and
+   `repair_authorized=false`.
+4. Dispatch **Autonomous Ollama Gateway Triage** for a real completed failure already
+   present on `autonomous-ledger`; verify OIDC, ACL, event identity, evidence redaction,
+   artifact and summary. A partial/unavailable response is a failed gate.
+5. Keep automatic repair disabled until the separate Claude OAuth and end-to-end repair
+   acceptance gates are complete. Do not merge or deploy the application.
