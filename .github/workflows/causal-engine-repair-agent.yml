@@ -120,7 +120,7 @@ jobs:
           import base64, json, sys
           expected = json.load(open(sys.argv[1], encoding="utf-8"))
           response = json.load(open(sys.argv[2], encoding="utf-8"))
-          encoded = response.get("content", "").replace("\\n", "")
+          encoded = response.get("content", "").replace("\n", "")
           stored = json.loads(base64.b64decode(encoded).decode("utf-8"))
           if stored != expected:
               raise SystemExit("Immutable ledger record does not match the exact failed event.")
