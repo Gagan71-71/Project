@@ -216,11 +216,11 @@ def failure_fingerprint(result: Classification, logs: dict[str, str]) -> str:
         )]
         for line in selected[:12]:
             value = sanitize(line, limit=1200).lower()
-            value = re.sub(r"\\d{4}-\\d{2}-\\d{2}[t ][^ ]+", "<timestamp>", value)
-            value = re.sub(r"(?<=:)\\d+(?=[: ])", "#", value)
-            value = re.sub(r"\\b[0-9a-f]{12,64}\\b", "<hash>", value)
+            value = re.sub(r"\d{4}-\d{2}-\d{2}[t ][^ ]+", "<timestamp>", value)
+            value = re.sub(r"(?<=:)\d+(?=[: ])", "#", value)
+            value = re.sub(r"\b[0-9a-f]{12,64}\b", "<hash>", value)
             signatures.append(value)
-    material = "\\n".join([
+    material = "\n".join([
         result.category,
         *sorted(result.failing_tests),
         *signatures,
