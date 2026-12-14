@@ -106,6 +106,7 @@ def validate_gateway_url(value: str) -> str:
 
 
 def call_gateway(event: dict, evidence: list[dict], url: str, token: str, timeout: int = 180) -> dict:
+    url = validate_gateway_url(url)
     if len(token) < 32:
         raise ValueError("OLLAMA_GATEWAY_TOKEN must contain at least 32 characters")
     payload = {
