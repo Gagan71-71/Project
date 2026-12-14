@@ -52,6 +52,10 @@ on:
       - tests/test_ranker_model_cache_policy.py
       - tests/test_engine_model_cache_wiring.py
       - tests/test_tailscale_oidc_preflight.py
+      - tests/test_semantic_scholar_preflight.py tests/test_provider_preflight.py
+      - scripts/ci/semantic_scholar_preflight.py
+      - scripts/ci/provider_preflight.py
+      - tests/test_provider_preflight.py
       - src/sycophancy_search/engine.py
 
 permissions:
@@ -270,7 +274,7 @@ jobs:
 
       - name: Run benchmark unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py tests/test_semantic_scholar_preflight.py
 
       - name: Restore Hugging Face model cache (exact)
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -328,22 +332,24 @@ jobs:
       # Validate the key through the same restricted proxy before retrieval.
       # Capture only the HTTP status; never print the key, response body or proxy URL.
       - name: Verify authenticated Semantic Scholar API access
-        timeout-minutes: 1
+        # Bounded retries honouring Retry-After: a single transient 429 used to
+        # abort the run (49043870172 attempt 3). 401/403 still fail at once.
+        timeout-minutes: 6
         env:
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
-        run: |
-          set -euo pipefail
-          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            --proxy "$SYCO_PUBLIC_EGRESS_PROXY" \
-            --output /dev/null --write-out '%{http_code}' \
-            --header "x-api-key: $SEMANTIC_SCHOLAR_API_KEY" \
-            'https://api.semanticscholar.org/graph/v1/paper/search?query=machine%20learning&limit=1')"
-          if [[ "$status" != "200" ]]; then
-            echo "::error::Authenticated Semantic Scholar preflight returned HTTP ${status}; verify the key, provider availability and restricted proxy. Retrieval was not started."
-            exit 1
-          fi
-          echo "Authenticated Semantic Scholar API preflight passed."
+        run: python scripts/ci/semantic_scholar_preflight.py
+
+      # OpenAlex key and Crossref contact e-mail are optional (both providers work
+      # keyless), but a configured key that is rejected fails the run here.
+      - name: Verify OpenAlex and Crossref access
+        timeout-minutes: 6
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
+          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+        run: python scripts/ci/provider_preflight.py openalex crossref
 
       # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
       #         (the provider client ignores ambient proxy variables). Models
@@ -354,6 +360,9 @@ jobs:
         env:
           SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
           OFFSET: ${{ matrix.offset }}
