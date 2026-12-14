@@ -330,3 +330,17 @@ def test_repair_gate_enforces_one_attempt_per_source_commit_independently():
     assert "One repair attempt per source commit has already been used." in text
     assert "source_sha = sys.argv[4]" in text
     assert 'source_sha in (item.get("display_title") or "")' in text
+
+
+def test_publish_failure_cleanup_closes_existing_unverified_pr_before_branch_delete():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    cleanup = text.split("  cleanup:", 1)[1].split("  report:", 1)[0]
+    assert "pull-requests: write" in cleanup
+    assert "gh pr close" in cleanup
+    assert "confirmed=$(gh api" in cleanup
+    assert '[[ "$confirmed" == "closed" ]]' in cleanup
+    assert "Automated verification or QA dispatch did not complete successfully" in cleanup
+    assert cleanup.index("gh pr close") < cleanup.index("git/refs/heads/$BRANCH")
+    assert "multiple PRs reference the repair branch; refusing cleanup." in cleanup
+    assert "repair PR was merged by a human; branch is retained." in cleanup
