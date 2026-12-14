@@ -359,21 +359,28 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
             continue
         model_digest = tags.get(model) or None
         try:
-            raw, metadata = ollama_chat(model, prompt, evidence)
-            try:
-                validated = validator(raw, ids)
-            except GatewayError:
-                if role != "rca":
-                    raise
-                retry_prompt = (
-                    prompt + " Your previous response failed contract validation. Regenerate "
-                    "the entire JSON object from scratch. Do not omit required fields. Use [] "
-                    "for no contradictory evidence, include at least one alternative hypothesis, "
-                    "and cite the supplied evidence exactly."
-                )
-                raw, metadata = ollama_chat(model, retry_prompt, evidence)
-                metadata["schema_retry_count"] = 1
-                validated = validator(raw, ids)
+            retry_prompt = (
+                prompt + " Your previous response failed contract validation. Regenerate "
+                "the entire JSON object from scratch. Do not omit required fields. Use [] "
+                "for no contradictory evidence, include at least one alternative hypothesis, "
+                "and cite the supplied evidence exactly."
+            )
+            last_error = None
+            for attempt in range(2 if role == "rca" else 1):
+                try:
+                    active_prompt = retry_prompt if attempt else prompt
+                    raw, metadata = ollama_chat(model, active_prompt, evidence)
+                    validated = validator(raw, ids)
+                    if attempt:
+                        metadata["schema_retry_count"] = attempt
+                    last_error = None
+                    break
+                except GatewayError as exc:
+                    last_error = exc
+                    if role != "rca" or attempt:
+                        raise
+            if last_error is not None:
+                raise last_error
             output["models"][role] = {
                 "status": "ok", "model": model, "model_digest": model_digest,
                 "metadata": metadata, "result": validated,
