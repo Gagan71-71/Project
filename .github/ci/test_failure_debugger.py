@@ -258,3 +258,22 @@ def test_real_connection_reset_is_still_transient():
     log = "E       ConnectionResetError: [Errno 104] Connection reset by peer\n"
     r = fd.classify([job()], {"Full regression": log})
     assert r.category == "infrastructure_transient"
+
+
+def test_failure_fingerprint_is_stable_across_timestamps_and_line_numbers():
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    first = fd.failure_fingerprint(result, {
+        "Focused tests": "2026-12-14T10:00:00Z FAILED tests/test_x.py::test_x\nsrc/a.py:42: AssertionError"
+    })
+    second = fd.failure_fingerprint(result, {
+        "Focused tests": "2026-12-15T11:30:00Z FAILED tests/test_x.py::test_x\nsrc/a.py:99: AssertionError"
+    })
+    assert first == second
+    assert len(first) == 64
+
+
+def test_failure_fingerprint_changes_for_distinct_root_error():
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    one = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nAssertionError"})
+    two = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nModuleNotFoundError"})
+    assert one != two
