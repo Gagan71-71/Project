@@ -219,3 +219,12 @@ def test_repair_workflow_diagnosis_and_agent_actions_are_sha_pinned():
     assert uses
     for ref in uses:
         assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+
+
+def test_repair_workflow_serializes_by_branch_and_requires_failure_fingerprint():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "failure_fingerprint:" in text
+    assert "FAILURE_FINGERPRINT" in text
+    assert "group: causal-repair-${{ inputs.head_branch }}" in text
+    assert "^[0-9a-f]{64}$" in text
