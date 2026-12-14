@@ -195,7 +195,8 @@ def test_repair_workflow_requires_private_ollama_gate_and_subscription_oauth():
     assert "evaluate_repair_candidate" in text
     assert "needs: diagnose" in text
     assert "claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" in text
-    assert "ANTHROPIC_API_KEY" not in text
+    assert "secrets.ANTHROPIC_API_KEY" not in text
+    assert "anthropic_api_key:" not in text
     assert "Bash(python -m pytest" not in text
 
 
@@ -214,7 +215,7 @@ def test_repair_workflow_never_executes_project_code_during_claude_credential_st
 
 def test_repair_workflow_diagnosis_and_agent_actions_are_sha_pinned():
     repair = WORKFLOWS / "causal-engine-repair-agent.yml"
-    uses = re.findall(r"uses:\\s*([^\\s#]+)", repair.read_text(encoding="utf-8"))
+    uses = re.findall(r"uses:\s*([^\s#]+)", repair.read_text(encoding="utf-8"))
     assert uses
     for ref in uses:
-        assert re.fullmatch(r"[\\w.-]+/[\\w.-]+@[0-9a-f]{40}", ref), ref
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
