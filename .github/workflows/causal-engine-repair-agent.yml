@@ -322,7 +322,7 @@ jobs:
           digest = hashlib.sha256(patch).hexdigest()
           json.dump({"patch_sha256": digest}, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
           with open(sys.argv[3], "a", encoding="utf-8") as output:
-              output.write("patch_sha=" + digest + "\\n")
+              output.write("patch_sha=" + digest + "\n")
               output.write("changed_sha=" + hashlib.sha256(
                   pathlib.Path(sys.argv[1]).parent.joinpath("changed-files.txt").read_bytes()
               ).hexdigest() + "\\n")
@@ -342,20 +342,50 @@ jobs:
             Review the exact patch and evidence files listed there. Do not edit source.
             Write only the required JSON to ${{ env.INCIDENT_DIR }}/judge.json.
       - name: Validate independent review against trusted policy
+        id: review_gate
         env:
           INCIDENT_DIR: ${{ env.INCIDENT_DIR }}
+          EXPECTED_DIAGNOSIS_SHA: ${{ steps.trusted.outputs.diagnosis_sha }}
+          EXPECTED_CANDIDATE_SHA: ${{ steps.trusted.outputs.candidate_sha }}
+          EXPECTED_REVIEW_INSTRUCTIONS_SHA: ${{ steps.trusted.outputs.review_instructions_sha }}
+          EXPECTED_POLICY_SHA: ${{ steps.trusted.outputs.policy_sha }}
+          EXPECTED_CONTRACT_SHA: ${{ steps.trusted.outputs.contract_sha }}
+          EXPECTED_PATCH_SHA: ${{ steps.guard.outputs.patch_sha }}
+          EXPECTED_CHANGED_SHA: ${{ steps.guard.outputs.changed_sha }}
         run: |
           set -euo pipefail
           PYTHONPATH="$INCIDENT_DIR/trusted" python3 - "$INCIDENT_DIR" <<'PY'
-          import hashlib, json, pathlib, sys
-          from autonomous_control.repair_policy import validate_independent_review
+          import hashlib, json, pathlib, subprocess, sys
           root = pathlib.Path(sys.argv[1])
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          expected_files = {
+              "diagnosis/ollama-diagnosis.json": "EXPECTED_DIAGNOSIS_SHA",
+              "diagnosis/repair-candidate.json": "EXPECTED_CANDIDATE_SHA",
+              "review-instructions.md": "EXPECTED_REVIEW_INSTRUCTIONS_SHA",
+              "trusted/autonomous_control/repair_policy.py": "EXPECTED_POLICY_SHA",
+              "trusted/autonomous_control/event_contract.py": "EXPECTED_CONTRACT_SHA",
+              "repair.patch": "EXPECTED_PATCH_SHA",
+              "changed-files.txt": "EXPECTED_CHANGED_SHA",
+          }
+          for relative, variable in expected_files.items():
+              if digest(root / relative) != __import__("os").environ[variable]:
+                  raise SystemExit("Credentialed reviewer modified a pinned evidence or policy file.")
+          actual_changed = subprocess.check_output(
+              ["git", "diff", "--cached", "--name-only"], text=True
+          ).splitlines()
+          changed = (root / "changed-files.txt").read_text().splitlines()
+          if changed != actual_changed:
+              raise SystemExit("Changed-file manifest no longer matches the staged patch.")
+          sys.path.insert(0, str(root / "trusted"))
+          from autonomous_control.repair_policy import validate_independent_review
           diagnosis = json.loads((root / "diagnosis/ollama-diagnosis.json").read_text())
           candidate = json.loads((root / "diagnosis/repair-candidate.json").read_text())
           review = json.loads((root / "judge.json").read_text())
           metadata = json.loads((root / "patch-metadata.json").read_text())
-          changed = (root / "changed-files.txt").read_text().splitlines()
           evidence_ids = set(diagnosis.get("worker_metadata", {}).get("evidence_ids", []))
+          if metadata.get("patch_sha256") != __import__("os").environ["EXPECTED_PATCH_SHA"]:
+              raise SystemExit("Patch metadata digest mismatch.")
           checked = validate_independent_review(
               review,
               event_id=diagnosis["event_id"],
@@ -367,6 +397,9 @@ jobs:
           if candidate.get("eligible") is not True or checked.get("approved") is not True:
               raise SystemExit("Independent Claude review or candidate policy rejected this patch.")
           (root / "review-result.json").write_text(json.dumps(checked, indent=2) + "\n")
+          review_sha = digest(root / "review-result.json")
+          with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("review_sha=" + review_sha + "\n")
           print(json.dumps({"approved": checked["approved"], "patch_sha256": metadata["patch_sha256"]}))
           PY
       - name: Focused tests (previously failing + changed tests)
@@ -395,12 +428,41 @@ jobs:
         env:
           INCIDENT_DIR: ${{ env.INCIDENT_DIR }}
           PRIOR_ATTEMPTS: ${{ needs.gate.outputs.prior_attempts }}
+          EXPECTED_DIAGNOSIS_SHA: ${{ steps.trusted.outputs.diagnosis_sha }}
+          EXPECTED_CANDIDATE_SHA: ${{ steps.trusted.outputs.candidate_sha }}
+          EXPECTED_REVIEW_INSTRUCTIONS_SHA: ${{ steps.trusted.outputs.review_instructions_sha }}
+          EXPECTED_POLICY_SHA: ${{ steps.trusted.outputs.policy_sha }}
+          EXPECTED_CONTRACT_SHA: ${{ steps.trusted.outputs.contract_sha }}
+          EXPECTED_PATCH_SHA: ${{ steps.guard.outputs.patch_sha }}
+          EXPECTED_CHANGED_SHA: ${{ steps.guard.outputs.changed_sha }}
+          EXPECTED_REVIEW_SHA: ${{ steps.review_gate.outputs.review_sha }}
         run: |
           set -euo pipefail
           PYTHONPATH="$INCIDENT_DIR/trusted" python3 - "$INCIDENT_DIR" "$PRIOR_ATTEMPTS" <<'PY'
-          import hashlib, json, pathlib, sys
-          from autonomous_control.repair_policy import authorize_publication
+          import hashlib, json, os, pathlib, subprocess, sys
           root = pathlib.Path(sys.argv[1])
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          expected_files = {
+              "diagnosis/ollama-diagnosis.json": "EXPECTED_DIAGNOSIS_SHA",
+              "diagnosis/repair-candidate.json": "EXPECTED_CANDIDATE_SHA",
+              "review-instructions.md": "EXPECTED_REVIEW_INSTRUCTIONS_SHA",
+              "trusted/autonomous_control/repair_policy.py": "EXPECTED_POLICY_SHA",
+              "trusted/autonomous_control/event_contract.py": "EXPECTED_CONTRACT_SHA",
+              "repair.patch": "EXPECTED_PATCH_SHA",
+              "changed-files.txt": "EXPECTED_CHANGED_SHA",
+              "review-result.json": "EXPECTED_REVIEW_SHA",
+          }
+          for relative, variable in expected_files.items():
+              if digest(root / relative) != os.environ[variable]:
+                  raise SystemExit("Verification stage modified a pinned repair input or result.")
+          actual_changed = subprocess.check_output(
+              ["git", "diff", "--cached", "--name-only"], text=True
+          ).splitlines()
+          if (root / "changed-files.txt").read_text().splitlines() != actual_changed:
+              raise SystemExit("Changed-file manifest does not match the staged patch.")
+          sys.path.insert(0, str(root / "trusted"))
+          from autonomous_control.repair_policy import authorize_publication
           diagnosis = json.loads((root / "diagnosis/ollama-diagnosis.json").read_text())
           candidate = json.loads((root / "diagnosis/repair-candidate.json").read_text())
           review = json.loads((root / "review-result.json").read_text())
