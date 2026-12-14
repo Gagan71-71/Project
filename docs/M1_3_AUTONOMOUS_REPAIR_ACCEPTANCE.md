@@ -42,14 +42,14 @@
 
 ## 4. Contract validation completed
 
-- Contract CI run: [49356214807](https://github.com/Gagan71-71/Project/actions/runs/49356214807)
+- Latest repair-controller contract CI run: [49356421265](https://github.com/Gagan71-71/Project/actions/runs/49356421265)
 - Python 3.11, 3.12 and 3.13 jobs all succeeded.
-- 153 tests passed in each Python version.
+- 155 tests passed in each Python version.
 - `compileall` passed.
 - Ruby YAML parsing of the repair workflow passed.
 - Tests cover gateway evidence-digest binding, model identity/digest requirements, evidence-grounded candidate policy, independent review schema, exact patch/source binding, attempt/concurrency limits, failure fingerprint stability, history lookup fail-closed behavior, workflow permissions and credential isolation.
 
-The subsequent workflow-safety additions and latest repair-controller changes require the next CI run to be checked before calling this exact revision green.
+The CI-validated code/test revision is `493917d3f11b75edabbf5dc265caf850f78e11f3`; the following documentation-only commit does not change executable code or tests.
 
 ## 5. Live acceptance still required
 
