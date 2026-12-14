@@ -99,7 +99,7 @@
       "id": "M1-02",
       "milestone": "M1",
       "title": "Implement idempotent durable event ledger and queue",
-      "status": "implemented_in_code_pending_live_replay_and_restart_validation",
+      "status": "automatic_qa_completion_trigger_added_concurrent_write_retry_ci_pending",
       "priority": "high",
       "acceptance": [
         "Exactly one durable event per run ID and attempt",
@@ -112,7 +112,7 @@
       "id": "M1-03",
       "milestone": "M1",
       "title": "Implement cloud dispatcher in a safe default-branch workflow",
-      "status": "manual_only_event_ledger_workflow_present_runtime_activation_gated",
+      "status": "automatic_ledger_and_failure_responder_workflows_source_added_ci_pending",
       "priority": "high",
       "acceptance": [
         "Workflow-run event is available from the repository default branch",
@@ -167,6 +167,7 @@
       "status": "implemented_in_source_contract_ci_green_live_runtime_pending",
       "priority": "critical",
       "acceptance": [
+        "Exact immutable event record exists on autonomous-ledger before diagnosis or repair",
         "Only same-repository completed failed QA runs with exact failing test IDs can enter repair",
         "Ollama triage and RCA both succeed, cite supplied evidence, and match pinned model names/digests",
         "Deterministic candidate gate cannot be overridden by model output",
@@ -200,6 +201,22 @@
         "Run failed-verification and publication-failure rollback simulations",
         "Keep merge and deployment human-approved"
       ]
+    },
+    {
+      "id": "M1-09",
+      "milestone": "M1.3",
+      "title": "Make automatic event ledger durable under concurrent QA completions",
+      "status": "implemented_with_concurrency_and_retry_tests_latest_ci_pending",
+      "priority": "critical",
+      "acceptance": [
+        "Only Causal Engine Autonomous QA completion events trigger automatic ledger writes",
+        "Manual replay remains available by explicit run ID",
+        "Each run/attempt has a distinct concurrency group so pending events are not replaced",
+        "Ledger client retries branch-head conflicts without overwriting a different event",
+        "Repair workflow waits for and compares the exact immutable ledger record before gateway access",
+        "Only the dedicated ledger workflow can write autonomous-ledger",
+        "Duplicate delivery remains idempotent"
+      ]
     }
   ],
   "last_updated": "2026-12-14",
@@ -211,6 +228,8 @@
     "M1.3 repair controller implemented on hotfix/autonomous-orchestrator-2026-12-14. Contract CI run 49356421265: 155 tests passed on each of Python 3.11, 3.12 and 3.13; compileall and repair-workflow YAML parsing passed.",
     "The repair workflow is gated by private Ollama triage/RCA, Claude subscription OAuth, independent Claude patch review, exact failing-test reproduction, deterministic publication authorization and branch cleanup. It remains disabled until live acceptance.",
     "Mac preflight confirms Tailscale online and Ollama loopback-only; Tailscale Serve is not configured and the previous preflight model-digest query failed due shell quoting.",
-    "No Mac network settings, GitHub secrets, Tailscale ACLs, merges or deployments have been changed."
+    "No Mac network settings, GitHub secrets, Tailscale ACLs, merges or deployments have been changed.",
+    "Automatic ledger workflow trigger, per-run/attempt concurrency and branch-conflict retries were added after CI run 49356421265. Latest contract CI run 49357909055 is pending for commit f4fb809f3dc1d83f09d98c006326c094d9536932.",
+    "Repair diagnosis now waits for and verifies the exact immutable autonomous-ledger event before joining Tailscale or calling Ollama."
   ]
 }
