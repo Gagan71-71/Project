@@ -1,0 +1,18 @@
+{
+  "mode": "live_allowlisted_fetch",
+  "records": 1,
+  "results": [
+    {
+      "case_id": "REAL-NATURE-2026-01",
+      "url": "https://www.nature.com/articles/s41586-026-10410-0",
+      "licence_state": "NOT_VERIFIED",
+      "fetch_error": "ValueError: DNS resolution failed: gaierror"
+    }
+  ],
+  "live_fetch_evidence": [],
+  "limitations": [
+    "Fixture mode parses saved HTML; live mode fetches only explicitly allowlisted HTTPS publisher/repository hosts and archives URL, timestamp, response headers and HTML hash.",
+    "A publisher page statement is not legal clearance. Third-party rights require human inspection.",
+    "Live mode requires explicit exact-host allowlisting and validates every redirect host."
+  ]
+}

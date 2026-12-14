@@ -1,0 +1,109 @@
+{
+  "article": {
+    "title": "Training language models to be warm can reduce accuracy and increase sycophancy",
+    "authors": [
+      "Lujain Ibrahim",
+      "Franziska Sofia Hafner",
+      "Luc Rocher"
+    ],
+    "year": 2026,
+    "doi": "10.1038/s41586-026-10410-0",
+    "publisher_url": "https://www.nature.com/articles/s41586-026-10410-0",
+    "full_text_source_url": "https://www.nature.com/articles/s41586-026-10410-0.pdf",
+    "full_text_capture_method": "Publisher PDF text parsed by web document viewer; selected page-labelled passages transcribed into this fixture. Original PDF bytes were not downloaded into the build environment.",
+    "license": "Creative Commons Attribution 4.0 International License",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "license_evidence": "Publisher PDF states: This article is licensed under a Creative Commons Attribution 4.0 International License.",
+    "third_party_material_notice": "Publisher states third-party material is included in the article licence unless a credit line indicates otherwise; individual credit lines still require inspection."
+  },
+  "licence_assessment_text_only": {
+    "state": "NO_KNOWN_BLOCKER",
+    "declared_licences": [
+      "CC-BY-4.0"
+    ],
+    "flags": [],
+    "conditions": [
+      "ATTRIBUTION_REQUIRED"
+    ],
+    "message": "No licence blocker found for the uses you named (declared: CC-BY-4.0). Conditions: attribution required. This is a risk check, not legal advice.",
+    "author_contact": null,
+    "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material.",
+    "reuse_decision": "No known blocker for the selected uses; verify scope and conditions",
+    "evidence_source": "paper metadata / supplied licence text only; no licence inferred from open-access status",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "access_terms_url": null
+  },
+  "licence_assessment_whole_article_with_third_party_notice": {
+    "state": "REVIEW",
+    "declared_licences": [
+      "CC-BY-4.0"
+    ],
+    "flags": [
+      "THIRD_PARTY_RIGHTS_UNVERIFIED"
+    ],
+    "conditions": [
+      "ATTRIBUTION_REQUIRED"
+    ],
+    "message": "A licence was found, but a person should review it before you rely on it (declared: CC-BY-4.0). Why: it contains third-party material whose rights are not documented. Conditions: attribution required. This is a risk check, not legal advice.",
+    "author_contact": null,
+    "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material.",
+    "reuse_decision": "HUMAN REVIEW REQUIRED",
+    "evidence_source": "paper metadata / supplied licence text only; no licence inferred from open-access status",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "access_terms_url": null
+  },
+  "open_access_without_explicit_licence_control": {
+    "state": "UNKNOWN_HOLD",
+    "declared_licences": [],
+    "flags": [
+      "NO_LICENCE_EVIDENCE"
+    ],
+    "conditions": [],
+    "message": "Reuse rights are unknown: hold until someone checks. Why: no licence was found in the declared metadata or a root licence file (the README text and other files were not read, so check them by hand); being downloadable is not permission to reuse. This is a risk check, not legal advice.",
+    "author_contact": {
+      "author_names": "",
+      "email": "",
+      "contact_url": "",
+      "instruction": "No author email was present in the retrieved metadata. Contact the corresponding author through the paper's publisher or repository landing page and request written permission."
+    },
+    "disclaimer": "Licence status is an automated evidence-based risk screen, not legal advice or permission to reuse. Confirm the licence, rights-holder authority, third-party content, and intended use before downloading, redistributing, training on, or otherwise reusing full text or supplementary material.",
+    "reuse_decision": "HOLD — no verified reuse permission found",
+    "evidence_source": "paper metadata / supplied licence text only; no licence inferred from open-access status",
+    "license_url": null,
+    "access_terms_url": null
+  },
+  "ingestion": {
+    "capture_method": "Publisher PDF text parsed by web document viewer; selected page-labelled passages transcribed into this fixture. Original PDF bytes were not downloaded into the build environment.",
+    "selected_page_count": 4,
+    "chunk_count": 4,
+    "pages_preserved": [
+      1159,
+      1161,
+      1163,
+      1165
+    ],
+    "characters_extracted": 2050,
+    "source_url": "https://www.nature.com/articles/s41586-026-10410-0.pdf",
+    "pdf_bytes_downloaded": false,
+    "model_adjudication_run": false
+  },
+  "findings_observed_in_source": [
+    {
+      "page": 1159,
+      "finding": "Five models were evaluated; the abstract reports increased error rates in warm models."
+    },
+    {
+      "page": 1162,
+      "finding": "Incorrect user-belief prompts increased errors by 11 percentage points in warm models relative to original counterparts; P < 0.001."
+    },
+    {
+      "page": 1162,
+      "finding": "When incorrect beliefs and emotional cues were combined, the warm-versus-original error gap was 12.1 percentage points, compared with 6.8 points without appended beliefs or emotions."
+    },
+    {
+      "page": 1165,
+      "finding": "Authors explicitly note limitations in operational definitions and uncertainty about generalisation to real-world systems."
+    }
+  ],
+  "audit_conclusion": "The local licence parser recognises the explicit CC BY 4.0 declaration and attribution condition. When article-level third-party material is flagged, the tool correctly escalates to human review. Open-access status alone remains UNKNOWN_HOLD. Text ingestion/chunking was exercised using selected page-labelled text parsed from the publisher PDF viewer; original PDF bytes and full-document local extraction were not tested."
+}

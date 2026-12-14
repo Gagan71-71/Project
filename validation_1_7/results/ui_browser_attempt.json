@@ -1,0 +1,9 @@
+{
+  "run_mode": "local_application_ui",
+  "engines": [],
+  "limitations": [
+    "Streamlit is not installed in this execution environment; the revised app cannot be launched or interacted with here."
+  ],
+  "streamlit": "UNAVAILABLE_NOT_INSTALLED",
+  "status": "NOT_RUN_STREAMLIT_MISSING"
+}

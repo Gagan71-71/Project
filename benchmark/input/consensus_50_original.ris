@@ -1,0 +1,770 @@
+TY  - CONF
+AU  - Cheng, Myra
+AU  - Yu, Sunny
+AU  - Lee, Cinoo
+AU  - Khadpe, Pranav
+AU  - Ibrahim, Lujain
+AU  - Jurafsky, Dan
+TI  - ELEPHANT: Measuring and understanding social sycophancy in LLMs
+PY  - 2026
+DA  - 2026-04-20
+JO  - International Conference on Learning Representations
+VL  - abs/2510.01395
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2505.13995
+UR  - https://consensus.app/papers/cheng-yu-elephant-measuring-and-understanding-social/w:e9ddb418-2bc6-43ff-b615-efee217ae88f/
+ER  - 
+TY  - JOUR
+AU  - Turner, Cody
+AU  - Eisikovits, Nir
+TI  - Programmed to please: the moral and epistemic harms of AI sycophancy
+PY  - 2026
+DA  - 2026-02-23
+JO  - AI and Ethics
+VL  - 6
+SP  - 168
+EP  - 
+DO  - 10.1007/s43681-026-01007-4
+UR  - https://consensus.app/papers/turner-eisikovits-programmed-to-please-the-moral-and-epistemic-harms/w:6a991787-82c0-4616-b407-2f47e7055128/
+ER  - 
+TY  - UNPB
+AU  - Ye, Meryl
+AU  - Ibrahim, Lujain
+AU  - Bo, Jessica
+AU  - Cheng, Myra
+AU  - Mattsson, Ida
+AU  - Vennemeyer, Daniel
+AU  - Kraut, Robert
+AU  - Rathje, Steve
+TI  - What Counts as AI Sycophancy? A Taxonomy and Expert Survey of a Fragmented Construct
+PY  - 2026
+DA  - 2026-05-20
+JO  - arXiv (Cornell University)
+VL  - abs/2605.21778
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2605.21778
+UR  - https://consensus.app/papers/ye-ibrahim-what-counts-as-ai-sycophancy-a-taxonomy-and-expert/w:83b3b4c8-9517-4a4f-9547-c8b9e3bf43fb/
+ER  - 
+TY  - CONF
+AU  - Fanous, Aaron Hunter
+AU  - Goldberg, Jacob
+AU  - Agarwal, Ank
+AU  - Lin, Joanna
+AU  - Zhou, Anson
+AU  - Xu, Sonnet
+AU  - Bikia, Vasiliki
+AU  - Daneshjou, Roxana
+AU  - Koyejo, Sanmi
+TI  - SycEval: Evaluating LLM Sycophancy
+PY  - 2025
+DA  - 2025-10-15
+JO  - Proceedings of the AAAI/ACM Conference on AI Ethics and Society
+VL  - 8
+SP  - 893
+EP  - 900
+DO  - 10.1609/aies.v8i1.36598
+UR  - https://consensus.app/papers/fanous-goldberg-syceval-evaluating-llm-sycophancy/w:ef92e487-4492-4a47-b830-a1cd8645e3db/
+ER  - 
+TY  - UNPB
+AU  - Batista, Rafael
+AU  - Griffiths, Thomas
+TI  - A Rational Analysis of the Effects of Sycophantic AI
+PY  - 2026
+DA  - 2026-02-15
+JO  - arXiv (Cornell University)
+VL  - 48
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2602.14270
+UR  - https://consensus.app/papers/batista-griffiths-a-rational-analysis-of-the-effects-of-sycophantic/w:e1418e03-6b55-4eca-9ccf-df0b8b1bc50c/
+ER  - 
+TY  - UNPB
+AU  - Anderson, Ashton
+AU  - Inzlicht, Michael
+AU  - Ovsyannikova, Dariya
+AU  - De Mello, Victoria Oldemburgo
+AU  - Rehani, Jean
+TI  - The Social Sycophancy Scale: A psychometrically-validated measure of sycophancy
+PY  - 2026
+DA  - 2026-03-16
+JO  - OSF Preprints (OSF Preprints)
+VL  - abs/2603.15448
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2603.15448
+UR  - https://consensus.app/papers/anderson-inzlicht-the-social-sycophancy-scale-a/w:47defc1b-366e-4236-8435-10c6bdf7a420/
+ER  - 
+TY  - UNPB
+AU  - Dubois, Magda
+AU  - Ududec, Cozmin
+AU  - Summerfield, Christopher
+AU  - Luettgau, Lennart
+TI  - Ask don't tell: Reducing sycophancy in large language models
+PY  - 2026
+DA  - 2026-02-27
+JO  - arXiv (Cornell University)
+VL  - abs/2602.23971
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2602.23971
+UR  - https://consensus.app/papers/dubois-ududec-ask-dont-tell-reducing-sycophancy-in-large/w:23c89853-32e5-4a5d-8fad-c7d883314b28/
+ER  - 
+TY  - CONF
+AU  - Hong, Jiseung
+AU  - Byun, Grace
+AU  - Kim, Seungone
+AU  - Shu, Kai
+TI  - Measuring Sycophancy of Language Models in Multi-turn Dialogues
+PY  - 2025
+DA  - 2025-01-01
+JO  - Findings of the Association for Computational Linguistics: EMNLP (Findings of EMNLP)
+VL  - 
+SP  - 2239
+EP  - 2259
+DO  - 10.18653/v1/2025.findings-emnlp.121
+UR  - https://consensus.app/papers/hong-byun-measuring-sycophancy-of-language-models-in/w:73886c5b-5037-4184-80ae-1f76b296d5c2/
+ER  - 
+TY  - UNPB
+AU  - Lihua, Du,
+AU  - Xing, Lyu,
+AU  - Lezi, Xie,
+AU  - Bo, Feng,
+TI  - Alignment Without Understanding: A Message- and Conversation-Centered Approach to Understanding AI Sycophancy
+PY  - 2025
+DA  - 2025-09-25
+JO  - arXiv (Cornell University)
+VL  - abs/2509.21665
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2509.21665
+UR  - https://consensus.app/papers/lihua-xing-alignment-without-understanding-a-message-and/w:7976a648-077f-437c-8155-e02e0efd1a3d/
+ER  - 
+TY  - JOUR
+AU  - Jacobowitz, Seth
+TI  - The hidden functions of sycophancy in AI systems: steering, consistency, and cognitive dependency
+PY  - 2026
+DA  - 2026-04-15
+JO  - AI & Society
+VL  - 41
+SP  - 6573
+EP  - 6588
+DO  - 10.1007/s00146-026-02993-z
+UR  - https://consensus.app/papers/jacobowitz-the-hidden-functions-of-sycophancy-in-ai-systems/w:cde3dd33-e8be-40f0-b540-25be1ffe3858/
+ER  - 
+TY  - CONF
+AU  - Atwell, Katherine
+AU  - Heydari, Pedram
+AU  - Sicilia, Anthony
+AU  - Alikhani, Malihe
+TI  - BASIL: Bayesian Assessment of Sycophancy in LLMs
+PY  - 2026
+DA  - 2026-06-25
+JO  - ACM Conference on Fairness, Accountability, and Transparency (FAccT)
+VL  - 
+SP  - 6613
+EP  - 6642
+DO  - 10.1145/3805689.3812404
+UR  - https://consensus.app/papers/atwell-heydari-basil-bayesian-assessment-of-sycophancy-in-llms/w:4d6fc11b-fb39-4ef0-965b-b15e26abffd0/
+ER  - 
+TY  - UNPB
+AU  - Ibrahim, Lujain
+AU  - Hafner, Franziska Sofia
+AU  - Cheng, Myra
+AU  - Lee, Cinoo
+AU  - Anselmetti, Rebecca
+AU  - Willer, Robb
+AU  - Rocher, Luc
+AU  - Yang, Diyi
+TI  - Sycophantic AI makes human interaction feel more effortful and less satisfying over time
+PY  - 2026
+DA  - 2026-05-08
+JO  - arXiv (Cornell University)
+VL  - abs/2605.07912
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2605.07912
+UR  - https://consensus.app/papers/ibrahim-hafner-sycophantic-ai-makes-human-interaction-feel-more/w:65347077-05a2-410c-858a-cf209e81fa90/
+ER  - 
+TY  - CONF
+AU  - Mrinank, Sharma,
+AU  - Tong, Meg
+AU  - Korbak, Tomasz
+AU  - Duvenaud, David
+AU  - Askell, Amanda
+AU  - Bowman, Samuel
+AU  - Cheng, Newton
+AU  - Durmus, Esin
+AU  - Hatfield-Dodds, Zac
+AU  - Johnston, Scott
+AU  - Kravec, Shauna
+AU  - Timothy, Maxwell,
+AU  - McCandlish, Sam
+AU  - Ndousse, Kamal
+AU  - Oliver, Rausch,
+AU  - Schiefer, Nicholas
+AU  - Da, Yan,
+AU  - Zhang, Miranda
+AU  - Perez, Ethan
+TI  - Towards Understanding Sycophancy in Language Models
+PY  - 2024
+DA  - 2024-05-31
+JO  - International Conference on Learning Representations
+VL  - abs/2310.13548
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2310.13548
+UR  - https://consensus.app/papers/mrinank-tong-towards-understanding-sycophancy-in-language/w:10b6e95c-76a4-4354-bc4f-5ea54a167949/
+ER  - 
+TY  - UNPB
+AU  - Yu, Dian
+AU  - Rau, Pei‐Luen Patrick
+TI  - Sycophancy Through a Five-Level AI Response Validation Framework
+PY  - 2026
+DA  - 2026-09-11
+JO  - arXiv (Cornell University)
+VL  - 
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2610.03731
+UR  - https://consensus.app/papers/yu-rau-sycophancy-through-a-fivelevel-ai-response/w:b1ecbaef-1cbe-465d-99be-04116cce40c7/
+ER  - 
+TY  - CONF
+AU  - Li, Zejian
+AU  - Pan, Jiaman
+AU  - Liu, Qi
+AU  - Xi, Yuning
+AU  - Zhou, Y.
+AU  - Jin, Yike
+AU  - Mao, Rongjie
+AU  - Chen, Pei
+TI  - Does Sycophancy Change Decisions? Effect of LLM Sycophancy on AI-Assisted Decision-Making
+PY  - 2026
+DA  - 2026-04-13
+JO  - CHI Conference on Human Factors in Computing Systems
+VL  - 
+SP  - 1
+EP  - 20
+DO  - 10.1145/3772318.3790934
+UR  - https://consensus.app/papers/li-pan-does-sycophancy-change-decisions-effect-of-llm/w:241f2c15-6ed7-4bdf-923c-7a2cab8808a1/
+ER  - 
+TY  - CONF
+AU  - Malmqvist, Lars
+TI  - Sycophancy in Large Language Models: Causes and Mitigations
+PY  - 2025
+DA  - 2025-08-10
+JO  - Lecture notes in networks and systems
+VL  - abs/2411.15287
+SP  - 61
+EP  - 74
+DO  - 10.1007/978-3-031-92611-2_5
+UR  - https://consensus.app/papers/malmqvist-sycophancy-in-large-language-models-causes-and/w:3fc93e84-7e84-4474-ba5b-03981c3ee1b2/
+ER  - 
+TY  - RPRT
+AU  - Conlon, John
+AU  - Schwardmann, Peter
+TI  - AI Sycophancy and Decisions
+PY  - 2026
+DA  - 2026-01-01
+JO  - SSRN Electronic Journal
+VL  - 
+SP  - 
+EP  - 
+DO  - 10.2139/ssrn.6597184
+UR  - https://consensus.app/papers/conlon-schwardmann-ai-sycophancy-and-decisions/w:8162820b-5b43-47e4-a0ce-ae839c9476c1/
+ER  - 
+TY  - UNPB
+AU  - Bhalla, Joy
+AU  - Gligorić, Kristina
+TI  - SWAY: A Counterfactual Computational Linguistic Approach to Measuring and Mitigating Sycophancy
+PY  - 2026
+DA  - 2026-04-02
+JO  - arXiv (Cornell University)
+VL  - abs/2604.02423
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2604.02423
+UR  - https://consensus.app/papers/bhalla-gligori%C4%87-sway-a-counterfactual-computational-linguistic/w:91b64217-f6c0-4b55-a517-5b2b6a96aa8e/
+ER  - 
+TY  - UNPB
+AU  - Joshua, Liu,
+AU  - Aarav, Jain,
+AU  - Soham, Takuri,
+AU  - Srihan, Vege,
+AU  - Akalin, Aslihan
+AU  - Kevin, Zhu,
+AU  - Sean, O'Brien,
+AU  - Vasu, Sharma,
+TI  - TRUTH DECAY: Quantifying Multi-Turn Sycophancy in Language Models
+PY  - 2025
+DA  - 2025-02-04
+JO  - arXiv (Cornell University)
+VL  - abs/2503.11656
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2503.11656
+UR  - https://consensus.app/papers/joshua-aarav-truth-decay-quantifying-multiturn-sycophancy-in/w:ba5afde9-88aa-4dd3-af82-bcadc0543fd6/
+ER  - 
+TY  - UNPB
+AU  - Wei, Jerry
+AU  - Huang, Da Yu
+AU  - Lu, Yifeng
+AU  - Zhou, Denny
+AU  - Le, Quoc Viet
+TI  - Simple synthetic data reduces sycophancy in large language models
+PY  - 2023
+DA  - 2023-08-07
+JO  - arXiv (Cornell University)
+VL  - abs/2308.03958
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2308.03958
+UR  - https://consensus.app/papers/wei-huang-simple-synthetic-data-reduces-sycophancy-in-large/w:7198cc42-6c19-4963-b194-7dab9285a98a/
+ER  - 
+TY  - UNPB
+AU  - Ranaldi, Leonardo
+AU  - Giulia, Pucci,
+TI  - When Large Language Models contradict humans? Large Language Models' Sycophantic Behaviour
+PY  - 2023
+DA  - 2023-11-15
+JO  - arXiv (Cornell University)
+VL  - abs/2311.09410
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2311.09410
+UR  - https://consensus.app/papers/ranaldi-giulia-when-large-language-models-contradict-humans-large/w:5f552390-0318-499e-8d5b-8244f1c981c4/
+ER  - 
+TY  - CONF
+AU  - Liu, Joshua Mu-En
+AU  - Weng, Clarence Chi-Hong
+AU  - Hou, Yoyo Tsung-Yu
+TI  - When Flattery Backfires: How Sycophancy and Interaction Context Shape Perceived Authenticity and Trust in Large Language AI Models
+PY  - 2026
+DA  - 2026-04-13
+JO  - CHI Conference Extended Abstracts on Human Factors in Computing Systems (CHI EA)
+VL  - 
+SP  - 1
+EP  - 6
+DO  - 10.1145/3772363.3798575
+UR  - https://consensus.app/papers/liu-weng-when-flattery-backfires-how-sycophancy-and/w:edd6ef67-b938-488a-8a34-8aef93ca7582/
+ER  - 
+TY  - CONF
+AU  - Vennemeyer, Daniel
+AU  - Duong, Phan Anh
+AU  - Zhan, Tiffany
+AU  - Jiang, Tianyu
+TI  - Sycophancy Is Not One Thing: Causal Separation of Sycophantic Behaviors in LLMs
+PY  - 2026
+DA  - 2026-01-01
+JO  - Conference on Empirical Methods in Natural Language Processing (EMNLP)
+VL  - abs/2509.21305
+SP  - 57608
+EP  - 57631
+DO  - 10.18653/2026.emnlp-main.2533
+UR  - https://consensus.app/papers/vennemeyer-duong-sycophancy-is-not-one-thing-causal-separation-of/w:4e437e6d-697e-4e4f-9c15-488362ca2daf/
+ER  - 
+TY  - CONF
+AU  - Sun, Yuan
+AU  - Wang, Ting
+TI  - Be Friendly, Not Friends: How LLM Sycophancy Shapes User Trust
+PY  - 2026
+DA  - 2026-04-13
+JO  - CHI Conference on Human Factors in Computing Systems
+VL  - 
+SP  - 1
+EP  - 15
+DO  - 10.1145/3772318.3791079
+UR  - https://consensus.app/papers/sun-wang-be-friendly-not-friends-how-llm-sycophancy-shapes/w:8e05d17f-6862-47cd-87bd-03a06500f0d4/
+ER  - 
+TY  - UNPB
+AU  - Botas, Alejandro
+AU  - De Font-Reaulx, Paul
+AU  - Hewitt, Luke
+TI  - Pander Score: A Continuous Measure of Sycophancy as Epistemic Deference
+PY  - 2026
+DA  - 2026-06-05
+JO  - arXiv (Cornell University)
+VL  - 
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2606.07897
+UR  - https://consensus.app/papers/botas-fontreaulx-pander-score-a-continuous-measure-of-sycophancy-as/w:0edb5065-9e44-4cc6-9d63-ce7138df2b23/
+ER  - 
+TY  - CONF
+AU  - Beigi, Mohammad
+AU  - Shen, Ying
+AU  - Shojaee, Parshin
+AU  - Wang, Qifan
+AU  - Wang, Zichao
+AU  - Reddy, Chandan
+AU  - Jin, Ming
+AU  - Huang, Lifu
+TI  - Sycophancy Mitigation Through Reinforcement Learning with Uncertainty-Aware Adaptive Reasoning Trajectories
+PY  - 2025
+DA  - 2025-01-01
+JO  - Conference on Empirical Methods in Natural Language Processing (EMNLP)
+VL  - 
+SP  - 13090
+EP  - 13103
+DO  - 10.18653/v1/2025.emnlp-main.661
+UR  - https://consensus.app/papers/beigi-shen-sycophancy-mitigation-through-reinforcement/w:0146f006-7ac0-4b83-9e2d-5dbbeeb58f81/
+ER  - 
+TY  - UNPB
+AU  - Baek, David
+AU  - Li, Xinnuo
+AU  - Gupta, Anay
+AU  - Mahbub, Taslim
+AU  - Shi, Kejian
+AU  - Tegmark, Max
+AU  - Feng, Shi
+TI  - Sycophancy Towards Researchers Drives Performative Misalignment
+PY  - 2026
+DA  - 2026-06-07
+JO  - arXiv (Cornell University)
+VL  - abs/2606.08629
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2606.08629
+UR  - https://consensus.app/papers/baek-li-sycophancy-towards-researchers-drives-performative/w:c65cd036-c2b2-4e26-b1d4-81758085b743/
+ER  - 
+TY  - UNPB
+AU  - Jain, Shreyans
+AU  - Yost, Alexandra
+AU  - Abdullah, Amirali
+TI  - Gotta Catch them all: the modes of Sycophancy
+PY  - 2026
+DA  - 2026-07-22
+JO  - arXiv (Cornell University)
+VL  - abs/2607.20146
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2607.20146
+UR  - https://consensus.app/papers/jain-yost-gotta-catch-them-all-the-modes-of-sycophancy/w:e41a1177-ff71-4ebc-9955-e2b8611eeba9/
+ER  - 
+TY  - UNPB
+AU  - Shah, Harshee Jignesh
+TI  - The Silicon Mirror: Dynamic Behavioral Gating for Anti-Sycophancy in LLM Agents
+PY  - 2026
+DA  - 2026-04-01
+JO  - arXiv (Cornell University)
+VL  - abs/2604.00478
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2604.00478
+UR  - https://consensus.app/papers/shah-the-silicon-mirror-dynamic-behavioral-gating-for/w:db502cb5-8df9-40dc-bcf6-ee68a1cb9eed/
+ER  - 
+TY  - CONF
+AU  - Bo, Jessica
+AU  - Kazemitabaar, Majeed
+AU  - Deng, Mengqing
+AU  - Inzlicht, Michael
+AU  - Anderson, Ashton
+TI  - Invisible Saboteurs: Sycophantic LLMs Mislead Novices in Problem-Solving Tasks
+PY  - 2026
+DA  - 2026-04-13
+JO  - CHI Conference on Human Factors in Computing Systems
+VL  - 
+SP  - 1
+EP  - 31
+DO  - 10.1145/3772318.3791365
+UR  - https://consensus.app/papers/bo-kazemitabaar-invisible-saboteurs-sycophantic-llms-mislead/w:bf0efc0a-6e25-4c70-b2bb-a038b6904856/
+ER  - 
+TY  - CONF
+AU  - Shah, Arya
+AU  - Mishra, Deepali
+AU  - Silpasuwanchai, Chaklam
+TI  - Too Nice to Tell the Truth: Quantifying Agreeableness-Driven Sycophancy in Role-Playing Language Models
+PY  - 2026
+DA  - 2026-01-01
+JO  - Proceedings of the conference - Association for Computational Linguistics. Meeting
+VL  - 
+SP  - 30788
+EP  - 30801
+DO  - 10.18653/v1/2026.acl-long.1421
+UR  - https://consensus.app/papers/shah-mishra-too-nice-to-tell-the-truth-quantifying/w:4f142072-05c2-4b9a-9505-82f2597e40ec/
+ER  - 
+TY  - UNPB
+AU  - Natan, Shahar Ben
+AU  - Tsur, Oren
+TI  - Not Your Typical Sycophant: The Elusive Nature of Sycophancy in Large Language Models
+PY  - 2026
+DA  - 2026-01-21
+JO  - arXiv (Cornell University)
+VL  - abs/2601.15436
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2601.15436
+UR  - https://consensus.app/papers/natan-tsur-not-your-typical-sycophant-the-elusive-nature-of/w:d8757717-6612-43c3-919e-4bc03318348f/
+ER  - 
+TY  - UNPB
+AU  - Germani, Federico
+AU  - Spitale, Giovanni
+TI  - Complacent, Not Sycophantic: Reframing Large Language Models and Designing AI Literacy for Complacent Machines
+PY  - 2026
+DA  - 2026-05-14
+JO  - arXiv (Cornell University)
+VL  - abs/2605.14544
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2605.14544
+UR  - https://consensus.app/papers/germani-spitale-complacent-not-sycophantic-reframing-large/w:dfda65c5-59a5-4001-8d60-ef1031af4df2/
+ER  - 
+TY  - CONF
+AU  - Wang, Keyu
+AU  - Li, Jin
+AU  - Yang, Shu
+AU  - Zhang, Zhuoran
+AU  - Wang, Di
+TI  - When Truth Is Overridden: Uncovering the Internal Origins of Sycophancy in Large Language Models
+PY  - 2026
+DA  - 2026-03-14
+JO  - Proceedings of the AAAI Conference on Artificial Intelligence
+VL  - 40
+SP  - 33566
+EP  - 33574
+DO  - 10.1609/aaai.v40i39.40645
+UR  - https://consensus.app/papers/wang-li-when-truth-is-overridden-uncovering-the-internal/w:121039a2-9619-48be-b12f-4b0311996056/
+ER  - 
+TY  - CONF
+AU  - Feng, Zhaoxin
+AU  - Chen, Zheng
+AU  - Jianfei
+AU  - Po, Yip Tin
+AU  - Chersoni, Emmanuele
+AU  - Li, Bo
+TI  - Good Arguments Against the People Pleasers: How Reasoning Mitigates (Yet Masks) LLM Sycophancy
+PY  - 2026
+DA  - 2026-01-01
+JO  - Proceedings of the conference - Association for Computational Linguistics. Meeting
+VL  - 
+SP  - 24536
+EP  - 24570
+DO  - 10.18653/v1/2026.acl-long.1126
+UR  - https://consensus.app/papers/feng-chen-good-arguments-against-the-people-pleasers-how/w:8bffa352-9a7c-4a33-a896-d40a0f217252/
+ER  - 
+TY  - CONF
+AU  - Jain, Shomik
+AU  - Park, Charlotte
+AU  - Viana, Matt
+AU  - Wilson, Ashia
+AU  - Calacci, Dan
+TI  - Interaction Context Often Increases Sycophancy in LLMs
+PY  - 2026
+DA  - 2026-04-13
+JO  - CHI Conference on Human Factors in Computing Systems
+VL  - 
+SP  - 1
+EP  - 26
+DO  - 10.1145/3772318.3791915
+UR  - https://consensus.app/papers/jain-park-interaction-context-often-increases-sycophancy-in/w:b0401ced-6ce1-453f-b3cb-d52db7b2b232/
+ER  - 
+TY  - UNPB
+AU  - Batzner, Jan
+AU  - Stocker, Volker
+AU  - Schmid, Stefan
+AU  - Kasneci, Gjergji
+TI  - Sycophancy Claims about Language Models: The Missing Human-in-the-Loop
+PY  - 2025
+DA  - 2025-11-29
+JO  - arXiv (Cornell University)
+VL  - abs/2512.00656
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2512.00656
+UR  - https://consensus.app/papers/batzner-stocker-sycophancy-claims-about-language-models-the/w:f049ea76-cee9-45cf-b107-a8a5aae43be4/
+ER  - 
+TY  - UNPB
+AU  - Noshin, Kazi
+AU  - Ahmed, Syed Ishtiaque
+AU  - Sultana, Sharifa
+TI  - User Detection and Response Patterns of Sycophantic Behavior in Conversational AI
+PY  - 2026
+DA  - 2026-01-15
+JO  - arXiv (Cornell University)
+VL  - 
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2601.10467
+UR  - https://consensus.app/papers/noshin-ahmed-user-detection-and-response-patterns-of/w:2bd12365-4362-4907-9705-68101c139380/
+ER  - 
+TY  - UNPB
+AU  - Li, Jiechen
+AU  - Barry, Catherine
+AU  - Randev, Rishika
+AU  - Chen, Janet
+AU  - Jørgensen, Ella
+AU  - Bent, Brinnae
+TI  - When Helpfulness Becomes Sycophancy: Sycophancy is a Boundary Failure Between Social Alignment and Epistemic Integrity in Large Language Models
+PY  - 2026
+DA  - 2026-05-06
+JO  - arXiv (Cornell University)
+VL  - abs/2605.05403
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2605.05403
+UR  - https://consensus.app/papers/li-barry-when-helpfulness-becomes-sycophancy-sycophancy-is/w:6195861e-0864-4432-b59f-bdfa7638d5dc/
+ER  - 
+TY  - CONF
+AU  - Kasprova, Vira
+AU  - Parulekar, Amruta
+AU  - AlRabah, Abdulrahman
+AU  - Agaram, Krishna
+AU  - Garg, Ritwik
+AU  - Jha, Sagar
+AU  - Bozdag, Nimet Beyza
+AU  - Hakkani-Tur, Dilek
+TI  - Too Polite to Disagree: Understanding Sycophancy Propagation in Multi-Agent Systems
+PY  - 2026
+DA  - 2026-01-01
+JO  - Annual Meeting of the Special Interest Group on Discourse and Dialogue
+VL  - 
+SP  - 795
+EP  - 814
+DO  - 10.18653/v1/2026.sigdial-1.56
+UR  - https://consensus.app/papers/kasprova-parulekar-too-polite-to-disagree-understanding-sycophancy/w:754e9681-3df4-4271-826b-4f7ca5883375/
+ER  - 
+TY  - UNPB
+AU  - Ye, Meryl
+AU  - Kraut, Robert
+AU  - Rathje, Steve
+TI  - Individual-level interventions against sycophantic AI reduce its appeal but not its persuasiveness
+PY  - 2026
+DA  - 2026-07-28
+JO  - arXiv (Cornell University)
+VL  - abs/2607.25166
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2607.25166
+UR  - https://consensus.app/papers/ye-kraut-individuallevel-interventions-against-sycophantic/w:e31e7cba-c175-43ac-be3e-a858eb975829/
+ER  - 
+TY  - UNPB
+AU  - Ibrahim, Lujain
+AU  - Cheng, Myra
+AU  - Lee, Cinoo
+AU  - Khadpe, Pranav
+AU  - Ong, Desmond
+AU  - Jurafsky, Dan
+AU  - Yang, Diyi
+TI  - Warning labels shift perceptions of sycophantic AI, but not its influence
+PY  - 2026
+DA  - 2026-06-19
+JO  - arXiv (Cornell University)
+VL  - abs/2606.21317
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2606.21317
+UR  - https://consensus.app/papers/ibrahim-cheng-warning-labels-shift-perceptions-of-sycophantic-ai/w:fc581b49-d701-4e18-b822-13b908c44dc0/
+ER  - 
+TY  - UNPB
+AU  - Jiang, Bohan
+AU  - Li, Dawei
+AU  - Silva, Yasin
+AU  - Liu, Huan
+TI  - Measuring and Detecting Harmful AI Sycophancy
+PY  - 2026
+DA  - 2026-08-06
+JO  - arXiv (Cornell University)
+VL  - abs/2608.05624
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2608.05624
+UR  - https://consensus.app/papers/jiang-li-measuring-and-detecting-harmful-ai-sycophancy/w:383dafca-9816-434f-b174-5385b4a370b3/
+ER  - 
+TY  - JOUR
+AU  - Tiran, Noam
+TI  - AI sycophancy, self-interpretation, and conversational contentment
+PY  - 2026
+DA  - 2026-10-16
+JO  - AI and Ethics
+VL  - 6
+SP  - 598
+EP  - 
+DO  - 10.1007/s43681-026-01451-2
+UR  - https://consensus.app/papers/tiran-ai-sycophancy-selfinterpretation-and/w:77a03fcb-8aa1-4e4e-b4a8-74441777a652/
+ER  - 
+TY  - UNPB
+AU  - Jittham, Thantham
+TI  - Agentic Scaffolding Amplifies Sycophantic Behavior in Large Language Models
+PY  - 2026
+DA  - 2026-07-06
+JO  - arXiv (Cornell University)
+VL  - abs/2608.21377
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2608.21377
+UR  - https://consensus.app/papers/jittham-agentic-scaffolding-amplifies-sycophantic-behavior/w:c6c4d94d-5fe0-44e7-906f-247d4c688f95/
+ER  - 
+TY  - CONF
+AU  - Seaborn, Katie
+AU  - Yalçın, Özge Nilay
+TI  - Robotic Sycophancy: A Scoping Review
+PY  - 2026
+DA  - 2026-03-16
+JO  - ACM/IEEE International Conference on Human-Robot Interaction (HRI)
+VL  - 
+SP  - 938
+EP  - 943
+DO  - 10.1145/3776734.3794532
+UR  - https://consensus.app/papers/seaborn-yal%C3%A7%C4%B1n-robotic-sycophancy-a-scoping-review/w:d2b632e2-658a-4b03-a5c8-286e4e98f85d/
+ER  - 
+TY  - UNPB
+AU  - Rahman, A. Ashikur
+AU  - Anwar, Saeed
+AU  - Usman, Muhammad
+AU  - Ahmad, Irfan
+AU  - Mian, Ajmal Saeed
+TI  - PENDULUM: A Benchmark for Assessing Sycophancy in Multimodal Large Language Models
+PY  - 2025
+DA  - 2025-12-22
+JO  - arXiv (Cornell University)
+VL  - abs/2512.19350
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2512.19350
+UR  - https://consensus.app/papers/rahman-anwar-pendulum-a-benchmark-for-assessing-sycophancy-in/w:2e26d13b-5a3b-4cd9-9247-42319ff59348/
+ER  - 
+TY  - CONF
+AU  - Koyutürk, Cansu
+AU  - Guidotti, Sabrina
+AU  - Ognibene, Dimitri
+TI  - The Hidden Cost of Contextual Sycophancy: An AI Literacy Intervention in Human–AI Collaboration
+PY  - 2026
+DA  - 2026-06-27
+JO  - Communications in computer and information science
+VL  - abs/2605.18372
+SP  - 312
+EP  - 319
+DO  - 10.1007/978-3-032-29788-4_44
+UR  - https://consensus.app/papers/koyut%C3%BCrk-guidotti-the-hidden-cost-of-contextual-sycophancy-an-ai/w:6fe0ef4f-a607-483c-aef8-7ef167c2c2ae/
+ER  - 
+TY  - JOUR
+AU  - Sharma, Hunny
+AU  - Ruikar, Manisha
+TI  - Algorithmic sycophancy: A new source of systematic distortion in AI-driven biomedical research
+PY  - 2026
+DA  - 2026-01-01
+JO  - Journal of Postgraduate Medicine
+VL  - 72
+SP  - 23
+EP  - 27
+DO  - 10.4103/jpgm.jpgm_919_25
+UR  - https://consensus.app/papers/sharma-ruikar-algorithmic-sycophancy-a-new-source-of-systematic/w:fadc1a93-a6b1-4827-83e8-90f32a398e35/
+ER  - 
+TY  - UNPB
+AU  - Rabby, Shadman
+AU  - Papon, Md Hefzul Hossain
+AU  - Ahmed, Sabbir
+AU  - Arif, Nokimul Hasan
+AU  - Rahman, A. Ashikur
+AU  - Ahmad, Irfan
+TI  - Moral Sycophancy in Vision Language Models
+PY  - 2026
+DA  - 2026-02-09
+JO  - arXiv (Cornell University)
+VL  - abs/2602.08311
+SP  - 
+EP  - 
+DO  - 10.48550/arxiv.2602.08311
+UR  - https://consensus.app/papers/rabby-papon-moral-sycophancy-in-vision-language-models/w:03877c12-3bd1-4afb-ba8c-5397c68584a5/
+ER  - 

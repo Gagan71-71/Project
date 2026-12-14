@@ -1,0 +1,90 @@
+name: Autonomous Orchestrator Event Ledger
+
+# PR #92 ledger, enabled by the owner on 2026-12-13 WITH SAFEGUARDS
+# (docs/PR92_REVIEW_2026-12-13.md, "Owner decision"):
+#   * Manual runs only for now: record one named CI run per dispatch. The
+#     automatic workflow_run trigger stays off until the owner turns it on.
+#   * Writes only to the 'autonomous-ledger' branch. GitHub cannot scope the
+#     Actions token to one branch, so the ledger client refuses every other
+#     branch in code (autonomous_control/github_ledger.py), and this file
+#     hard-codes the branch name.
+#   * Controller code is checked out from the default branch; the dispatch
+#     input is validated as a number before use and never interpolated into
+#     shell code.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID of a completed CI run to record (digits only)"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: autonomous-event-ledger
+  cancel-in-progress: false
+
+env:
+  AUTONOMY_LEDGER_BRANCH: autonomous-ledger
+
+jobs:
+  validate-and-record:
+    name: Validate and persist normalized completion event
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out trusted default-branch controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Build the completion event for the requested run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::run_id must be digits only"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/event.json" <<'PY'
+          import json, sys
+          run = json.load(open(sys.argv[1]))
+          if run.get("status") != "completed":
+              sys.exit("::error::that run has not completed yet")
+          event = {"action": "completed", "repository": run.get("repository"), "workflow_run": run}
+          json.dump(event, open(sys.argv[2], "w"))
+          PY
+
+      - name: Ensure the dedicated ledger branch exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/$AUTONOMY_LEDGER_BRANCH" >/dev/null 2>&1; then
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq .sha)"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/heads/$AUTONOMY_LEDGER_BRANCH" -f sha="$sha" >/dev/null
+            echo "Created branch $AUTONOMY_LEDGER_BRANCH"
+          fi
+
+      - name: Validate event and write immutable ledger record
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python -m autonomous_control.orchestrator_cli --event-file "$RUNNER_TEMP/event.json" --persist \
+            --ledger-branch "$AUTONOMY_LEDGER_BRANCH" | tee "$RUNNER_TEMP/ledger-result.json"
+          {
+            echo "### Autonomous event ledger"
+            cat "$RUNNER_TEMP/ledger-result.json"
+          } >> "$GITHUB_STEP_SUMMARY"

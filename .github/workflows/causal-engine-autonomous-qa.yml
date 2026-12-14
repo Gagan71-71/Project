@@ -52,6 +52,7 @@ concurrency:
 
 env:
   DISABLE_EMBEDDINGS: "1"
+  DISABLE_RERANKER: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PYTHONUNBUFFERED: "1"
   ARTIFACT_RETENTION_DAYS: "14"
@@ -64,6 +65,7 @@ jobs:
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
       ref: ${{ steps.pick.outputs.ref }}
+      application: ${{ steps.pick.outputs.application }}
     steps:
       - id: pick
         name: Choose the exact SHA under test
@@ -87,13 +89,21 @@ jobs:
             else sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$ref" --jq .sha)"; fi
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not resolve $ref"; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          { echo "### Target revision"; echo "- Event: \`$EVENT\`"; echo "- Ref: \`$ref\`"; echo "- SHA: \`$sha\`"; } >> "$GITHUB_STEP_SUMMARY"
+          # Orchestration-only branches (for example, classifier/responder repairs)
+          # do not contain the Python application. Do not run app-only gates against them.
+          if gh api "repos/$GITHUB_REPOSITORY/contents/requirements.txt?ref=$sha" >/dev/null 2>&1 \
+             && gh api "repos/$GITHUB_REPOSITORY/contents/pyproject.toml?ref=$sha" >/dev/null 2>&1; then
+            application=true
+          else
+            application=false
+          fi
+          { echo "sha=$sha"; echo "ref=$ref"; echo "application=$application"; } >> "$GITHUB_OUTPUT"
+          { echo "### Target revision"; echo "- Event: \`$EVENT\`"; echo "- Ref: \`$ref\`"; echo "- SHA: \`$sha\`"; echo "- Application project present: \`$application\`"; } >> "$GITHUB_STEP_SUMMARY"
 
   focused:
     name: Focused causal and Gatekeeper tests
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -109,7 +119,7 @@ jobs:
           mkdir -p test-results
           files=()
           for f in tests/test_causal_propositions.py tests/test_causal_ingestion.py \
-                   tests/test_causal_study_synthesis.py tests/test_study_appraisal.py \
+                   tests/test_causal_graph.py tests/test_causal_study_synthesis.py tests/test_study_appraisal.py \
                    tests/test_ranker.py tests/test_engine.py; do
             [[ -f "$f" ]] && files+=("$f") || echo "::warning::$f not present at this revision"
           done
@@ -127,6 +137,7 @@ jobs:
   regression:
     name: Full regression (Python ${{ matrix.python }})
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -140,6 +151,13 @@ jobs:
         with: { python-version: "${{ matrix.python }}", cache: pip }
       - name: Install OS and Python dependencies
         run: |
+          # The hosted image can contain Microsoft's optional package feed; it
+          # intermittently returns HTTP 403 and blocks Ubuntu package metadata.
+          # This job only needs Ubuntu's Tesseract package, so disable that
+          # unrelated feed on this ephemeral runner before apt metadata refresh.
+          for source in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
           sudo apt-get update -q
           sudo apt-get install -y -q tesseract-ocr
           python -m pip install -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
@@ -159,6 +177,7 @@ jobs:
   app-integration:
     name: Application integration (Streamlit AppTest)
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -197,6 +216,7 @@ jobs:
   browser-e2e:
     name: Native browser E2E (Playwright Chromium)
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -239,6 +259,7 @@ jobs:
   static-security:
     name: Static analysis, dependency and security checks
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -266,6 +287,7 @@ jobs:
   package:
     name: Package build, wheel validation and isolated install
     needs: resolve
+    if: needs.resolve.outputs.application == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -316,8 +338,9 @@ jobs:
         with: { ref: "${{ github.event.repository.default_branch }}", persist-credentials: false, sparse-checkout: .github/ci }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
-      - name: Run classifier unit tests
+      - name: Run classifier and orchestration checks
         run: |
+          python -m compileall -q .github/ci
           if [[ -f .github/ci/test_failure_debugger.py ]]; then
             python -m pip install pytest && python -m pytest -q .github/ci
           else
@@ -339,6 +362,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.resolve.outputs.sha }}
           REF: ${{ needs.resolve.outputs.ref }}
+          APPLICATION: ${{ needs.resolve.outputs.application }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
@@ -347,7 +371,9 @@ jobs:
           import json, os
           jobs = [j for j in json.load(open("jobs.json"))["jobs"] if j["name"] != "QA summary"]
           needs = json.loads(os.environ["NEEDS"])
-          lines = ["## Causal Engine QA", f"Target `{os.environ['REF']}` @ `{os.environ['SHA']}`", "",
+          app_present = os.environ.get("APPLICATION") == "true"
+          lines = ["## Causal Engine QA", f"Target `{os.environ['REF']}` @ `{os.environ['SHA']}`", 
+                   f"Application project present: **{app_present}**", "",
                    "| Job | Result | Started | Completed |", "|---|---|---|---|"]
           for j in sorted(jobs, key=lambda j: j["name"]):
               lines.append(f"| {j['name']} | {j['conclusion'] or j['status']} | {j['started_at']} | {j['completed_at']} |")
@@ -358,9 +384,14 @@ jobs:
                             and j["started_at"] <= starts[-1] <= j["completed_at"])
               lines += ["", f"Concurrency evidence: {overlap} test jobs were running at {starts[-1]} "
                         "(the moment the last one started)."]
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(lines) + "\n")
-          bad = {k: v["result"] for k, v in needs.items() if v["result"] != "success"}
+          app_jobs = {"focused", "regression", "app-integration", "browser-e2e", "static-security", "package"}
+          bad = {k: v["result"] for k, v in needs.items()
+                 if v["result"] != "success" and not (not app_present and k in app_jobs and v["result"] == "skipped")}
+          if not app_present:
+              lines += ["", "Application-specific gates were intentionally skipped: this exact target SHA is an orchestration-only revision.",
+                        "The debugger classifier and orchestration checks remain required."]
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(lines) + "\n")
           print("needs:", {k: v["result"] for k, v in needs.items()})
           raise SystemExit(f"QA failed: {bad}" if bad else 0)
           PY

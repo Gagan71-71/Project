@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "research_providers": [
+    "openalex",
+    "crossref"
+  ],
+  "optional_providers": [
+    "semantic_scholar",
+    "arxiv",
+    "europe_pmc"
+  ],
+  "max_records_per_provider": 40,
+  "request_timeout_seconds": 20,
+  "max_retries": 3,
+  "benchmark_top_k": [
+    5,
+    10,
+    20,
+    50
+  ],
+  "minimum_tests_pass_rate": 1.0,
+  "allow_auto_source_patch": false,
+  "allow_auto_merge": false,
+  "allow_auto_public_publish": false,
+  "release_mode": "local_candidate",
+  "network_research_enabled": true
+}

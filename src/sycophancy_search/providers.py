@@ -1,0 +1,712 @@
+"""Scholarly metadata providers with polite retries and a local SQLite response cache."""
+from __future__ import annotations
+from collections.abc import Mapping
+from contextlib import contextmanager
+import email.utils
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import sqlite3
+import stat
+import sys
+import time
+import threading
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
+import requests
+from .secure_egress import (
+    configured_public_egress_proxy, validate_public_host, _strict_urlsplit,
+    _normalize_host_or_ip, _canonical_https_url,
+)
+
+UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
+CACHE_PATH = Path(os.getenv("SYCO_SEARCH_CACHE", str(Path.home() / ".sycophancy_search" / "http_cache.sqlite3")))
+CACHE_TTL = int(os.getenv("SYCO_SEARCH_CACHE_TTL", "86400"))
+RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
+ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semanticscholar.org",
+                          "export.arxiv.org", "www.ebi.ac.uk"}
+
+
+class ProviderRequestError(RuntimeError):
+    """Sanitized provider failure safe to surface to callers."""
+
+
+# Per-search request telemetry. Cleared by search_all before each provider call.
+_REQUEST_EVENTS = []
+
+# Semantic Scholar's one-request-per-second account quota is shared across API
+# endpoints. This lock coordinates concurrent threads in this process. The
+# benchmark workflow also serializes shards and workflow events so separate
+# GitHub workers cannot issue concurrent benchmark requests with this account.
+_SEMANTIC_SCHOLAR_MIN_INTERVAL_SECONDS = 1.0
+_SEMANTIC_SCHOLAR_RATE_LOCK = threading.Lock()
+_SEMANTIC_SCHOLAR_LAST_REQUEST_AT = None
+
+
+def _pace_semantic_scholar_request(host):
+    """Enforce a one-request-per-second start interval for Semantic Scholar."""
+    global _SEMANTIC_SCHOLAR_LAST_REQUEST_AT
+    if host != "api.semanticscholar.org":
+        return
+    with _SEMANTIC_SCHOLAR_RATE_LOCK:
+        now = time.monotonic()
+        if _SEMANTIC_SCHOLAR_LAST_REQUEST_AT is not None:
+            remaining = (_SEMANTIC_SCHOLAR_MIN_INTERVAL_SECONDS
+                         - (now - _SEMANTIC_SCHOLAR_LAST_REQUEST_AT))
+            if remaining > 0:
+                time.sleep(remaining)
+        _SEMANTIC_SCHOLAR_LAST_REQUEST_AT = time.monotonic()
+
+
+def _redact_url(url):
+    """Remove credential and personal contact query values from diagnostics."""
+    try:
+        parts = urlsplit(str(url))
+        sensitive = {"api_key", "apikey", "key", "token", "access_token", "mailto", "email"}
+        query = [(k, "[REDACTED]" if k.casefold() in sensitive else v)
+                 for k, v in parse_qsl(parts.query, keep_blank_values=True)]
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, encode_qs(query), parts.fragment))
+    except Exception:
+        return "[URL REDACTED]"
+
+def _redact_text(value):
+    text=str(value or "")
+    return re.sub(r"(?i)([?&](?:api_key|apikey|key|token|access_token|mailto|email)=)[^&\s]+",
+                  r"\1[REDACTED]",text)
+
+
+MAX_PROVIDER_RESPONSE_BYTES = 8_000_000
+
+
+def _buffer_provider_response(response, max_bytes=MAX_PROVIDER_RESPONSE_BYTES):
+    """Consume a streamed provider response under a strict byte ceiling."""
+    try:
+        raw_length = response.headers.get("Content-Length") if response.headers else None
+        if raw_length is not None:
+            try:
+                declared = int(raw_length)
+            except (TypeError, ValueError):
+                raise ProviderRequestError("Provider response has an invalid Content-Length header.") from None
+            if declared < 0:
+                raise ProviderRequestError("Provider response has an invalid Content-Length header.")
+            if declared > max_bytes:
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+        body = bytearray()
+        for chunk in response.iter_content(64 * 1024):
+            if not chunk:
+                continue
+            body.extend(chunk)
+            if len(body) > max_bytes:
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+        response._content = bytes(body)
+        response._content_consumed = True
+    finally:
+        response.close()
+
+
+class _CacheSecurityError(OSError):
+    """The optional provider cache is not stored in a safely owned location."""
+
+
+def _cache_absolute_path():
+    configured = Path(CACHE_PATH).expanduser()
+    absolute = Path(os.path.abspath(str(configured)))
+    # On macOS, /var is a system-managed symlink to /private/var. Walking from
+    # / with O_NOFOLLOW therefore rejects ordinary tempfile paths such as
+    # /var/folders/... before reaching the user-owned private cache directory.
+    # Canonicalize only this documented OS alias; all user-configured path
+    # components remain subject to the no-follow checks in _open_cache_parent.
+    if sys.platform == "darwin" and absolute.parts[:2] == (os.path.sep, "var"):
+        absolute = Path("/private") / Path(*absolute.parts[1:])
+    return absolute
+
+
+def _validate_cache_directory_component(opened, *, final):
+    if not stat.S_ISDIR(opened.st_mode):
+        raise _CacheSecurityError("Provider cache parent contains a non-directory component.")
+    owner = os.geteuid()
+    mode = stat.S_IMODE(opened.st_mode)
+    if final:
+        if opened.st_uid != owner or mode & 0o077:
+            raise _CacheSecurityError("Provider cache directory must be user-owned and private.")
+        return
+    if opened.st_uid not in (0, owner):
+        raise _CacheSecurityError("Provider cache path crosses a directory owned by another user.")
+    # A sticky, world-writable temporary directory (for example /tmp) is safe
+    # as an ancestor of a private child. Other group/world-writable ancestors
+    # could let another user rename the private cache directory after open.
+    if mode & 0o022 and not (mode & stat.S_ISVTX and mode & 0o002):
+        raise _CacheSecurityError("Provider cache path crosses a writable shared directory.")
+
+
+def _open_cache_parent(path, create):
+    """Open every cache-parent component without following symlinks."""
+    required = ("O_NOFOLLOW", "O_DIRECTORY", "geteuid", "fchmod")
+    if os.name != "posix" or any(not hasattr(os, item) for item in required):
+        raise _CacheSecurityError("Secure provider cache requires POSIX no-follow filesystem operations.")
+
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(os.path.sep, flags)
+    try:
+        components = path.parent.parts[1:]
+        for index, component in enumerate(components):
+            _validate_cache_directory_component(os.fstat(descriptor), final=False)
+            try:
+                child = os.open(component, flags, dir_fd=descriptor)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                try:
+                    os.mkdir(component, mode=0o700, dir_fd=descriptor)
+                except FileExistsError:
+                    pass
+                child = os.open(component, flags, dir_fd=descriptor)
+            try:
+                _validate_cache_directory_component(
+                    os.fstat(child), final=index == len(components) - 1
+                )
+            except Exception:
+                os.close(child)
+                raise
+            os.close(descriptor)
+            descriptor = child
+
+        opened = os.fstat(descriptor)
+        _validate_cache_directory_component(opened, final=True)
+        current = os.stat(path.parent, follow_symlinks=False)
+        if (not stat.S_ISDIR(current.st_mode) or
+                (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+            raise _CacheSecurityError("Provider cache directory changed during validation.")
+        return descriptor
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def _validate_cache_sidecars(parent_fd, filename, owner):
+    """Reject symlinked, multiply-linked or broadly accessible SQLite sidecars."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
+    for suffix in ("-journal", "-wal", "-shm"):
+        name = filename + suffix
+        try:
+            before = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or
+                before.st_uid != owner or stat.S_IMODE(before.st_mode) & 0o077):
+            raise _CacheSecurityError("Provider cache contains an unsafe SQLite sidecar.")
+        try:
+            descriptor = os.open(name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            continue
+        try:
+            opened = os.fstat(descriptor)
+            if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                    opened.st_uid != owner or
+                    (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)):
+                raise _CacheSecurityError("Provider cache sidecar changed during validation.")
+        finally:
+            os.close(descriptor)
+
+
+@contextmanager
+def _cache_connection(*, create=False, read_only=False):
+    """Open the optional SQLite cache only through a private, no-follow path."""
+    path = _cache_absolute_path()
+    if not path.name or path.name in {".", ".."}:
+        raise _CacheSecurityError("Provider cache path must name a regular file.")
+
+    parent_fd = _open_cache_parent(path, create)
+    cache_fd = None
+    db = None
+    try:
+        flags = os.O_RDWR | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            cache_fd = os.open(path.name, flags, dir_fd=parent_fd)
+        except FileNotFoundError:
+            if not create:
+                raise
+            try:
+                cache_fd = os.open(
+                    path.name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent_fd
+                )
+            except FileExistsError:
+                cache_fd = os.open(path.name, flags, dir_fd=parent_fd)
+
+        opened = os.fstat(cache_fd)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or
+                opened.st_uid != os.geteuid()):
+            raise _CacheSecurityError("Provider cache must be a current-user-owned single-link regular file.")
+        os.fchmod(cache_fd, 0o600)
+        opened = os.fstat(cache_fd)
+        current = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if (not stat.S_ISREG(current.st_mode) or
+                (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)):
+            raise _CacheSecurityError("Provider cache file changed during validation.")
+
+        _validate_cache_sidecars(parent_fd, path.name, os.geteuid())
+        # mode=rw prevents SQLite from silently creating a replacement after a
+        # concurrent deletion. The already-open descriptor and parent remain
+        # held until SQLite has closed.
+        db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=3)
+        parent_opened = os.fstat(parent_fd)
+        parent_current = os.stat(path.parent, follow_symlinks=False)
+        cache_opened = os.fstat(cache_fd)
+        cache_current = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
+        if ((parent_opened.st_dev, parent_opened.st_ino) !=
+                (parent_current.st_dev, parent_current.st_ino) or
+                (cache_opened.st_dev, cache_opened.st_ino) !=
+                (cache_current.st_dev, cache_current.st_ino) or
+                not stat.S_ISREG(cache_current.st_mode) or cache_current.st_nlink != 1):
+            raise _CacheSecurityError("Provider cache path changed while SQLite opened it.")
+        _validate_cache_sidecars(parent_fd, path.name, os.geteuid())
+        db.execute("PRAGMA trusted_schema=OFF")
+        if read_only:
+            db.execute("PRAGMA query_only=ON")
+        yield db
+    finally:
+        try:
+            if db is not None:
+                db.close()
+        finally:
+            try:
+                if cache_fd is not None:
+                    os.close(cache_fd)
+            finally:
+                os.close(parent_fd)
+
+
+def _reject_cache_json_constant(value):
+    raise ValueError("Non-finite JSON values are not valid provider cache records.")
+
+
+def _unique_cache_object(pairs):
+    """Reject duplicate JSON object keys instead of accepting parser-dependent values."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Provider cache JSON contains a duplicate object key.")
+        result[key] = value
+    return result
+
+
+def _cache_get(key, *, expect="json"):
+    """Return only a bounded, fresh cache record with the expected provider payload type."""
+    if expect not in {"json", "text"}:
+        return None
+    try:
+        with _cache_connection(read_only=True) as db:
+            row = db.execute(
+                "SELECT created, "
+                "CASE WHEN typeof(body)='text' "
+                "AND length(CAST(body AS BLOB)) <= ? THEN body END, "
+                "typeof(body), length(CAST(body AS BLOB)) "
+                "FROM responses WHERE cache_key=?",
+                (MAX_PROVIDER_RESPONSE_BYTES, key),
+            ).fetchone()
+        if row is None:
+            return None
+        created, body, body_type, body_size = row
+        now = time.time()
+        if (
+            type(created) not in (int, float)
+            or not math.isfinite(created)
+            or created < 0
+            or created > now + 60
+            or now - created >= CACHE_TTL
+        ):
+            return None
+        if (
+            body_type != "text"
+            or type(body_size) is not int
+            or body_size < 0
+            or body_size > MAX_PROVIDER_RESPONSE_BYTES
+            or not isinstance(body, str)
+        ):
+            return None
+        payload = json.loads(
+            body,
+            parse_constant=_reject_cache_json_constant,
+            object_pairs_hook=_unique_cache_object,
+        )
+        if expect == "json" and not isinstance(payload, dict):
+            return None
+        if expect == "text" and not isinstance(payload, str):
+            return None
+        return payload
+    except Exception:
+        # A corrupt, stale, oversized or otherwise invalid cache entry is a miss.
+        return None
+
+
+def _cache_put(key, payload, *, expect="json"):
+    """Store only bounded provider payloads matching the expected response type."""
+    try:
+        if expect == "json" and not isinstance(payload, dict):
+            return
+        if expect == "text" and not isinstance(payload, str):
+            return
+        if expect not in {"json", "text"}:
+            return
+        body = json.dumps(
+            payload,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+        if len(body.encode("utf-8")) > MAX_PROVIDER_RESPONSE_BYTES:
+            return
+        with _cache_connection(create=True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)")
+            db.execute("INSERT OR REPLACE INTO responses(cache_key,created,body) VALUES(?,?,?)",
+                       (key, time.time(), body))
+            db.commit()
+    except Exception:
+        pass
+
+
+# The only caller-supplied header any provider needs, and the only origin it
+# may ever be sent to. Everything else (Host, Authorization, Cookie, proxy
+# credentials, duplicate spellings, CR/LF-bearing values) is refused.
+_API_KEY_HEADER = "x-api-key"
+_API_KEY_ORIGIN = "api.semanticscholar.org"
+
+
+def _validated_provider_headers(headers):
+    """Allow only the one provider-specific credential header; reject routing or ambient credentials.
+
+    Error messages never echo header names or values, so a rejected credential
+    cannot leak into diagnostics.
+    """
+    if headers is None:
+        headers = {}
+    if not isinstance(headers, Mapping):
+        raise ValueError("Provider request contains an unsupported or unsafe header.")
+
+    result = {"User-Agent": UA}
+    seen = set()
+    for name, value in headers.items():
+        if not isinstance(name, str) or name != name.strip():
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        normalized = name.casefold()
+        if normalized != _API_KEY_HEADER or normalized in seen:
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 4096
+            or any(ord(char) < 33 or ord(char) > 126 for char in value)
+        ):
+            raise ValueError("Provider request contains an unsupported or unsafe header.")
+        seen.add(normalized)
+        result[_API_KEY_HEADER] = value
+    return result
+
+
+def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
+    # Header policy is enforced before any cache lookup, DNS check or socket.
+    h = _validated_provider_headers(headers)
+    # Reject ambiguous raw authorities before Requests can normalize them.
+    raw_parts = _strict_urlsplit(str(url))
+    if (
+        raw_parts.scheme.lower() != "https"
+        or not raw_parts.hostname
+        or raw_parts.username is not None
+        or raw_parts.password is not None
+        or raw_parts.port not in (None, 443)
+    ):
+        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist")
+    request_url = requests.Request("GET", url, params=params).prepare().url
+    parts = _strict_urlsplit(request_url)
+    host = (parts.hostname or "").lower()
+    started = time.perf_counter()
+    event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
+             "attempts": 0, "elapsed_ms": 0, "error": ""}
+    # The fixed-origin policy is checked before cache access. A cache hit is still
+    # a response to a provider request and must not turn an arbitrary URL into an
+    # accepted source merely because a matching key happens to exist locally.
+    try:
+        if (
+            parts.scheme.lower() != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.port not in (None, 443)
+        ):
+            raise ValueError("invalid provider origin")
+        host = _normalize_host_or_ip(parts.hostname)
+        raw_host = _normalize_host_or_ip(raw_parts.hostname)
+        if host != raw_host:
+            raise ValueError("provider authority changed during URL preparation")
+        if host not in ALLOWED_PROVIDER_HOSTS:
+            raise ValueError("provider origin is not allowlisted")
+        # Use the same canonical ASCII host for the cache identity and the
+        # eventual request, not a separately interpreted Unicode spelling.
+        request_url = _canonical_https_url(parts, host)
+        event["host"] = host
+        event["url"] = _redact_url(request_url)
+    except (ValueError, RuntimeError, UnicodeError):
+        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
+                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Provider URL is outside the fixed HTTPS host allowlist") from None
+
+    # Bind the API credential to its exact provider origin (after the host has
+    # been canonicalized above), so it can never be forwarded to another
+    # allowlisted provider, and refuse before cache or network.
+    if _API_KEY_HEADER in h and host != _API_KEY_ORIGIN:
+        event.update({
+            "error": "ProviderRequestError: API key restricted to Semantic Scholar origin",
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        })
+        _REQUEST_EVENTS.append(event)
+        raise ValueError("Semantic Scholar API key may only be sent to its fixed provider origin.")
+
+    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
+    if cache:
+        hit = _cache_get(key, expect=expect)
+        if hit is not None:
+            event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
+            _REQUEST_EVENTS.append(event)
+            return hit
+    proxy = configured_public_egress_proxy()
+    validate_public_host(host, 443)
+    last = None
+    for attempt in range(4):
+        event["attempts"] = attempt + 1
+        session = requests.Session()
+        session.trust_env = False
+        response = None
+        try:
+            # Pace every attempt, including retries, before opening the socket.
+            _pace_semantic_scholar_request(host)
+            # Send the exact Requests-prepared URL whose hostname was checked above.
+            response = session.get(request_url, headers=h, timeout=timeout,
+                                   proxies={"https":proxy}, allow_redirects=False, stream=True)
+            event["http_status"] = getattr(response, "status_code", None)
+            if 300 <= getattr(response, "status_code", 200) < 400:
+                response.close()
+                raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding")
+            if getattr(response, "status_code", 200) in RETRYABLE:
+                if attempt == 3:
+                    response.raise_for_status()
+                retry_after = getattr(response, "headers", {}).get("Retry-After", "")
+                try: delay = min(30.0, max(1.0, float(retry_after)))
+                except ValueError:
+                    try:
+                        dt = email.utils.parsedate_to_datetime(retry_after)
+                        delay = min(30.0, max(1.0, dt.timestamp() - time.time()))
+                    except Exception:
+                        delay = min(12.0, (2 ** attempt) + random.random())
+                time.sleep(delay)
+                continue
+            response.raise_for_status()
+            _buffer_provider_response(response)
+            payload = response.json() if expect == "json" else response.text
+            if cache: _cache_put(key, payload, expect=expect)
+            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            _REQUEST_EVENTS.append(event)
+            return payload
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last = exc
+            if attempt == 3:
+                event["error"] = f"{type(exc).__name__}"
+                event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+                _REQUEST_EVENTS.append(event)
+                raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+            time.sleep(min(12.0, (2 ** attempt) + random.random()))
+        except ProviderRequestError as exc:
+            event["error"] = type(exc).__name__
+            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            _REQUEST_EVENTS.append(event)
+            raise
+        except Exception as exc:
+            event["error"] = f"{type(exc).__name__}"
+            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            _REQUEST_EVENTS.append(event)
+            raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+        finally:
+            # Keep no open sockets after this bounded request attempt.
+            if response is not None:
+                response.close()
+            session.close()
+    event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+    _REQUEST_EVENTS.append(event)
+    if last: raise last
+    raise RuntimeError("Request failed without a response")
+
+
+def _get(url, params=None, headers=None, timeout=25):
+    return _request(url, params=params, headers=headers, timeout=timeout, expect="json")
+
+
+def _get_text(url, params=None, headers=None, timeout=35):
+    return _request(url, params=params, headers=headers, timeout=timeout, expect="text")
+
+
+def _abstract_from_inverted(inv):
+    if not inv: return ""
+    words = []
+    for word, positions in inv.items():
+        for pos in positions: words.append((pos, word))
+    return " ".join(w for _, w in sorted(words))
+
+
+def _openalex_record(x, source="OpenAlex"):
+    loc = x.get("primary_location") or {}
+    return {"title": x.get("title") or "", "doi": (x.get("doi") or "").replace("https://doi.org/", ""),
+            "abstract": _abstract_from_inverted(x.get("abstract_inverted_index")),
+            "year": x.get("publication_year"),
+            "authors": "; ".join(a.get("author", {}).get("display_name", "") for a in x.get("authorships", [])[:8]),
+            "source": source, "url": loc.get("landing_page_url") or x.get("doi") or "",
+            "venue": (loc.get("source") or {}).get("display_name", ""),
+            "publication_type": x.get("type", ""), "openalex_id": x.get("id"),
+            "cited_by_count": x.get("cited_by_count", 0),
+            "referenced_works": x.get("referenced_works", []),
+            "is_retracted": x.get("is_retracted"), "updated_date": x.get("updated_date"),
+            "publication_date": x.get("publication_date"),
+            "keywords": [k.get("display_name", "") for k in x.get("keywords", [])]}
+
+
+def search_openalex(query, per_page=50):
+    params = {"search": query, "per-page": min(per_page, 100),
+              "select": "id,doi,title,publication_year,publication_date,updated_date,is_retracted,authorships,abstract_inverted_index,keywords,primary_location,ids,cited_by_count,referenced_works,type"}
+    mailto = os.getenv("OPENALEX_MAILTO")
+    api_key = os.getenv("OPENALEX_API_KEY")
+    if mailto: params["mailto"] = mailto
+    if api_key: params["api_key"] = api_key
+    data = _get("https://api.openalex.org/works", params)
+    return [_openalex_record(x) for x in data.get("results", [])]
+
+
+def search_crossref(query, per_page=50):
+    params = {"query.bibliographic": query, "rows": min(per_page, 100),
+              "select": "DOI,title,author,abstract,published,URL,container-title,type,update-to"}
+    mailto = os.getenv("CROSSREF_MAILTO") or os.getenv("OPENALEX_MAILTO")
+    if mailto: params["mailto"] = mailto
+    data = _get("https://api.crossref.org/works", params)
+    out = []
+    for x in data.get("message", {}).get("items", []):
+        title = (x.get("title") or [""])[0]
+        date = x.get("published", {}).get("date-parts", [[None]])[0]
+        authors = [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in x.get("author", [])[:8]]
+        abstract = (x.get("abstract") or "").replace("<jats:p>", " ").replace("</jats:p>", " ")
+        out.append({"title": title, "doi": x.get("DOI", ""), "abstract": abstract,
+                    "year": date[0] if date else None, "authors": "; ".join(authors),
+                    "source": "Crossref", "url": x.get("URL", ""),
+                    "venue": (x.get("container-title") or [""])[0],
+                    "publication_type": x.get("type", ""), "keywords": [],
+                    "crossref_update_to": x.get("update-to", [])})
+    return out
+
+
+def search_semantic_scholar(query, per_page=50):
+    headers = {}
+    key = os.getenv("SEMANTIC_SCHOLAR_API_KEY")
+    if key: headers["x-api-key"] = key
+    params = {"query": query, "limit": min(per_page, 100),
+              "fields": "title,abstract,year,authors,externalIds,url,citationCount,fieldsOfStudy,venue"}
+    data = _get("https://api.semanticscholar.org/graph/v1/paper/search", params, headers=headers)
+    out = []
+    for x in data.get("data", []):
+        ext = x.get("externalIds") or {}
+        out.append({"title": x.get("title") or "", "doi": ext.get("DOI", ""),
+                    "abstract": x.get("abstract") or "", "year": x.get("year"),
+                    "authors": "; ".join(a.get("name", "") for a in x.get("authors", [])[:8]),
+                    "source": "Semantic Scholar", "url": x.get("url", ""),
+                    "venue": x.get("venue", ""), "semantic_scholar_id": x.get("paperId"),
+                    "cited_by_count": x.get("citationCount", 0),
+                    "keywords": x.get("fieldsOfStudy", []) or []})
+    return out
+
+
+def search_arxiv(query, per_page=50):
+    """Search arXiv's public Atom API; no API key required."""
+    params = {"search_query": f'all:{query}', "start": 0, "max_results": min(per_page, 100),
+              "sortBy": "relevance", "sortOrder": "descending"}
+    xml_text = _get_text("https://export.arxiv.org/api/query", params, timeout=45)
+    ns = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+    root = ET.fromstring(xml_text)
+    out = []
+    for entry in root.findall("a:entry", ns):
+        title = " ".join((entry.findtext("a:title", default="", namespaces=ns)).split())
+        abstract = " ".join((entry.findtext("a:summary", default="", namespaces=ns)).split())
+        ident = entry.findtext("a:id", default="", namespaces=ns)
+        arxiv_id = ident.rsplit("/", 1)[-1]
+        doi_url = entry.findtext("arxiv:doi", default="", namespaces=ns)
+        doi = doi_url.replace("https://doi.org/", "").replace("http://doi.org/", "").strip() if doi_url else ""
+        authors = "; ".join(a.findtext("a:name", default="", namespaces=ns)
+                            for a in entry.findall("a:author", ns)[:8])
+        published = entry.findtext("a:published", default="", namespaces=ns)
+        categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
+        out.append({"title": title, "doi": doi, "arxiv_id": arxiv_id, "abstract": abstract,
+                    "year": int(published[:4]) if published[:4].isdigit() else None,
+                    "authors": authors, "source": "arXiv", "url": ident,
+                    "publication_type": "preprint", "keywords": categories})
+    return out
+
+
+def search_europe_pmc(query, per_page=50):
+    """Search Europe PMC for life-science and interdisciplinary records."""
+    params = {"query": query, "format": "json", "pageSize": min(per_page, 100),
+              "resultType": "core"}
+    data = _get("https://www.ebi.ac.uk/europepmc/webservices/rest/search", params)
+    out = []
+    for x in data.get("resultList", {}).get("result", []):
+        pmid, pmcid = x.get("pmid", ""), x.get("pmcid", "")
+        doi = x.get("doi", "")
+        url = (f"https://europepmc.org/articles/{pmcid}" if pmcid else
+               f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else
+               f"https://doi.org/{doi}" if doi else "")
+        out.append({"title": x.get("title", ""), "doi": doi, "pmid": pmid, "pmcid": pmcid,
+                    "abstract": x.get("abstractText", ""), "year": int(x["firstPublicationDate"][:4])
+                    if x.get("firstPublicationDate", "")[:4].isdigit() else x.get("pubYear"),
+                    "authors": x.get("authorString", ""), "source": "Europe PMC", "url": url,
+                    "venue": x.get("journalTitle", ""), "publication_type": x.get("pubType", ""),
+                    "keywords": [x.get("keyword", "")] if x.get("keyword") else []})
+    return out
+
+
+PROVIDERS = {
+    "OpenAlex": search_openalex, "Crossref": search_crossref,
+    "Semantic Scholar": search_semantic_scholar, "arXiv": search_arxiv,
+    "Europe PMC": search_europe_pmc,
+}
+
+
+def search_all(query, per_provider=50, providers=None, return_diagnostics=False):
+    """Run each configured provider and optionally return per-provider diagnostics."""
+    names = providers or list(PROVIDERS)
+    results, errors, diagnostics = [], [], []
+    for name in names:
+        before = len(results)
+        _REQUEST_EVENTS.clear()
+        started = time.perf_counter()
+        error = ""
+        try:
+            if name not in PROVIDERS:
+                raise KeyError(f"Unknown provider: {name}")
+            rows = PROVIDERS[name](query, per_provider)
+            results.extend(rows)
+        except Exception as e:
+            error = _redact_text(f"{type(e).__name__}: {e}")
+            errors.append(f"{name}: {error}")
+        elapsed = round((time.perf_counter()-started)*1000, 1)
+        events = [dict(x) for x in _REQUEST_EVENTS]
+        statuses = [x.get("http_status") for x in events if x.get("http_status") is not None]
+        count = len(results) - before
+        diagnostics.append({"provider": name, "query": query,
+            "called": bool(events), "status": "error" if error else ("success" if count else "zero_results"),
+            "records_returned": count, "request_count": len(events),
+            "http_statuses": statuses, "cache_hits": sum(bool(x.get("cache_hit")) for x in events),
+            "elapsed_ms": elapsed, "error": error, "requests": events})
+        # arXiv explicitly requests considerate pacing between calls.
+        if name == "arXiv": time.sleep(3.0)
+        else: time.sleep(0.2)
+    if return_diagnostics:
+        return results, errors, diagnostics
+    return results, errors

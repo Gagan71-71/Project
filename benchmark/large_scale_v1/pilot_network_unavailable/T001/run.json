@@ -1,0 +1,200 @@
+{
+  "engine_version": "2.6.3-dev",
+  "query": "AI for early cancer detection",
+  "iterations_completed": 1,
+  "papers": [],
+  "top_results": [],
+  "top_k": 50,
+  "ranked_core_results": [],
+  "ranked_supporting_results": [],
+  "screened_out_results": [],
+  "ranking_policy": {
+    "primary_order": "direct_then_adjacent_then_irrelevant",
+    "within_tier": "relevance_score_then_citation_count",
+    "discovery_dimensions_affect_relevance_score": false,
+    "citation_count_can_override_relevance_tier": false
+  },
+  "ledger": [],
+  "errors": [
+    "OpenAlex: ConnectionError: HTTPSConnectionPool(host='api.openalex.org', port=443): Max retries exceeded with url: /works?search=AI+for+early+cancer+detection&per-page=1&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cauthorships%2Cabstract_inverted_index%2Ckeywords%2Cprimary_location%2Cids%2Ccited_by_count%2Creferenced_works%2Ctype (Caused by NameResolutionError(\"HTTPSConnection(host='api.openalex.org', port=443): Failed to resolve 'api.openalex.org' ([Errno -3] Temporary failure in name resolution)\"))"
+  ],
+  "verification_audit": [],
+  "expansion_history": [
+    [
+      "\"AI for early cancer detection\" definition taxonomy",
+      "\"AI for early cancer detection\" conceptual framework terminology",
+      "\"AI for early cancer detection\" mechanisms causes drivers",
+      "\"AI for early cancer detection\" underlying processes explanations"
+    ]
+  ],
+  "provider_diagnostics": [
+    {
+      "provider": "OpenAlex",
+      "query": "AI for early cancer detection",
+      "called": true,
+      "status": "error",
+      "records_returned": 0,
+      "request_count": 1,
+      "http_statuses": [],
+      "cache_hits": 0,
+      "elapsed_ms": 9477.8,
+      "error": "ConnectionError: HTTPSConnectionPool(host='api.openalex.org', port=443): Max retries exceeded with url: /works?search=AI+for+early+cancer+detection&per-page=1&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cauthorships%2Cabstract_inverted_index%2Ckeywords%2Cprimary_location%2Cids%2Ccited_by_count%2Creferenced_works%2Ctype (Caused by NameResolutionError(\"HTTPSConnection(host='api.openalex.org', port=443): Failed to resolve 'api.openalex.org' ([Errno -3] Temporary failure in name resolution)\"))",
+      "requests": [
+        {
+          "host": "api.openalex.org",
+          "url": "https://api.openalex.org/works?search=AI+for+early+cancer+detection&per-page=1&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cauthorships%2Cabstract_inverted_index%2Ckeywords%2Cprimary_location%2Cids%2Ccited_by_count%2Creferenced_works%2Ctype",
+          "cache_hit": false,
+          "http_status": null,
+          "attempts": 4,
+          "elapsed_ms": 9477.4,
+          "error": "ConnectionError: HTTPSConnectionPool(host='api.openalex.org', port=443): Max retries exceeded with url: /works?search=AI+for+early+cancer+detection&per-page=1&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cauthorships%2Cabstract_inverted_index%2Ckeywords%2Cprimary_location%2Cids%2Ccited_by_count%2Creferenced_works%2Ctype (Caused by NameResolutionError(\"HTTPSConnection(host='api.openalex.org', port=443): Failed to resolve 'api.openalex.org' ([Errno -3] Temporary failure in name resolution)\"))"
+        }
+      ]
+    }
+  ],
+  "provider_summary": [
+    {
+      "provider": "OpenAlex",
+      "calls": 1,
+      "records_returned": 0,
+      "statuses": [
+        "error"
+      ],
+      "http_statuses": [],
+      "cache_hits": 0,
+      "elapsed_ms": 9477.8,
+      "errors": [
+        "ConnectionError: HTTPSConnectionPool(host='api.openalex.org', port=443): Max retries exceeded with url: /works?search=AI+for+early+cancer+detection&per-page=1&select=id%2Cdoi%2Ctitle%2Cpublication_year%2Cauthorships%2Cabstract_inverted_index%2Ckeywords%2Cprimary_location%2Cids%2Ccited_by_count%2Creferenced_works%2Ctype (Caused by NameResolutionError(\"HTTPSConnection(host='api.openalex.org', port=443): Failed to resolve 'api.openalex.org' ([Errno -3] Temporary failure in name resolution)\"))"
+      ]
+    }
+  ],
+  "retrieval_diagnostics": [
+    {
+      "iteration": 1,
+      "query": "AI for early cancer detection",
+      "dimension": "baseline",
+      "query_type": "exact",
+      "provider_records_before_merge": 0,
+      "provider_errors": 1,
+      "merged_unique_records": 0,
+      "verification_passed": 0
+    }
+  ],
+  "retrieval_counts": {
+    "provider_records_before_merge": 0,
+    "unique_records_after_merge": 0,
+    "verification_checked": 0,
+    "verification_passed": 0,
+    "verification_rejected": 0,
+    "final_records": 0
+  },
+  "query_controls": {
+    "exact_query_only": false,
+    "research_dimensions_enabled": true,
+    "dimension_variants_per_dimension": 2,
+    "dimension_plan_total": 22,
+    "dimension_queries_executed": 0,
+    "executed_queries": [
+      "AI for early cancer detection"
+    ],
+    "generated_expansion_queries": [
+      [
+        "\"AI for early cancer detection\" definition taxonomy",
+        "\"AI for early cancer detection\" conceptual framework terminology",
+        "\"AI for early cancer detection\" mechanisms causes drivers",
+        "\"AI for early cancer detection\" underlying processes explanations"
+      ]
+    ]
+  },
+  "research_dimension_coverage": {
+    "dimensions": [
+      {
+        "key": "definitions_taxonomy",
+        "label": "Definitions and taxonomy",
+        "focus": "How AI sycophancy is defined, framed and distinguished from related constructs",
+        "unique_records": 0
+      },
+      {
+        "key": "mechanisms",
+        "label": "Mechanisms and causes",
+        "focus": "Why models become sycophantic and how the behavior emerges",
+        "unique_records": 0
+      },
+      {
+        "key": "elicitation_triggers",
+        "label": "Triggers and elicitation",
+        "focus": "Prompts, user pressure, framing and conversational conditions that elicit sycophancy",
+        "unique_records": 0
+      },
+      {
+        "key": "training_alignment",
+        "label": "Training and alignment",
+        "focus": "Training objectives, RLHF, preference optimization and alignment incentives",
+        "unique_records": 0
+      },
+      {
+        "key": "measurement_benchmarks",
+        "label": "Measurement and benchmarks",
+        "focus": "Operational definitions, evaluation methods, datasets and benchmark design",
+        "unique_records": 0
+      },
+      {
+        "key": "mitigation",
+        "label": "Mitigation and interventions",
+        "focus": "Methods to detect, reduce or prevent sycophantic model behavior",
+        "unique_records": 0
+      },
+      {
+        "key": "outcomes_harms",
+        "label": "Outcomes and harms",
+        "focus": "Effects on factual accuracy, user beliefs, trust, decisions and safety",
+        "unique_records": 0
+      },
+      {
+        "key": "human_ai_interaction",
+        "label": "Human–AI interaction",
+        "focus": "Social dynamics, personalization, persuasion and user-model interaction",
+        "unique_records": 0
+      },
+      {
+        "key": "agents_multimodal",
+        "label": "Agents and multimodal systems",
+        "focus": "Sycophancy in tool-using agents, multimodal models and newer model settings",
+        "unique_records": 0
+      },
+      {
+        "key": "related_constructs",
+        "label": "Related constructs and contrasts",
+        "focus": "Connections and distinctions involving agreeableness, deception, flattery, conformity and truthfulness",
+        "unique_records": 0
+      },
+      {
+        "key": "research_gaps",
+        "label": "Limitations and open problems",
+        "focus": "Known limitations, unresolved questions, generalization and future research",
+        "unique_records": 0
+      }
+    ],
+    "dimensions_with_records": 0,
+    "dimensions_total": 11
+  },
+  "iteration_new_records": [
+    0
+  ],
+  "capability_status": {
+    "embeddings_requested": false,
+    "reranker_requested": false,
+    "semantic_model_loaded": false,
+    "cross_encoder_loaded": false,
+    "research_dimensions_enabled": true,
+    "citation_expansion_requested": false,
+    "llm_verifier": {
+      "enabled": false,
+      "reason": "disabled by configuration"
+    },
+    "live_record_verification": false,
+    "verified_record_count": 0,
+    "rejected_record_count": 0
+  },
+  "convergence_note": "Stopped when no new records or query branches remained, or the configured iteration budget was reached. This is bounded convergence, not proof of exhaustive coverage."
+}

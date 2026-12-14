@@ -1,0 +1,697 @@
+{
+  "release": "Validation 1.5",
+  "synthetic": {
+    "total": 50,
+    "passed": 50,
+    "failed": 0,
+    "cases": [
+      {
+        "id": "SYN-01",
+        "scenario": "Matched-context opposite result 1",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-02",
+        "scenario": "Matched-context opposite result 2",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-03",
+        "scenario": "Matched-context opposite result 3",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-04",
+        "scenario": "Matched-context opposite result 4",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-05",
+        "scenario": "Matched-context opposite result 5",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-06",
+        "scenario": "Matched-context opposite result 6",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-07",
+        "scenario": "Matched-context opposite result 7",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-08",
+        "scenario": "Matched-context opposite result 8",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-09",
+        "scenario": "Matched-context opposite result 9",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-10",
+        "scenario": "Matched-context opposite result 10",
+        "expected": "direct_conflict_candidate",
+        "actual": "direct_conflict_candidate",
+        "passed": true
+      },
+      {
+        "id": "SYN-11",
+        "scenario": "Context differs on population",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-12",
+        "scenario": "Context differs on intervention",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-13",
+        "scenario": "Context differs on comparator",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-14",
+        "scenario": "Context differs on timeframe",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-15",
+        "scenario": "Context differs on design",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-16",
+        "scenario": "Context differs on population",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-17",
+        "scenario": "Context differs on intervention",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-18",
+        "scenario": "Context differs on comparator",
+        "expected": "contextual_divergence",
+        "actual": "contextual_divergence",
+        "passed": true
+      },
+      {
+        "id": "SYN-19",
+        "scenario": "Outcome or measurement mismatch 1",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-20",
+        "scenario": "Outcome or measurement mismatch 2",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-21",
+        "scenario": "Outcome or measurement mismatch 3",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-22",
+        "scenario": "Outcome or measurement mismatch 4",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-23",
+        "scenario": "Outcome or measurement mismatch 5",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-24",
+        "scenario": "Outcome or measurement mismatch 6",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-25",
+        "scenario": "Outcome or measurement mismatch 7",
+        "expected": "not_comparable",
+        "actual": "not_comparable",
+        "passed": true
+      },
+      {
+        "id": "SYN-26",
+        "scenario": "Missing critical information 1",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-27",
+        "scenario": "Missing critical information 2",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-28",
+        "scenario": "Missing critical information 3",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-29",
+        "scenario": "Missing critical information 4",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-30",
+        "scenario": "Missing critical information 5",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-31",
+        "scenario": "Missing critical information 6",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-32",
+        "scenario": "Missing critical information 7",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-33",
+        "scenario": "Missing critical information 8",
+        "expected": "insufficient_information",
+        "actual": "insufficient_information",
+        "passed": true
+      },
+      {
+        "id": "SYN-34",
+        "scenario": "Convergent result 1",
+        "expected": "convergent_findings",
+        "actual": "convergent_findings",
+        "passed": true
+      },
+      {
+        "id": "SYN-35",
+        "scenario": "Convergent result 2",
+        "expected": "convergent_findings",
+        "actual": "convergent_findings",
+        "passed": true
+      },
+      {
+        "id": "SYN-36",
+        "scenario": "Convergent result 3",
+        "expected": "convergent_findings",
+        "actual": "convergent_findings",
+        "passed": true
+      },
+      {
+        "id": "SYN-37",
+        "scenario": "Convergent result 4",
+        "expected": "convergent_findings",
+        "actual": "convergent_findings",
+        "passed": true
+      },
+      {
+        "id": "SYN-38",
+        "scenario": "Convergent result 5",
+        "expected": "convergent_findings",
+        "actual": "convergent_findings",
+        "passed": true
+      },
+      {
+        "id": "SYN-39",
+        "scenario": "Same direction, different magnitude 1",
+        "expected": "same_direction_effect_size_difference",
+        "actual": "same_direction_effect_size_difference",
+        "passed": true
+      },
+      {
+        "id": "SYN-40",
+        "scenario": "Same direction, different magnitude 2",
+        "expected": "same_direction_effect_size_difference",
+        "actual": "same_direction_effect_size_difference",
+        "passed": true
+      },
+      {
+        "id": "SYN-41",
+        "scenario": "Same direction, different magnitude 3",
+        "expected": "same_direction_effect_size_difference",
+        "actual": "same_direction_effect_size_difference",
+        "passed": true
+      },
+      {
+        "id": "SYN-42",
+        "scenario": "Same direction, different magnitude 4",
+        "expected": "same_direction_effect_size_difference",
+        "actual": "same_direction_effect_size_difference",
+        "passed": true
+      },
+      {
+        "id": "SYN-43",
+        "scenario": "Null versus positive result 1",
+        "expected": "mixed_or_null_vs_effect",
+        "actual": "mixed_or_null_vs_effect",
+        "passed": true
+      },
+      {
+        "id": "SYN-44",
+        "scenario": "Null versus positive result 2",
+        "expected": "mixed_or_null_vs_effect",
+        "actual": "mixed_or_null_vs_effect",
+        "passed": true
+      },
+      {
+        "id": "SYN-45",
+        "scenario": "Null versus positive result 3",
+        "expected": "mixed_or_null_vs_effect",
+        "actual": "mixed_or_null_vs_effect",
+        "passed": true
+      },
+      {
+        "id": "SYN-46",
+        "scenario": "Null versus positive result 4",
+        "expected": "mixed_or_null_vs_effect",
+        "actual": "mixed_or_null_vs_effect",
+        "passed": true
+      },
+      {
+        "id": "SYN-47",
+        "scenario": "Mixed or ambiguous findings 1",
+        "expected": "mixed_or_ambiguous",
+        "actual": "mixed_or_ambiguous",
+        "passed": true
+      },
+      {
+        "id": "SYN-48",
+        "scenario": "Mixed or ambiguous findings 2",
+        "expected": "mixed_or_ambiguous",
+        "actual": "mixed_or_ambiguous",
+        "passed": true
+      },
+      {
+        "id": "SYN-49",
+        "scenario": "Mixed or ambiguous findings 3",
+        "expected": "mixed_or_ambiguous",
+        "actual": "mixed_or_ambiguous",
+        "passed": true
+      },
+      {
+        "id": "SYN-50",
+        "scenario": "Mixed or ambiguous findings 4",
+        "expected": "mixed_or_ambiguous",
+        "actual": "mixed_or_ambiguous",
+        "passed": true
+      }
+    ]
+  },
+  "real_literature": {
+    "total": 32,
+    "passed": 32,
+    "failed": 0,
+    "cases": [
+      {
+        "id": "REAL-ML2-01",
+        "study_effect": "Disgust sensitivity predicts homophobia",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-02",
+        "study_effect": "Assimilation and contrast effects in question sequences",
+        "expected": "opposite_direction_signal",
+        "actual": "opposite_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-03",
+        "study_effect": "Correspondence bias \u2014 WEIRD samples",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-04",
+        "study_effect": "Correspondence bias \u2014 less WEIRD samples",
+        "expected": "original_direction_uncertain",
+        "actual": "original_direction_uncertain",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-05",
+        "study_effect": "Perceived intentionality for side effects",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-06",
+        "study_effect": "Trolley Dilemma 1: principle of double effect",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-07",
+        "study_effect": "False consensus: supermarket scenario",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-08",
+        "study_effect": "Moral typecasting",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-09",
+        "study_effect": "False consensus: traffic-ticket scenario",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-10",
+        "study_effect": "Preferences for formal versus intuitive reasoning \u2014 WEIRD samples",
+        "expected": "original_direction_uncertain",
+        "actual": "original_direction_uncertain",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-11",
+        "study_effect": "Preferences for formal versus intuitive reasoning \u2014 less WEIRD samples",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-12",
+        "study_effect": "Less-is-better effect",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-13",
+        "study_effect": "Cardinal direction and socioeconomic status \u2014 WEIRD samples",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-14",
+        "study_effect": "Cardinal direction and socioeconomic status \u2014 less WEIRD samples",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-15",
+        "study_effect": "Effect of framing on decision making",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-16",
+        "study_effect": "Moral foundations of liberals versus conservatives",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-17",
+        "study_effect": "Trolley Dilemma 2: principle of double effect",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-18",
+        "study_effect": "Reluctance to tempt fate",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-19",
+        "study_effect": "Consumerism undermines trust",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-20",
+        "study_effect": "Influence of incidental anchors on judgment",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-21",
+        "study_effect": "Vertical position and power",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-22",
+        "study_effect": "Directionality and similarity",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-23",
+        "study_effect": "Moral violations and desire for cleansing",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-24",
+        "study_effect": "Structure promotes goal pursuit",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-25",
+        "study_effect": "Social value orientation and family size",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-26",
+        "study_effect": "Priming heat increases belief in global warming",
+        "expected": "replication_uncertain_or_null",
+        "actual": "replication_uncertain_or_null",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-27",
+        "study_effect": "Disfluency engages analytic processing",
+        "expected": "original_direction_uncertain",
+        "actual": "original_direction_uncertain",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-28",
+        "study_effect": "Sociometric status and well-being",
+        "expected": "opposite_direction_signal",
+        "actual": "opposite_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-29",
+        "study_effect": "Affect and risk",
+        "expected": "opposite_direction_signal",
+        "actual": "opposite_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-30",
+        "study_effect": "Effect of choosing versus rejecting on relative desirability",
+        "expected": "original_direction_uncertain",
+        "actual": "original_direction_uncertain",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-31",
+        "study_effect": "Construing actions as choices \u2014 WEIRD samples",
+        "expected": "original_direction_uncertain",
+        "actual": "original_direction_uncertain",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      },
+      {
+        "id": "REAL-ML2-32",
+        "study_effect": "Construing actions as choices \u2014 less WEIRD samples",
+        "expected": "same_direction_signal",
+        "actual": "same_direction_signal",
+        "passed": true,
+        "source_doi": "10.1177/2515245918810225",
+        "source_table": "Table 2, publisher full text",
+        "label_status": "SOURCE_TABLE_TRANSCRIBED_AND_RULE_CHECKED_NOT_EXPERT_ADJUDICATED"
+      }
+    ],
+    "source": "Klein et al. (2018), Many Labs 2, Table 2, DOI 10.1177/2515245918810225",
+    "source_verification": "Publisher full text inspected; all 32 Table 2 display rows represented, including four subgroup expansions. This is source-table transcription plus deterministic CI-direction rule checking, not independent expert adjudication.",
+    "interpretation_limit": "These are original-versus-replication directional patterns, not 32 independent scientific contradictions. CI overlap/direction rules are descriptive triage and do not establish equivalence or a formal difference test."
+  },
+  "acceptance": {
+    "all_synthetic_expected_labels_match": true,
+    "all_real_directional_labels_match": true,
+    "expert_adjudication_complete": false,
+    "live_provider_http_tests_run": false,
+    "full_pdf_bytes_ingested_for_nature_article": false
+  }
+}

@@ -1,0 +1,5 @@
+title,year,doi,authors,abstract
+Multi-turn sycophancy evaluation,2025,10.1234/example.1,"[""A. Researcher""]",Stance change under repeated user pressure.
+RAG evaluation,2024,https://doi.org/10.5678/example.2,B. Scientist; C. Analyst,Evidence grounding.
+,not-a-year,10.invalid/doi,42,Adversarial malformed record.
+Missing metadata example,,,,

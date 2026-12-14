@@ -1,0 +1,159 @@
+"""Guards for the PR #92 integration review (docs/PR92_REVIEW_2026-12-13.md).
+
+The owner enabled the event-ledger workflow on 2026-12-13 with safeguards:
+manual runs only, writes restricted to the 'autonomous-ledger' branch. These
+tests fail loudly if any safeguard is removed without updating that decision.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github/workflows"
+CONTRACT_CI = WORKFLOWS / "autonomy-control-contract-ci.yml"
+
+PRIVILEGED_TRIGGERS = ("pull_request_target", "workflow_run", "schedule", "issue_comment",
+                       "repository_dispatch")
+
+
+def _workflow_texts():
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted(WORKFLOWS.glob("*.y*ml"))}
+
+
+LEDGER_WF = WORKFLOWS / "autonomous-orchestrator-ledger.yml"
+
+
+def test_ledger_workflow_is_manual_only_until_owner_enables_automatic_runs():
+    # Owner decision 2026-12-13: enable with safeguards, manual runs first.
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    on_block = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    triggers = set(re.findall(r"^  ([a-z_]+):", on_block, re.M))
+    assert triggers == {"workflow_dispatch"}
+    for trigger in PRIVILEGED_TRIGGERS:
+        assert f"{trigger}:" not in on_block, trigger
+
+
+def test_ledger_workflow_permissions_and_branch_are_pinned():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    assert "\npermissions: {}\n" in text  # nothing at workflow level
+    perms = re.findall(r"^\s+([a-z-]+):\s*(read|write)\s*$", text, re.M)
+    assert sorted(perms) == [("actions", "read"), ("contents", "write")]
+    assert "AUTONOMY_LEDGER_BRANCH: autonomous-ledger\n" in text
+    assert "persist-credentials: false" in text
+    assert "ref: ${{ github.event.repository.default_branch }}" in text
+
+
+def test_ledger_workflow_never_interpolates_the_input_into_shell():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    run_blocks = re.findall(r"run: \|\n((?:\s{10,}.*\n)+)", text)
+    assert run_blocks
+    for block in run_blocks:
+        assert "${{" not in block
+    assert "RUN_ID: ${{ inputs.run_id }}" in text
+    assert "^[0-9]{1,20}$" in text
+
+
+def test_ledger_workflow_actions_are_pinned_to_full_shas():
+    uses = re.findall(r"uses:\s*([^\s#]+)", LEDGER_WF.read_text(encoding="utf-8"))
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+
+
+def test_only_the_ledger_workflow_runs_the_ledger_cli():
+    for name, text in _workflow_texts().items():
+        if name == LEDGER_WF.name:
+            continue
+        assert "autonomous_control.orchestrator_cli" not in text, name
+        assert "GitHubContentsLedger" not in text, name
+
+
+@pytest.mark.parametrize("branch", ["main", "master", "integration/formidable-roadmap-2026-12-13",
+                                    "refs/heads/main", "autonomous-ledger-x", "x-autonomous-ledger",
+                                    "autonomous-ledger/../main", " autonomous-ledger"])
+def test_ledger_client_refuses_every_branch_but_its_own(branch):
+    sys.path.insert(0, str(ROOT))
+    from autonomous_control.github_ledger import GitHubContentsLedger
+    with pytest.raises(ValueError, match="restricted"):
+        GitHubContentsLedger("Gagan71-71/Project", "token", branch=branch)
+
+
+def test_ledger_client_accepts_its_own_branch():
+    sys.path.insert(0, str(ROOT))
+    from autonomous_control.github_ledger import GitHubContentsLedger
+    assert GitHubContentsLedger("Gagan71-71/Project", "token", branch="autonomous-ledger").branch == "autonomous-ledger"
+
+
+def test_contract_ci_is_read_only_and_untriggered_by_privileged_events():
+    text = CONTRACT_CI.read_text(encoding="utf-8")
+    on_block = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    for trigger in PRIVILEGED_TRIGGERS:
+        assert f"{trigger}:" not in on_block, trigger
+    perms = re.findall(r"^\s*([a-z-]+):\s*(read|write|none)\s*$", text, re.M)
+    assert perms == [("contents", "read")]
+    assert "secrets." not in text
+    assert "github.token" not in text
+    assert "${{ github.event." not in text
+
+
+def test_contract_ci_actions_are_pinned_to_full_shas():
+    uses = re.findall(r"uses:\s*([^\s#]+)", CONTRACT_CI.read_text(encoding="utf-8"))
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+
+
+def _payload():
+    return {
+        "action": "completed",
+        "repository": {"full_name": "Gagan71-71/Project"},
+        "workflow_run": {
+            "head_repository": {"full_name": "Gagan71-71/Project"},
+            "id": 42,
+            "run_attempt": 1,
+            "name": "Research Workspace CI",
+            "path": ".github/workflows/research-workspace-ci.yml",
+            "status": "completed",
+            "conclusion": "success",
+            "head_branch": "main",
+            "head_sha": "b" * 40,
+            "html_url": "https://github.com/Gagan71-71/Project/actions/runs/42",
+            "completed_at": "2026-12-13T12:00:00Z",
+        },
+    }
+
+
+def test_cli_dry_run_makes_no_network_call(tmp_path, monkeypatch, capsys):
+    from autonomous_control import github_ledger, orchestrator_cli
+
+    def _forbidden(*args, **kwargs):  # pragma: no cover - must not be reached
+        raise AssertionError("dry run must not contact GitHub")
+
+    monkeypatch.setattr(github_ledger, "urlopen", _forbidden)
+    monkeypatch.setenv("GITHUB_TOKEN", "canary-token-value")
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(_payload()), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["orchestrator_cli", "--event-file", str(event_file),
+                                      "--repository", "Gagan71-71/Project"])
+    assert orchestrator_cli.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"dry_run": True, "event_id": "Gagan71-71/Project:42:1",
+                   "workflow": "Research Workspace CI"}
+
+
+def test_cli_persist_requires_token(tmp_path, monkeypatch):
+    from autonomous_control import orchestrator_cli
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(_payload()), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["orchestrator_cli", "--event-file", str(event_file),
+                                      "--repository", "Gagan71-71/Project", "--persist"])
+    with pytest.raises(SystemExit) as exc:
+        orchestrator_cli.main()
+    assert exc.value.code == 2

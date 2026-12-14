@@ -1,0 +1,13 @@
+title,label,notes
+Towards understanding sycophancy in language models,2,Core LLM sycophancy study
+ELEPHANT: Measuring and understanding social sycophancy in LLMs,2,Core social sycophancy benchmark
+Measuring Sycophancy of Language Models in Multi-turn Dialogues,2,Core multi-turn LLM sycophancy benchmark
+Sycophancy in Large Language Models: Causes and Mitigations,2,Technical survey
+What Counts as AI Sycophancy? A Taxonomy and Expert Survey of a Fragmented Construct,2,AI sycophancy taxonomy
+Sycophancy in vision-language models: A systematic analysis and an inference-time mitigation framework,2,Multimodal AI sycophancy
+Silicon sycophants: the effects of computers that flatter,1,Older conversational-agent adjacent work
+Sycophancy in human social networks,0,Human social phenomenon not AI
+Neural correlates of social sycophancy,0,Neuroscience of human behaviour
+Simple synthetic data reduces sycophancy in large language models,2,LLM sycophancy mechanism and mitigation
+SycoBench-600: Measuring Sycophancy and Correction Selectivity in LLM Assistants,2,2026 benchmark for pressure susceptibility and correction selectivity
+From Preference Data to Personalization: Tracing Sycophancy in Large Language Models,2,2026 research on inappropriate agreement and preference/personalization

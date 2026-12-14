@@ -1,0 +1,1013 @@
+{
+  "source": "Klein et al. (2018), Many Labs 2, Table 2",
+  "source_url": "https://journals.sagepub.com/doi/full/10.1177/2515245918810225",
+  "n_comparisons": 32,
+  "estimable": 32,
+  "method": "Two-independent-estimates normal approximation. SE recovered from each reported 95% CI; difference estimate and 95% CI calculated; two-sided p-values adjusted across 32 rows using Benjamini-Hochberg.",
+  "critical_assumptions": [
+    "Original and replication estimates are independent",
+    "Each row compares the same effect metric and direction-normalized scale",
+    "95% CIs are suitable for normal-SE recovery"
+  ],
+  "not_supported": [
+    "Dependent estimates or overlapping samples",
+    "Heterogeneity-aware meta-analysis",
+    "Study quality or construct equivalence adjudication",
+    "Formal equivalence or non-inferiority claims"
+  ],
+  "rows": [
+    {
+      "id": "REAL-ML2-01",
+      "study_effect": "Disgust sensitivity predicts homophobia",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.6499999999999999,
+      "standard_error_difference": 0.33497757456256805,
+      "z_score": 1.940428402852953,
+      "p_value_two_sided": 0.05232764756823554,
+      "difference_ci_95": [
+        -0.006543981771213958,
+        1.3065439817712137
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.09302692901019652,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-02",
+      "study_effect": "Assimilation and contrast effects in question sequences",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.55,
+      "standard_error_difference": 0.2082052278887039,
+      "z_score": 2.6416243510177493,
+      "p_value_two_sided": 0.008250951234210636,
+      "difference_ci_95": [
+        0.14192525194518596,
+        0.9580747480548142
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.026403043949474035,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-03",
+      "study_effect": "Correspondence bias \u2014 WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.6600000000000001,
+      "standard_error_difference": 0.5189274697484766,
+      "z_score": 1.2718540421841635,
+      "p_value_two_sided": 0.2034249833841595,
+      "difference_ci_95": [
+        -0.3570791512955125,
+        1.6770791512955128
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.27123331117887933,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-04",
+      "study_effect": "Correspondence bias \u2014 less WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -1.1,
+      "standard_error_difference": 0.43920607545877816,
+      "z_score": -2.5045190890198445,
+      "p_value_two_sided": 0.012261798839603322,
+      "difference_ci_95": [
+        -1.9608280896903865,
+        -0.2391719103096136
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.03269813023894219,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-05",
+      "study_effect": "Perceived intentionality for side effects",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.30000000000000004,
+      "standard_error_difference": 0.505755120983165,
+      "z_score": -0.5931724416686354,
+      "p_value_two_sided": 0.5530657536762819,
+      "difference_ci_95": [
+        -1.291261822123701,
+        0.6912618221237011
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.610279452332449,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-06",
+      "study_effect": "Trolley Dilemma 1: principle of double effect",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 1.15,
+      "standard_error_difference": 0.16660246816818008,
+      "z_score": 6.902658841999329,
+      "p_value_two_sided": 5.103810146355853e-12,
+      "difference_ci_95": [
+        0.8234651626548861,
+        1.4765348373451137
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 8.166096234169365e-11,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-07",
+      "study_effect": "False consensus: supermarket scenario",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.18999999999999995,
+      "standard_error_difference": 0.5235906351766525,
+      "z_score": -0.362878911949784,
+      "p_value_two_sided": 0.7166953403780324,
+      "difference_ci_95": [
+        -1.2162187875886896,
+        0.8362187875886897
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.7220619354060712,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-08",
+      "study_effect": "Moral typecasting",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.1499999999999999,
+      "standard_error_difference": 0.251056647900805,
+      "z_score": -0.5974747183721915,
+      "p_value_two_sided": 0.5501904812822359,
+      "difference_ci_95": [
+        -0.6420619879649311,
+        0.34206198796493126
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.610279452332449,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-09",
+      "study_effect": "False consensus: traffic-ticket scenario",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.1499999999999999,
+      "standard_error_difference": 0.4216984440838006,
+      "z_score": -0.3557044188908406,
+      "p_value_two_sided": 0.7220619354060712,
+      "difference_ci_95": [
+        -0.9765137627408269,
+        0.6765137627408271
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.7220619354060712,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-10",
+      "study_effect": "Preferences for formal versus intuitive reasoning \u2014 WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.95,
+      "standard_error_difference": 0.08067183083750575,
+      "z_score": -11.776105613786669,
+      "p_value_two_sided": 5.183300195689251e-32,
+      "difference_ci_95": [
+        -1.108113883008419,
+        -0.791886116991581
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 1.6586560626205604e-30,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-11",
+      "study_effect": "Preferences for formal versus intuitive reasoning \u2014 less WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.10999999999999999,
+      "standard_error_difference": 0.08844517532003385,
+      "z_score": 1.243708315371316,
+      "p_value_two_sided": 0.21360693447864312,
+      "difference_ci_95": [
+        -0.06334935823359719,
+        0.2833493582335972
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.2734168761326632,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-12",
+      "study_effect": "Less-is-better effect",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.09000000000000008,
+      "standard_error_difference": 0.2282029145606657,
+      "z_score": -0.3943858481092028,
+      "p_value_two_sided": 0.6932961904660548,
+      "difference_ci_95": [
+        -0.5372694937059759,
+        0.35726949370597577
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.7220619354060712,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-13",
+      "study_effect": "Cardinal direction and socioeconomic status \u2014 WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.2799999999999999,
+      "standard_error_difference": 0.23415685052745752,
+      "z_score": 1.1957796637991882,
+      "p_value_two_sided": 0.23178255388250735,
+      "difference_ci_95": [
+        -0.17893899376714556,
+        0.7389389937671453
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.28527083554770133,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-14",
+      "study_effect": "Cardinal direction and socioeconomic status \u2014 less WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.62,
+      "standard_error_difference": 0.20918751733910812,
+      "z_score": -2.9638479766215453,
+      "p_value_two_sided": 0.0030381834013902876,
+      "difference_ci_95": [
+        -1.03,
+        -0.21000000000000002
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.0138888384063556,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-15",
+      "study_effect": "Effect of framing on decision making",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.68,
+      "standard_error_difference": 0.19049487490429917,
+      "z_score": 3.569649841454362,
+      "p_value_two_sided": 0.0003574587091319524,
+      "difference_ci_95": [
+        0.3066369059481107,
+        1.0533630940518894
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.002859669673055619,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-16",
+      "study_effect": "Moral foundations of liberals versus conservatives",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.23000000000000004,
+      "standard_error_difference": 0.06300671406534257,
+      "z_score": 3.650404618172489,
+      "p_value_two_sided": 0.00026182752692697673,
+      "difference_ci_95": [
+        0.10650910964771534,
+        0.35349089035228476
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.0027928269538877518,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-17",
+      "study_effect": "Trolley Dilemma 2: principle of double effect",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.09000000000000002,
+      "standard_error_difference": 0.0481334412594856,
+      "z_score": 1.8698019016511485,
+      "p_value_two_sided": 0.06151133220344227,
+      "difference_ci_95": [
+        -0.004339811320566003,
+        0.18433981132056604
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.10359803318474488,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-18",
+      "study_effect": "Reluctance to tempt fate",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.21000000000000002,
+      "standard_error_difference": 0.18480717420452905,
+      "z_score": 1.1363195227885994,
+      "p_value_two_sided": 0.25582286306478014,
+      "difference_ci_95": [
+        -0.15221540552549662,
+        0.5722154055254967
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.3031974673360357,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-19",
+      "study_effect": "Consumerism undermines trust",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.75,
+      "standard_error_difference": 0.23861685732386312,
+      "z_score": 3.143114063320603,
+      "p_value_two_sided": 0.0016716068762148452,
+      "difference_ci_95": [
+        0.28231955354109567,
+        1.2176804464589044
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.008915236673145841,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-20",
+      "study_effect": "Influence of incidental anchors on judgment",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.26,
+      "standard_error_difference": 0.1451196324575857,
+      "z_score": 1.7916252652858018,
+      "p_value_two_sided": 0.07319301320033209,
+      "difference_ci_95": [
+        -0.0244292530665578,
+        0.5444292530665578
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.10646256465502849,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-21",
+      "study_effect": "Vertical position and power",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.52,
+      "standard_error_difference": 0.2561378269492738,
+      "z_score": 2.030156990841428,
+      "p_value_two_sided": 0.04234058405382246,
+      "difference_ci_95": [
+        0.01797908410107052,
+        1.0220209158989295
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.08468116810764492,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-22",
+      "study_effect": "Directionality and similarity",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.47,
+      "standard_error_difference": 0.16398422426889026,
+      "z_score": 2.8661293615008097,
+      "p_value_two_sided": 0.0041552441088950915,
+      "difference_ci_95": [
+        0.14859682640023597,
+        0.791403173599764
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.014774201276071437,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-23",
+      "study_effect": "Moral violations and desire for cleansing",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 1.02,
+      "standard_error_difference": 0.5234725420718527,
+      "z_score": 1.948526270285239,
+      "p_value_two_sided": 0.051352024593245275,
+      "difference_ci_95": [
+        -0.005987329356459403,
+        2.0459873293564597
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.09302692901019652,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-24",
+      "study_effect": "Structure promotes goal pursuit",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.51,
+      "standard_error_difference": 0.24927256330426692,
+      "z_score": 2.0459532057584857,
+      "p_value_two_sided": 0.0407609748270377,
+      "difference_ci_95": [
+        0.02143475358965613,
+        0.9985652464103438
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.08468116810764492,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-25",
+      "study_effect": "Social value orientation and family size",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.22,
+      "standard_error_difference": 0.12233451585827879,
+      "z_score": 1.7983477390376403,
+      "p_value_two_sided": 0.0721219189771235,
+      "difference_ci_95": [
+        -0.01977124514837053,
+        0.45977124514837053
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.10646256465502849,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-26",
+      "study_effect": "Priming heat increases belief in global warming",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.33999999999999997,
+      "standard_error_difference": 0.14610289960645703,
+      "z_score": 2.3271269832140526,
+      "p_value_two_sided": 0.019958507760511213,
+      "difference_ci_95": [
+        0.05364357873447295,
+        0.626356421265527
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.04912863448741222,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-27",
+      "study_effect": "Disfluency engages analytic processing",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.66,
+      "standard_error_difference": 0.32072668852076813,
+      "z_score": 2.0578268775947617,
+      "p_value_two_sided": 0.03960675501078286,
+      "difference_ci_95": [
+        0.031387241618498485,
+        1.2886127583815017
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.08468116810764492,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-28",
+      "study_effect": "Sociometric status and well-being",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.61,
+      "standard_error_difference": 0.1875157664964367,
+      "z_score": 3.253059790103525,
+      "p_value_two_sided": 0.0011416947164505787,
+      "difference_ci_95": [
+        0.24247585113356157,
+        0.9775241488664383
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.007306846185283704,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-29",
+      "study_effect": "Affect and risk",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.82,
+      "standard_error_difference": 0.44436348228862776,
+      "z_score": 1.8453361553850294,
+      "p_value_two_sided": 0.06498865415222463,
+      "difference_ci_95": [
+        -0.05093642133051268,
+        1.6909364213305125
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.1039818466435594,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-30",
+      "study_effect": "Effect of choosing versus rejecting on relative desirability",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.48,
+      "standard_error_difference": 0.1851062578369641,
+      "z_score": 2.593105201352886,
+      "p_value_two_sided": 0.00951136714366022,
+      "difference_ci_95": [
+        0.11719840132656523,
+        0.8428015986734347
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.027669431690647915,
+      "difference_significant_after_bh_0_05": true
+    },
+    {
+      "id": "REAL-ML2-31",
+      "study_effect": "Construing actions as choices \u2014 WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": 0.29,
+      "standard_error_difference": 0.21212243357487662,
+      "z_score": 1.3671349847946825,
+      "p_value_two_sided": 0.1715829992941943,
+      "difference_ci_95": [
+        -0.12575233011974812,
+        0.7057523301197481
+      ],
+      "evidence_of_difference_at_0_05": false,
+      "interpretation": "The approximate 95% CI for the difference includes zero; this does not establish equivalence.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.23872417293105294,
+      "difference_significant_after_bh_0_05": false
+    },
+    {
+      "id": "REAL-ML2-32",
+      "study_effect": "Construing actions as choices \u2014 less WEIRD samples",
+      "doi": "10.1177/2515245918810225",
+      "status": "estimated",
+      "method": "two_independent_estimates_normal_approximation",
+      "difference_a_minus_b": -0.53,
+      "standard_error_difference": 0.18227192763532352,
+      "z_score": -2.907743429697993,
+      "p_value_two_sided": 0.0036404688318288168,
+      "difference_ci_95": [
+        -0.8872464135579251,
+        -0.17275358644207495
+      ],
+      "evidence_of_difference_at_0_05": true,
+      "interpretation": "The approximate 95% CI for the difference excludes zero.",
+      "assumptions": [
+        "independent estimates",
+        "same effect metric and scale",
+        "normal approximation",
+        "standard errors recovered from two-sided 95% CIs"
+      ],
+      "limitations": [
+        "not a meta-analysis",
+        "does not adjust for multiple comparisons",
+        "does not model between-study heterogeneity",
+        "requires covariance-aware method for dependent estimates"
+      ],
+      "p_value_bh_32_table_rows": 0.014561875327315267,
+      "difference_significant_after_bh_0_05": true
+    }
+  ],
+  "interpretation_warning": "This is a statistical compatibility screen, not a declaration that the studies are scientifically contradictory. Non-significance does not establish equivalence. The 32 rows include effects/subgroups from one coordinated replication project and are not 30 independent publications."
+}
