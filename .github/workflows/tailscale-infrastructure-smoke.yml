@@ -43,6 +43,19 @@ jobs:
           ref: main
           persist-credentials: false
 
+      # The Tailscale trust credential is deliberately restricted to the
+      # immutable GitHub OIDC subject for refs/heads/main. Checkout ref alone
+      # does not change the OIDC sub claim, so reject non-main dispatches.
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Run this workflow from main. The Tailscale trust credential is bound to refs/heads/main."
+            exit 1
+          fi
+
       # Diagnoses Tailscale's opaque 403 before it happens: requests the same
       # GitHub ID token the action requests and checks issuer, subject,
       # audience, expiry and secret shape. Prints no token, client ID or audience.
