@@ -1,5 +1,5 @@
 name: Causal Engine Repair Agent
-run-name: Repair ${{ inputs.head_sha }} (incident ${{ inputs.incident }}, run ${{ inputs.failed_run_id }})
+run-name: Repair ${{ inputs.head_sha }} fingerprint-${{ inputs.failure_fingerprint }} (incident ${{ inputs.incident }}, run ${{ inputs.failed_run_id }})
 
 # Bounded autonomous repair, DISABLED BY DEFAULT.
 # Enable only after acceptance: repository variable ENABLE_CLAUDE_REPAIR=true and
@@ -34,11 +34,14 @@ on:
       head_branch:
         description: Branch of the failure (the repair PR targets it)
         required: true
+      failure_fingerprint:
+        description: Stable SHA-256 fingerprint of the failure class, tests and error signature
+        required: true
 
 permissions: {}
 
 concurrency:
-  group: causal-repair-${{ inputs.head_sha }}
+  group: causal-repair-${{ inputs.head_branch }}
   cancel-in-progress: false
 
 env:
@@ -46,6 +49,7 @@ env:
   FAILED_RUN_ID: ${{ inputs.failed_run_id }}
   HEAD_SHA: ${{ inputs.head_sha }}
   HEAD_BRANCH: ${{ inputs.head_branch }}
+  FAILURE_FINGERPRINT: ${{ inputs.failure_fingerprint }}
   DISABLE_EMBEDDINGS: "1"
 
 jobs:
@@ -163,6 +167,7 @@ jobs:
           [[ "$FAILED_RUN_ID" =~ ^[0-9]{1,20}$ ]]  || { echo "::error::bad run id"; exit 1; }
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]      || { echo "::error::head_sha must be a full SHA"; exit 1; }
           [[ "$HEAD_BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::bad branch"; exit 1; }
+          [[ "$FAILURE_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::bad failure fingerprint"; exit 1; }
           branch="repair/claude-${HEAD_SHA:0:7}-run-${FAILED_RUN_ID}"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           reason=""
