@@ -48,3 +48,13 @@ def test_rejects_untrusted_webhook_scope(mutation):
     mutation(value)
     with pytest.raises(EventContractError):
         normalize_workflow_run(value)
+
+
+
+def test_allowlists_causal_engine_autonomous_qa():
+    value = payload()
+    value["workflow_run"]["name"] = "Causal Engine Autonomous QA"
+    value["workflow_run"]["path"] = ".github/workflows/causal-engine-autonomous-qa.yml"
+    event = normalize_workflow_run(value)
+    assert event["workflow_name"] == "Causal Engine Autonomous QA"
+    assert event["workflow_path"] == ".github/workflows/causal-engine-autonomous-qa.yml"
