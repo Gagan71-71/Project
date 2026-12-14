@@ -191,7 +191,9 @@ def validate_triage_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]
     return value
 
 
-def validate_rca_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]:
+def validate_rca_result(value: Any, evidence_ids: set[str] | dict[str, str]) -> dict[str, Any]:
+    evidence_text = evidence_ids if isinstance(evidence_ids, dict) else None
+    allowed_ids = set(evidence_ids) if evidence_text is None else set(evidence_text)
     required = {
         "primary_hypothesis", "causal_mechanism", "alternative_hypotheses",
         "supporting_evidence", "contradictory_evidence",
@@ -229,9 +231,14 @@ def validate_rca_result(value: Any, evidence_ids: set[str]) -> dict[str, Any]:
     if not value["supporting_evidence"]:
         raise GatewayError("RCA supporting_evidence must cite at least one supplied record")
     cited = referenced_evidence_ids(value)
-    unknown = cited - evidence_ids
+    unknown = cited - allowed_ids
     if unknown:
         raise GatewayError("RCA response cites evidence IDs not present in this request")
+    if evidence_text is not None:
+        for field in ("supporting_evidence", "contradictory_evidence"):
+            for item in value[field]:
+                if item["quote"] not in evidence_text[item["evidence_id"]]:
+                    raise GatewayError(f"RCA {field} quote is not an exact fragment of its cited evidence")
     return value
 
 
@@ -300,6 +307,7 @@ def ollama_chat(model: str, system_prompt: str, evidence: list[dict[str, Any]]) 
 
 def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[str, Any]:
     ids = {item["evidence_id"] for item in evidence}
+    evidence_text = {item["evidence_id"]: item["text"] for item in evidence}
     try:
         tags = ollama_tags()
     except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError):
@@ -370,7 +378,7 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
                 try:
                     active_prompt = retry_prompt if attempt else prompt
                     raw, metadata = ollama_chat(model, active_prompt, evidence)
-                    validated = validator(raw, ids)
+                    validated = validator(raw, evidence_text if role == "rca" else ids)
                     if attempt:
                         metadata["schema_retry_count"] = attempt
                     last_error = None
