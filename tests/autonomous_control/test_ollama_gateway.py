@@ -128,7 +128,9 @@ def test_rca_contract_accepts_evidence_linked_hypothesis():
 
 def test_rca_contract_rejects_fabricated_evidence_id():
     result = valid_rca()
-    result["contradictory_evidence"] = [{"evidence_id": "EVID-FAKE"}]
+    result["contradictory_evidence"] = [{
+        "evidence_id": "EVID-FAKE", "quote": "not present in supplied evidence"
+    }]
     with pytest.raises(gateway.GatewayError, match="not present"):
         gateway.validate_rca_result(result, {"LOG-0001"})
 
