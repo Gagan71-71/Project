@@ -24,7 +24,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: autonomous-event-ledger
+  group: autonomous-event-ledger-${{ github.event.workflow_run.id || inputs.run_id }}-${{ github.event.workflow_run.run_attempt || '1' }}
   cancel-in-progress: false
 
 env:
