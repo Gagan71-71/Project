@@ -322,3 +322,11 @@ def test_repair_workflow_requires_exact_test_collection_and_real_pytest_failure(
     assert "Expected the exact original failing tests to reproduce with pytest exit 1" in text
     assert "JUnit testcase failure/error" in text
     assert "result.returncode != 1" in text
+
+
+def test_repair_gate_enforces_one_attempt_per_source_commit_independently():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "One repair attempt per source commit has already been used." in text
+    assert "source_sha = sys.argv[4]" in text
+    assert 'source_sha in (item.get("display_title") or "")' in text
