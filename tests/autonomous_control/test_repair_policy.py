@@ -204,3 +204,16 @@ def test_publication_fails_closed_at_attempt_and_concurrency_limits():
         expected_source_sha=SHA, expected_patch_sha256=PATCH,
         attempts_for_fingerprint=0, active_repairs_for_branch=1,
     )["publish_allowed"]
+
+
+def test_publication_gate_binds_exact_patch_digest():
+    gate = candidate()
+    checked = {"approved": True, "event_id": EVENT["event_id"],
+               "source_sha": SHA, "patch_sha256": PATCH}
+    result = authorize_publication(
+        gate, checked, verification(), expected_event_id=EVENT["event_id"],
+        expected_source_sha=SHA, expected_patch_sha256=PATCH,
+        attempts_for_fingerprint=0, active_repairs_for_branch=0,
+    )
+    assert result["publish_allowed"] is True
+    assert result["patch_sha256"] == PATCH
