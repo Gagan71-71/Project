@@ -361,3 +361,14 @@ def test_repair_followup_qa_runs_from_the_repair_branch_for_event_reconciliation
     )[0]
     assert '--ref "$BRANCH" -f target_ref="$BRANCH"' in publish
     assert '--ref "$GITHUB_REF_NAME"' not in publish
+
+
+def test_repair_diagnosis_waits_for_parallel_ledger_writer_with_queue_tolerance():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    diagnosis = text.split("      - name: Wait for and verify the immutable ledger record", 1)[1].split(
+        "      - name: Pre-flight GitHub OIDC", 1
+    )[0]
+    assert "for _ in $(seq 1 60)" in diagnosis
+    assert "sleep 5" in diagnosis
+    assert "stored != expected" in diagnosis
