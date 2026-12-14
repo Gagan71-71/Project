@@ -539,7 +539,7 @@ jobs:
           set -euo pipefail
           python -m compileall -q app.py api_server.py mcp_server.py src scripts tests
           python -m pytest -q -rfE --junitxml="$INCIDENT_DIR/after.xml" 2>&1 | tail -n 40 | tee "$INCIDENT_DIR/after.txt"
-          pip-audit -r requirements.txt --strict 2>&1 | tail -n 5 | tee "$INCIDENT_DIR/audit.txt"
+          pip-audit --strict 2>&1 | tail -n 5 | tee "$INCIDENT_DIR/audit.txt"
           python -m build --wheel --outdir "$RUNNER_TEMP/dist" 2>&1 | tail -n 3 | tee "$INCIDENT_DIR/build.txt"
       - name: Final deterministic publication authorization
         env:
