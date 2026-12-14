@@ -185,6 +185,9 @@ def test_every_tailscale_oidc_workflow_is_pinned_to_main():
         assert IMMUTABLE_SUB in text, path.name
         assert 'TRUSTED_GITHUB_REF: refs/heads/main' in text, path.name
         assert 'if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]' in text, path.name
+        assert "TS_OIDC_CLIENT_ID:" in text, path.name
+        assert "TS_OIDC_AUDIENCE:" in text, path.name
+        assert "TS_EXPECTED_SUBJECT:" in text, path.name
         assert "tags: tag:ci" in text, path.name
     for name in ("tailscale-infrastructure-smoke.yml", "large-corpus-retrieval-ablation.yml"):
         text = (root / name).read_text()
