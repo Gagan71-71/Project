@@ -340,3 +340,115 @@ def test_gatekeeper_receives_the_exact_source_page_for_each_pdf_claim():
     assert reviewed["gatekeeper_summary"]["processed"] == 1
     assert client.gatekeeper_payload["local_context"] == page_two
     assert page_one not in client.gatekeeper_payload["local_context"]
+
+
+# --- PR #20 consolidation (2026-12-13): one evidence-ID derivation for every consumer ---
+
+def _mixed_id_pages():
+    return [
+        {"page": 1, "section": "Methods", "text": "We conducted a randomized controlled trial."},
+        {"page": 3, "section": "Results", "text": "First chunk of page three."},
+        {"page": 3, "section": "Results", "text": "Caffeine intake directly disrupted sleep cycles."},
+        {"page": 4, "text": "   "},  # whitespace-only: skipped by extraction
+        {"text": "Chunk with no page number."},
+        {"page": 5, "evidence_id": "explicit-5", "text": "Explicit identifier page."},
+        {"page": 6, "chunk_id": "chunk-6", "text": "Chunk identifier page."},
+    ]
+
+
+def test_assigned_source_ids_match_the_ids_shown_to_the_extraction_model():
+    from sycophancy_search.causal_ingestion import assign_source_evidence_ids
+
+    client = FakeClient({"global_anchor": {}, "causal_propositions": []})
+    pages = _mixed_id_pages()
+    extract_causal_propositions(client, pages, "paper-1")
+    shown = [p["evidence_id"] for p in client.calls[0][1]["pages"]]
+    assigned = assign_source_evidence_ids(pages, "paper-1")
+    assert [p["evidence_id"] for p in assigned] == shown
+    assert shown[0] == "page-1" and shown[1] == "page-3"
+    assert shown[2] != "page-3" and len(set(shown)) == len(shown)
+    assert "explicit-5" in shown and "chunk-6" in shown
+    # Text, page and section are carried through unchanged for downstream checks.
+    assert [p["text"] for p in assigned] == [p["text"] for p in pages if p["text"].strip()]
+    # Deterministic across calls; input pages are not mutated.
+    assert [p["evidence_id"] for p in assign_source_evidence_ids(pages, "paper-1")] == shown
+    assert "evidence_id" not in pages[0]
+
+
+def test_gatekeeper_source_lookup_uses_the_same_ids_as_extraction():
+    from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids
+
+    pages = _mixed_id_pages()
+    second_chunk_id = assign_source_evidence_ids(pages, "paper-1")[2]["evidence_id"]
+    response = base_response()
+    response["global_anchor"] = {}
+    response["causal_propositions"][0]["evidence_id"] = second_chunk_id
+    extraction = extract_causal_propositions(FakeClient(response), pages, "paper-1")
+    assert [c["evidence_id"] for c in extraction["causal_propositions"]] == [second_chunk_id]
+
+    class GatekeeperClient:
+        def __init__(self):
+            self.payloads = []
+
+        def complete_json(self, system, payload):
+            self.payloads.append(payload)
+            return {"relationship_type": "direct_causal", "hedging_detected": False,
+                    "negation_detected": False, "reverse_direction_detected": False,
+                    "reasoning": "Explicit causal statement."}
+
+    gatekeeper = GatekeeperClient()
+    adjudicate_causal_propositions(gatekeeper, extraction, pages, paper_id="paper-1")
+    assert len(gatekeeper.payloads) == 1
+    local_context = str(gatekeeper.payloads[0])
+    assert "Caffeine intake directly disrupted sleep cycles." in local_context
+    assert "First chunk of page three." not in local_context
+
+
+def test_pdf_assurance_resolves_a_claim_on_the_second_chunk_of_a_page():
+    """Regression: the PDF workspace re-derived IDs as `page-N` for every chunk, so two
+    chunks of one page collided and the claim was checked against the wrong text."""
+    import hashlib
+    from sycophancy_search.causal_ingestion import assign_source_evidence_ids
+    from sycophancy_search.scientific_assurance import assess_causal_claims
+
+    pages = _mixed_id_pages()
+    response = base_response()
+    response["global_anchor"] = {}
+    second_chunk_id = assign_source_evidence_ids(pages, "paper-1")[2]["evidence_id"]
+    response["causal_propositions"][0]["evidence_id"] = second_chunk_id
+    extraction = extract_causal_propositions(FakeClient(response), pages, "paper-1")
+    claim = dict(extraction["causal_propositions"][0], doi="10.1000/example-doi")
+    assurance_pages = [{
+        **page,
+        "source_sha256": hashlib.sha256(page["text"].encode("utf-8")).hexdigest(),
+        "section": page.get("section") or "unknown",
+        "doi": "10.1000/example-doi",
+    } for page in assign_source_evidence_ids(pages, "paper-1")]
+    result = assess_causal_claims([claim], assurance_pages, full_text_available=True)
+    provenance = result["claims"][0]["provenance"]
+    assert provenance.get("valid") is True, provenance
+    # Provenance alone never makes an unreviewed claim eligible: the Gatekeeper is still required.
+    assert result["eligible_for_human_review"] == 0
+    assert "contextual_gatekeeper_pending_or_unavailable" in result["claims"][0]["policy"]["reasons"]
+
+
+def test_pdf_workspace_uses_shared_evidence_id_derivation():
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "assign_source_evidence_ids(extracted.get(\"pages\", []), causal_paper_id)" in source
+    # The paper ID must exist on reruns where the extraction button was not pressed.
+    defined = source.index("causal_paper_id = str(extracted.get(\"file_sha256\")")
+    button = source.index('st.button("Extract causal propositions with AI"')
+    assert defined < button
+    assert 'f"page-{page_number}"' not in source
+
+
+def test_research_search_saves_gatekeeper_summary_and_displays_verdicts():
+    """PR #28 `1c5f4d2` / PR #30 `a250dcb` shipped without tests: pin the app wiring."""
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    save_line = next(line for line in source.splitlines()
+                     if "STORE.save_item(pid" in line and "causal_propositions" in line)
+    for key in ("causal_propositions", "causal_global_anchor", "causal_gatekeeper_summary",
+                "causal_extraction_status", "causal_extraction_context"):
+        assert f'"{key}"' in save_line
+    assert 'st.write("Gatekeeper status:", claim.get("gatekeeper_status","pending_or_not_run"))' in source
+    assert "Gatekeeper review did not complete" in source

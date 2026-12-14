@@ -17,7 +17,7 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
-from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, extract_causal_propositions
+from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
 from sycophancy_search.scientific_assurance import (build_reproducibility_manifest, verify_reproducibility_manifest, assign_doi_heldout_splits, validate_doi_split_leakage, adjudicate_reviewer_labels, evaluate_adjudicated_cases, assess_causal_claims, validate_study_appraisal, align_study_contexts)
@@ -337,10 +337,13 @@ if page=="New Research":
 
                 # Causal extraction is a separate, provenance-checked pass. It never
                 # upgrades a paper to causal proof and persists only accepted, quoted claims.
+                # Defined outside the button branch: Streamlit reruns the script on every
+                # interaction, and the assurance section below needs the same paper ID that
+                # extraction used to derive evidence IDs for ID-less pages.
+                causal_paper_id = str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper")
                 if st.button("Extract causal propositions with AI", key="extract_causal_propositions"):
                     try:
                         causal_client = OpenAICompatibleClient()
-                        causal_paper_id = str(extracted.get("file_sha256") or extracted.get("file_name") or "uploaded-paper")
                         causal_result = extract_causal_propositions(
                             causal_client, extracted.get("pages", []),
                             causal_paper_id,
@@ -369,20 +372,14 @@ if page=="New Research":
                     d.metric("Gatekeeper reviewed", gatekeeper_summary.get("processed", 0))
                     e.metric("Pending / failed", gatekeeper_summary.get("failed_or_pending", 0))
                     st.caption(f"Source pages supplied: {causal_result.get('source_page_count', 0)}")
-                    assurance_pages = []
-                    for page in extracted.get("pages", []):
-                        page_text = str(page.get("text") or "")
-                        if page_text:
-                            page_number = page.get("page")
-                            derived_id = (f"page-{page_number}" if isinstance(page_number, int) and page_number > 0 else
-                                          hashlib.sha256(f"{causal_paper_id}|{page_number}|{page_text}".encode()).hexdigest()[:20])
-                            assurance_pages.append({
-                                **page,
-                                "evidence_id": page.get("evidence_id") or page.get("chunk_id") or derived_id,
-                                "source_sha256": hashlib.sha256(page_text.encode("utf-8")).hexdigest(),
-                                "section": page.get("section") or "unknown",
-                                "doi": uploaded_pdf_doi.strip(),
-                            })
+                    # Same evidence-ID derivation as extraction/Gatekeeper, so every claim's
+                    # evidence_id resolves to the exact page it was quote-validated against.
+                    assurance_pages = [{
+                        **page,
+                        "source_sha256": hashlib.sha256(page["text"].encode("utf-8")).hexdigest(),
+                        "section": page.get("section") or "unknown",
+                        "doi": uploaded_pdf_doi.strip(),
+                    } for page in assign_source_evidence_ids(extracted.get("pages", []), causal_paper_id)]
                     full_text_available = (
                         len(assurance_pages) == int(extracted.get("page_count") or 0)
                         and not extracted.get("ocr_errors")
