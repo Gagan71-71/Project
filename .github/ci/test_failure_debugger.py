@@ -6,6 +6,8 @@ import importlib.util
 import pathlib
 import sys
 
+import pytest
+
 _spec = importlib.util.spec_from_file_location(
     "failure_debugger", pathlib.Path(__file__).with_name("failure_debugger.py"))
 fd = importlib.util.module_from_spec(_spec)
