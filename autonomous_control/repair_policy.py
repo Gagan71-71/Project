@@ -15,10 +15,7 @@ from .event_contract import EventContractError, validate_event
 
 POLICY_VERSION = "m1.3-repair-policy-v1"
 REPAIRABLE_CLASSIFICATIONS = {"application_error", "test_defect"}
-PROTECTED_PATHS = (
-    ".github/", ".claude/", "CLAUDE.md", "pyproject.toml",
-    "requirements", "Dockerfile", ".devcontainer/",
-)
+ALLOWED_REPAIR_ROOT_FILES = {"app.py", "api_server.py", "mcp_server.py"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -43,7 +40,11 @@ def _evidence_ids(value: Any) -> set[str]:
 
 
 def _protected(path: str) -> bool:
-    return path.startswith(PROTECTED_PATHS) or path.startswith("tests/") is False and path.startswith(".github/")
+    return not (
+        path.startswith("src/")
+        or path.startswith("tests/")
+        or path in ALLOWED_REPAIR_ROOT_FILES
+    )
 
 
 def evaluate_repair_candidate(
