@@ -528,7 +528,17 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$E/repair.patch"
-          if grep -E '^(\+\+\+|---) [ab]/(\.github/|\.claude/|CLAUDE\.md|pyproject\.toml|requirements)' "$E/repair.patch"; then
+          test -s "$E/publication-gate.json"
+          python3 - "$E/publication-gate.json" "$E/repair.patch" <<'PY'
+          import hashlib, json, pathlib, sys
+          gate = json.load(open(sys.argv[1], encoding="utf-8"))
+          patch_sha = hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest()
+          if gate.get("publish_allowed") is not True or gate.get("patch_sha256") != patch_sha:
+              raise SystemExit("Publication gate is absent, blocked or bound to a different patch.")
+          if gate.get("merge_authorized") is not False or gate.get("deploy_authorized") is not False:
+              raise SystemExit("Automated repair may not merge or deploy.")
+          PY
+          if grep -E '^(\+\+\+|---) [ab]/(\.github/|\.claude/|CLAUDE\.md|pyproject\.toml|requirements|Dockerfile|\.devcontainer/)' "$E/repair.patch"; then
             echo "::error::patch touches protected paths"; exit 1; fi
           git apply --check "$E/repair.patch"
           git apply --index "$E/repair.patch"
