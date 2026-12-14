@@ -96,4 +96,7 @@ def test_workflows_wire_provider_settings():
     assert "python scripts/ci/provider_preflight.py openalex crossref" in wf
     check = (ROOT / ".github/workflows/provider-key-check.yml").read_text()
     assert "python scripts/ci/provider_preflight.py openalex crossref --require" in check
-    assert "workflow_dispatch" in check and "pull_request" not in check
+    import yaml
+    triggers = yaml.safe_load(check)[True]  # PyYAML parses the "on:" key as True
+    assert set(triggers) == {"workflow_dispatch", "push"}  # never pull_request
+    assert triggers["push"]["branches"] == ["fix/formidable-real-corpus-release-gates-2026-12-12"]
