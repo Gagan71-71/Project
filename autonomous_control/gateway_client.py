@@ -142,8 +142,28 @@ def call_gateway(event: dict, evidence: list[dict], url: str, token: str, timeou
         raise ValueError("gateway response identity does not match the submitted event")
     if result.get("repair_authorized") is not False:
         raise ValueError("gateway response violates the triage-only repair boundary")
-    if result.get("status") not in {"ok", "partial", "unavailable"}:
+    status = result.get("status")
+    if status not in {"ok", "partial", "unavailable"}:
         raise ValueError("gateway response status is invalid")
+    if status == "ok":
+        models = result.get("models")
+        expected_models = {
+            "triage": "engineering-triage:v4",
+            "rca": "engineering-rca:v1",
+        }
+        if not isinstance(models, dict):
+            raise ValueError("successful gateway response is missing model results")
+        for role, expected_name in expected_models.items():
+            item = models.get(role)
+            if (
+                not isinstance(item, dict)
+                or item.get("status") != "ok"
+                or item.get("model") != expected_name
+                or not isinstance(item.get("model_digest"), str)
+                or not item["model_digest"]
+                or not isinstance(item.get("result"), dict)
+            ):
+                raise ValueError(f"successful gateway response has incomplete {role} model evidence")
     evidence_digest = hashlib.sha256(
         json.dumps(evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     ).hexdigest()
