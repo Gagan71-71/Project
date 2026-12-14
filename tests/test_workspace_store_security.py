@@ -385,3 +385,523 @@ def test_default_research_map_store_path_is_inside_workspace(tmp_path, monkeypat
     store = ResearchMapStore()
     assert store.directory == Path("data/workspace/research_maps")
     assert store.directory.is_dir()
+
+
+# --- PR #13: durable restore recovery journal (ported; adapted to the current
+# store, which also restores research_maps and never fails construction) -------
+
+def _write_restore_recovery_journal(store, *, state, entries, schema_version=2):
+    import json
+    import uuid
+
+    # Append-only JSON-lines journal, exactly as restore_backup writes it.
+    marker = store.root / (".workspace-restore-" + uuid.uuid4().hex + ".txn")
+    lines = [json.dumps({
+        "schema_version": schema_version,
+        "created_at": "2026-12-01T00:00:00+00:00",
+        "overwrite": True,
+        "members": ["/".join(entry["path"]) for entry in entries],
+    })]
+    for index, entry in enumerate(entries):
+        lines.append(json.dumps({"op": "entry", "entry": {**entry, "new_identity": None}}))
+        if entry["new_identity"] is not None:
+            lines.append(json.dumps({"op": "staged", "index": index, "new_identity": entry["new_identity"]}))
+    if state == "committed":
+        lines.append(json.dumps({"op": "commit"}))
+    marker.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    os.chmod(marker, 0o600)
+    return marker
+
+
+def _restore_journal_entry(path, temporary, backup, new_identity, backup_identity):
+    return {
+        "path": path,
+        "temporary": temporary,
+        "backup": backup,
+        "new_identity": list(new_identity) if new_identity is not None else None,
+        "backup_identity": list(backup_identity) if backup_identity is not None else None,
+    }
+
+
+def _restore_leftovers(root):
+    return sorted(
+        str(path.relative_to(root)) for path in root.rglob(".workspace-*")
+        if path.name != ".workspace.lock"
+    )
+
+
+def test_workspace_startup_recovers_interrupted_overwrite_and_removes_staging(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "a" * 32
+    backup = store.projects / backup_name
+    original_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "b" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"uncommitted replacement")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, original_identity,
+        )],
+    )
+
+    reopened = WorkspaceStore(root)
+    assert reopened.restore_recovery_error is None
+    assert (reopened.projects / "record.json").read_bytes() == b"original"
+    assert not backup.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_startup_rolls_back_new_file_after_interrupted_placement(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "new-record.json"
+    temporary_name = ".workspace-restore-stage-" + "c" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"not committed")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "new-record.json"], temporary_name, None, new_identity, None,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert not target.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_startup_finishes_committed_restore_cleanup_without_rollback(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"old")
+    backup_name = ".workspace-restore-backup-" + "d" * 32
+    backup = store.projects / backup_name
+    backup_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "e" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"committed replacement")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="committed",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, backup_identity,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert target.read_bytes() == b"committed replacement"
+    assert not backup.exists()
+    assert not temporary.exists()
+    assert not marker.exists()
+
+
+def test_workspace_recovery_is_idempotent_after_original_was_relinked(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "f" * 32
+    backup = store.projects / backup_name
+    os.link(target, backup)
+    original_identity = workspace_store._restore_identity(target.stat())
+    temporary_name = ".workspace-restore-stage-" + "1" * 32
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            (original_identity[0], original_identity[1] + 100000, original_identity[2]),
+            original_identity,
+        )],
+    )
+
+    WorkspaceStore(root)
+    assert target.read_bytes() == b"original"
+    assert target.stat().st_nlink == 1
+    assert not backup.exists()
+    assert not marker.exists()
+
+
+def test_workspace_recovery_preserves_unexpected_replacement_and_marker(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"original")
+    backup_name = ".workspace-restore-backup-" + "2" * 32
+    backup = store.projects / backup_name
+    backup_identity = workspace_store._restore_identity(target.stat())
+    os.rename(target, backup)
+
+    temporary_name = ".workspace-restore-stage-" + "3" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"expected staged content")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    target.write_bytes(b"unexpected concurrent replacement")
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "record.json"], temporary_name, backup_name,
+            new_identity, backup_identity,
+        )],
+    )
+
+    # Unlike PR #13, opening the store never raises (app/API servers build the
+    # store at import time); the refusal is recorded and backup/restore stay
+    # fail-closed until a person resolves the preserved journal.
+    reopened = WorkspaceStore(root)
+    assert "unexpected destination" in reopened.restore_recovery_error
+    with pytest.raises(ValueError, match="unexpected destination"):
+        reopened.create_backup()
+    with pytest.raises(ValueError, match="unexpected destination"):
+        reopened.restore_backup(_restore_archive([("projects/x.json", b"x")]))
+    assert target.read_bytes() == b"unexpected concurrent replacement"
+    assert backup.read_bytes() == b"original"
+    assert temporary.read_bytes() == b"expected staged content"
+    assert marker.exists()
+    assert not (reopened.projects / "x.json").exists()
+
+
+def test_restore_preserves_recovery_journal_when_commit_state_update_fails(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    existing = store.projects / "record.json"
+    existing.write_bytes(b"original")
+    archive = _restore_archive([("projects/record.json", b"replacement")])
+    original_append = workspace_store._append_restore_journal
+
+    def fail_commit_update(root_fd, marker, record):
+        if record == {"op": "commit"}:
+            raise OSError("simulated journal commit fsync failure")
+        return original_append(root_fd, marker, record)
+
+    monkeypatch.setattr(workspace_store, "_append_restore_journal", fail_commit_update)
+    with pytest.raises(RuntimeError, match="commit journal update failed"):
+        store.restore_backup(archive, overwrite=True)
+
+    marker = next(store.root.glob(".workspace-restore-*.txn"))
+    assert existing.read_bytes() == b"replacement"
+    assert any(path.name.startswith(".workspace-restore-backup-") for path in store.projects.iterdir())
+
+    monkeypatch.setattr(workspace_store, "_append_restore_journal", original_append)
+    reopened = WorkspaceStore(root)
+
+    assert (reopened.projects / "record.json").read_bytes() == b"original"
+    assert not marker.exists()
+    assert not any(path.name.startswith(".workspace-restore-backup-") for path in reopened.projects.iterdir())
+
+
+def test_recovery_journal_covers_research_maps_root(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    maps = store.root / "research_maps"
+    maps.mkdir()
+    target = maps / "map.json"
+    temporary_name = ".workspace-restore-stage-" + "4" * 32
+    temporary = maps / temporary_name
+    temporary.write_bytes(b"uncommitted map")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["research_maps", "map.json"], temporary_name, None, new_identity, None,
+        )],
+    )
+    WorkspaceStore(root)
+    assert not target.exists() and not temporary.exists() and not marker.exists()
+
+
+@pytest.mark.parametrize("mutate", [
+    "legacy_schema", "duplicate_keys", "unsafe_path", "outside_root", "group_readable", "symlink",
+    "legacy_single_document", "record_after_commit", "staged_twice", "no_header",
+])
+def test_invalid_or_legacy_journal_fails_closed_without_touching_files(tmp_path, mutate):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "record.json"
+    target.write_bytes(b"keep")
+    temporary_name = ".workspace-restore-stage-" + "5" * 32
+    path = ["projects", "record.json"]
+    if mutate == "unsafe_path":
+        path = ["projects", "..", "record.json"]
+    if mutate == "outside_root":
+        path = ["etc", "record.json"]
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        schema_version=1 if mutate == "legacy_schema" else 2,
+        entries=[_restore_journal_entry(path, temporary_name, None, None, None)],
+    )
+    if mutate == "duplicate_keys":
+        marker.write_text(marker.read_text(encoding="utf-8").replace(
+            '"overwrite": true', '"overwrite": false, "overwrite": true', 1), encoding="utf-8")
+    if mutate == "legacy_single_document":
+        # The pre-journal (schema 1) marker written by earlier releases.
+        marker.write_text('{"schema_version":1,"state":"in_progress","members":[]}', encoding="utf-8")
+    if mutate == "record_after_commit":
+        with marker.open("a", encoding="utf-8") as handle:
+            handle.write('{"op":"commit"}\n{"op":"commit"}\n')
+    if mutate == "staged_twice":
+        with marker.open("a", encoding="utf-8") as handle:
+            handle.write('{"op":"staged","index":0,"new_identity":[1,2,32768]}\n' * 2)
+    if mutate == "no_header":
+        marker.write_text('{"schema_version":2', encoding="utf-8")
+    if mutate == "group_readable":
+        os.chmod(marker, 0o640)
+    if mutate == "symlink":
+        real = tmp_path / "elsewhere.txn"
+        real.write_bytes(marker.read_bytes())
+        os.chmod(real, 0o600)
+        marker.unlink()
+        marker.symlink_to(real)
+
+    reopened = WorkspaceStore(root)
+    assert reopened.restore_recovery_error
+    with pytest.raises((ValueError, OSError)):
+        reopened.create_backup()
+    assert os.path.lexists(marker)
+    assert target.read_bytes() == b"keep"
+
+
+def test_store_open_does_not_recover_while_another_holder_has_the_workspace_lock(tmp_path):
+    # A restore in another process holds the lock; its live journal must not be
+    # "recovered" underneath it, and opening the store must not block or fail.
+    from filelock import FileLock
+
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "new-record.json"
+    temporary_name = ".workspace-restore-stage-" + "6" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"in flight")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "new-record.json"], temporary_name, None, new_identity, None,
+        )],
+    )
+    with FileLock(str(root / ".workspace.lock")):
+        opened = WorkspaceStore(root)
+        assert opened.restore_recovery_error is None
+        assert marker.exists() and target.exists() and temporary.exists()
+    # Once the holder is gone, the next backup recovers before packaging.
+    opened.create_backup()
+    assert not marker.exists() and not target.exists() and not temporary.exists()
+
+
+class _SimulatedCrash(BaseException):
+    """Abrupt process death: bypasses the in-process ``except Exception`` rollback."""
+
+
+def _crash_restore_at(store, archive, monkeypatch, crash_at, *, after, action=None):
+    """Run a restore (or ``action``) that 'dies' at the crash_at-th mutating step; True if it crashed."""
+    calls = {"n": 0}
+    originals = {name: getattr(workspace_store.os, name) for name in ("rename", "link", "unlink")}
+    original_journal = {
+        name: getattr(workspace_store, name)
+        for name in ("_create_restore_journal", "_append_restore_journal")
+    }
+
+    def step():
+        calls["n"] += 1
+        return calls["n"] == crash_at
+
+    def wrap(function):
+        def wrapper(*args, **kwargs):
+            crash = step()
+            if crash and not after:
+                raise _SimulatedCrash()
+            try:
+                result = function(*args, **kwargs)
+            except Exception:
+                if crash:  # the process dies right after a failing call too
+                    raise _SimulatedCrash() from None
+                raise
+            if crash:
+                raise _SimulatedCrash()
+            return result
+        return wrapper
+
+    wrappers = {name: wrap(function) for name, function in originals.items()}
+    dir_fd = set(workspace_store.os.supports_dir_fd) | set(wrappers.values())
+    follow = set(workspace_store.os.supports_follow_symlinks) | set(wrappers.values())
+    with monkeypatch.context() as patch:
+        for name, wrapper in wrappers.items():
+            patch.setattr(workspace_store.os, name, wrapper)
+        patch.setattr(workspace_store.os, "supports_dir_fd", dir_fd)
+        patch.setattr(workspace_store.os, "supports_follow_symlinks", follow)
+        for name, function in original_journal.items():
+            patch.setattr(workspace_store, name, wrap(function))
+        try:
+            if action is None:
+                store.restore_backup(archive, overwrite=True)
+            else:
+                action()
+        except _SimulatedCrash:
+            return True
+    return False
+
+
+@pytest.mark.parametrize("after", [False, True], ids=["before-step", "after-step"])
+def test_restore_crash_at_every_mutation_step_recovers_to_a_complete_state(tmp_path, monkeypatch, after):
+    archive = _restore_archive([
+        ("projects/existing.json", b"replacement"),
+        ("projects/newdir/new.json", b"new-value"),
+        ("chats/chat.json", b"chat-new"),
+    ])
+    crash_at, completed_without_crash = 1, False
+    outcomes = set()
+    while not completed_without_crash:
+        root = tmp_path / f"ws-{crash_at}"
+        store = WorkspaceStore(root)
+        (store.projects / "existing.json").write_bytes(b"original")
+        (store.chats / "chat.json").write_bytes(b"chat-old")
+        crashed = _crash_restore_at(store, archive, monkeypatch, crash_at, after=after)
+        if not crashed:
+            completed_without_crash = True
+        reopened = WorkspaceStore(root)
+        assert reopened.restore_recovery_error is None, (crash_at, reopened.restore_recovery_error)
+        state = (
+            (reopened.projects / "existing.json").read_bytes(),
+            (reopened.projects / "newdir" / "new.json").read_bytes()
+            if (reopened.projects / "newdir" / "new.json").exists() else None,
+            (reopened.chats / "chat.json").read_bytes(),
+        )
+        assert state in {
+            (b"original", None, b"chat-old"),
+            (b"replacement", b"new-value", b"chat-new"),
+        }, (crash_at, state)
+        outcomes.add(state[0])
+        assert _restore_leftovers(root) == [], (crash_at, _restore_leftovers(root))
+        # The recovered workspace is fully usable again.
+        reopened.create_backup()
+        crash_at += 1
+        assert crash_at < 100
+    assert outcomes == {b"original", b"replacement"}
+
+
+@pytest.mark.parametrize("restore_crash_fraction", [0.25, 0.5, 0.95])
+def test_crash_during_recovery_itself_is_recovered_on_the_next_open(tmp_path, monkeypatch, restore_crash_fraction):
+    archive = _restore_archive([
+        ("projects/existing.json", b"replacement"),
+        ("projects/newdir/new.json", b"new-value"),
+    ])
+    # Count the restore's mutating steps once, then crash at a fraction of them
+    # (0.95 lands after the journal is committed, during backup cleanup).
+    def fresh(path):
+        store = WorkspaceStore(path)
+        (store.projects / "existing.json").write_bytes(b"original")
+        return store
+
+    total = 1
+    while _crash_restore_at(fresh(tmp_path / f"count-{total}"), archive, monkeypatch, total, after=True):
+        total += 1
+    restore_crash_at = max(1, int((total - 1) * restore_crash_fraction))
+    recovery_crash_at, finished = 1, False
+    while not finished:
+        root = tmp_path / f"ws-{recovery_crash_at}"
+        store = fresh(root)
+        assert _crash_restore_at(store, archive, monkeypatch, restore_crash_at, after=True)
+        assert list(root.glob(".workspace-restore-*.txn"))
+        crashed = _crash_restore_at(
+            store, archive, monkeypatch, recovery_crash_at, after=True,
+            action=lambda: WorkspaceStore(root),
+        )
+        finished = not crashed
+        reopened = WorkspaceStore(root)
+        assert reopened.restore_recovery_error is None, (recovery_crash_at, reopened.restore_recovery_error)
+        new_path = reopened.projects / "newdir" / "new.json"
+        state = ((reopened.projects / "existing.json").read_bytes(),
+                 new_path.read_bytes() if new_path.exists() else None)
+        assert state in {(b"original", None), (b"replacement", b"new-value")}, (recovery_crash_at, state)
+        if restore_crash_fraction > 0.9:
+            # Crashed after commit: recovery must finish the restore, never undo it.
+            assert state == (b"replacement", b"new-value")
+        else:
+            assert state == (b"original", None)
+        assert _restore_leftovers(root) == []
+        recovery_crash_at += 1
+        assert recovery_crash_at < 50
+
+
+def test_torn_final_journal_record_is_ignored_because_its_mutation_never_started(tmp_path):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    target = store.projects / "new-record.json"
+    temporary_name = ".workspace-restore-stage-" + "7" * 32
+    temporary = store.projects / temporary_name
+    temporary.write_bytes(b"staged")
+    new_identity = workspace_store._restore_identity(temporary.stat())
+    os.link(temporary, target)
+    marker = _write_restore_recovery_journal(
+        store, state="in_progress",
+        entries=[_restore_journal_entry(
+            ["projects", "new-record.json"], temporary_name, None, new_identity, None,
+        )],
+    )
+    with marker.open("a", encoding="utf-8") as handle:
+        handle.write('{"op":"comm')  # process died mid-append of the commit record
+    reopened = WorkspaceStore(root)
+    assert reopened.restore_recovery_error is None
+    assert not target.exists() and not temporary.exists() and not marker.exists()
+
+
+def test_failed_append_truncates_its_torn_tail(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    store = WorkspaceStore(root)
+    root_fd = workspace_store._open_directory_chain_nofollow(store.root)
+    try:
+        marker = ".workspace-restore-" + "8" * 32 + ".txn"
+        workspace_store._create_restore_journal(root_fd, marker, {
+            "schema_version": 2, "created_at": "x", "overwrite": False, "members": []})
+        size = (store.root / marker).stat().st_size
+        real_write = workspace_store.os.write
+        calls = {"n": 0}
+
+        def short_then_fail(fd, data):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return real_write(fd, bytes(data[:3]))
+            raise OSError(28, "simulated disk full")
+
+        monkeypatch.setattr(workspace_store.os, "write", short_then_fail)
+        with pytest.raises(OSError, match="disk full"):
+            workspace_store._append_restore_journal(root_fd, marker, {"op": "commit"})
+        monkeypatch.undo()
+        assert (store.root / marker).stat().st_size == size
+    finally:
+        os.close(root_fd)
+
+
+def test_restore_journal_io_is_linear_in_member_count(tmp_path, monkeypatch):
+    # Guards against reintroducing whole-document journal rewrites (quadratic).
+    store = WorkspaceStore(tmp_path / "workspace")
+    sizes = []
+    original_append = workspace_store._append_restore_journal
+
+    def measure(root_fd, marker, record):
+        sizes.append(len(workspace_store._restore_journal_line(record)))
+        return original_append(root_fd, marker, record)
+
+    monkeypatch.setattr(workspace_store, "_append_restore_journal", measure)
+    store.restore_backup(_restore_archive([(f"projects/p{i:03d}.json", b"x") for i in range(200)]))
+    assert len(sizes) == 2 * 200 + 1
+    assert max(sizes) < 400

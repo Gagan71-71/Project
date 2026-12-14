@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json, os, tempfile, uuid, hashlib, re, shutil, zipfile, io, errno, zlib, lzma
 from functools import wraps
-from filelock import FileLock
+from filelock import FileLock, Timeout
 from pathlib import Path
 from pathlib import PurePosixPath
 from datetime import datetime, timezone
@@ -93,13 +93,370 @@ def _restore_identity(info):
     return (info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode))
 
 
-def _reject_incomplete_restore_transaction(root_fd):
-    """Refuse a new restore when a prior interrupted transaction left its marker."""
-    if any(name.startswith(".workspace-restore-") for name in os.listdir(root_fd)):
-        raise ValueError(
-            "Workspace contains an incomplete restore transaction; inspect its "
-            ".workspace-restore-* recovery marker before backup or restore"
-        )
+_RESTORE_MARKER_RE = re.compile(r"\.workspace-restore-[0-9a-f]{32}\.txn\Z")
+_RESTORE_STAGE_RE = re.compile(r"\.workspace-restore-stage-[0-9a-f]{32}\Z")
+_RESTORE_BACKUP_RE = re.compile(r"\.workspace-restore-backup-[0-9a-f]{32}\Z")
+_RESTORE_JOURNAL_LIMIT = 16 * 1024 * 1024
+# Top-level workspace directories a backup may restore into (and therefore the
+# only roots a recovery journal entry may name).
+_RESTORE_ALLOWED_ROOTS = frozenset({"projects", "chats", "documents", "monitors", "research_maps"})
+
+
+# Restore journal format (schema 2): an append-only JSON-lines file.
+#
+#   line 1  {"schema_version":2,"created_at":...,"overwrite":...,"members":[...]}
+#   then    {"op":"entry","entry":{path,temporary,backup,new_identity:null,backup_identity}}
+#           {"op":"staged","index":i,"new_identity":[dev,ino,mode]}
+#           {"op":"commit"}
+#
+# Every record is appended and fsynced *before* the filesystem mutation it
+# describes, so an unterminated final line can only be a record whose mutation
+# never started and is ignored. Appending keeps a restore O(members) in journal
+# I/O (rewriting a whole JSON document per step was quadratic: ~60 s for a
+# 5,000-member restore). The header is created atomically via a private
+# temporary + rename, so a crash can never leave a marker without a header.
+_RESTORE_JOURNAL_HEADER_FIELDS = frozenset({"schema_version", "created_at", "overwrite", "members"})
+
+
+def _restore_journal_line(record):
+    return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
+
+
+def _check_private_restore_journal(info, root_device):
+    if (
+        not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+        or info.st_dev != root_device or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) & 0o077
+    ):
+        raise ValueError("Workspace restore journal failed filesystem integrity checks")
+
+
+def _write_all(fd, payload, message):
+    view = memoryview(payload)
+    while view:
+        count = os.write(fd, view)
+        if count <= 0:
+            raise OSError(message)
+        view = view[count:]
+
+
+def _create_restore_journal(root_fd, marker, header):
+    """Durably create a journal containing only its header, before any mutation."""
+    payload = _restore_journal_line(header)
+    if len(payload) > _RESTORE_JOURNAL_LIMIT:
+        raise ValueError("Workspace restore journal exceeds its size limit")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    temp = ".workspace-journal-" + uuid.uuid4().hex + ".tmp"
+    fd = os.open(temp, flags, 0o600, dir_fd=root_fd)
+    try:
+        try:
+            _write_all(fd, payload, "Short write creating restore journal")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.rename(temp, marker, src_dir_fd=root_fd, dst_dir_fd=root_fd)
+        os.fsync(root_fd)
+    except Exception:
+        for name in (temp, marker):
+            try:
+                os.unlink(name, dir_fd=root_fd)
+            except OSError:
+                pass
+        try:
+            os.fsync(root_fd)
+        except OSError:
+            pass
+        raise
+
+
+def _append_restore_journal(root_fd, marker, record):
+    """Append one record and fsync it; on an in-process failure, cut the torn tail."""
+    payload = _restore_journal_line(record)
+    fd = os.open(
+        marker, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+        dir_fd=root_fd,
+    )
+    try:
+        info = os.fstat(fd)
+        _check_private_restore_journal(info, os.fstat(root_fd).st_dev)
+        current = os.stat(marker, dir_fd=root_fd, follow_symlinks=False)
+        if _restore_identity(current) != _restore_identity(info):
+            raise ValueError("Workspace restore journal changed during update")
+        if info.st_size + len(payload) > _RESTORE_JOURNAL_LIMIT:
+            raise ValueError("Workspace restore journal exceeds its size limit")
+        try:
+            _write_all(fd, payload, "Short write updating restore journal")
+            os.fsync(fd)
+        except Exception:
+            try:
+                os.ftruncate(fd, info.st_size)
+                os.fsync(fd)
+            except OSError:
+                pass
+            raise
+    finally:
+        os.close(fd)
+
+
+def _read_restore_journal(root_fd, marker, root_device):
+    if not _RESTORE_MARKER_RE.fullmatch(marker):
+        raise ValueError("Workspace contains an invalid or legacy restore recovery marker")
+    fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), dir_fd=root_fd)
+    try:
+        info = os.fstat(fd)
+        _check_private_restore_journal(info, root_device)
+        chunks, total = [], 0
+        while True:
+            chunk = os.read(fd, min(65536, _RESTORE_JOURNAL_LIMIT + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _RESTORE_JOURNAL_LIMIT:
+                raise ValueError("Workspace restore journal exceeds its size limit")
+            chunks.append(chunk)
+        after = os.stat(marker, dir_fd=root_fd, follow_symlinks=False)
+        if _restore_identity(after) != _restore_identity(info) or after.st_nlink != 1:
+            raise ValueError("Workspace restore journal changed while being read")
+    finally:
+        os.close(fd)
+
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Workspace restore journal contains duplicate JSON keys")
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError("Workspace restore journal contains a non-finite number")
+
+    lines = b"".join(chunks).split(b"\n")
+    lines.pop()  # unterminated tail: a record whose mutation never began
+    if not lines:
+        raise ValueError((
+            "Workspace restore journal has no complete header (a legacy schema-1 "
+            "marker or a damaged journal); manual recovery is required"
+        ))
+    try:
+        records = [
+            json.loads(line.decode("utf-8"), object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+            for line in lines
+        ]
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError("Workspace restore journal is malformed; manual recovery is required") from exc
+
+    header = records[0]
+    if not isinstance(header, dict) or set(header) != _RESTORE_JOURNAL_HEADER_FIELDS:
+        raise ValueError("Workspace restore journal schema is invalid; manual recovery is required")
+    entries, state = [], "in_progress"
+    for record in records[1:]:
+        op = record.get("op") if isinstance(record, dict) else None
+        if state == "committed":
+            raise ValueError("Workspace restore journal has records after commit; manual recovery is required")
+        if op == "entry" and set(record) == {"op", "entry"}:
+            entry = record["entry"]
+            if not isinstance(entry, dict) or entry.get("new_identity", 0) is not None:
+                raise ValueError("Workspace restore journal entry schema is invalid")
+            if len(entries) >= _BACKUP_MAX_ENTRIES:
+                raise ValueError("Workspace restore journal schema is invalid; manual recovery is required")
+            entries.append(dict(entry))
+        elif op == "staged" and set(record) == {"op", "index", "new_identity"}:
+            index = record["index"]
+            if (
+                type(index) is not int or not 0 <= index < len(entries)
+                or entries[index].get("new_identity") is not None
+                or record["new_identity"] is None
+            ):
+                raise ValueError("Workspace restore journal staging record is invalid")
+            entries[index]["new_identity"] = record["new_identity"]
+        elif op == "commit" and set(record) == {"op"}:
+            state = "committed"
+        else:
+            raise ValueError("Workspace restore journal record is invalid; manual recovery is required")
+    journal = {**header, "state": state, "entries": entries}
+
+    if (
+        not isinstance(journal, dict)
+        or set(journal) != {"schema_version", "created_at", "overwrite", "members", "state", "entries"}
+        or type(journal.get("schema_version")) is not int
+        or journal["schema_version"] != 2
+        or not isinstance(journal.get("state"), str)
+        or journal["state"] not in {"in_progress", "committed"}
+        or type(journal.get("overwrite")) is not bool
+        or not isinstance(journal.get("created_at"), str)
+        or not isinstance(journal.get("members"), list)
+        or len(journal["members"]) > _BACKUP_MAX_ENTRIES
+        or any(not isinstance(m, str) or len(m) > 4096 for m in journal["members"])
+        or not isinstance(journal.get("entries"), list)
+        or len(journal["entries"]) > _BACKUP_MAX_ENTRIES
+    ):
+        raise ValueError("Workspace restore journal schema is invalid; manual recovery is required")
+
+    seen_paths, seen_names = set(), set()
+    allowed_roots = _RESTORE_ALLOWED_ROOTS
+    for entry in journal["entries"]:
+        if not isinstance(entry, dict) or set(entry) != {
+            "path", "temporary", "backup", "new_identity", "backup_identity"
+        }:
+            raise ValueError("Workspace restore journal entry schema is invalid")
+        path = entry["path"]
+        if (
+            not isinstance(path, list) or len(path) < 2 or len(path) > 64
+            or any(not isinstance(part, str) or len(part) > 255 for part in path)
+            or path[0] not in allowed_roots
+        ):
+            raise ValueError("Workspace restore journal contains an unsafe path")
+        for part in path:
+            _validate_backup_component(part)
+        key = tuple(unicodedata.normalize("NFC", part).casefold() for part in path)
+        if key in seen_paths:
+            raise ValueError("Workspace restore journal contains duplicate paths")
+        seen_paths.add(key)
+        temp, backup = entry["temporary"], entry["backup"]
+        if not isinstance(temp, str) or not _RESTORE_STAGE_RE.fullmatch(temp) or temp in seen_names:
+            raise ValueError("Workspace restore journal contains an invalid staging name")
+        seen_names.add(temp)
+        if backup is not None:
+            if not isinstance(backup, str) or not _RESTORE_BACKUP_RE.fullmatch(backup) or backup in seen_names:
+                raise ValueError("Workspace restore journal contains an invalid backup name")
+            seen_names.add(backup)
+        for field in ("new_identity", "backup_identity"):
+            value = entry[field]
+            if value is not None and (
+                not isinstance(value, list) or len(value) != 3
+                or any(type(part) is not int or part < 0 for part in value)
+                or value[0] != root_device or value[2] != stat.S_IFREG
+            ):
+                raise ValueError("Workspace restore journal contains an invalid file identity")
+        if (backup is None) != (entry["backup_identity"] is None):
+            raise ValueError("Workspace restore journal backup metadata is inconsistent")
+        if journal["state"] == "committed" and entry["new_identity"] is None:
+            raise ValueError("Committed restore journal has an incomplete entry")
+    return journal
+
+
+def _restore_stat_optional(parent_fd, name, root_device):
+    try:
+        info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_dev != root_device or info.st_nlink not in {1, 2}:
+        raise ValueError("Workspace recovery encountered a linked or unsupported file")
+    return info
+
+
+def _recover_restore_journal(root_fd, workspace_root, marker):
+    root_device = os.fstat(root_fd).st_dev
+    journal = _read_restore_journal(root_fd, marker, root_device)
+    committed = journal["state"] == "committed"
+    entries = journal["entries"] if committed else reversed(journal["entries"])
+    for entry in entries:
+        parts = entry["path"]
+        parent_parts, target_name = parts[:-1], parts[-1]
+        temp_name, backup_name = entry["temporary"], entry["backup"]
+        new_id = tuple(entry["new_identity"]) if entry["new_identity"] is not None else None
+        backup_id = tuple(entry["backup_identity"]) if entry["backup_identity"] is not None else None
+        parent_fd = _open_restore_directory_chain(root_fd, parent_parts, root_device, create=False)
+        if parent_fd is None:
+            if not committed and new_id is None and backup_id is None:
+                continue
+            raise ValueError("Workspace recovery parent is missing; marker preserved")
+        try:
+            _assert_restore_directory_attached(workspace_root, root_fd, parent_parts, parent_fd, root_device)
+            target = _restore_stat_optional(parent_fd, target_name, root_device)
+            staged = _restore_stat_optional(parent_fd, temp_name, root_device)
+            backup = _restore_stat_optional(parent_fd, backup_name, root_device) if backup_name else None
+
+            if committed:
+                if target is None or new_id is None or _restore_identity(target) != new_id:
+                    raise ValueError("Committed restore target is missing or changed; marker preserved")
+                if staged is not None:
+                    if _restore_identity(staged) != new_id:
+                        raise ValueError("Restore staging identity changed; marker preserved")
+                    os.unlink(temp_name, dir_fd=parent_fd)
+                if backup is not None:
+                    if backup_id is None or _restore_identity(backup) != backup_id:
+                        raise ValueError("Restore backup identity changed; marker preserved")
+                    os.unlink(backup_name, dir_fd=parent_fd)
+                os.fsync(parent_fd)
+                continue
+
+            if target is not None:
+                target_id = _restore_identity(target)
+                if new_id is not None and target_id == new_id:
+                    os.unlink(target_name, dir_fd=parent_fd)
+                    target = None
+                elif backup_id is not None and target_id == backup_id:
+                    pass
+                else:
+                    raise ValueError("Workspace recovery refused an unexpected destination; marker preserved")
+
+            if staged is not None:
+                if new_id is not None:
+                    if _restore_identity(staged) != new_id:
+                        raise ValueError("Restore staging identity changed; marker preserved")
+                elif (
+                    staged.st_nlink != 1 or staged.st_uid != os.getuid()
+                    or stat.S_IMODE(staged.st_mode) & 0o077
+                ):
+                    raise ValueError("Unrecorded restore staging file is unsafe; marker preserved")
+                os.unlink(temp_name, dir_fd=parent_fd)
+
+            if backup_name is not None:
+                if backup is not None:
+                    if backup_id is None or _restore_identity(backup) != backup_id:
+                        raise ValueError("Restore backup identity changed; marker preserved")
+                    if target is None:
+                        os.link(backup_name, target_name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd, follow_symlinks=False)
+                        restored = _restore_stat_optional(parent_fd, target_name, root_device)
+                        if restored is None or _restore_identity(restored) != backup_id or restored.st_nlink != 2:
+                            raise ValueError("Workspace recovery could not restore original file")
+                        os.unlink(backup_name, dir_fd=parent_fd)
+                        restored = _restore_stat_optional(parent_fd, target_name, root_device)
+                        if restored is None or _restore_identity(restored) != backup_id or restored.st_nlink != 1:
+                            raise ValueError("Workspace recovery did not finalize original file")
+                        target = restored
+                    elif _restore_identity(target) == backup_id:
+                        os.unlink(backup_name, dir_fd=parent_fd)
+                    else:
+                        raise ValueError("Workspace recovery cannot overwrite an unexpected destination")
+                elif backup_id is not None and (target is None or _restore_identity(target) != backup_id):
+                    raise ValueError("Workspace recovery cannot find original file; marker preserved")
+            elif backup_id is not None:
+                raise ValueError("Workspace recovery backup metadata is inconsistent")
+
+            if backup_name is None and target is not None:
+                raise ValueError("Workspace recovery found an unexpected new destination; marker preserved")
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
+    os.fsync(root_fd)
+    os.unlink(marker, dir_fd=root_fd)
+    os.fsync(root_fd)
+
+
+def _recover_incomplete_restore_transactions(root_fd, workspace_root):
+    names = os.listdir(root_fd)
+    markers = [name for name in names if name.startswith(".workspace-restore-")]
+    if len(markers) > 1:
+        raise ValueError("Workspace contains multiple incomplete restore transactions; manual recovery is required")
+    if markers:
+        marker = markers[0]
+        if not _RESTORE_MARKER_RE.fullmatch(marker):
+            raise ValueError("Workspace contains an incomplete restore transaction with an invalid or legacy marker")
+        _recover_restore_journal(root_fd, workspace_root, marker)
+    for name in os.listdir(root_fd):
+        if name.startswith(".workspace-journal-") and name.endswith(".tmp"):
+            info = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+            if (
+                not stat.S_ISREG(info.st_mode) or info.st_dev != os.fstat(root_fd).st_dev
+                or info.st_nlink != 1 or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) & 0o077
+            ):
+                raise ValueError("Unsafe restore journal temporary; manual recovery is required")
+            os.unlink(name, dir_fd=root_fd)
+    os.fsync(root_fd)
 
 
 def _open_restore_directory_chain(
@@ -260,6 +617,25 @@ class WorkspaceStore:
         self._lock=FileLock(str(self.root/".workspace.lock"), timeout=30)
         self.projects=self.root/"projects"; self.chats=self.root/"chats"; self.documents=self.root/"documents"; self.monitors=self.root/"monitors"
         self.projects.mkdir(exist_ok=True); self.chats.mkdir(exist_ok=True); self.documents.mkdir(exist_ok=True); self.monitors.mkdir(exist_ok=True)
+        # Recover a restore that was interrupted by a crash or power loss, using
+        # its durable journal, before this store is used. Recovery never blocks
+        # construction: when it cannot prove a safe outcome (or another process
+        # holds the workspace lock, e.g. a restore in progress) the journal and
+        # every file it names are preserved, the reason is kept in
+        # ``restore_recovery_error``, and backup/restore keep failing closed.
+        self.restore_recovery_error = None
+        try:
+            _require_descriptor_backup_support()
+        except RuntimeError:
+            pass
+        else:
+            try:
+                with self._lock.acquire(timeout=0):
+                    self._recover_restore_transactions()
+            except Timeout:
+                pass
+            except (ValueError, OSError) as exc:
+                self.restore_recovery_error = str(exc)
     def _write(self,path:Path,data:dict):
         fd,tmp=tempfile.mkstemp(prefix=".workspace-",suffix=".tmp",dir=path.parent)
         try:
@@ -270,6 +646,22 @@ class WorkspaceStore:
             if os.path.exists(tmp): os.unlink(tmp)
     def _read(self,path):
         with Path(path).open(encoding="utf-8") as f:return json.load(f)
+
+    def _recover_restore_transactions(self):
+        """Recover a prior interrupted restore before exposing workspace operations.
+
+        Caller must hold the workspace lock. Raises (fail closed, journal kept)
+        when the journal or the files it names cannot be reconciled safely.
+        """
+        root_fd = _open_directory_chain_nofollow(self.root)
+        try:
+            _recover_incomplete_restore_transactions(root_fd, self.root)
+        except (ValueError, OSError) as exc:
+            self.restore_recovery_error = str(exc)
+            raise
+        finally:
+            os.close(root_fd)
+        self.restore_recovery_error = None
     @staticmethod
     def _validate_id(value: str, prefix: str) -> str:
         """Accept only IDs generated by this store; never treat caller input as a path."""
@@ -416,6 +808,7 @@ class WorkspaceStore:
     @_workspace_locked
     def create_backup(self) -> bytes:
         """Create a portable ZIP using descriptor-anchored, no-follow traversal."""
+        self._recover_restore_transactions()
         root_fd = _open_directory_chain_nofollow(self.root)
         root_before = _backup_stat_signature(os.fstat(root_fd))
         root_device = os.fstat(root_fd).st_dev
@@ -530,14 +923,22 @@ class WorkspaceStore:
         Every member is CRC/size-preflighted before mutation. Files are first
         written to no-follow temporary siblings, then linked into place with
         no-clobber semantics. Existing files selected for overwrite are moved
-        to same-directory recovery names until every member is committed. A
-        durable workspace-root marker makes interrupted transactions fail
-        closed on subsequent backup/restore operations.
+        to same-directory recovery names until every member is committed.
+
+        A durable workspace-root journal (``.workspace-restore-<hex>.txn``,
+        schema 2) records every staging/backup name and inode identity *before*
+        the corresponding filesystem mutation, and is switched to ``committed``
+        only after all members are placed. After a crash, the next store open
+        (or backup/restore) rolls an ``in_progress`` journal back to the
+        original files, or finishes cleanup of a ``committed`` one. Recovery
+        acts only on inodes whose identity matches the journal; anything
+        unexpected preserves the journal and fails closed.
         """
         if not isinstance(content, bytes) or not content:
             raise ValueError("Backup must be non-empty bytes")
+        self._recover_restore_transactions()
 
-        allowed_roots = {"projects", "chats", "documents", "monitors", "research_maps"}
+        allowed_roots = _RESTORE_ALLOWED_ROOTS
         written = []
         skipped_existing = 0
         root_fd = _open_directory_chain_nofollow(self.root)
@@ -548,7 +949,6 @@ class WorkspaceStore:
         temporary_cleanup_errors = []
 
         try:
-            _reject_incomplete_restore_transaction(root_fd)
             try:
                 archive = zipfile.ZipFile(io.BytesIO(content), "r")
             except (zipfile.BadZipFile, EOFError) as exc:
@@ -670,43 +1070,16 @@ class WorkspaceStore:
                     if actual_size != member.file_size:
                         raise ValueError("Backup member size does not match its declared size")
 
-                # Persist an interruption marker before creating any destination path.
                 marker_name = ".workspace-restore-" + uuid.uuid4().hex + ".txn"
-                marker_payload = json.dumps(
-                    {
-                        "schema_version": 1,
-                        "created_at": _now(),
-                        "overwrite": bool(overwrite),
-                        "members": [member.filename for member in members],
-                        "state": "in_progress",
-                    },
-                    ensure_ascii=False,
-                    sort_keys=True,
-                ).encode("utf-8")
-                marker_flags = (
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-                    | getattr(os, "O_CLOEXEC", 0)
-                )
-                marker_fd = os.open(marker_name, marker_flags, 0o600, dir_fd=root_fd)
-                try:
-                    view = memoryview(marker_payload)
-                    while view:
-                        count = os.write(marker_fd, view)
-                        if count <= 0:
-                            raise OSError("Short write while creating workspace restore marker")
-                        view = view[count:]
-                    os.fsync(marker_fd)
-                    os.fsync(root_fd)
-                except Exception:
-                    try:
-                        os.unlink(marker_name, dir_fd=root_fd)
-                        os.fsync(root_fd)
-                    except OSError:
-                        pass
-                    raise
-                finally:
-                    os.close(marker_fd)
+                _create_restore_journal(root_fd, marker_name, {
+                    "schema_version": 2,
+                    "created_at": _now(),
+                    "overwrite": bool(overwrite),
+                    "members": [member.filename for member in members],
+                })
+                journal_entry_count = 0
 
+                commit_started = False
                 try:
                     for member in members:
                         name = PurePosixPath(member.filename)
@@ -736,37 +1109,9 @@ class WorkspaceStore:
 
                         temporary_name = ".workspace-restore-stage-" + uuid.uuid4().hex
                         temporary_fd = None
+                        temporary_created = False
+                        temporary_identity = None
                         try:
-                            flags = (
-                                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-                                | getattr(os, "O_CLOEXEC", 0)
-                            )
-                            temporary_fd = os.open(
-                                temporary_name, flags, 0o600, dir_fd=parent_fd
-                            )
-                            actual_size = 0
-                            for chunk in _iter_verified_backup_member_chunks(archive, member):
-                                actual_size += len(chunk)
-                                if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
-                                    raise ValueError("Backup member grew beyond its validated size")
-                                view = memoryview(chunk)
-                                while view:
-                                    written_bytes = os.write(temporary_fd, view)
-                                    if written_bytes <= 0:
-                                        raise OSError("Short write while restoring workspace backup")
-                                    view = view[written_bytes:]
-
-                            if actual_size != member.file_size:
-                                raise ValueError("Backup member size changed during restore")
-                            os.fsync(temporary_fd)
-                            temporary_info = os.fstat(temporary_fd)
-                            if (
-                                not stat.S_ISREG(temporary_info.st_mode)
-                                or temporary_info.st_nlink != 1
-                                or temporary_info.st_size != actual_size
-                            ):
-                                raise ValueError("Workspace restore temporary file failed integrity checks")
-
                             _assert_restore_directory_attached(
                                 self.root, root_fd, parent_components, parent_fd, root_device
                             )
@@ -792,15 +1137,67 @@ class WorkspaceStore:
                                 ".workspace-restore-backup-" + uuid.uuid4().hex
                                 if existing is not None else None
                             )
+                            backup_identity = _restore_identity(existing) if existing is not None else None
                             entry = {
                                 "parent_fd": os.dup(parent_fd),
                                 "parent_components": parent_components,
                                 "target_name": target_name,
-                                "new_identity": _restore_identity(temporary_info),
+                                "new_identity": None,
                                 "backup_name": backup_name,
-                                "backup_identity": _restore_identity(existing) if existing is not None else None,
+                                "backup_identity": backup_identity,
                             }
                             rollback_entries.append(entry)
+                            journal_entry = {
+                                "path": list(name.parts),
+                                "temporary": temporary_name,
+                                "backup": backup_name,
+                                "new_identity": None,
+                                "backup_identity": list(backup_identity) if backup_identity is not None else None,
+                            }
+                            _append_restore_journal(
+                                root_fd, marker_name, {"op": "entry", "entry": journal_entry}
+                            )
+                            journal_index = journal_entry_count
+                            journal_entry_count += 1
+
+                            flags = (
+                                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+                                | getattr(os, "O_CLOEXEC", 0)
+                            )
+                            temporary_fd = os.open(
+                                temporary_name, flags, 0o600, dir_fd=parent_fd
+                            )
+                            temporary_created = True
+                            temporary_identity = _restore_identity(os.fstat(temporary_fd))
+                            actual_size = 0
+                            for chunk in _iter_verified_backup_member_chunks(archive, member):
+                                actual_size += len(chunk)
+                                if actual_size > member.file_size or actual_size > _BACKUP_MAX_BYTES:
+                                    raise ValueError("Backup member grew beyond its validated size")
+                                view = memoryview(chunk)
+                                while view:
+                                    written_bytes = os.write(temporary_fd, view)
+                                    if written_bytes <= 0:
+                                        raise OSError("Short write while restoring workspace backup")
+                                    view = view[written_bytes:]
+
+                            if actual_size != member.file_size:
+                                raise ValueError("Backup member size changed during restore")
+                            os.fsync(temporary_fd)
+                            temporary_info = os.fstat(temporary_fd)
+                            if (
+                                not stat.S_ISREG(temporary_info.st_mode)
+                                or temporary_info.st_nlink != 1
+                                or temporary_info.st_size != actual_size
+                                or _restore_identity(temporary_info) != temporary_identity
+                            ):
+                                raise ValueError("Workspace restore temporary file failed integrity checks")
+
+                            entry["new_identity"] = _restore_identity(temporary_info)
+                            _append_restore_journal(root_fd, marker_name, {
+                                "op": "staged", "index": journal_index,
+                                "new_identity": list(entry["new_identity"]),
+                            })
 
                             if backup_name is not None:
                                 os.rename(
@@ -814,8 +1211,6 @@ class WorkspaceStore:
                                 if _restore_identity(backup_info) != entry["backup_identity"]:
                                     raise ValueError("Workspace restore target changed before overwrite backup")
 
-                            # link() provides atomic no-clobber placement; rename() would
-                            # silently replace a target created after the last stat.
                             os.link(
                                 temporary_name, target_name,
                                 src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
@@ -830,6 +1225,7 @@ class WorkspaceStore:
                                 or placed_info.st_nlink != 2
                             ):
                                 raise ValueError("Restored workspace file changed during atomic placement")
+                            os.fsync(parent_fd)
 
                             os.unlink(temporary_name, dir_fd=parent_fd)
                             final_info = os.stat(
@@ -846,19 +1242,40 @@ class WorkspaceStore:
                         finally:
                             if temporary_fd is not None:
                                 os.close(temporary_fd)
-                            try:
-                                os.unlink(temporary_name, dir_fd=parent_fd)
-                            except FileNotFoundError:
-                                pass
-                            except OSError as cleanup_error:
-                                temporary_cleanup_errors.append(
-                                    "Could not remove staged restore file "
-                                    + temporary_name + ": " + str(cleanup_error)
-                                )
+                            if temporary_created:
+                                try:
+                                    current_temporary = os.stat(
+                                        temporary_name, dir_fd=parent_fd, follow_symlinks=False
+                                    )
+                                except FileNotFoundError:
+                                    current_temporary = None
+                                if current_temporary is not None:
+                                    if (
+                                        temporary_identity is None
+                                        or _restore_identity(current_temporary) != temporary_identity
+                                    ):
+                                        temporary_cleanup_errors.append(
+                                            "Staged restore file identity changed: " + temporary_name
+                                        )
+                                    else:
+                                        try:
+                                            os.unlink(temporary_name, dir_fd=parent_fd)
+                                        except OSError as cleanup_error:
+                                            temporary_cleanup_errors.append(
+                                                "Could not remove staged restore file "
+                                                + temporary_name + ": " + str(cleanup_error)
+                                            )
                             os.close(parent_fd)
 
                     os.fsync(root_fd)
+                    commit_started = True
+                    _append_restore_journal(root_fd, marker_name, {"op": "commit"})
                 except Exception as original_error:
+                    if commit_started:
+                        raise RuntimeError(
+                            "Workspace restore commit journal update failed; preserve recovery marker: "
+                            + str(marker_name)
+                        ) from original_error
                     rollback_errors = list(temporary_cleanup_errors)
 
                     # Remove only targets whose inode is the one staged by this restore.

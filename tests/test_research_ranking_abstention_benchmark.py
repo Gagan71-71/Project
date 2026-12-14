@@ -211,7 +211,8 @@ def test_corpus_fingerprint_tracks_passage_content():
 
 def test_repository_benchmark_fixtures_match_their_manifest():
     result = verify_fixture_manifest(ROOT)
-    assert result == {"valid": True, "checked": result["checked"], "modified": [], "missing": [], "unlisted": []}
+    assert result == {"valid": True, "checked": result["checked"], "modified": [], "missing": [],
+                      "unlisted": [], "unsafe": []}
     assert result["checked"] >= 50
 
 

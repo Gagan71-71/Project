@@ -172,6 +172,142 @@ class ProviderTests(unittest.TestCase):
 
 
 
+    # --- PR #13: fixed API-key header boundary and exact-origin binding -------
+
+    def test_provider_request_rejects_unapproved_headers_before_cache_or_network(self):
+        from sycophancy_search.providers import _request, _REQUEST_EVENTS
+
+        rejected_headers = (
+            {"Host": "attacker.example.org"},
+            {"Authorization": "Bearer secret"},
+            {"Cookie": "session=secret"},
+            {"Proxy-Authorization": "Basic secret"},
+            {"X-API-Key": "first", "x-api-key": "second"},
+            {"x-api-key": "line1\r\nHost:attacker.example.org"},
+            {"x-api-key": ""},
+            {"x-api-key": "contains whitespace"},
+            {"x-api-key": 123},
+            {" x-api-key": "padded-name"},
+            ["x-api-key", "not-a-mapping"],
+        )
+        _REQUEST_EVENTS.clear()
+        with patch("sycophancy_search.providers._cache_get") as cache_get, \
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \
+             patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for headers in rejected_headers:
+                with self.subTest(headers=headers):
+                    with self.assertRaisesRegex(ValueError, "unsupported or unsafe header") as ctx:
+                        _request(
+                            "https://api.semanticscholar.org/graph/v1/paper/search",
+                            headers=headers,
+                            cache=True,
+                        )
+                    # The refusal never echoes the rejected credential.
+                    self.assertNotIn("secret", str(ctx.exception))
+
+            cache_get.assert_not_called()
+            session_factory.assert_not_called()
+            proxy.assert_not_called()
+            validate.assert_not_called()
+        self.assertNotIn("secret", json.dumps(_REQUEST_EVENTS))
+
+    def test_provider_request_forwards_only_valid_semantic_scholar_api_key(self):
+        from sycophancy_search.providers import _request, UA
+
+        session = self._provider_session(FakeResponse({"data": []}))
+        _request(
+            "https://api.semanticscholar.org/graph/v1/paper/search",
+            headers={"X-API-Key": "safe-provider-key"},
+            cache=False,
+        )
+
+        sent_headers = session.get.call_args.kwargs["headers"]
+        self.assertEqual(
+            sent_headers,
+            {"User-Agent": UA, "x-api-key": "safe-provider-key"},
+        )
+
+    def test_semantic_scholar_api_key_cannot_be_sent_to_other_provider_origins(self):
+        from sycophancy_search.providers import _request, _REQUEST_EVENTS
+
+        for url in ("https://api.openalex.org/works", "https://api.crossref.org/works",
+                    "https://export.arxiv.org/api/query",
+                    "https://www.ebi.ac.uk/europepmc/webservices/rest/search"):
+            _REQUEST_EVENTS.clear()
+            with self.subTest(url=url), \
+                 patch("sycophancy_search.providers._cache_get") as cache_get, \
+                 patch("sycophancy_search.providers.requests.Session") as session_factory, \
+                 patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy, \
+                 patch("sycophancy_search.providers.validate_public_host") as validate:
+                with self.assertRaisesRegex(ValueError, "only be sent to its fixed provider origin"):
+                    _request(url, headers={"x-api-key": "semantic-scholar-secret"}, cache=True)
+
+                cache_get.assert_not_called()
+                session_factory.assert_not_called()
+                proxy.assert_not_called()
+                validate.assert_not_called()
+                self.assertEqual(len(_REQUEST_EVENTS), 1)
+                self.assertNotIn("semantic-scholar-secret", json.dumps(_REQUEST_EVENTS))
+
+    def test_semantic_scholar_api_key_binding_uses_canonical_host(self):
+        # A Unicode/upper-case spelling of the S2 host canonicalizes to the same
+        # ASCII origin and is accepted; the key still goes only to that origin.
+        from sycophancy_search.providers import _request
+
+        session = self._provider_session(FakeResponse({"data": []}))
+        _request("https://API.SemanticScholar.org/graph/v1/paper/search",
+                 headers={"x-api-key": "safe-provider-key"}, cache=False)
+        self.assertTrue(session.get.call_args.args[0].startswith("https://api.semanticscholar.org/"))
+
+    def test_search_semantic_scholar_env_key_still_sent_and_bad_key_is_a_sanitized_provider_error(self):
+        from sycophancy_search.providers import search_all
+        session = self._provider_session(FakeResponse({"data": []}))
+        with patch.dict("os.environ", {"SEMANTIC_SCHOLAR_API_KEY": "good-key"}), \
+             patch("sycophancy_search.providers.time.sleep"):
+            search_semantic_scholar("q")
+            self.assertEqual(session.get.call_args.kwargs["headers"]["x-api-key"], "good-key")
+        with patch.dict("os.environ", {"SEMANTIC_SCHOLAR_API_KEY": "bad\nkey-secret"}), \
+             patch("sycophancy_search.providers.time.sleep"):
+            _, errors = search_all("q", providers=["Semantic Scholar"])
+        self.assertEqual(len(errors), 1)
+        self.assertNotIn("key-secret", errors[0])
+
+    # --- PR #16: exact prepared-URL validation before cache and network -------
+
+    def test_query_params_cannot_change_the_validated_provider_authority(self):
+        from sycophancy_search.providers import _request
+
+        session = self._provider_session(FakeResponse({"results": []}))
+        _request("https://api.openalex.org/works",
+                 params={"search": "x@attacker.example.org/#", "q": "https://evil.example/"},
+                 cache=False)
+        sent = session.get.call_args.args[0]
+        from urllib.parse import urlsplit
+        self.assertEqual(urlsplit(sent).hostname, "api.openalex.org")
+        self.assertNotIn("params", session.get.call_args.kwargs)
+
+    def test_root_dot_and_control_character_provider_urls_fail_closed_before_cache(self):
+        from sycophancy_search.providers import _request
+
+        bad = (
+            "https://api.openalex.org./works",
+            "https://api.openalex.org\t/works",
+            "https://api.openalex.org:8443/works",
+            "http://api.openalex.org/works",
+            "https://user:pw@api.openalex.org/works",
+        )
+        with patch("sycophancy_search.providers._cache_get", return_value={"poisoned": True}) as cache_get, \
+             patch("sycophancy_search.providers.requests.Session") as session_factory, \
+             patch("sycophancy_search.providers.validate_public_host") as validate:
+            for url in bad:
+                with self.subTest(url=url):
+                    with self.assertRaises((ValueError, RuntimeError)):
+                        _request(url, cache=True)
+            cache_get.assert_not_called()
+            session_factory.assert_not_called()
+            validate.assert_not_called()
+
     def test_provider_cache_hit_cannot_bypass_fixed_origin_allowlist(self):
         from sycophancy_search.providers import _request
 
