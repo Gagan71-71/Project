@@ -1,5 +1,8 @@
 """Idempotent durable event ledger backed by a dedicated GitHub branch."""
+
 from __future__ import annotations
+
+import re
 
 import base64
 import json
@@ -20,6 +23,9 @@ class GitHubLedgerConflict(GitHubLedgerError):
     """Raised when an existing event identity has different normalized content."""
 
 
+LEDGER_BRANCH_PATTERN = re.compile(r"autonomous-ledger")
+
+
 class GitHubContentsLedger:
     """Write one immutable JSON event file per repository/run/attempt identity."""
 
@@ -38,6 +44,10 @@ class GitHubContentsLedger:
             raise ValueError("a GitHub token is required")
         if not branch:
             raise ValueError("ledger branch is required")
+        # Owner decision 2026-12-13: the ledger may write ONLY to its own branch.
+        # A GitHub Actions token cannot be scoped to one branch, so enforce it here.
+        if not LEDGER_BRANCH_PATTERN.fullmatch(branch):
+            raise ValueError("ledger writes are restricted to the 'autonomous-ledger' branch")
         self.repository = repository
         self.token = token
         self.branch = branch

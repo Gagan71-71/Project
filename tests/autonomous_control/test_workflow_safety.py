@@ -1,9 +1,8 @@
 """Guards for the PR #92 integration review (docs/PR92_REVIEW_2026-12-13.md).
 
-Only the read-only contract CI from PR #92 is integrated. The event-ledger
-workflow (workflow_run trigger + contents: write) is held back pending an
-explicit owner decision; these tests fail loudly if it, or any other workflow
-that persists ledger records, appears without that review being updated.
+The owner enabled the event-ledger workflow on 2026-12-13 with safeguards:
+manual runs only, writes restricted to the 'autonomous-ledger' branch. These
+tests fail loudly if any safeguard is removed without updating that decision.
 """
 from __future__ import annotations
 
@@ -26,17 +25,68 @@ def _workflow_texts():
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(WORKFLOWS.glob("*.y*ml"))}
 
 
-def test_held_back_ledger_workflow_is_not_present():
-    assert not (WORKFLOWS / "autonomous-orchestrator-ledger.yml").exists(), (
-        "autonomous-orchestrator-ledger.yml was held back in the PR #92 review; "
-        "record the owner's decision in docs/PR92_REVIEW_2026-12-13.md before adding it"
-    )
+LEDGER_WF = WORKFLOWS / "autonomous-orchestrator-ledger.yml"
 
 
-def test_no_workflow_runs_the_ledger_cli():
+def test_ledger_workflow_is_manual_only_until_owner_enables_automatic_runs():
+    # Owner decision 2026-12-13: enable with safeguards, manual runs first.
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    on_block = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    triggers = set(re.findall(r"^  ([a-z_]+):", on_block, re.M))
+    assert triggers == {"workflow_dispatch"}
+    for trigger in PRIVILEGED_TRIGGERS:
+        assert f"{trigger}:" not in on_block, trigger
+
+
+def test_ledger_workflow_permissions_and_branch_are_pinned():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    assert "\npermissions: {}\n" in text  # nothing at workflow level
+    perms = re.findall(r"^\s+([a-z-]+):\s*(read|write)\s*$", text, re.M)
+    assert sorted(perms) == [("actions", "read"), ("contents", "write")]
+    assert "AUTONOMY_LEDGER_BRANCH: autonomous-ledger\n" in text
+    assert "persist-credentials: false" in text
+    assert "ref: ${{ github.event.repository.default_branch }}" in text
+
+
+def test_ledger_workflow_never_interpolates_the_input_into_shell():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    run_blocks = re.findall(r"run: \|\n((?:\s{10,}.*\n)+)", text)
+    assert run_blocks
+    for block in run_blocks:
+        assert "${{" not in block
+    assert "RUN_ID: ${{ inputs.run_id }}" in text
+    assert "^[0-9]{1,20}$" in text
+
+
+def test_ledger_workflow_actions_are_pinned_to_full_shas():
+    uses = re.findall(r"uses:\s*([^\s#]+)", LEDGER_WF.read_text(encoding="utf-8"))
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+
+
+def test_only_the_ledger_workflow_runs_the_ledger_cli():
     for name, text in _workflow_texts().items():
+        if name == LEDGER_WF.name:
+            continue
         assert "autonomous_control.orchestrator_cli" not in text, name
         assert "GitHubContentsLedger" not in text, name
+
+
+@pytest.mark.parametrize("branch", ["main", "master", "integration/formidable-roadmap-2026-12-13",
+                                    "refs/heads/main", "autonomous-ledger-x", "x-autonomous-ledger",
+                                    "autonomous-ledger/../main", " autonomous-ledger"])
+def test_ledger_client_refuses_every_branch_but_its_own(branch):
+    sys.path.insert(0, str(ROOT))
+    from autonomous_control.github_ledger import GitHubContentsLedger
+    with pytest.raises(ValueError, match="restricted"):
+        GitHubContentsLedger("Gagan71-71/Project", "token", branch=branch)
+
+
+def test_ledger_client_accepts_its_own_branch():
+    sys.path.insert(0, str(ROOT))
+    from autonomous_control.github_ledger import GitHubContentsLedger
+    assert GitHubContentsLedger("Gagan71-71/Project", "token", branch="autonomous-ledger").branch == "autonomous-ledger"
 
 
 def test_contract_ci_is_read_only_and_untriggered_by_privileged_events():
