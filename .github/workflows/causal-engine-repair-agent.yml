@@ -36,6 +36,9 @@ on:
       failure_fingerprint:
         description: Stable SHA-256 fingerprint of the failure class, tests and error signature
         required: true
+      failed_tests_json:
+        description: JSON array of exact failing pytest test IDs recovered from the original CI logs
+        required: true
 
 permissions: {}
 
@@ -49,6 +52,7 @@ env:
   HEAD_SHA: ${{ inputs.head_sha }}
   HEAD_BRANCH: ${{ inputs.head_branch }}
   FAILURE_FINGERPRINT: ${{ inputs.failure_fingerprint }}
+  FAILED_TESTS_JSON: ${{ inputs.failed_tests_json }}
   DISABLE_EMBEDDINGS: "1"
 
 jobs:
@@ -168,6 +172,18 @@ jobs:
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]      || { echo "::error::head_sha must be a full SHA"; exit 1; }
           [[ "$HEAD_BRANCH" =~ ^[A-Za-z0-9._/-]{1,200}$ ]] || { echo "::error::bad branch"; exit 1; }
           [[ "$FAILURE_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::bad failure fingerprint"; exit 1; }
+          python3 - "$FAILED_TESTS_JSON" <<'PY'
+          import json, pathlib, re, sys
+          tests = json.loads(sys.argv[1])
+          pattern = re.compile(r"^tests?/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.py(?:::[A-Za-z0-9_.:\\[\\]-]+)?$")
+          if not isinstance(tests, list) or not tests or len(tests) > 30:
+              raise SystemExit("Repair requires 1 to 30 exact failing test identifiers.")
+          for item in tests:
+              if not isinstance(item, str) or not pattern.fullmatch(item):
+                  raise SystemExit("A failing test identifier is malformed or outside tests/.")
+              if ".." in pathlib.PurePosixPath(item.split("::", 1)[0]).parts:
+                  raise SystemExit("Parent traversal is not allowed in test identifiers.")
+          PY
           branch="repair/claude-${HEAD_SHA:0:7}-run-${FAILED_RUN_ID}"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           reason=""
@@ -263,14 +279,33 @@ jobs:
             '{failed_run_id:$run, head_sha:$sha, head_branch:$br, incident:$inc}' > "$INCIDENT_DIR/incident.json"
           gh run view "$FAILED_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed 2>&1 | tail -c 60000 > "$INCIDENT_DIR/failed.log" || true
           wc -c "$INCIDENT_DIR/failed.log"
-      - name: Reproduce before any change
+      - name: Reproduce exact original failing tests before any change
         id: before
         run: |
-          set +e -o pipefail
+          set -euo pipefail
+          python3 - "$FAILED_TESTS_JSON" "$INCIDENT_DIR/failing-tests.json" <<'PY'
+          import json, pathlib, re, sys
+          tests = json.loads(sys.argv[1])
+          pattern = re.compile(r"^tests?/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\\.py(?:::[A-Za-z0-9_.:\\[\\]-]+)?$")
+          if not isinstance(tests, list) or not tests or len(tests) > 30:
+              raise SystemExit("No bounded failing-test list was supplied.")
+          if any(not isinstance(item, str) or not pattern.fullmatch(item) for item in tests):
+              raise SystemExit("Failing-test list failed path validation.")
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(tests, indent=2) + "\\n")
+          PY
           python -m pytest --collect-only -q | grep '::' | sort > "$INCIDENT_DIR/tests-before.txt"
-          python -m pytest -q -rfE --junitxml="$INCIDENT_DIR/before.xml" 2>&1 | tail -n 120 > "$INCIDENT_DIR/before.txt"
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
-          tail -n 15 "$INCIDENT_DIR/before.txt"
+          test -s "$INCIDENT_DIR/tests-before.txt" || { echo "::error::test inventory could not be collected"; exit 1; }
+          python3 - "$INCIDENT_DIR/failing-tests.json" "$INCIDENT_DIR/before.xml" "$INCIDENT_DIR/before.txt" "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, subprocess, sys
+          tests = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          command = [sys.executable, "-m", "pytest", "-q", "-rfE",
+                     "--junitxml=" + sys.argv[2], *tests]
+          result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          pathlib.Path(sys.argv[3]).write_text(result.stdout, encoding="utf-8")
+          with open(sys.argv[4], "a", encoding="utf-8") as output:
+              output.write("exit=" + str(result.returncode) + "\\n")
+          print(result.stdout[-12000:])
+          PY
       - name: Stop when the failure does not reproduce
         if: steps.before.outputs.exit == '0'
         run: |
@@ -404,13 +439,17 @@ jobs:
       - name: Focused tests (previously failing + changed tests)
         run: |
           set -euo pipefail
-          python - "$INCIDENT_DIR/before.xml" > "$INCIDENT_DIR/targets.txt" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          try: root = ET.parse(sys.argv[1]).getroot()
-          except Exception: sys.exit(0)
-          for c in root.iter("testcase"):
-              if c.find("failure") is not None or c.find("error") is not None:
-                  print(c.get("classname", "").replace(".", "/") + ".py::" + c.get("name"))
+          python3 - "$INCIDENT_DIR/failing-tests.json" "$INCIDENT_DIR/before.xml" "$INCIDENT_DIR/targets.txt" <<'PY'
+          import json, pathlib, sys, xml.etree.ElementTree as ET
+          targets = set(json.loads(pathlib.Path(sys.argv[1]).read_text()))
+          try:
+              root = ET.parse(sys.argv[2]).getroot()
+              for case in root.iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      targets.add(case.get("classname", "").replace(".", "/") + ".py::" + case.get("name"))
+          except Exception:
+              pass
+          pathlib.Path(sys.argv[3]).write_text("\\n".join(sorted(targets)) + "\\n")
           PY
           git diff --cached --name-only | grep -E '^tests/.*\.py$' >> "$INCIDENT_DIR/targets.txt" || true
           sort -u -o "$INCIDENT_DIR/targets.txt" "$INCIDENT_DIR/targets.txt"
