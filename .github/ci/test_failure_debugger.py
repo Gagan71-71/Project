@@ -328,7 +328,8 @@ def test_daily_repair_cap_is_independent_of_lifetime_fingerprint_budget(monkeypa
 
     monkeypatch.setattr(fd, "gh", fake_gh)
     reasons = fd.repair_block_reasons(
-        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint,
+        ["tests/test_x.py::test_x"]
     )
     assert "daily repair cap of 3 reached" in reasons
     assert "maximum two repair attempts for this failure fingerprint reached" not in reasons
