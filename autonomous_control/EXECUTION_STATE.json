@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "planning_prepared",
-  "current_milestone": "M0",
-  "next_milestone": "M0-local-infrastructure-inventory",
+  "status": "M1.2_gateway_implementation_in_progress_runtime_validation_pending",
+  "current_milestone": "M1.2-authenticated-ollama-gateway-and-worker",
+  "next_milestone": "M0-host-and-tailnet-preflight-before-live-gateway",
   "repository": "Gagan71-71/Project",
   "application_baseline": {
     "pull_request": 86,
@@ -42,14 +42,23 @@
     "self_hosted_runner_identity_and_isolation",
     "github_branch_protection_and_required_checks",
     "github_actions_minutes_and_storage_quota",
-    "claude_subscription_programmatic_auth_and_terms"
+    "claude_subscription_programmatic_auth_and_terms",
+    "current Tailscale Serve version and HTTPS hostname",
+    "branch-specific Tailscale OIDC trust for hotfix/autonomous-orchestrator-2026-12-14",
+    "gateway bearer token provisioning and GitHub Actions secret",
+    "gateway HTTPS URL GitHub Actions variable",
+    "live Ollama JSON-mode and think=false compatibility"
   ],
-  "last_updated": "2026-12-13",
+  "last_updated": "2026-12-14",
   "notes": [
     "Planning state only; no runtime event consumer or repair loop is enabled.",
     "No secrets or credential values belong in this file.",
     "Do not merge or deploy.",
-    "Every release must integrate all approved latest feature SHAs into a dedicated hotfix/<release-id> branch, pass the full release gate, then undergo explicit human-approved reconciliation with main."
+    "Every release must integrate all approved latest feature SHAs into a dedicated hotfix/<release-id> branch, pass the full release gate, then undergo explicit human-approved reconciliation with main.",
+    "M1.2 source and manual-only worker workflow are being developed on a fresh hotfix branch from the exact current main SHA.",
+    "The prior hotfix/ratification-2026-12-12 branch is diverged from current main (31 commits on its side and 256 on main); it was not merged or used as the base.",
+    "Gateway and worker code are triage-only. No repair, source writes, merge or deployment are enabled.",
+    "M0 Mac/Tailscale inventory and branch-specific OIDC trust remain prerequisites for live gateway validation."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -68,5 +77,21 @@
       "RELEASE_CANDIDATE.json",
       "RECONCILIATION_RECORD.md"
     ]
+  },
+  "working_branch": {
+    "name": "hotfix/autonomous-orchestrator-2026-12-14",
+    "base_branch": "main",
+    "base_sha": "8ad3cc2d8689006713acd8a98204541799facf4e",
+    "latest_commit": "b6cf9a6b94144e2a2b5000dcffd5232b994ec522",
+    "merge_or_deploy_authorized": false
+  },
+  "m1_2_implementation": {
+    "design": "docs/M1_2_OLLAMA_GATEWAY_WORKER_DESIGN.md",
+    "gateway": "autonomous_control/ollama_gateway.py",
+    "worker_client": "autonomous_control/gateway_client.py",
+    "workflow": ".github/workflows/autonomous-ollama-gateway-triage.yml",
+    "status": "source_added_offline_and_github_ci_validation_pending",
+    "runtime_status": "not_run",
+    "repair_enabled": false
   }
 }
