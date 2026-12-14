@@ -427,8 +427,11 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
     workflow_path = f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
     year_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
     all_runs = gh(workflow_path + f"&created={urllib.parse.quote('>=' + year_ago)}",
-                  check=False) or {"workflow_runs": []}
-    prior = all_runs.get("workflow_runs", [])
+                  check=False)
+    if not isinstance(all_runs, dict) or not isinstance(all_runs.get("workflow_runs"), list):
+        reasons.append("unable to verify lifetime repair history; refusing autonomous repair")
+        return reasons
+    prior = all_runs["workflow_runs"]
     if any(run["head_sha"] in (item.get("display_title") or "") for item in prior):
         reasons.append(f"a repair already ran for commit {run['head_sha'][:7]}")
     fingerprint_runs = [
@@ -440,8 +443,10 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
         reasons.append("repair history is truncated at 100 runs; fingerprint attempt count is uncertain")
     day_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     daily_runs = gh(workflow_path + f"&created={urllib.parse.quote('>=' + day_ago)}",
-                    check=False) or {"workflow_runs": []}
-    if len(daily_runs.get("workflow_runs", [])) >= cap:
+                    check=False)
+    if not isinstance(daily_runs, dict) or not isinstance(daily_runs.get("workflow_runs"), list):
+        reasons.append("unable to verify daily repair history; refusing autonomous repair")
+    elif len(daily_runs["workflow_runs"]) >= cap:
         reasons.append(f"daily repair cap of {cap} reached")
     return reasons
 
