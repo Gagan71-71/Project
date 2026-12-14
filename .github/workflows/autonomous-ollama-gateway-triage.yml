@@ -130,10 +130,13 @@ jobs:
           OLLAMA_GATEWAY_TOKEN: ${{ secrets.OLLAMA_GATEWAY_TOKEN }}
         run: |
           set -euo pipefail
-          PYTHONPATH=. python3 -m autonomous_control.gateway_client \
-            --event-file "$RUNNER_TEMP/event.json" \
-            --log-file "$RUNNER_TEMP/failed.log" \
-            --output-file "$RUNNER_TEMP/ollama-triage.json"
+          env -i PATH="$PATH" HOME="$HOME" PYTHONPATH=. \
+            OLLAMA_GATEWAY_URL="$OLLAMA_GATEWAY_URL" \
+            OLLAMA_GATEWAY_TOKEN="$OLLAMA_GATEWAY_TOKEN" \
+            python3 -m autonomous_control.gateway_client \
+              --event-file "$RUNNER_TEMP/event.json" \
+              --log-file "$RUNNER_TEMP/failed.log" \
+              --output-file "$RUNNER_TEMP/ollama-triage.json"
       - name: Record triage result without exposing log contents
         if: always()
         env:
@@ -157,6 +160,11 @@ jobs:
           for role, model in (result.get("models") or {}).items():
               print(f"- {role}: {model.get('status')} ({model.get('model')})")
           PY
+      - name: Fail closed if the gateway did not return complete triage
+        if: steps.gateway.outcome != 'success'
+        run: |
+          echo "::error::Local Ollama triage did not complete. The immutable event remains available in autonomous-ledger for replay."
+          exit 1
       - name: Upload redacted triage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
