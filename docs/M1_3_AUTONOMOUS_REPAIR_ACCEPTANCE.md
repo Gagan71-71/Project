@@ -1,6 +1,6 @@
 # M1.3 — Evidence-Gated Autonomous Repair
 
-**Status:** implementation and contract CI green; live Mac/Tailscale/Claude acceptance pending  
+**Status:** source implementation complete; latest contract CI pending; live Mac/Tailscale/Claude acceptance pending  
 **Working branch:** `hotfix/autonomous-orchestrator-2026-12-14`  
 **Safety posture:** no automatic merge or deployment
 
