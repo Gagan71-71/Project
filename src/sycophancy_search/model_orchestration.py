@@ -112,7 +112,7 @@ def extract_scientific_evidence(client: OpenAICompatibleClient, pages: list[dict
         text=str(p.get('text') or '')
         if text.strip():
             eid=str(p.get('evidence_id') or p.get('chunk_id') or hashlib.sha256((str(p.get('page'))+'|'+text).encode()).hexdigest()[:16])
-            source.append({'evidence_id':eid,'page':p.get('page'),'section':p.get('section'),'text':text[:12000]})
+            source.append({'evidence_id':eid,'page':p.get('page'),'section':p.get('section'),'text':text})
     if not source: raise ValueError('No extracted page text was supplied.')
     source_ids=[p['evidence_id'] for p in source]
     if len(source_ids)!=len(set(source_ids)):
@@ -171,7 +171,7 @@ def explain_study_disagreement(client: OpenAICompatibleClient, study_a: dict, st
     """Generate cautious explanatory hypotheses only when both sides cite supplied evidence."""
     def clean(rows):
         return [{'evidence_id':str(x.get('evidence_id') or x.get('chunk_id') or ''),
-                 'page':x.get('page'),'text':str(x.get('text') or '')[:5000]} for x in rows if str(x.get('text') or '').strip()]
+                 'page':x.get('page'),'text':str(x.get('text') or '')} for x in rows if str(x.get('text') or '').strip()]
     ea,eb=clean(evidence_a),clean(evidence_b)
     if not ea or not eb: raise ValueError('Evidence passages from both studies are required.')
     payload=client.complete_json(
@@ -217,7 +217,7 @@ def semantic_roadmap_assignments(client: OpenAICompatibleClient, mode: str, step
                                  sources: list[dict]) -> dict[str, Any]:
     """Assign sources to roadmap sections by explicit source IDs; validate every assignment."""
     compact=[{'id':str(s.get('id') or s.get('doi') or s.get('title')),'title':s.get('title'),
-              'abstract':str(s.get('abstract') or '')[:2500],'doi':s.get('doi')} for s in sources]
+              'abstract':str(s.get('abstract') or ''),'doi':s.get('doi')} for s in sources]
     result=client.complete_json(
         'Organize research sources into an output outline. Do not invent sources or facts. '
         'Assign only supplied source IDs to supplied step orders. Explain fit briefly. Leave sources unassigned if fit is unclear. '

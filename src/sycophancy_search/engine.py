@@ -131,7 +131,7 @@ def _candidate_search_text(paper):
         for item in propositions if isinstance(item, dict)
     )
     return (str(paper.get("title") or "") + " " + str(paper.get("abstract") or "") +
-            " " + proposition_text)[:5000]
+            " " + proposition_text)
 
 
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -208,7 +208,7 @@ def _cross_encoder_scores_with_diagnostic(query, papers, top_indices=None):
     except Exception as exc:
         return scores, _model_failure(_md.RERANKER, model_name, exc, stage="load")
     try:
-        pairs = [(query, _candidate_search_text(papers[i])[:4000]) for i in indices]
+        pairs = [(query, _candidate_search_text(papers[i])) for i in indices]
         vals = [float(v) for v in list(model.predict(pairs))]
         if len(vals) != len(pairs):
             return [0.0] * len(papers), _model_failure(_md.RERANKER, model_name, stage="inference",

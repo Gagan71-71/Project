@@ -12,6 +12,7 @@ from .causal_propositions import (
     CausalProposition, EvidenceTier, RelationshipType, SourceSpan, StudyProfile,
     gatekeeper_payload, validate_gatekeeper_assessment, validate_proposition,
 )
+from .full_document_processor import process_full_document
 
 
 SYSTEM_PROMPT = """You are a skeptical scientific-methods extraction assistant.
@@ -116,7 +117,7 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
             raise ValueError("evidence IDs must be unique within a paper")
         source_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         record = {"evidence_id": evidence_id, "page": page.get("page"),
-                  "section": page.get("section"), "text": text[:12000],
+                  "section": page.get("section"), "text": text,
                   "source_sha256": source_hash}
         page_lookup[evidence_id] = {"page": page.get("page"), "section": page.get("section"),
                                     "text": text, "source_sha256": source_hash}
@@ -366,7 +367,7 @@ def adjudicate_causal_propositions(
             payload = gatekeeper_payload(
                 proposition,
                 profile,
-                local_context=claim_source[:16000],
+                local_context=claim_source,
                 global_anchor=__import__("json").dumps(anchor, ensure_ascii=False),
             )
             verdict_raw = client.complete_json(GATEKEEPER_SYSTEM_PROMPT, payload)
@@ -426,3 +427,30 @@ def adjudicate_causal_propositions(
             "scientific_validation": "NOT_INDEPENDENTLY_VALIDATED",
         },
     }
+
+
+def extract_causal_propositions_full_document(
+    client,
+    pages: list[dict[str, Any]],
+    paper_id: str,
+    *,
+    lightgbm_model_path: str | None = None,
+    max_words: int = 500,
+    overlap_words: int = 80,
+) -> dict[str, Any]:
+    """Full-document map-reduce extraction — no truncation, all chunks processed.
+
+    This is the recommended entry point for causal ingestion. It replaces the
+    old path that truncated each page to 12 000 chars. The output schema is
+    compatible with ``extract_causal_propositions`` so downstream code
+    (adjudication, causal graph, disagreement engine) works unchanged.
+    """
+    return process_full_document(
+        client,
+        SYSTEM_PROMPT,
+        pages,
+        paper_id,
+        max_words=max_words,
+        overlap_words=overlap_words,
+        lightgbm_model_path=lightgbm_model_path,
+    )
