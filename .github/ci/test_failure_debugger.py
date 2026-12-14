@@ -342,3 +342,30 @@ def test_timed_out_runs_are_not_eligible_for_source_repair(monkeypatch):
         "Gagan71-71/Project", run, None, 3, "d" * 64
     )
     assert "only reproducible failed conclusions, not timeouts, are repair eligible" in reasons
+
+
+def test_repair_history_lookup_failure_fails_closed(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    monkeypatch.setattr(fd, "gh", lambda *args, **kwargs: None)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "c" * 64
+    )
+    assert "unable to verify lifetime repair history; refusing autonomous repair" in reasons
+
+
+def test_daily_history_lookup_failure_fails_closed(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return {"workflow_runs": []} if calls == 1 else None
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "b" * 64
+    )
+    assert "unable to verify daily repair history; refusing autonomous repair" in reasons
