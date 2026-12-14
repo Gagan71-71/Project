@@ -125,11 +125,17 @@ def evaluate_repair_candidate(
         reasons.append("RCA primary hypothesis is missing")
     if not _nonempty_text(rca_result.get("causal_mechanism")):
         reasons.append("RCA causal mechanism is missing")
-    if not isinstance(rca_result.get("verification_plan"), list) or not rca_result["verification_plan"]:
-        reasons.append("RCA verification plan is missing")
-    cited = _evidence_ids({"triage": triage_result, "rca": rca_result})
-    if not cited:
-        reasons.append("diagnosis does not cite supplied evidence")
+    if not isinstance(rca_result.get("verification_plan"), list) or not rca_result["verification_plan"] or any(
+        not _nonempty_text(step) for step in rca_result["verification_plan"]
+    ):
+        reasons.append("RCA verification plan is missing or malformed")
+    triage_cited = _evidence_ids(triage_result)
+    rca_cited = _evidence_ids(rca_result)
+    cited = triage_cited | rca_cited
+    if not triage_cited:
+        reasons.append("triage result does not cite supplied evidence")
+    if not rca_cited:
+        reasons.append("RCA result does not cite supplied evidence")
     if cited - valid_ids:
         reasons.append("diagnosis cites evidence IDs not supplied to this request")
 
@@ -170,10 +176,10 @@ def validate_independent_review(
         raise ValueError("independent review risk is invalid")
     if not _nonempty_text(review["rationale"]):
         raise ValueError("independent review rationale is required")
-    if not isinstance(review["evidence_ids"], list) or any(
+    if not isinstance(review["evidence_ids"], list) or not review["evidence_ids"] or any(
         not isinstance(item, str) for item in review["evidence_ids"]
     ):
-        raise ValueError("independent review evidence_ids must be an array of strings")
+        raise ValueError("independent review evidence_ids must be a non-empty array of strings")
     if set(review["evidence_ids"]) - evidence_ids:
         raise ValueError("independent review cites unknown evidence")
     if not isinstance(review["reviewed_files"], list) or any(
