@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "autonomous-engineering-control-plane",
-  "status": "M1.3_repair_controller_source_and_contract_ci_green_live_acceptance_pending",
+  "status": "M1.3_repair_controller_and_automatic_ledger_source_complete_latest_contract_ci_pending_live_acceptance_pending",
   "current_milestone": "M1.3-evidence-gated-autonomous-repair",
   "next_milestone": "M0-live-Mac-gateway-Tailscale-OIDC-and-Claude-OAuth-acceptance",
   "repository": "Gagan71-71/Project",
@@ -54,7 +54,8 @@
     "live GitHub-to-Ollama triage and RCA",
     "controlled end-to-end repair, PR and rollback simulations",
     "GitHub branch protection and required checks",
-    "GitHub Actions minutes and artifact storage quota"
+    "GitHub Actions minutes and artifact storage quota",
+    "latest contract CI run 49357909055 for automatic ledger trigger, concurrent write retry and exact ledger verification"
   ],
   "last_updated": "2026-12-14",
   "notes": [
@@ -70,7 +71,11 @@
     "Mac preflight report: macOS 27.0.1 arm64, 8 GiB RAM, Tailscale 1.106.4 online, Ollama 0.40.22, both required models installed, raw Ollama bound to 127.0.0.1:11434. Tailscale Serve is not configured; gateway port 8766 is not listening.",
     "The preflight script's model digest query failed because shell quoting removed Python string quotes; corrected digest collection and gateway installation are still required.",
     "No Mac network settings, Tailscale ACLs, GitHub secrets or variables have been changed.",
-    "Main advanced by one unrelated commit after the release branch base; no merge/rebase was performed."
+    "Main advanced by one unrelated commit after the release branch base; no merge/rebase was performed.",
+    "Automatic event ledger workflow now listens only to completed Causal Engine Autonomous QA runs plus manual replay. Concurrency is keyed by run/attempt; the ledger client retries concurrent branch-head conflicts.",
+    "Repair diagnosis waits for the exact immutable autonomous-ledger record and compares the decoded record to the normalized event before joining Tailscale or contacting Ollama.",
+    "Latest contract CI run 49357909055 is pending for commit f4fb809f3dc1d83f09d98c006326c094d9536932; prior 155-test run 49356421265 predates these ledger changes.",
+    "A single Mac installer artifact has been prepared. It fetches the working branch, installs a loopback LaunchAgent, checks model digests, configures Tailscale Serve only after confirmation, verifies HTTPS authentication and runs a synthetic two-model inference smoke test."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -94,7 +99,7 @@
     "name": "hotfix/autonomous-orchestrator-2026-12-14",
     "base_branch": "main",
     "base_sha": "8ad3cc2d8689006713acd8a98204541799facf4e",
-    "latest_commit": "a6cbaea1db99b5ddce5fc2fe62fa8a34daa96c2e",
+    "latest_commit": "4ed59351d5a212c6f90ff8e6a37b48d3c6e363bb",
     "merge_or_deploy_authorized": false
   },
   "m1_2_implementation": {
@@ -126,7 +131,7 @@
     "failure_responder": ".github/ci/failure_debugger.py",
     "repair_workflow": ".github/workflows/causal-engine-repair-agent.yml",
     "reviewer_instructions": ".github/claude/review-instructions.md",
-    "status": "source_and_contract_ci_green_live_acceptance_pending",
+    "status": "source_implemented_latest_contract_ci_pending_live_acceptance_pending",
     "repair_enabled": false,
     "default_branch_activation": "not_active_until_reviewed_reconciliation",
     "workflow_activation": "failure_responder_dispatches_only_when_repository_variable_enabled; repair workflow gated by diagnosis and OAuth",
@@ -142,16 +147,19 @@
       "tests_per_version": 155,
       "result": "success",
       "compileall": "success",
-      "repair_workflow_yaml_parse": "success"
+      "repair_workflow_yaml_parse": "success",
+      "latest_pending_run_id": 49357909055,
+      "latest_pending_commit": "f4fb809f3dc1d83f09d98c006326c094d9536932"
     },
     "runtime_status": "not_run",
     "acceptance_pending": [
+      "latest automatic ledger and repair workflow contract CI",
       "corrected model digest capture",
       "Mac loopback gateway service and Tailscale Serve",
       "tailnet ACL and branch-specific OIDC trust",
       "Claude subscription OAuth validation",
-      "live Ollama triage/RCA",
-      "end-to-end repair and rollback simulation"
+      "live GitHub-to-Ollama triage/RCA",
+      "end-to-end repair, independent review, draft PR and rollback simulation"
     ]
   }
 }
