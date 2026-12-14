@@ -587,15 +587,6 @@ jobs:
           ).splitlines()
           if untracked:
               raise SystemExit("Tests or verification created untracked repository files.")
-          staged_patch = subprocess.check_output(["git", "diff", "--cached", "--binary"])
-          if hashlib.sha256(staged_patch).hexdigest() != os.environ["EXPECTED_PATCH_SHA"]:
-              raise SystemExit("Tests or verification changed staged patch content.")
-          subprocess.run(["git", "diff", "--quiet"], check=True)
-          untracked = subprocess.check_output(
-              ["git", "ls-files", "--others", "--exclude-standard"], text=True
-          ).splitlines()
-          if untracked:
-              raise SystemExit("Tests or verification created untracked repository files.")
           sys.path.insert(0, str(root / "trusted"))
           from autonomous_control.repair_policy import authorize_publication
           diagnosis = json.loads((root / "diagnosis/ollama-diagnosis.json").read_text())
@@ -724,9 +715,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
     steps:
-      - name: Delete only the exact orphaned repair branch
+      - name: Close unverified PR and delete only the exact failed repair branch
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ needs.gate.outputs.branch }}
@@ -735,13 +726,30 @@ jobs:
           [[ "$BRANCH" =~ ^repair/claude-[0-9a-f]{7}-run-[0-9]{1,20}$ ]] || {
             echo "::error::refusing cleanup of an unexpected branch name"; exit 1;
           }
-          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --json number --jq 'length')
-          if [[ "$count" -eq 0 ]]; then
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" >/dev/null 2>&1 || true
-            echo "No PR exists; orphaned repair branch cleanup attempted."
+          prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --json number,state,mergedAt)
+          count=$(jq 'length' <<< "$prs")
+          if [[ "$count" -gt 1 ]]; then
+            echo "::error::multiple PRs reference the repair branch; refusing cleanup."
+            exit 1
+          elif [[ "$count" -eq 1 ]]; then
+            number=$(jq -r '.[0].number' <<< "$prs")
+            merged=$(jq -r '.[0].mergedAt // empty' <<< "$prs")
+            state=$(jq -r '.[0].state' <<< "$prs")
+            if [[ -n "$merged" ]]; then
+              echo "::warning::repair PR was merged by a human; branch is retained."
+              exit 0
+            fi
+            if [[ "$state" == "OPEN" || "$state" == "open" ]]; then
+              gh pr close "$number" --repo "$GITHUB_REPOSITORY" --comment "Automated verification or QA dispatch did not complete successfully. This repair is rejected; no automatic merge or deployment occurred."
+              confirmed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.state')
+              [[ "$confirmed" == "closed" ]] || { echo "::error::PR closure was not confirmed; branch retained."; exit 1; }
+            fi
+            echo "Unverified PR closed; removing its exact repair branch."
           else
-            echo "Repair PR exists; branch retained for review."
+            echo "No PR exists; removing the orphaned repair branch."
           fi
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" >/dev/null
+          echo "Failed publication rollback completed."
 
   report:
     name: Record outcome on incident
