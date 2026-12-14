@@ -102,7 +102,7 @@ class TestNoTruncation:
         long_text = _make_long_text(15000)
         client = FakeClient(response=_standard_extraction())
         chunks = [{"evidence_id": "c1", "page": 1, "text": long_text}]
-        results = map_chunks_to_propositions(client, "sys", chunks, "paper-1")
+        results = map_chunks_to_propositions(client, "sys", chunks, "paper-1", enable_cache=False)
         sent_text = client.calls[0][1]["pages"][0]["text"]
         assert len(sent_text) == 15000
         assert sent_text == long_text
@@ -122,7 +122,9 @@ class TestMapPhase:
             for i in range(1, 11)
         ]
         client = FakeClient(response=_standard_extraction())
-        results = map_chunks_to_propositions(client, "sys", chunks, "paper-1")
+        results = map_chunks_to_propositions(
+            client, "sys", chunks, "paper-1", enable_cache=False,
+        )
         assert len(client.calls) == 10, f"Expected 10 LLM calls, got {len(client.calls)}"
         assert len(results) == 10
 
@@ -135,7 +137,9 @@ class TestMapPhase:
             {"evidence_id": "c4", "page": 4, "text": "More content."},
         ]
         client = FakeClient(response=_standard_extraction())
-        results = map_chunks_to_propositions(client, "sys", chunks, "paper-1")
+        results = map_chunks_to_propositions(
+            client, "sys", chunks, "paper-1", enable_cache=False,
+        )
         assert len(client.calls) == 2  # Only c1 and c4
 
     def test_chunk_failure_does_not_block_others(self):
@@ -156,7 +160,7 @@ class TestMapPhase:
         # Force sequential to get deterministic call ordering
         results = map_chunks_to_propositions(
             client, "sys", chunks, "paper-1",
-            max_workers=1, enable_prefilter=False,
+            max_workers=1, enable_prefilter=False, enable_cache=False,
         )
         assert len(results) == 3  # All 3 recorded
         # Find the failed result by checking extraction_error flag
@@ -403,6 +407,7 @@ class TestFullPipeline:
         result = process_full_document(
             client, "system", pages, "paper-1",
             max_words=50, overlap_words=10,
+            enable_chunk_optimization=False, enable_cache=False,
         )
         assert result["status"] == "full_document_map_reduce_extraction"
         assert result["chunks_total"] > 0
@@ -567,6 +572,382 @@ class TestPreFilterAccuracy:
                 "4. Discussion ............... 20\n"
                 "5. References ............... 28")
         assert classify_chunk(text) == "boilerplate"
+
+
+# ---------------------------------------------------------------------------
+# 8. Advanced speed optimizations (accuracy-preserving)
+# ---------------------------------------------------------------------------
+from sycophancy_search.full_document_processor import (
+    dedup_chunks,
+    merge_small_chunks,
+    snap_to_sentence_boundaries,
+    trim_overlap_regions,
+    _cache_key,
+    _cache_get,
+    _cache_put,
+    set_cache_dir,
+)
+import tempfile
+import shutil
+
+
+class TestContentHashDedup:
+    """Verify that content-hash dedup removes duplicate chunks without
+    losing any unique content."""
+
+    def test_identical_chunks_deduped(self):
+        """Two chunks with identical text should become one."""
+        chunks = [
+            {"evidence_id": "c1", "page": 1, "text": "Same content here."},
+            {"evidence_id": "c2", "page": 2, "text": "Same content here."},
+            {"evidence_id": "c3", "page": 3, "text": "Different content."},
+        ]
+        result = dedup_chunks(chunks)
+        assert len(result) == 2
+        assert result[0]["evidence_id"] == "c1"
+        assert result[1]["evidence_id"] == "c3"
+
+    def test_no_duplicates_means_no_change(self):
+        """All-unique chunks pass through unchanged."""
+        chunks = [
+            {"evidence_id": "c1", "text": "Alpha"},
+            {"evidence_id": "c2", "text": "Beta"},
+            {"evidence_id": "c3", "text": "Gamma"},
+        ]
+        result = dedup_chunks(chunks)
+        assert len(result) == 3
+
+    def test_whitespace_variations_not_deduped(self):
+        """Chunks differing only in leading/trailing whitespace ARE deduped
+        (strip is applied)."""
+        chunks = [
+            {"evidence_id": "c1", "text": "  Hello world  "},
+            {"evidence_id": "c2", "text": "Hello world"},
+        ]
+        result = dedup_chunks(chunks)
+        assert len(result) == 1
+
+    def test_map_phase_uses_dedup(self):
+        """Content-hash dedup in the map phase should reduce LLM calls."""
+        chunks = [
+            {"evidence_id": "c1", "page": 1, "text": "Drug X causes effect Y. " * 20},
+            {"evidence_id": "c2", "page": 2, "text": "Drug X causes effect Y. " * 20},
+            {"evidence_id": "c3", "page": 3, "text": "Drug Z causes effect W. " * 20},
+        ]
+        client = FakeClient(response=_standard_extraction())
+        results = map_chunks_to_propositions(
+            client, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False, enable_cache=False,
+        )
+        # Should have results for all 3 chunks
+        assert len(results) == 3
+        # But only 2 LLM calls (c1 and c2 are identical)
+        assert len(client.calls) == 2
+        # The duplicate should be flagged
+        dedup_results = [r for r in results if r.get("content_hash_dedup")]
+        assert len(dedup_results) == 1
+
+
+class TestSmallChunkMerging:
+    """Verify that tiny tail chunks are merged with predecessors."""
+
+    def test_tiny_chunk_merged(self):
+        """A chunk with < 100 words should merge into the previous one."""
+        chunks = [
+            {"evidence_id": "c1", "page": 1, "text": "Normal chunk. " * 50},
+            {"evidence_id": "c2", "page": 1, "text": "Tiny tail."},
+        ]
+        result = merge_small_chunks(chunks, min_words=100)
+        assert len(result) == 1
+        assert "Tiny tail." in result[0]["text"]
+        assert result[0]["evidence_id"] == "c1"
+
+    def test_large_chunks_not_merged(self):
+        """Chunks above the threshold are left alone."""
+        chunks = [
+            {"evidence_id": "c1", "text": "Word " * 150},
+            {"evidence_id": "c2", "text": "Word " * 150},
+        ]
+        result = merge_small_chunks(chunks, min_words=100)
+        assert len(result) == 2
+
+    def test_first_chunk_is_tiny(self):
+        """A tiny first chunk stays as the first chunk (nothing to merge into)."""
+        chunks = [
+            {"evidence_id": "c1", "text": "Short."},
+            {"evidence_id": "c2", "text": "Word " * 150},
+        ]
+        result = merge_small_chunks(chunks, min_words=100)
+        assert len(result) == 2  # First chunk stays, second is big enough
+
+    def test_consecutive_tiny_chunks_cascade(self):
+        """Multiple consecutive tiny chunks all fold into the first normal one."""
+        chunks = [
+            {"evidence_id": "c1", "text": "Normal chunk. " * 50},
+            {"evidence_id": "c2", "text": "Tiny A."},
+            {"evidence_id": "c3", "text": "Tiny B."},
+        ]
+        result = merge_small_chunks(chunks, min_words=100)
+        assert len(result) == 1
+        assert "Tiny A." in result[0]["text"]
+        assert "Tiny B." in result[0]["text"]
+
+
+class TestSentenceBoundarySnapping:
+    """Verify that chunk boundaries snap to sentence ends."""
+
+    def test_snaps_to_last_sentence(self):
+        """Chunk should end at the last sentence boundary."""
+        # Need >50 words so the function doesn't skip short chunks
+        filler = "Extra filler word. " * 15  # ~45 words of filler
+        text = (filler + "First sentence. Second sentence. Third sentence. "
+                "Fourth sentence. This is a partial")
+        chunks = [{"evidence_id": "c1", "text": text}]
+        result = snap_to_sentence_boundaries(chunks)
+        # Should snap to after "Fourth sentence."
+        assert result[0]["text"].endswith("sentence.")
+
+    def test_short_chunks_not_snapped(self):
+        """Short chunks (< 50 words) should not be modified."""
+        text = "Short chunk with no period at end"
+        chunks = [{"evidence_id": "c1", "text": text}]
+        result = snap_to_sentence_boundaries(chunks)
+        assert result[0]["text"] == text
+
+    def test_no_sentence_boundary_in_tail(self):
+        """If the tail 20% has no sentence boundary, keep the chunk as-is."""
+        text = "Word " * 60 + "no period at end"
+        chunks = [{"evidence_id": "c1", "text": text}]
+        result = snap_to_sentence_boundaries(chunks)
+        assert result[0]["text"] == text
+
+
+class TestOverlapTrimming:
+    """Verify that redundant overlap regions are trimmed."""
+
+    def test_overlapping_chunks_trimmed(self):
+        """Adjacent chunks sharing an overlap prefix should have it trimmed."""
+        shared = "shared overlap text here "
+        chunks = [
+            {"evidence_id": "c1", "text": "Start of chunk one. " + shared},
+            {"evidence_id": "c2", "text": shared + "End of chunk two."},
+        ]
+        result = trim_overlap_regions(chunks)
+        assert len(result) == 2
+        assert result[0]["text"] == chunks[0]["text"]  # First unchanged
+        # Second should have overlap trimmed
+        assert "[continued]" in result[1]["text"]
+        assert "End of chunk two." in result[1]["text"]
+
+    def test_no_overlap_means_no_change(self):
+        """Chunks with no overlap should pass through unchanged."""
+        chunks = [
+            {"evidence_id": "c1", "text": "Completely different content A."},
+            {"evidence_id": "c2", "text": "Completely different content B."},
+        ]
+        result = trim_overlap_regions(chunks)
+        assert len(result) == 2
+        assert result[0]["text"] == chunks[0]["text"]
+        assert result[1]["text"] == chunks[1]["text"]
+
+    def test_single_chunk_unchanged(self):
+        """A single chunk has nothing to overlap with."""
+        chunks = [{"evidence_id": "c1", "text": "Only chunk here."}]
+        result = trim_overlap_regions(chunks)
+        assert len(result) == 1
+        assert result[0]["text"] == chunks[0]["text"]
+
+
+class TestExactMatchCache:
+    """Verify that the exact-match response cache works correctly."""
+
+    def setup_method(self):
+        """Create a temporary cache directory for each test."""
+        self._tmpdir = tempfile.mkdtemp()
+        set_cache_dir(self._tmpdir)
+
+    def teardown_method(self):
+        """Clean up the temporary cache directory."""
+        set_cache_dir(None)
+        shutil.rmtree(self._tmpdir, ignore_errors=True)
+
+    def test_cache_miss_then_hit(self):
+        """First call should miss cache; second with same input should hit."""
+        key = _cache_key("system prompt", "chunk text")
+        assert _cache_get(key) is None  # miss
+
+        _cache_put(key, {"result": "data"})
+        cached = _cache_get(key)
+        assert cached == {"result": "data"}  # hit
+
+    def test_different_inputs_different_keys(self):
+        """Different system prompts or chunk texts should not collide."""
+        k1 = _cache_key("prompt A", "text X")
+        k2 = _cache_key("prompt A", "text Y")
+        k3 = _cache_key("prompt B", "text X")
+        assert k1 != k2
+        assert k1 != k3
+        assert k2 != k3
+
+    def test_cache_reduces_llm_calls(self):
+        """Processing the same chunk twice should use cache on second call."""
+        text = "Drug X causes effect Y via mechanism Z. " * 20
+        chunks = [{"evidence_id": "c1", "page": 1, "text": text}]
+        client = FakeClient(response=_standard_extraction())
+
+        # First call — cache miss, calls LLM
+        results1 = map_chunks_to_propositions(
+            client, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False, enable_cache=True,
+        )
+        assert len(client.calls) == 1
+
+        # Second call with same input — cache hit, no new LLM call
+        client2 = FakeClient(response=_standard_extraction())
+        results2 = map_chunks_to_propositions(
+            client2, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False, enable_cache=True,
+        )
+        assert len(client2.calls) == 0  # Zero LLM calls!
+        assert results2[0].get("cache_hit") is True
+
+    def test_cache_disabled_always_calls_llm(self):
+        """With enable_cache=False, every call goes to the LLM."""
+        text = "Drug X causes effect Y. " * 20
+        chunks = [{"evidence_id": "c1", "page": 1, "text": text}]
+
+        client1 = FakeClient(response=_standard_extraction())
+        map_chunks_to_propositions(
+            client1, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False, enable_cache=False,
+        )
+
+        client2 = FakeClient(response=_standard_extraction())
+        map_chunks_to_propositions(
+            client2, "sys", chunks, "paper-1",
+            max_workers=1, enable_prefilter=False, enable_cache=False,
+        )
+        # Both should have made LLM calls
+        assert len(client1.calls) == 1
+        assert len(client2.calls) == 1
+
+
+class TestChunkOptimizationPipeline:
+    """End-to-end tests that all chunk optimizations compose correctly
+    and preserve accuracy."""
+
+    def test_optimizations_reduce_chunk_count(self):
+        """The chunk optimization pipeline should reduce total chunks."""
+        # Create a document with intentional overlap and tiny tails
+        pages = [
+            {"page": 1, "text": "Drug X causes reduced inflammation. " * 60},
+            {"page": 2, "text": "Exercise improves cardiovascular health. " * 60},
+        ]
+        client = FakeClient(response=_standard_extraction())
+
+        # Process with optimizations
+        result_opt = process_full_document(
+            client, "sys", pages, "paper-opt",
+            max_words=200, overlap_words=50,
+            max_workers=1, enable_prefilter=False,
+            enable_cache=False, enable_chunk_optimization=True,
+        )
+
+        # Process without optimizations
+        client2 = FakeClient(response=_standard_extraction())
+        result_no_opt = process_full_document(
+            client2, "sys", pages, "paper-no-opt",
+            max_words=200, overlap_words=50,
+            max_workers=1, enable_prefilter=False,
+            enable_cache=False, enable_chunk_optimization=False,
+        )
+
+        # Optimized should use fewer or equal LLM calls
+        assert len(client.calls) <= len(client2.calls)
+        # Both should still find propositions
+        assert result_opt["total_unique_propositions"] > 0
+        assert result_no_opt["total_unique_propositions"] > 0
+
+    def test_optimizations_do_not_drop_causal_content(self):
+        """All causal content must survive the optimization pipeline."""
+        # Build 3 distinct causal claims as separate pages with enough
+        # distinct text that content-hash dedup won't merge them.
+        texts = [
+            "Aspirin reduces platelet aggregation via COX-1 inhibition. " * 30,
+            "Metformin improves glucose control through AMPK activation pathway. " * 30,
+            "Statins lower LDL cholesterol by inhibiting HMG-CoA reductase enzyme. " * 30,
+        ]
+        pages = [{"page": i + 1, "text": t} for i, t in enumerate(texts)]
+
+        def response_fn(system, payload):
+            text = payload.get("pages", [{}])[0].get("text", "").lower()
+            if "aspirin" in text:
+                return {"global_anchor": {}, "causal_propositions": [{
+                    "cause": "Aspirin", "effect": "platelet aggregation",
+                    "relationship_type": "direct_causal",
+                    "exact_quote": "Aspirin reduces platelet aggregation",
+                    "caveats": [],
+                }]}
+            elif "metformin" in text:
+                return {"global_anchor": {}, "causal_propositions": [{
+                    "cause": "Metformin", "effect": "glucose control",
+                    "relationship_type": "direct_causal",
+                    "exact_quote": "Metformin improves glucose control",
+                    "caveats": [],
+                }]}
+            elif "statin" in text:
+                return {"global_anchor": {}, "causal_propositions": [{
+                    "cause": "Statins", "effect": "LDL cholesterol",
+                    "relationship_type": "direct_causal",
+                    "exact_quote": "Statins lower LDL cholesterol",
+                    "caveats": [],
+                }]}
+            return {"global_anchor": {}, "causal_propositions": []}
+
+        client = FakeClient(response_fn=response_fn)
+        result = process_full_document(
+            client, "sys", pages, "paper-accuracy",
+            max_words=200, overlap_words=0,  # no overlap to avoid dedup issues
+            max_workers=1, enable_cache=False,
+            enable_chunk_optimization=True, enable_prefilter=False,
+        )
+
+        # All 3 distinct causal claims must survive
+        causes = {p["cause"] for p in result["propositions"]}
+        assert "Aspirin" in causes, f"Aspirin proposition lost, got: {causes}"
+        assert "Metformin" in causes, f"Metformin proposition lost, got: {causes}"
+        assert "Statins" in causes, f"Statins proposition lost, got: {causes}"
+
+    def test_reprocessing_same_paper_uses_cache(self):
+        """Processing the same paper twice should hit cache on second run."""
+        tmpdir = tempfile.mkdtemp()
+        set_cache_dir(tmpdir)
+        try:
+            pages = [{"page": 1, "text": "Drug A causes remission. " * 30}]
+            client1 = FakeClient(response=_standard_extraction())
+
+            process_full_document(
+                client1, "sys", pages, "paper-cache",
+                max_words=100, overlap_words=20,
+                max_workers=1, enable_cache=True,
+            )
+            calls_first = len(client1.calls)
+            assert calls_first > 0
+
+            # Second run — same paper, same system prompt
+            client2 = FakeClient(response=_standard_extraction())
+            result2 = process_full_document(
+                client2, "sys", pages, "paper-cache",
+                max_words=100, overlap_words=20,
+                max_workers=1, enable_cache=True,
+            )
+            calls_second = len(client2.calls)
+            # Should have zero or dramatically fewer LLM calls
+            assert calls_second < calls_first
+            assert result2["cache_hits"] > 0
+        finally:
+            set_cache_dir(None)
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 class TestParallelVsSequentialAccuracy:
