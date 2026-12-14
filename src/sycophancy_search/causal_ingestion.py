@@ -61,6 +61,34 @@ def _derived_evidence_id(paper_id: str, page_number: Any, text: str,
     return hashlib.sha256(f"{paper_id}|{page_number}|{text}".encode()).hexdigest()[:20]
 
 
+def assign_source_evidence_ids(pages: Any, paper_id: str) -> list[dict[str, Any]]:
+    """Return the non-empty source pages, each with the evidence ID ingestion uses.
+
+    This is the single derivation shared by extraction, Gatekeeper adjudication and
+    any downstream consumer (e.g. the PDF workspace's assurance check) that must
+    resolve a claim's ``evidence_id`` back to the exact page it was validated
+    against. Explicit ``evidence_id``/``chunk_id`` values are kept; ID-less pages get
+    ``page-N`` or, when N is missing or already used, a deterministic content hash.
+    Pages without text are skipped exactly as extraction skips them. Duplicate
+    explicit IDs are not rejected here; extraction still fails closed on them.
+    """
+    assigned: list[dict[str, Any]] = []
+    seen: dict[str, Any] = {}
+    for page in pages or []:
+        if not isinstance(page, dict):
+            continue
+        text = page.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        explicit_id = page.get("evidence_id") or page.get("chunk_id")
+        evidence_id = str(explicit_id) if explicit_id else _derived_evidence_id(
+            paper_id, page.get("page"), text, seen
+        )
+        seen[evidence_id] = True
+        assigned.append({**page, "evidence_id": evidence_id})
+    return assigned
+
+
 def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
                                 paper_id: str, *, model_name: str | None = None) -> dict[str, Any]:
     """Call a configured model client and validate every returned source quotation.
@@ -273,20 +301,10 @@ def adjudicate_causal_propositions(
     elif isinstance(source_text, dict):
         source_lookup = {str(key): str(value) for key, value in source_text.items() if isinstance(value, str)}
     elif isinstance(source_text, list):
-        source_lookup = {}
-        page_lookup = {}
-        for page in source_text:
-            if not isinstance(page, dict):
-                continue
-            page_text = page.get("text")
-            if not isinstance(page_text, str) or not page_text.strip():
-                continue
-            explicit_id = page.get("evidence_id") or page.get("chunk_id")
-            evidence_id = str(explicit_id) if explicit_id else _derived_evidence_id(
-                paper_id, page.get("page"), page_text, page_lookup
-            )
-            page_lookup[evidence_id] = {"page": page.get("page"), "text": page_text}
-            source_lookup[evidence_id] = page_text
+        source_lookup = {
+            page["evidence_id"]: page["text"]
+            for page in assign_source_evidence_ids(source_text, paper_id)
+        }
     else:
         raise TypeError("source_text must be a string, evidence-ID mapping or page list")
     anchor = extraction.get("global_anchor") if isinstance(extraction.get("global_anchor"), dict) else {}
