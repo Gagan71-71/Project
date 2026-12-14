@@ -245,6 +245,7 @@ def authorize_publication(
         "policy_version": POLICY_VERSION,
         "publish_allowed": not reasons,
         "status": "verified_repair_ready_for_draft_pr" if not reasons else "blocked",
+        "patch_sha256": expected_patch_sha256,
         "reasons": reasons,
         "merge_authorized": False,
         "deploy_authorized": False,
