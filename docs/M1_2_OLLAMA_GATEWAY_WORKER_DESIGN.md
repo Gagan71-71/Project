@@ -44,12 +44,13 @@ The exact Tailscale Serve command and hostname are intentionally not hard-coded 
 
 The first worker is a one-shot GitHub Actions job, not a persistent Mac daemon:
 
-1. Accept only an eligible normalized event and exact run/attempt identity.
-2. Retrieve failed-job logs from GitHub using the job-scoped token.
-3. Extract bounded diagnostic lines and redact credential-like values before model submission.
-4. Send only the normalized event and extracted evidence to the gateway over the tailnet.
-5. Validate the response envelope and write a redacted triage report to the Actions summary/artifact.
-6. If the Mac/gateway is offline, fail closed and retain the immutable event in the GitHub ledger for explicit replay. Do not fall back to a public model API.
+1. The existing **Autonomous Orchestrator Event Ledger** workflow runs first and records the normalized event on the dedicated `autonomous-ledger` branch. Its write permission remains isolated to that workflow.
+2. The triage workflow accepts only an eligible event whose exact run/attempt record is already present in the immutable ledger; it verifies the ledger content before continuing.
+3. Retrieve failed-job logs from GitHub using the job-scoped read token.
+4. Extract bounded diagnostic lines and redact credential-like values before model submission.
+5. Send only the normalized event and extracted evidence to the gateway over the tailnet.
+6. Validate the response envelope and write a redacted triage report to the Actions summary/artifact.
+7. If the Mac/gateway is offline, fail closed. The previously persisted event remains in the GitHub ledger for explicit replay. The triage workflow itself has no ledger-write permission. Do not fall back to a public model API.
 
 The worker never executes artifacts, log content, model output or shell commands supplied by a model.
 
