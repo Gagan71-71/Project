@@ -290,3 +290,9 @@ def test_repair_diagnosis_requires_exact_immutable_ledger_record():
     assert "ref=autonomous-ledger" in text
     assert "stored != expected" in text
     assert "Exact event was not found on autonomous-ledger" in text
+
+
+def test_automatic_ledger_event_uses_trusted_repository_identity():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    assert "REPOSITORY: ${{ github.repository }}" in text
+    assert '"full_name": os.environ["REPOSITORY"]' in text
