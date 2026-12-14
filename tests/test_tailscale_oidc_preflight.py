@@ -175,14 +175,21 @@ def test_immutable_subject_wrong_ids_or_branch_rejected(sub):
     assert next(c for c in checks if c.id == "subject_matches_trust_credential").status == "FAIL"
 
 
-def test_workflows_pin_the_exact_immutable_subject():
+def test_every_tailscale_oidc_workflow_is_pinned_to_main():
     root = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    action_ref = "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c"
+    workflows = [p for p in root.glob("*.yml") if action_ref in p.read_text()]
+    assert workflows, "expected at least one Tailscale OIDC workflow"
+    for path in workflows:
+        text = path.read_text()
+        assert IMMUTABLE_SUB in text, path.name
+        assert 'TRUSTED_GITHUB_REF: refs/heads/main' in text, path.name
+        assert 'if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]' in text, path.name
+        assert "tags: tag:ci" in text, path.name
     for name in ("tailscale-infrastructure-smoke.yml", "large-corpus-retrieval-ablation.yml"):
         text = (root / name).read_text()
-        assert f"TAILSCALE_TRUST_SUBJECT: {IMMUTABLE_SUB}\n" in text, name
-        assert "tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c" in text
+        assert f"TAILSCALE_TRUST_SUBJECT: {IMMUTABLE_SUB}\\n" in text, name
         assert "IDENTITY_GATE: enforce" in text or "TAILNET_IDENTITY_GATE: enforce" in text
-        assert "tags: tag:ci" in text
 
 
 def test_other_branch_of_same_repo_gets_explicit_trusted_ref_diagnosis():
