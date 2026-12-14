@@ -28,14 +28,16 @@ def _workflow_texts():
 LEDGER_WF = WORKFLOWS / "autonomous-orchestrator-ledger.yml"
 
 
-def test_ledger_workflow_is_manual_only_until_owner_enables_automatic_runs():
-    # Owner decision 2026-12-13: enable with safeguards, manual runs first.
+def test_ledger_workflow_is_automatic_only_for_allowlisted_qa_and_manual_replay():
     text = LEDGER_WF.read_text(encoding="utf-8")
     on_block = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
     triggers = set(re.findall(r"^  ([a-z_]+):", on_block, re.M))
-    assert triggers == {"workflow_dispatch"}
+    assert triggers == {"workflow_dispatch", "workflow_run"}
+    assert 'workflows: ["Causal Engine Autonomous QA"]' in on_block
+    assert "types: [completed]" in on_block
     for trigger in PRIVILEGED_TRIGGERS:
-        assert f"{trigger}:" not in on_block, trigger
+        if trigger != "workflow_run":
+            assert f"{trigger}:" not in on_block, trigger
 
 
 def test_ledger_workflow_permissions_and_branch_are_pinned():
