@@ -277,3 +277,56 @@ def test_failure_fingerprint_changes_for_distinct_root_error():
     one = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nAssertionError"})
     two = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nModuleNotFoundError"})
     assert one != two
+
+
+def _repair_run():
+    return {
+        "head_repository": {"full_name": "Gagan71-71/Project"},
+        "head_branch": "feature/example",
+        "event": "push",
+        "head_sha": "a" * 40,
+    }
+
+
+def test_repair_attempt_budget_blocks_third_matching_fingerprint(monkeypatch):
+    fingerprint = "f" * 64
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"workflow_runs": [
+                {"display_title": "Repair sha-one fingerprint-" + fingerprint},
+                {"display_title": "Repair sha-two fingerprint-" + fingerprint},
+            ]}
+        return {"workflow_runs": []}
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint
+    )
+    assert "maximum two repair attempts for this failure fingerprint reached" in reasons
+
+
+def test_daily_repair_cap_is_independent_of_lifetime_fingerprint_budget(monkeypatch):
+    fingerprint = "e" * 64
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"workflow_runs": []}
+        return {"workflow_runs": [{}, {}, {}]}
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint
+    )
+    assert "daily repair cap of 3 reached" in reasons
+    assert "maximum two repair attempts for this failure fingerprint reached" not in reasons
