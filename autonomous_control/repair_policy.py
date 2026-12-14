@@ -66,12 +66,15 @@ def evaluate_repair_candidate(
     if not isinstance(evidence, list) or not evidence:
         reasons.append("bounded diagnostic evidence is missing")
         evidence = []
-    valid_ids = {
-        item.get("evidence_id") for item in evidence
-        if isinstance(item, dict) and isinstance(item.get("evidence_id"), str)
-    }
-    if len(valid_ids) != len(evidence):
-        reasons.append("evidence IDs are missing or duplicated")
+    if evidence and all(isinstance(item, str) for item in evidence):
+        valid_ids = set(evidence)
+    else:
+        valid_ids = {
+            item.get("evidence_id") for item in evidence
+            if isinstance(item, dict) and isinstance(item.get("evidence_id"), str)
+        }
+        if len(valid_ids) != len(evidence):
+            reasons.append("evidence IDs are missing or duplicated")
 
     if not isinstance(diagnosis, dict):
         reasons.append("Ollama diagnosis is missing")
@@ -90,11 +93,15 @@ def evaluate_repair_candidate(
     rca = models.get("rca", {})
     if not isinstance(triage, dict) or triage.get("status") != "ok":
         reasons.append("triage model did not return a valid result")
+    elif triage.get("model") != "engineering-triage:v4":
+        reasons.append("triage model identity is not allowlisted")
         triage_result = {}
     else:
         triage_result = triage.get("result") if isinstance(triage.get("result"), dict) else {}
     if not isinstance(rca, dict) or rca.get("status") != "ok":
         reasons.append("RCA model did not return a valid result")
+    elif rca.get("model") != "engineering-rca:v1":
+        reasons.append("RCA model identity is not allowlisted")
         rca_result = {}
     else:
         rca_result = rca.get("result") if isinstance(rca.get("result"), dict) else {}
@@ -158,15 +165,23 @@ def validate_independent_review(
         raise ValueError("independent review risk is invalid")
     if not _nonempty_text(review["rationale"]):
         raise ValueError("independent review rationale is required")
-    if not isinstance(review["evidence_ids"], list):
-        raise ValueError("independent review evidence_ids must be an array")
+    if not isinstance(review["evidence_ids"], list) or any(
+        not isinstance(item, str) for item in review["evidence_ids"]
+    ):
+        raise ValueError("independent review evidence_ids must be an array of strings")
     if set(review["evidence_ids"]) - evidence_ids:
         raise ValueError("independent review cites unknown evidence")
-    if not isinstance(review["reviewed_files"], list):
-        raise ValueError("independent review reviewed_files must be an array")
+    if not isinstance(review["reviewed_files"], list) or any(
+        not isinstance(path, str) for path in review["reviewed_files"]
+    ):
+        raise ValueError("independent review reviewed_files must be an array of strings")
+    if not isinstance(changed_files, list) or any(
+        not isinstance(path, str) for path in changed_files
+    ):
+        raise ValueError("changed_files must be an array of strings")
     if set(review["reviewed_files"]) != set(changed_files):
         raise ValueError("independent review did not cover the exact patch file set")
-    if any(not isinstance(path, str) or _protected(path) for path in changed_files):
+    if any(_protected(path) for path in changed_files):
         raise ValueError("patch changes a protected path")
     return {
         "approved": review["decision"] == "approve"
