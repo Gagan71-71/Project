@@ -296,3 +296,9 @@ def test_automatic_ledger_event_uses_trusted_repository_identity():
     text = LEDGER_WF.read_text(encoding="utf-8")
     assert "REPOSITORY: ${{ github.repository }}" in text
     assert '"full_name": os.environ["REPOSITORY"]' in text
+
+
+def test_automatic_ledger_workflow_concurrency_is_per_run_attempt():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    assert "group: autonomous-event-ledger-${{ github.event.workflow_run.id || inputs.run_id }}-${{ github.event.workflow_run.run_attempt || '1' }}" in text
+    assert "cancel-in-progress: false" in text
