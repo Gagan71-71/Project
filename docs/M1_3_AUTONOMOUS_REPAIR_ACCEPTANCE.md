@@ -6,7 +6,7 @@
 
 ## 1. End-to-end repair path
 
-1. The trusted failure responder receives a completed QA workflow event, reads the exact failed run and logs, classifies it, and records/updates the incident.
+1. The completed QA event triggers two isolated trusted workflows: the dedicated ledger writer persists one immutable normalized event on `autonomous-ledger`, while the failure responder reads the exact run/logs, classifies it and records/updates the incident. The repair diagnosis job waits for and verifies the exact ledger record before it joins Tailscale or contacts Ollama.
 2. Only same-repository, completed failures classified as product-code or test defects are repair candidates. Forks, timeouts, synthetic failures, infrastructure failures, dependency/configuration/security failures, unknown classifications, and repair branches do not trigger source repair.
 3. The responder derives a stable SHA-256 failure fingerprint from the classification, failing test IDs and normalized error signature. It requires exact failing test IDs and verifies repair history before dispatch.
 4. The repair workflow re-fetches the exact run and verifies repository, branch, full source SHA and workflow allowlist. It joins the tailnet using GitHub OIDC and calls the authenticated Mac Ollama gateway over HTTPS.
