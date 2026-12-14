@@ -351,3 +351,13 @@ def test_repair_workflow_audits_the_installed_project_environment():
     text = repair.read_text(encoding="utf-8")
     assert "pip-audit --strict" in text
     assert "pip-audit -r requirements.txt" not in text
+
+
+def test_repair_followup_qa_runs_from_the_repair_branch_for_event_reconciliation():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    publish = text.split("      - name: Push repair branch and open pull request", 1)[1].split(
+        "  cleanup:", 1
+    )[0]
+    assert '--ref "$BRANCH" -f target_ref="$BRANCH"' in publish
+    assert '--ref "$GITHUB_REF_NAME"' not in publish
