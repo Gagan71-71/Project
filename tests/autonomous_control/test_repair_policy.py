@@ -229,3 +229,17 @@ def test_publication_gate_preserves_event_and_source_identity():
     )
     assert result["event_id"] == EVENT["event_id"]
     assert result["source_sha"] == SHA
+
+
+@pytest.mark.parametrize("path", [
+    ".github/workflows/ci.yml", "scripts/ops/restart.sh",
+    "requirements-dev.txt", "pyproject.toml", "Dockerfile", "docs/design.md",
+])
+def test_independent_review_rejects_paths_outside_repair_allowlist(path):
+    value = review()
+    value["reviewed_files"] = [path, "tests/test_example.py"]
+    with pytest.raises(ValueError, match="protected"):
+        validate_independent_review(
+            value, event_id=EVENT["event_id"], source_sha=SHA, patch_sha256=PATCH,
+            evidence_ids={"LOG-0001"}, changed_files=value["reviewed_files"],
+        )
