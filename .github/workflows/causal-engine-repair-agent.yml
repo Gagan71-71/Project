@@ -460,6 +460,15 @@ jobs:
           ).splitlines()
           if untracked:
               raise SystemExit("Credentialed reviewer created untracked repository files.")
+          staged_patch = subprocess.check_output(["git", "diff", "--cached", "--binary"])
+          if hashlib.sha256(staged_patch).hexdigest() != __import__("os").environ["EXPECTED_PATCH_SHA"]:
+              raise SystemExit("Credentialed reviewer changed staged patch content.")
+          subprocess.run(["git", "diff", "--quiet"], check=True)
+          untracked = subprocess.check_output(
+              ["git", "ls-files", "--others", "--exclude-standard"], text=True
+          ).splitlines()
+          if untracked:
+              raise SystemExit("Credentialed reviewer created untracked repository files.")
           sys.path.insert(0, str(root / "trusted"))
           from autonomous_control.repair_policy import validate_independent_review
           diagnosis = json.loads((root / "diagnosis/ollama-diagnosis.json").read_text())
@@ -548,6 +557,15 @@ jobs:
           ).splitlines()
           if (root / "changed-files.txt").read_text().splitlines() != actual_changed:
               raise SystemExit("Changed-file manifest does not match the staged patch.")
+          staged_patch = subprocess.check_output(["git", "diff", "--cached", "--binary"])
+          if hashlib.sha256(staged_patch).hexdigest() != os.environ["EXPECTED_PATCH_SHA"]:
+              raise SystemExit("Tests or verification changed staged patch content.")
+          subprocess.run(["git", "diff", "--quiet"], check=True)
+          untracked = subprocess.check_output(
+              ["git", "ls-files", "--others", "--exclude-standard"], text=True
+          ).splitlines()
+          if untracked:
+              raise SystemExit("Tests or verification created untracked repository files.")
           staged_patch = subprocess.check_output(["git", "diff", "--cached", "--binary"])
           if hashlib.sha256(staged_patch).hexdigest() != os.environ["EXPECTED_PATCH_SHA"]:
               raise SystemExit("Tests or verification changed staged patch content.")
