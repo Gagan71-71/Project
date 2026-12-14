@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 import base64
 import json
@@ -63,32 +64,38 @@ class GitHubContentsLedger:
         )
         encoded = (json.dumps(event, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
-        status, body = self._request("GET", path)
-        if status == 200:
-            return self._compare_existing(path, body, encoded, event["event_id"])
-        if status != 404:
-            raise GitHubLedgerError(f"ledger read failed with HTTP {status}")
-
         payload = {
             "message": f"autonomy ledger: record {event['event_id']}",
             "content": base64.b64encode(encoded).decode("ascii"),
             "branch": self.branch,
         }
-        status, body = self._request("PUT", path, payload)
-        if status in (200, 201):
-            result = json.loads(body)
-            return {
-                "created": True,
-                "duplicate": False,
-                "event_id": event["event_id"],
-                "path": path,
-                "commit_sha": result.get("commit", {}).get("sha"),
-            }
-        if status in (409, 422):
-            check_status, check_body = self._request("GET", path)
-            if check_status == 200:
-                return self._compare_existing(path, check_body, encoded, event["event_id"])
-        raise GitHubLedgerError(f"ledger write failed with HTTP {status}")
+        # Distinct QA runs may complete together and update the same ledger branch.
+        # Retry optimistic branch-head conflicts; never overwrite a different event.
+        for attempt in range(4):
+            status, body = self._request("GET", path)
+            if status == 200:
+                return self._compare_existing(path, body, encoded, event["event_id"])
+            if status != 404:
+                raise GitHubLedgerError(f"ledger read failed with HTTP {status}")
+            status, body = self._request("PUT", path, payload)
+            if status in (200, 201):
+                result = json.loads(body)
+                return {
+                    "created": True,
+                    "duplicate": False,
+                    "event_id": event["event_id"],
+                    "path": path,
+                    "commit_sha": result.get("commit", {}).get("sha"),
+                }
+            if status in (409, 422):
+                check_status, check_body = self._request("GET", path)
+                if check_status == 200:
+                    return self._compare_existing(path, check_body, encoded, event["event_id"])
+                if check_status == 404 and attempt < 3:
+                    time.sleep(0.1 * (attempt + 1))
+                    continue
+            raise GitHubLedgerError(f"ledger write failed with HTTP {status}")
+        raise GitHubLedgerError("ledger branch remained contended after four write attempts")
 
     def _compare_existing(
         self, path: str, response_body: bytes, expected: bytes, event_id: str
