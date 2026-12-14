@@ -228,3 +228,29 @@ def test_repair_workflow_serializes_by_branch_and_requires_failure_fingerprint()
     assert "FAILURE_FINGERPRINT" in text
     assert "group: causal-repair-${{ inputs.head_branch }}" in text
     assert "^[0-9a-f]{64}$" in text
+
+
+def test_repair_workflow_requires_independent_review_and_exact_publication_gate():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "Independent Claude review of the exact patch" in text
+    assert "Validate independent review against trusted policy" in text
+    assert "validate_independent_review" in text
+    assert "Final deterministic publication authorization" in text
+    assert "authorize_publication" in text
+    assert "EXPECTED_PATCH_SHA" in text
+    assert "EXPECTED_REVIEW_SHA" in text
+    assert "publication-gate.json" in text
+    assert "merge_authorized" in text and "deploy_authorized" in text
+
+
+def test_repair_publish_job_rechecks_gate_and_never_executes_project_code():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    publish = text.split("  publish:", 1)[1].split("  report:", 1)[0]
+    assert "contents: write" in publish
+    assert "pull-requests: write" in publish
+    assert "publication-gate.json" in publish
+    assert "git apply --check" in publish
+    assert "pytest" not in publish
+    assert "python -m" not in publish
