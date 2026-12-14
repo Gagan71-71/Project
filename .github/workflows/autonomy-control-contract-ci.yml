@@ -1,7 +1,7 @@
 name: Autonomy Control Contract CI
 
-# Read-only contract tests for autonomous_control/ (stdlib-only event, M1.2 gateway and worker contracts)
-# validator, normalizer and dormant ledger client). Reviewed in
+# Read-only contract tests for autonomous_control/ plus the CI failure debugger and
+# repair workflow safety contracts (stdlib-only; no credentials or network). Reviewed in
 # docs/PR92_REVIEW_2026-12-13.md: triggers are path-filtered push/PR plus
 # manual dispatch, the token is read-only, no secrets are used and nothing is
 # written back. The event-ledger workflow from PR #92 is NOT integrated.
@@ -19,6 +19,9 @@ on:
       - "autonomous_control/**"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
+      - ".github/workflows/causal-engine-repair-agent.yml"
+      - ".github/claude/repair-instructions.md"
+      - ".github/ci/**"
   workflow_dispatch:
 
 permissions:
