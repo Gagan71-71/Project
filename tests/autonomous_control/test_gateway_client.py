@@ -191,7 +191,7 @@ def test_call_gateway_rejects_mismatched_evidence_digest(monkeypatch):
                 "schema_version": 1,
                 "event_id": valid_event()["event_id"],
                 "source_sha": valid_event()["head_sha"],
-                "status": "ok",
+                "status": "partial",
                 "repair_authorized": False,
                 "evidence_sha256": "0" * 64,
             }).encode()
