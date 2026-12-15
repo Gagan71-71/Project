@@ -16,6 +16,8 @@ on:
       - ".github/workflows/autonomous-orchestrator-ledger.yml"
       - ".github/claude/repair-instructions.md"
       - ".github/ci/**"
+      - ".github/workflows/causal-engine-failure-responder.yml"
+      - ".github/workflows/qa-coverage-probe.yml"
   pull_request:
     paths:
       - "autonomous_control/**"
@@ -27,6 +29,8 @@ on:
       - ".github/workflows/autonomous-orchestrator-ledger.yml"
       - ".github/claude/repair-instructions.md"
       - ".github/ci/**"
+      - ".github/workflows/causal-engine-failure-responder.yml"
+      - ".github/workflows/qa-coverage-probe.yml"
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,53 @@
+name: QA Coverage Probe
+
+# Deliberately failing workflow used ONLY to prove that repository-wide failure
+# intake reaches workflows nobody listed anywhere. It is never named in the
+# failure responder, so a probe incident is evidence that new workflows are
+# covered without editing the listener.
+#
+# How to run it:
+#   * push any commit to a branch named qa-probe/failure, qa-probe/timeout or
+#     qa-probe/success, or
+#   * dispatch it from main and pick the outcome.
+# It checks out nothing, needs no token permissions and uses no secret values. Its
+# failure text carries the synthetic self-test marker, so the debugger records it
+# as synthetic_test_failure: never retried and never sent to repair.
+
+on:
+  push:
+    branches: ["qa-probe/**"]
+  workflow_dispatch:
+    inputs:
+      outcome:
+        description: Outcome to produce
+        required: true
+        default: failure
+        type: choice
+        options: [failure, timeout, success]
+
+permissions: {}
+
+jobs:
+  probe:
+    name: Coverage probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Produce the requested outcome
+        env:
+          INPUT_OUTCOME: ${{ inputs.outcome }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          outcome="${INPUT_OUTCOME:-${REF_NAME#qa-probe/}}"
+          echo "Probe outcome: $outcome"
+          case "$outcome" in
+            success) echo "Probe passed on purpose." ;;
+            failure)
+              echo "::error::deliberate synthetic failure for the CI self-test (QA coverage probe)"
+              exit 1 ;;
+            timeout)
+              echo "deliberate synthetic failure for the CI self-test (QA coverage probe timeout)"
+              sleep 150 ;;
+            *) echo "::error::unknown probe outcome"; exit 2 ;;
+          esac
