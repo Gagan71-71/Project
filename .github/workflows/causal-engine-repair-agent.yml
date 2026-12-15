@@ -464,6 +464,7 @@ jobs:
           EXPECTED_DIAGNOSIS_SHA: ${{ steps.trusted.outputs.diagnosis_sha }}
           EXPECTED_CANDIDATE_SHA: ${{ steps.trusted.outputs.candidate_sha }}
           EXPECTED_REVIEW_INSTRUCTIONS_SHA: ${{ steps.trusted.outputs.review_instructions_sha }}
+          EXPECTED_AGENT_WORKFLOW_SHA: ${{ steps.trusted.outputs.agent_workflow_sha }}
           EXPECTED_POLICY_SHA: ${{ steps.trusted.outputs.policy_sha }}
           EXPECTED_CONTRACT_SHA: ${{ steps.trusted.outputs.contract_sha }}
           EXPECTED_PATCH_SHA: ${{ steps.guard.outputs.patch_sha }}
@@ -587,6 +588,7 @@ jobs:
               "diagnosis/ollama-diagnosis.json": "EXPECTED_DIAGNOSIS_SHA",
               "diagnosis/repair-candidate.json": "EXPECTED_CANDIDATE_SHA",
               "review-instructions.md": "EXPECTED_REVIEW_INSTRUCTIONS_SHA",
+              "agent-workflow.md": "EXPECTED_AGENT_WORKFLOW_SHA",
               "trusted/autonomous_control/repair_policy.py": "EXPECTED_POLICY_SHA",
               "trusted/autonomous_control/event_contract.py": "EXPECTED_CONTRACT_SHA",
               "repair.patch": "EXPECTED_PATCH_SHA",
