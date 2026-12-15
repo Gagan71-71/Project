@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 2,
+  "revision": 3,
   "schema_version": 1,
   "tasks": [
     {
@@ -16,16 +16,19 @@
       "updated_at": 1797352361
     },
     {
-      "attempts": 0,
+      "attempts": 1,
       "blocked_reason": null,
       "id": "CLOUD-002",
       "kind": "workflow_lint",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797354187,
+        "run_id": "49590589926"
+      },
       "max_attempts": 2,
-      "status": "queued",
+      "status": "running",
       "title": "Validate workflow YAML and immutable action pins",
-      "updated_at": null
+      "updated_at": 1797352387
     },
     {
       "attempts": 0,
