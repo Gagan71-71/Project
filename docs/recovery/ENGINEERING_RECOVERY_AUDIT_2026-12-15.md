@@ -37,7 +37,12 @@ What this settles and what it does not:
   15:22 UTC, `7837817`) passed every step: OIDC join, reachability, version check, 401 rejection, and the triage and RCA
   probe. Summary line: `status: ok`, `gateway_version: 1.3.3`, triage `engineering-triage:v4` ok, RCA
   `engineering-rca:v1` ok.
-- **Reboot persistence (W-06, criterion 12): still NOT VERIFIED.** Recommended after W-04 passes.
+- **Reboot persistence (W-06, criterion 12): PASS.** After the owner restarted the Mac, attempt 2 of run 49574954669
+  (16:16 UTC) passed every step with no manual change: `Deployed gateway version: 1.3.3`, triage and RCA both `ok`.
+- **Runner identity: observed.** Every self-hosted job on record (bootstrap ×4, smoke test ×2) ran on
+  `Causal-Research-Mac-Runner`. Live acceptance runs on GitHub-hosted `ubuntu-24.04` and only calls the Mac. A second,
+  offline registration `MacBookAir` carries `self-hosted, macOS, ARM64`, which also matches both Mac workflows'
+  `runs-on`; if it came back online it could take those jobs (W-16).
 - **New finding (W-15): the event ledger rejects every automatic QA event.** Ledger run 49499465991 (08:39 UTC, `main`
   `2981d9d`) failed with `workflow name does not match the allowlisted path`. `event_normalizer.py` compares
   `workflow_run.name` with the static workflow name `Causal Engine Autonomous QA`, but GitHub sends the run's display
@@ -101,7 +106,7 @@ real failure. Repair is correctly disabled and should stay that way until those 
 | Gateway auth and binding | Loopback-only, bearer auth | `127.0.0.1:8766`, HMAC compare | PASS (code); live 401 PASS | Live #5 401 step passed (observed) | None found |
 | Tailscale OIDC and reachability | CI reaches the Mac privately | tailscale action, OIDC subject pinned to main | PASS | Live #5 ping and health 200 (observed) | ACL scope not verified |
 | Tailscale Serve | HTTPS 443 → gateway 8766 | configured by bootstrap | PASS (reachable) | Live #5 health 200 (observed) | Config not inspected |
-| Mac LaunchAgent | Persistent gateway service | plist with RunAtLoad and KeepAlive, installed by bootstrap | PASS (install); reboot NOT VERIFIED | Bootstrap 49571865232 at `7837817`: every step success (observed) | Reboot test (W-06) |
+| Mac LaunchAgent | Persistent gateway service | plist with RunAtLoad and KeepAlive, installed by bootstrap | PASS | Bootstrap 49571865232 success; after reboot, live acceptance 49574954669 attempt 2 success (observed) | None |
 | Deployed gateway version | Mac runs current main | Copied by bootstrap only | PASS | Before bootstrap 1.3.1 (live 49571587979); after bootstrap 1.3.3 (live 49574954669) (observed) | None |
 | Ollama models | `engineering-triage:v4`, `engineering-rca:v1` | Digests checked by bootstrap | PARTIAL | Bootstrap #2 and #3 passed the model-digest step (observed); Ollama version not recorded anywhere | Record Ollama version |
 | Live gateway acceptance | Authenticated triage and RCA probe | `ollama-gateway-live-acceptance.yml` | PASS | 49574954669: every step success, triage ok, RCA ok (observed) | Reboot rerun (W-06) |
@@ -244,7 +249,7 @@ LaunchAgent install (bootstrap #2, #3).
 | W-03 | Run Project Mac Runner Bootstrap with PR #116 logic | P0 | W-01 | Mac / launchd | Bootstrap job green; Mac `/health` reports 1.3.3 | Done (49571865232; 1.3.3 confirmed by 49574954669) |
 | W-04 | Live acceptance against redeployed gateway | P0 | W-03 | acceptance workflow | Version check, 401, triage ok, RCA ok, digests present | Done (49574954669) |
 | W-05 | Fit evidence to the context budget | P1 | none | gateway | Max-size evidence probe returns valid triage; `prompt_eval_count` below `num_ctx`; either raise `num_ctx` after measuring Mac memory or cap evidence tokens | Open |
-| W-06 | Reboot persistence test | P0 | W-04 | Mac | After reboot, without manual steps, acceptance passes | Not started |
+| W-06 | Reboot persistence test | P0 | W-04 | Mac | After reboot, without manual steps, acceptance passes | Done (49574954669 attempt 2) |
 | W-07 | First supervisor run | P1 | none | cloud supervisor | Manual dispatch creates `queue.json`; a scheduled run follows within an hour; a lease and a retry are recorded | Not started |
 | W-08 | Record Ollama version in bootstrap evidence and health checks | P2 | W-03 | bootstrap | Version appears in the bootstrap summary | Open |
 | W-09 | Stop pushing several commits per minute on PR branches; run `pytest tests/autonomous_control` before push | P2 | none | process | No cancelled-then-red pattern on next three PRs | Open |
@@ -253,7 +258,8 @@ LaunchAgent install (bootstrap #2, #3).
 | W-12 | Design the bounded network-recovery judge (allowlist, snapshot, rollback, audit, escalation) | P3 | W-07 | design | Written design reviewed by owner; nothing enabled | Not implemented |
 | W-13 | PR #118 (Tailscale port check) review | P2 | none | Owner | Its CI already green (#786, #276) | Awaiting review |
 | W-14 | M0/M1 acceptance checklist in `autonomous_control/ACCEPTANCE_CRITERIA.md` is mostly unticked | P2 | W-04, W-07 | control plane | Each box backed by a linked run | Open |
-| W-15 | Event ledger rejects automatic QA events: name check compares the run's display title with the static workflow name | P1 | none | `event_normalizer.py` | A scheduled QA completion is recorded on `autonomous-ledger`; path and repository checks stay strict | Open (owner decision) |
+| W-16 | Offline runner `MacBookAir` matches the Mac workflows' labels | P2 | none | Owner | Remove the stale runner, or require `project-autonomy` in `runs-on` | Open |
+| W-15 | Event ledger rejects automatic QA events: name check compares the run's display title with the static workflow name | P1 | none | `event_normalizer.py` | A scheduled QA completion is recorded on `autonomous-ledger`; path and repository checks stay strict | Fix in PR #122 (green, unmerged) |
 
 ## E. Repair and validation evidence
 
@@ -299,7 +305,7 @@ CI runs inspected: Live acceptance #1 49449317070, #2 49450225702, #4 4945128500
 | 9 | Live acceptance passes on updated gateway | PASS — run 49574954669 |
 | 10 | Model identity and digest checks pass | PASS — client re-validated both models in 49574954669 |
 | 11 | Auth and unauthenticated rejection | PASS in live #5 (older deployment) |
-| 12 | Restart and persistence | PARTIAL — LaunchAgent installed and started by bootstrap; reboot NOT VERIFIED |
+| 12 | Restart and persistence | PASS — acceptance passed after a Mac reboot (49574954669 attempt 2) |
 | 13 | Repair remains disabled | PASS — no gate, variable or secret touched; variable values not readable here |
 | 14 | No merge, deploy or network change | PASS — every merge and the bootstrap were run by the owner |
 
