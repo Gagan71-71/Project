@@ -23,6 +23,7 @@ only ever written inside fenced code blocks, never interpreted.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -202,6 +203,29 @@ def classify_run(jobs: list[dict], logs: dict[str, str]) -> Classification:
     detail = "; ".join(f"{name}: {c.category}" for name, c in per_job)
     rationale = best.rationale if len(per_job) == 1 else f"{best.rationale}. Per job -> {detail}"
     return Classification(best.category, rationale, best.confidence, tests)
+
+
+def failure_fingerprint(result: Classification, logs: dict[str, str]) -> str:
+    """Stable, content-derived failure key; excludes timestamps and volatile line numbers."""
+    signatures = []
+    for name in sorted(logs):
+        lines = (logs[name] or "").splitlines()
+        selected = [line for line in lines if re.search(
+            r"(FAILED|ERROR|Traceback|AssertionError|Exception|ModuleNotFoundError|SyntaxError|"
+            r"ConnectionError|ConnectionResetError|HTTP [45][0-9]{2})", line, re.I
+        )]
+        for line in selected[:12]:
+            value = sanitize(line, limit=1200).lower()
+            value = re.sub(r"\d{4}-\d{2}-\d{2}[t ][^ ]+", "<timestamp>", value)
+            value = re.sub(r"(?<=:)\d+(?=[: ])", "#", value)
+            value = re.sub(r"\b[0-9a-f]{12,64}\b", "<hash>", value)
+            signatures.append(value)
+    material = "\n".join([
+        result.category,
+        *sorted(result.failing_tests),
+        *signatures,
+    ])
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
 def _is_test_path(path: str) -> bool:
@@ -385,7 +409,8 @@ def collect(repo: str, run_id: int, attempt: int) -> tuple[list[dict], dict[str,
     return failed, logs
 
 
-def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int) -> list[str]:
+def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int,
+                         fingerprint: str, failing_tests: list[str]) -> list[str]:
     reasons = []
     if os.environ.get("ENABLE_CLAUDE_REPAIR", "").lower() != "true":
         reasons.append("repair agent disabled (repository variable ENABLE_CLAUDE_REPAIR is not 'true')")
@@ -395,18 +420,87 @@ def repair_block_reasons(repo: str, run: dict, incident: dict | None, cap: int) 
         reasons.append("failure is on a repair/** branch (no repair-of-repair loops)")
     if run.get("event") not in REPAIR_EVENTS:
         reasons.append(f"event {run.get('event')} is not eligible")
+    if run.get("conclusion") != "failure":
+        reasons.append("only reproducible failed conclusions, not timeouts, are repair eligible")
+    if not isinstance(failing_tests, list) or not failing_tests:
+        reasons.append("no deterministic failing test identifiers were recovered; refusing source repair")
+        return reasons
     if incident and any(l["name"] == "repair-dispatched" for l in incident.get("labels", [])):
         reasons.append("a repair was already dispatched for this incident")
-    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    runs = gh(f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
-              f"&created={urllib.parse.quote('>=' + since)}",
-              check=False) or {"workflow_runs": []}
-    prior = runs.get("workflow_runs", [])
-    if any(run["head_sha"] in (r.get("display_title") or "") for r in prior):
-        reasons.append(f"a repair already ran for commit {run['head_sha'][:7]} in the last 24h")
-    if len(prior) >= cap:
+    workflow_path = f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/runs?per_page=100"
+    year_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    all_runs = gh(workflow_path + f"&created={urllib.parse.quote('>=' + year_ago)}",
+                  check=False)
+    if not isinstance(all_runs, dict) or not isinstance(all_runs.get("workflow_runs"), list):
+        reasons.append("unable to verify lifetime repair history; refusing autonomous repair")
+        return reasons
+    prior = all_runs["workflow_runs"]
+    if any(run["head_sha"] in (item.get("display_title") or "") for item in prior):
+        reasons.append(f"a repair already ran for commit {run['head_sha'][:7]}")
+    fingerprint_runs = [
+        item for item in prior if fingerprint in (item.get("display_title") or "")
+    ]
+    if len(fingerprint_runs) >= 2:
+        reasons.append("maximum two repair attempts for this failure fingerprint reached")
+    elif len(prior) >= 100:
+        reasons.append("repair history is truncated at 100 runs; fingerprint attempt count is uncertain")
+    day_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    daily_runs = gh(workflow_path + f"&created={urllib.parse.quote('>=' + day_ago)}",
+                    check=False)
+    if not isinstance(daily_runs, dict) or not isinstance(daily_runs.get("workflow_runs"), list):
+        reasons.append("unable to verify daily repair history; refusing autonomous repair")
+    elif len(daily_runs["workflow_runs"]) >= cap:
         reasons.append(f"daily repair cap of {cap} reached")
     return reasons
+
+
+
+def reconcile_repair_pull_request(repo: str, run: dict, action: str) -> str:
+    """Keep repair PR state truthful after its independent QA workflow completes."""
+    branch = run.get("head_branch") or ""
+    if not re.fullmatch(r"repair/claude-[0-9a-f]{7}-run-[0-9]{1,20}", branch):
+        return "not a managed repair branch"
+    owner = repo.split("/", 1)[0]
+    pulls = gh(f"repos/{repo}/pulls?head={owner}:{urllib.parse.quote(branch, safe='/')}&state=open")
+    if not isinstance(pulls, list):
+        raise RuntimeError("GitHub returned an invalid repair PR listing")
+    if not pulls:
+        return "no open repair PR found"
+    if len(pulls) != 1:
+        raise RuntimeError("multiple open PRs share one repair branch; refusing automated reconciliation")
+    pr = pulls[0]
+    number = int(pr["number"])
+    ensure_labels(repo, {
+        "repair-validation-passed": "0e8a16",
+        "repair-validation-pending-retry": "fbca04",
+        "repair-validation-failed": "b60205",
+    })
+    if run.get("conclusion") == "success":
+        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+           data={"labels": ["repair-validation-passed"]})
+        gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+           f"Independent QA passed for repair branch {branch} at {run.get('head_sha')}. "
+           "The PR remains a draft and still requires human review; no merge or deployment was performed."})
+        return "QA passed; draft PR retained for human review"
+    if action.startswith("re-ran failed jobs once"):
+        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+           data={"labels": ["repair-validation-pending-retry"]})
+        gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+           f"Repair QA attempt {run.get('run_attempt')} failed with a transient infrastructure classification. "
+           "One bounded retry was requested. The draft PR remains blocked and will not be merged."})
+        return "transient retry pending; draft PR remains blocked"
+    gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST",
+       data={"labels": ["repair-validation-failed"]})
+    gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", data={"body":
+       f"Repair QA did not pass after the permitted retry policy (conclusion: {run.get('conclusion')}, "
+       f"attempt: {run.get('run_attempt')}). This repair is rejected. The draft PR is being closed and "
+       "its repair branch removed; no merge or deployment occurred."})
+    closed = gh(f"repos/{repo}/pulls/{number}", "-X", "PATCH", data={"state": "closed"})
+    if not isinstance(closed, dict) or closed.get("state") != "closed":
+        raise RuntimeError("repair PR could not be confirmed closed; repair branch retained")
+    gh(f"repos/{repo}/git/refs/heads/{urllib.parse.quote(branch, safe='/')}",
+       "-X", "DELETE", check=False)
+    return "QA failed; PR closed and repair branch cleanup attempted"
 
 
 def main() -> int:
@@ -421,6 +515,9 @@ def main() -> int:
               "repair-dispatched": "5319e7", **{f"ci:{c}": "c5def5" for c in CATEGORIES}}
 
     if run.get("conclusion") == "success":
+        if (run.get("head_branch") or "").startswith("repair/claude-"):
+            outcome = reconcile_repair_pull_request(repo, run, "QA passed")
+            summary.write(f"Repair PR outcome: {outcome}\n")
         # A re-run attempt succeeded: record it, keep the incident open.
         incident = find_incident(repo, run_id)
         if incident and attempt > 1:
@@ -439,6 +536,7 @@ def main() -> int:
 
     jobs, logs = collect(repo, run_id, attempt)
     result = classify_run(jobs, logs)
+    fingerprint = failure_fingerprint(result, logs)
     ensure_labels(repo, labels)
     incident = find_incident(repo, run_id)
 
@@ -452,7 +550,10 @@ def main() -> int:
         else:
             action = f"no retry: the single transient retry was already used (attempt {attempt})"
     elif result.category in REPAIRABLE:
-        reasons = repair_block_reasons(repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")))
+        reasons = repair_block_reasons(
+            repo, run, incident, int(os.environ.get("REPAIR_DAILY_CAP", "3")),
+            fingerprint, result.failing_tests
+        )
         if reasons:
             action = "repair agent not dispatched: " + "; ".join(reasons)
         else:
@@ -477,11 +578,17 @@ def main() -> int:
         dedup = "created new incident"
     gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", data={"labels": extra_labels})
 
+    if (run.get("head_branch") or "").startswith("repair/claude-"):
+        outcome = reconcile_repair_pull_request(repo, run, action)
+        summary.write(f"Repair PR outcome: {outcome}\n")
+
     if action.startswith("repair agent dispatched"):
         gh(f"repos/{repo}/actions/workflows/{os.environ['REPAIR_WORKFLOW']}/dispatches", "-X", "POST", data={
             "ref": os.environ.get("REPAIR_REF") or "main",
             "inputs": {"incident": str(number), "failed_run_id": str(run_id),
-                       "head_sha": run["head_sha"], "head_branch": run.get("head_branch") or ""}})
+                       "head_sha": run["head_sha"], "head_branch": run.get("head_branch") or "",
+                       "failure_fingerprint": fingerprint,
+                       "failed_tests_json": json.dumps(result.failing_tests[:30])}})
         gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", data={"labels": ["repair-dispatched"]})
 
     summary.write(f"## Failure debugger\n- Run: {run['html_url']} (attempt {attempt})\n"

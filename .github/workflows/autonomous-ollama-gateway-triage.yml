@@ -1,0 +1,155 @@
+name: Autonomous Ollama Gateway Triage
+
+# M1.2/M1.3 one-shot, read-only triage worker. Manual-only until event replay,
+# redaction, gateway and tailnet trust acceptance criteria are signed off.
+# Tailscale's GitHub OIDC trust credential is pinned to the exact immutable-ID
+# subject for refs/heads/main. Dispatch this workflow from main only.
+# The immutable event must already exist on autonomous-ledger. This workflow
+# cannot write the ledger, source, branches, PRs, releases or deployments.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Completed allowlisted workflow run ID already recorded in autonomous-ledger"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ollama-gateway-triage-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Verify ledger event and call the Mac Ollama gateway
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out trusted worker code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Dispatch this workflow from main. Tailscale OIDC trust is bound to refs/heads/main."
+            exit 1
+          fi
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Fetch exact run, normalize event and verify immutable ledger record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::run_id must be digits only"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/event.json" "$GITHUB_REPOSITORY" <<'PY'
+          import json, sys
+          from autonomous_control.event_normalizer import normalize_workflow_run
+          run = json.load(open(sys.argv[1], encoding="utf-8"))
+          if run.get("status") != "completed" or run.get("conclusion") not in {"failure", "timed_out"}:
+              raise SystemExit("Run is not a completed failure or timeout.")
+          payload = {"action": "completed", "repository": {"full_name": sys.argv[3]}, "workflow_run": run}
+          event = normalize_workflow_run(payload)
+          json.dump(event, open(sys.argv[2], "w", encoding="utf-8"), sort_keys=True)
+          PY
+          LEDGER_PATH="$(python3 - "$RUNNER_TEMP/event.json" <<'PY'
+          import datetime, json, sys
+          event = json.load(open(sys.argv[1], encoding="utf-8"))
+          completed = datetime.datetime.fromisoformat(event["completed_at"].replace("Z", "+00:00"))
+          print(f"autonomous_control/ledger/{completed:%Y/%m}/{event['run_id']}-{event['run_attempt']}.json")
+          PY
+          )"
+          gh api "repos/$GITHUB_REPOSITORY/contents/$LEDGER_PATH?ref=autonomous-ledger" > "$RUNNER_TEMP/ledger-record.json"
+          python3 - "$RUNNER_TEMP/event.json" "$RUNNER_TEMP/ledger-record.json" <<'PY'
+          import base64, json, sys
+          expected = json.load(open(sys.argv[1], encoding="utf-8"))
+          response = json.load(open(sys.argv[2], encoding="utf-8"))
+          encoded = response.get("content", "").replace("\n", "")
+          actual = json.loads(base64.b64decode(encoded))
+          if actual != expected:
+              raise SystemExit("Immutable ledger event does not match the selected run. Refusing triage.")
+          print("Verified exact immutable event identity and source SHA.")
+          PY
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed | tail -c 1000000 > "$RUNNER_TEMP/failed.log"
+          test -s "$RUNNER_TEMP/failed.log"
+      - name: Pre-flight GitHub OIDC claims against the main-only Tailscale trust credential
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+        run: python3 scripts/ci/tailscale_oidc_preflight.py "$RUNNER_TEMP/tailscale-oidc-preflight.json"
+      - name: Join the tailnet using short-lived GitHub OIDC identity
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          tags: tag:ci
+          hostname: gh-ollama-triage-${{ github.run_id }}-${{ github.run_attempt }}
+          timeout: 2m
+          retry: "2"
+      - name: Validate and call the Mac gateway
+        id: gateway
+        continue-on-error: true
+        env:
+          OLLAMA_GATEWAY_URL: ${{ vars.OLLAMA_GATEWAY_URL }}
+          OLLAMA_GATEWAY_TOKEN: ${{ secrets.OLLAMA_GATEWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+          env -i PATH="$PATH" HOME="$HOME" PYTHONPATH=. \
+            OLLAMA_GATEWAY_URL="$OLLAMA_GATEWAY_URL" \
+            OLLAMA_GATEWAY_TOKEN="$OLLAMA_GATEWAY_TOKEN" \
+            python3 -m autonomous_control.gateway_client \
+              --event-file "$RUNNER_TEMP/event.json" \
+              --log-file "$RUNNER_TEMP/failed.log" \
+              --output-file "$RUNNER_TEMP/ollama-triage.json"
+      - name: Record triage result without exposing log contents
+        if: always()
+        env:
+          REPORT: ${{ runner.temp }}/ollama-triage.json
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          python3 - "$REPORT" "$RUN_ID" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          print("### Local Ollama triage")
+          print(f"- Workflow run: {sys.argv[2]}")
+          if not path.is_file():
+              print("- Result: gateway unavailable or request rejected; immutable event remains in autonomous-ledger for replay.")
+              raise SystemExit(0)
+          result = json.loads(path.read_text(encoding="utf-8"))
+          print(f"- Overall status: **{result.get('status')}**")
+          print(f"- Exact source SHA: `{result.get('source_sha')}`")
+          print(f"- Evidence digest: `{result.get('evidence_sha256')}`")
+          print(f"- Prompt version: `{result.get('prompt_version')}`")
+          print("- Repair authorized: **false**")
+          for role, model in (result.get("models") or {}).items():
+              print(f"- {role}: {model.get('status')} ({model.get('model')})")
+          PY
+      - name: Fail closed if the gateway did not return complete triage
+        if: steps.gateway.outcome != 'success'
+        run: |
+          echo "::error::Local Ollama triage did not complete. The immutable event remains available in autonomous-ledger for replay."
+          exit 1
+      - name: Upload redacted triage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ollama-triage-${{ inputs.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ollama-triage.json
+          if-no-files-found: ignore
+          retention-days: 14

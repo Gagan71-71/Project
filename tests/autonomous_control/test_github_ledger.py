@@ -87,3 +87,28 @@ def test_ledger_rejects_same_identity_with_different_content():
     changed = dict(EVENT, conclusion="success")
     with pytest.raises(GitHubLedgerConflict):
         ledger.record(changed)
+
+
+class ConflictOnceGitHub(FakeGitHub):
+    def __init__(self):
+        super().__init__()
+        self.put_attempts = 0
+
+    def __call__(self, request, timeout=20):
+        if request.method == "PUT":
+            self.put_attempts += 1
+            if self.put_attempts == 1:
+                self.calls.append((request.method, request.full_url))
+                return FakeResponse(409, b'{"message":"branch advanced concurrently"}')
+        return super().__call__(request, timeout)
+
+
+def test_ledger_retries_concurrent_branch_head_conflict():
+    fake = ConflictOnceGitHub()
+    ledger = GitHubContentsLedger(
+        "Gagan71-71/Project", "test-token", opener=fake
+    )
+    result = ledger.record(EVENT)
+    assert result["created"] is True
+    assert fake.put_attempts == 2
+    assert len(fake.files) == 1

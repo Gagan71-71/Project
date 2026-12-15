@@ -22,7 +22,7 @@
       "id": "M0-01",
       "milestone": "M0",
       "title": "Inventory the Mac host and Ollama",
-      "status": "blocked_on_user_running_read_only_host_inventory",
+      "status": "preflight_collected_model_digest_query_failed_corrected_probe_pending",
       "priority": "critical",
       "acceptance": [
         "Record macOS version and architecture",
@@ -35,7 +35,7 @@
       "id": "M0-02",
       "milestone": "M0",
       "title": "Verify Tailscale and Squid security posture",
-      "status": "blocked_on_host_and_network_inventory",
+      "status": "tailscale_online_serve_unconfigured_acl_and_oidc_unknown",
       "priority": "critical",
       "acceptance": [
         "Verify tailnet device identity and ACL scope",
@@ -99,7 +99,7 @@
       "id": "M1-02",
       "milestone": "M1",
       "title": "Implement idempotent durable event ledger and queue",
-      "status": "planned",
+      "status": "automatic_qa_completion_trigger_added_concurrent_write_retry_ci_pending",
       "priority": "high",
       "acceptance": [
         "Exactly one durable event per run ID and attempt",
@@ -112,7 +112,7 @@
       "id": "M1-03",
       "milestone": "M1",
       "title": "Implement cloud dispatcher in a safe default-branch workflow",
-      "status": "planned",
+      "status": "automatic_ledger_and_failure_responder_workflows_source_added_ci_pending",
       "priority": "high",
       "acceptance": [
         "Workflow-run event is available from the repository default branch",
@@ -125,7 +125,7 @@
       "id": "M1-04",
       "milestone": "M1",
       "title": "Implement Mac Ollama gateway and worker protocol",
-      "status": "planned",
+      "status": "source_and_contract_ci_green_pending_mac_tailnet_runtime_validation",
       "priority": "high",
       "acceptance": [
         "Authenticated narrow gateway with model allowlist",
@@ -138,7 +138,7 @@
       "id": "M1-05",
       "milestone": "M1",
       "title": "Implement triage-only mode and historical replay tests",
-      "status": "planned",
+      "status": "blocked_until_m1_2_mac_gateway_and_historical_replay_acceptance",
       "priority": "high",
       "acceptance": [
         "Classifications cite actual failed job/log/test evidence",
@@ -151,7 +151,7 @@
       "id": "M1-06",
       "milestone": "M1",
       "title": "Enable bounded isolated repair only after triage acceptance",
-      "status": "future_gate",
+      "status": "source_implemented_contract_ci_green_live_acceptance_pending",
       "priority": "critical",
       "acceptance": [
         "Deterministic reproduction before editing",
@@ -159,6 +159,90 @@
         "Focused, full regression and security gates pass",
         "Publish reviewable branch/PR only; never merge or deploy"
       ]
+    },
+    {
+      "id": "M1-07",
+      "milestone": "M1.3",
+      "title": "Connect Ollama evidence triage, independent Claude review and bounded repair publication",
+      "status": "source_complete_contract_ci_and_workflow_lint_green_live_runtime_pending",
+      "priority": "critical",
+      "acceptance": [
+        "Exact immutable event record exists on autonomous-ledger before diagnosis or repair",
+        "Only same-repository completed failed QA runs with exact failing test IDs can enter repair",
+        "Ollama triage and RCA both succeed, cite supplied evidence, and match pinned model names/digests",
+        "Deterministic candidate gate cannot be overridden by model output",
+        "Claude subscription OAuth is used without an Anthropic API key",
+        "Credentialed Claude patch-authoring and reviewer steps cannot execute project code",
+        "Independent reviewer approves the exact patch SHA and changed-file set at high confidence and low risk",
+        "Original failing test IDs reproduce on the exact source SHA before editing",
+        "Focused tests, full regression, dependency audit, package build and anti-test-weakening guards pass",
+        "Maximum two attempts per failure fingerprint, one attempt per commit, daily cap three and one concurrent repair per branch",
+        "Publication gate binds event, source SHA, patch SHA and all verification results",
+        "Failed verification publishes no branch; failed PR creation cleans up only an orphaned repair branch",
+        "Draft PR and QA dispatch only; never merge or deploy",
+        "Follow-up QA success labels draft PR passed but keeps it draft for human approval",
+        "Transient follow-up QA failure permits only one retry; terminal failure closes PR then deletes exact repair branch",
+        "If PR close cannot be confirmed, retain branch; no repair-of-repair dispatch",
+        "Repair workflow independently blocks a second attempt for the same full source SHA",
+        "If publish or QA dispatch fails after a PR exists, close the unverified PR and delete only its exact branch; retain branch if close is not confirmed or human merge occurred",
+        "Dependency audit scans the complete installed environment"
+      ]
+    },
+    {
+      "id": "M1-08",
+      "milestone": "M1.3",
+      "title": "Complete live Mac gateway, Tailscale OIDC, Claude OAuth and end-to-end acceptance",
+      "status": "blocked_on_mac_gateway_and_tailnet_configuration",
+      "priority": "critical",
+      "acceptance": [
+        "Corrected preflight captures exact model digests and confirms Ollama JSON-mode compatibility",
+        "Install gateway as loopback-only persistent Mac service",
+        "Configure Tailscale Serve HTTPS and verify MagicDNS health endpoint",
+        "Verify tailnet ACL allows only tag:ci to the Mac gateway HTTPS port",
+        "Configure branch-specific GitHub OIDC trust for the repository and repair workflow",
+        "Provision gateway token, gateway URL and Claude subscription OAuth in GitHub secret/variable stores",
+        "Validate both Ollama models through the real GitHub-hosted worker",
+        "Validate Claude Pro OAuth with the pinned action without API-key billing",
+        "Run a controlled synthetic defect through reproduction, patch, independent review, tests and draft PR",
+        "Run failed-verification and publication-failure rollback simulations",
+        "Keep merge and deployment human-approved",
+        "Mac installer performs authenticated HTTPS smoke test and rejects unauthenticated requests",
+        "Ollama model digests accept optional sha256 prefix",
+        "Installer failure path records safe diagnostic report without exposing token"
+      ]
+    },
+    {
+      "id": "M1-09",
+      "milestone": "M1.3",
+      "title": "Make automatic event ledger durable under concurrent QA completions",
+      "status": "implemented_with_concurrency_and_retry_tests_latest_ci_pending",
+      "priority": "critical",
+      "acceptance": [
+        "Only Causal Engine Autonomous QA completion events trigger automatic ledger writes",
+        "Manual replay remains available by explicit run ID",
+        "Each run/attempt has a distinct concurrency group so pending events are not replaced",
+        "Ledger client retries branch-head conflicts without overwriting a different event",
+        "Repair workflow waits for and compares the exact immutable ledger record before gateway access",
+        "Only the dedicated ledger workflow can write autonomous-ledger",
+        "Duplicate delivery remains idempotent"
+      ]
     }
+  ],
+  "last_updated": "2026-12-14",
+  "notes": [
+    "M1.2 gateway and worker source added on hotfix/autonomous-orchestrator-2026-12-14; offline/CI execution and Mac runtime validation are still pending.",
+    "The new workflow is manual-only, persists the event before attempting the Mac gateway, and cannot repair or modify source.",
+    "M1.2 gateway and worker contract tests: 79 passed on Python 3.11, 3.12 and 3.13; compileall passed (Actions run 49345965499).",
+    "Live gateway, Tailscale Serve, OIDC trust and credential provisioning remain unconfigured and untested.",
+    "M1.3 repair controller implemented on hotfix/autonomous-orchestrator-2026-12-14. Contract CI run 49356421265: 155 tests passed on each of Python 3.11, 3.12 and 3.13; compileall and repair-workflow YAML parsing passed.",
+    "The repair workflow is gated by private Ollama triage/RCA, Claude subscription OAuth, independent Claude patch review, exact failing-test reproduction, deterministic publication authorization and branch cleanup. It remains disabled until live acceptance.",
+    "Mac preflight confirms Tailscale online and Ollama loopback-only; Tailscale Serve is not configured and the previous preflight model-digest query failed due shell quoting.",
+    "No Mac network settings, GitHub secrets, Tailscale ACLs, merges or deployments have been changed.",
+    "Automatic ledger workflow trigger, per-run/attempt concurrency and branch-conflict retries were added after CI run 49356421265. Latest contract CI run 49357909055 is pending for commit f4fb809f3dc1d83f09d98c006326c094d9536932.",
+    "Repair diagnosis now waits for and verifies the exact immutable autonomous-ledger event before joining Tailscale or calling Ollama.",
+    "Repair PR outcome reconciliation added: QA pass labels draft PR for human review; transient infrastructure failure allows one retry; terminal failure closes PR and deletes branch only after close is confirmed.",
+    "Contract CI run 49359595675: 166 tests passed on Python 3.11, 3.12 and 3.13. Workflow lint run 49359291259 passed. CI test code commit 177f824448de76ff0dda0f8f62f1b4bf2c3acb7b; latest branch commit after CI workflow-comment-only update e01e8812f4767e8f4cd6319b77032b3f493c6724.",
+    "Latest final controller CI run 49360344036: 169 tests passed on each of Python 3.11, 3.12 and 3.13; workflow lint run 49360344028 passed.",
+    "Final controller enforces one attempt per full source SHA, closes unverified PRs and removes exact repair branches after publish/QA-dispatch failure, and audits the complete installed environment."
   ]
 }

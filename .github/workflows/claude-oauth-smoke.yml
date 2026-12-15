@@ -1,0 +1,34 @@
+name: Claude subscription OAuth smoke
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_no_repair:
+        description: "Confirm this is an authentication-only smoke test"
+        required: true
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  oauth-smoke:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_no_repair == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate a one-turn Claude Code session (no tools)
+        id: claude
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          claude_args: --max-turns 1 --allowedTools ""
+          display_report: false
+          show_full_output: false
+          prompt: "Reply with exactly CLAUDE_GITHUB_OAUTH_SMOKE_OK. Do not inspect, modify, or execute files. Do not use tools."
+      - name: Require successful subscription authentication
+        env:
+          CLAUDE_CONCLUSION: ${{ steps.claude.outputs.conclusion }}
+        run: |
+          set -euo pipefail
+          [[ "$CLAUDE_CONCLUSION" == "success" ]] || { echo "::error::Claude subscription OAuth smoke did not succeed."; exit 1; }
+          echo "Claude subscription OAuth smoke passed; no repository files were accessed or changed."

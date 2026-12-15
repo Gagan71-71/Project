@@ -10,6 +10,7 @@ WORKFLOW_ALLOWLIST = {
     ".github/workflows/security-platform-ci.yml": "Security Platform CI",
     ".github/workflows/browser-e2e.yml": "Browser E2E",
     ".github/workflows/ratification-hotfix-validation.yml": "Ratification Hotfix Validation",
+    ".github/workflows/causal-engine-autonomous-qa.yml": "Causal Engine Autonomous QA",
 }
 
 

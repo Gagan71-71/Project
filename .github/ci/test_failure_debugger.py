@@ -6,6 +6,8 @@ import importlib.util
 import pathlib
 import sys
 
+import pytest
+
 _spec = importlib.util.spec_from_file_location(
     "failure_debugger", pathlib.Path(__file__).with_name("failure_debugger.py"))
 fd = importlib.util.module_from_spec(_spec)
@@ -258,3 +260,208 @@ def test_real_connection_reset_is_still_transient():
     log = "E       ConnectionResetError: [Errno 104] Connection reset by peer\n"
     r = fd.classify([job()], {"Full regression": log})
     assert r.category == "infrastructure_transient"
+
+
+def test_failure_fingerprint_is_stable_across_timestamps_and_line_numbers():
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    first = fd.failure_fingerprint(result, {
+        "Focused tests": "2026-12-14T10:00:00Z FAILED tests/test_x.py::test_x\nsrc/a.py:42: AssertionError"
+    })
+    second = fd.failure_fingerprint(result, {
+        "Focused tests": "2026-12-15T11:30:00Z FAILED tests/test_x.py::test_x\nsrc/a.py:99: AssertionError"
+    })
+    assert first == second
+    assert len(first) == 64
+
+
+def test_failure_fingerprint_changes_for_distinct_root_error():
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    one = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nAssertionError"})
+    two = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nModuleNotFoundError"})
+    assert one != two
+
+
+def _repair_run():
+    return {
+        "head_repository": {"full_name": "Gagan71-71/Project"},
+        "head_branch": "feature/example",
+        "event": "push",
+        "conclusion": "failure",
+        "head_sha": "a" * 40,
+    }
+
+
+def test_repair_attempt_budget_blocks_third_matching_fingerprint(monkeypatch):
+    fingerprint = "f" * 64
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"workflow_runs": [
+                {"display_title": "Repair sha-one fingerprint-" + fingerprint},
+                {"display_title": "Repair sha-two fingerprint-" + fingerprint},
+            ]}
+        return {"workflow_runs": []}
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint,
+        ["tests/test_x.py::test_x"]
+    )
+    assert "maximum two repair attempts for this failure fingerprint reached" in reasons
+
+
+def test_daily_repair_cap_is_independent_of_lifetime_fingerprint_budget(monkeypatch):
+    fingerprint = "e" * 64
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {"workflow_runs": []}
+        return {"workflow_runs": [{}, {}, {}]}
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, fingerprint,
+        ["tests/test_x.py::test_x"]
+    )
+    assert "daily repair cap of 3 reached" in reasons
+    assert "maximum two repair attempts for this failure fingerprint reached" not in reasons
+
+
+def test_timed_out_runs_are_not_eligible_for_source_repair(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    monkeypatch.setattr(fd, "gh", lambda *args, **kwargs: {"workflow_runs": []})
+    run = _repair_run()
+    run["conclusion"] = "timed_out"
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", run, None, 3, "d" * 64,
+        ["tests/test_x.py::test_x"]
+    )
+    assert "only reproducible failed conclusions, not timeouts, are repair eligible" in reasons
+
+
+def test_repair_history_lookup_failure_fails_closed(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    monkeypatch.setattr(fd, "gh", lambda *args, **kwargs: None)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "c" * 64,
+        ["tests/test_x.py::test_x"]
+    )
+    assert "unable to verify lifetime repair history; refusing autonomous repair" in reasons
+
+
+def test_daily_history_lookup_failure_fails_closed(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    calls = 0
+
+    def fake_gh(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return {"workflow_runs": []} if calls == 1 else None
+
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "b" * 64,
+        ["tests/test_x.py::test_x"]
+    )
+    assert "unable to verify daily repair history; refusing autonomous repair" in reasons
+
+
+def test_repair_blocked_when_failure_has_no_test_identifiers(monkeypatch):
+    monkeypatch.setenv("ENABLE_CLAUDE_REPAIR", "true")
+    monkeypatch.setenv("REPAIR_WORKFLOW", "causal-engine-repair-agent.yml")
+    reasons = fd.repair_block_reasons(
+        "Gagan71-71/Project", _repair_run(), None, 3, "a" * 64, []
+    )
+    assert "no deterministic failing test identifiers were recovered; refusing source repair" in reasons
+
+
+def test_repair_pr_outcome_pass_keeps_draft_for_human_review(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 91, "draft": True, "head": {"ref": "repair/claude-abcdef0-run-42"}}]
+        return {"state": "open"}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef0-run-42", "head_sha": "a" * 40,
+         "conclusion": "success", "run_attempt": 1},
+        "QA passed",
+    )
+    assert "draft PR retained" in outcome
+    assert any("/issues/91/labels" in call[0] for call in calls)
+    assert any("/issues/91/comments" in call[0] for call in calls)
+    assert not any("/pulls/91" in call[0] for call in calls)
+
+
+def test_repair_pr_transient_failure_waits_for_one_retry(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 92, "draft": True}]
+        return {"state": "open"}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef1-run-43", "conclusion": "failure", "run_attempt": 1},
+        "re-ran failed jobs once (transient retry 1 of 1)",
+    )
+    assert "retry pending" in outcome
+    assert not any("/pulls/92" in call[0] for call in calls)
+    assert not any("/git/refs/" in call[0] for call in calls)
+
+
+def test_repair_pr_terminal_failure_closes_pr_then_deletes_branch(monkeypatch):
+    calls = []
+    def fake_gh(path, *args, **kwargs):
+        calls.append((path, args, kwargs))
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 93, "draft": True}]
+        if path == "repos/Gagan71-71/Project/pulls/93":
+            return {"state": "closed"}
+        return {}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    outcome = fd.reconcile_repair_pull_request(
+        "Gagan71-71/Project",
+        {"head_branch": "repair/claude-abcdef2-run-44", "conclusion": "failure", "run_attempt": 2},
+        "no retry: the single transient retry was already used",
+    )
+    assert "PR closed" in outcome
+    close_index = next(i for i, call in enumerate(calls) if call[0].endswith("/pulls/93"))
+    delete_index = next(i for i, call in enumerate(calls) if "/git/refs/heads/" in call[0])
+    assert close_index < delete_index
+
+
+def test_repair_pr_cleanup_fails_closed_if_close_not_confirmed(monkeypatch):
+    def fake_gh(path, *args, **kwargs):
+        if path.startswith("repos/Gagan71-71/Project/pulls?"):
+            return [{"number": 94, "draft": True}]
+        if path == "repos/Gagan71-71/Project/pulls/94":
+            return {"state": "open"}
+        return {}
+    monkeypatch.setattr(fd, "gh", fake_gh)
+    monkeypatch.setattr(fd, "ensure_labels", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="branch retained"):
+        fd.reconcile_repair_pull_request(
+            "Gagan71-71/Project",
+            {"head_branch": "repair/claude-abcdef3-run-45", "conclusion": "failure", "run_attempt": 2},
+            "terminal failure",
+        )

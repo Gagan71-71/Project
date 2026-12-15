@@ -42,13 +42,15 @@ concurrency:
 jobs:
   triage:
     name: Classify failure and record incident
-    # Failures and timeouts are triaged; a successful RE-RUN (attempt > 1) is recorded
-    # on its incident. Cancelled, skipped and first-attempt successes are ignored.
+    # Failures/timeouts are triaged; successful re-runs are recorded; a first-pass
+    # success on a managed repair branch reconciles its draft PR after QA.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.workflow_run.conclusion == 'failure' ||
       github.event.workflow_run.conclusion == 'timed_out' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1)
+      (github.event.workflow_run.conclusion == 'success' &&
+        (github.event.workflow_run.run_attempt > 1 ||
+         startsWith(github.event.workflow_run.head_branch, 'repair/claude-')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

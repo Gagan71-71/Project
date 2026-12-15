@@ -1,21 +1,32 @@
 name: Autonomy Control Contract CI
 
-# Read-only contract tests for autonomous_control/ (stdlib-only event
-# validator, normalizer and dormant ledger client). Reviewed in
-# docs/PR92_REVIEW_2026-12-13.md: triggers are path-filtered push/PR plus
-# manual dispatch, the token is read-only, no secrets are used and nothing is
-# written back. The event-ledger workflow from PR #92 is NOT integrated.
+# Read-only contract tests for autonomous_control/ plus the CI failure debugger and
+# repair workflow safety contracts (stdlib-only; no credentials or network). Reviewed in
+# docs/PR92_REVIEW_2026-12-13.md: tests are read-only, use no credentials and
+# verify the isolated automatic QA event ledger, bounded repair workflow, failed-publication cleanup, full dependency-audit gate and post-QA rollback contracts.
 on:
   push:
     paths:
       - "autonomous_control/**"
+      - "!autonomous_control/EXECUTION_STATE.json"
+      - "!autonomous_control/TASK_QUEUE.json"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
+      - ".github/workflows/causal-engine-repair-agent.yml"
+      - ".github/workflows/autonomous-orchestrator-ledger.yml"
+      - ".github/claude/repair-instructions.md"
+      - ".github/ci/**"
   pull_request:
     paths:
       - "autonomous_control/**"
+      - "!autonomous_control/EXECUTION_STATE.json"
+      - "!autonomous_control/TASK_QUEUE.json"
       - "tests/autonomous_control/**"
       - ".github/workflows/autonomy-control-contract-ci.yml"
+      - ".github/workflows/causal-engine-repair-agent.yml"
+      - ".github/workflows/autonomous-orchestrator-ledger.yml"
+      - ".github/claude/repair-instructions.md"
+      - ".github/ci/**"
   workflow_dispatch:
 
 permissions:
@@ -48,5 +59,6 @@ jobs:
           python -m pip install --disable-pip-version-check "pytest==8.3.4"
       - name: Validate event contract (stdlib only, no network)
         run: |
-          python -m pytest -q -p no:cacheprovider tests/autonomous_control
-          python -m compileall -q autonomous_control
+          python -m pytest -q -p no:cacheprovider tests/autonomous_control .github/ci
+          python -m compileall -q autonomous_control .github/ci
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/causal-engine-repair-agent.yml .github/workflows/autonomous-orchestrator-ledger.yml
