@@ -20,7 +20,8 @@ from datasets import load_dataset
 from lightgbm import LGBMRanker
 from rank_bm25 import BM25Okapi
 
-DATASET_ID = "microsoft/code_search_net"
+DATASET_IDS = ("jinaai/code_search_net", "code_search_net")
+ACTIVE_DATASET_ID = DATASET_IDS[0]
 LANGUAGE = "python"
 
 
@@ -110,7 +111,20 @@ def ranking_metrics(qrels, ranked, k=10):
 
 
 def load_pairs(split, limit, seed):
-    dataset = load_dataset(DATASET_ID, LANGUAGE, split=split)
+    dataset = None
+    source_errors = []
+    selected_dataset_id = None
+    for dataset_id in DATASET_IDS:
+        try:
+            dataset = load_dataset(dataset_id, LANGUAGE, split=split)
+            selected_dataset_id = dataset_id
+            break
+        except Exception as exc:
+            source_errors.append(f"{dataset_id}: {type(exc).__name__}: {exc}")
+    if dataset is None:
+        raise RuntimeError("Unable to load CodeSearchNet from configured sources: " + " | ".join(source_errors))
+    global ACTIVE_DATASET_ID
+    ACTIVE_DATASET_ID = selected_dataset_id
     if limit and len(dataset) > limit:
         dataset = dataset.shuffle(seed=seed).select(range(limit))
     pairs, seen = [], set()
@@ -170,7 +184,7 @@ def run_benchmark(train_pairs, test_pairs, candidate_k=100):
     rerank_metrics = ranking_metrics(qrels, reranked)
     return {
         "status": "COMPLETED", "benchmark": "CodeSearchNet Python",
-        "dataset": DATASET_ID, "language": LANGUAGE,
+        "dataset": ACTIVE_DATASET_ID, "language": LANGUAGE,
         "train_pairs": len(train_pairs), "test_queries": len(test_pairs),
         "candidate_k": candidate_k,
         "bm25_candidate_recall_at_k": float(np.mean(candidate_recall)),
