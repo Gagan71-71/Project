@@ -68,7 +68,7 @@ jobs:
           command -v lsof >/dev/null
           OLLAMA_LISTENERS="$(lsof -nP -iTCP:11434 -sTCP:LISTEN || true)"
           printf '%s\n' "$OLLAMA_LISTENERS" > "$REPORT/ollama-listener.txt"
-          if printf '%s\n' "$OLLAMA_LISTENERS" | grep -Eq '(*:11434|0\.0\.0\.0:11434|\[::\]:11434)'; then
+          if printf '%s\n' "$OLLAMA_LISTENERS" | grep -Eq '(\\*:11434|0\.0\.0\.0:11434|\[::\]:11434)'; then
             echo "::error::Ollama is listening on a non-loopback interface; refusing to continue."
             exit 1
           fi
