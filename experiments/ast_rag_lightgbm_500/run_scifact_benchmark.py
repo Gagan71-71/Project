@@ -13,6 +13,7 @@ import csv
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -114,7 +115,22 @@ def main():
         raise SystemExit("--candidate-k must be at least 10")
 
     started = time.perf_counter()
-    corpus, queries, qrels_train, qrels_test = load_scifact(Path(args.data_dir))
+    try:
+        corpus, queries, qrels_train, qrels_test = load_scifact(Path(args.data_dir))
+    except (urllib.error.URLError, TimeoutError) as exc:
+        report = {
+            "status": "BLOCKED_DATASET_UNAVAILABLE",
+            "decision": "NOT_EVALUATED",
+            "benchmark": "BEIR SciFact",
+            "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
+            "paper_url": "https://arxiv.org/abs/2004.14974",
+            "dataset_source": DATASET_URL,
+            "reason": f"Dataset provider could not be reached: {type(exc).__name__}",
+            "elapsed_seconds": round(time.perf_counter() - started, 3),
+        }
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return
 
     doc_ids = list(corpus)
     doc_texts = [
@@ -186,6 +202,7 @@ def main():
     baseline_metrics = metrics(qrels_test, baseline)
     reranker_metrics = metrics(qrels_test, reranked)
     report = {
+        "status": "COMPLETED",
         "benchmark": "BEIR SciFact",
         "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
         "paper_url": "https://arxiv.org/abs/2004.14974",
