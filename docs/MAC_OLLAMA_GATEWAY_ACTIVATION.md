@@ -2,6 +2,10 @@
 
 This runbook activates the existing Mac inference host as a private, authenticated Ollama gateway. It does not enable autonomous repair.
 
+## Important legacy-script warning
+
+Do not run an older copy of `Complete_Autonomous_Workflow.command`. It targeted the retired `hotfix/autonomous-orchestrator-2026-12-14` branch. The repository copy is now a deprecation launcher that opens this runbook. Use the three current activation tools instead.
+
 ## Verified starting point
 
 - The GitHub Actions runner named `Causal-Research-Mac-Runner` is registered and has executed Browser E2E on `MacBookAir`.
