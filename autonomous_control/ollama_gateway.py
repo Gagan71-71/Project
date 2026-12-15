@@ -233,7 +233,7 @@ def triage_json_schema(evidence_ids: set[str]) -> dict[str, Any]:
             "supporting_evidence": {"type": "array", "items": evidence_quote},
             "missing_evidence": string_array,
             "recommended_actions": string_array,
-            "repair_authorized": {"type": "boolean", "const": False},
+            "repair_authorized": {"type": "boolean", "enum": [False]},
         },
         "required": [
             "classification", "severity", "observed_facts", "root_cause_status",
