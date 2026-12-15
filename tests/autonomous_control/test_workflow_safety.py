@@ -382,3 +382,12 @@ def test_failure_responder_runs_after_first_successful_repair_branch_qa():
     assert "github.event.workflow_run.run_attempt > 1" in on_condition
     assert "startsWith(github.event.workflow_run.head_branch, 'repair/claude-')" in on_condition
     assert "reconcile_repair_pull_request" in (ROOT / ".github" / "ci" / "failure_debugger.py").read_text(encoding="utf-8")
+
+
+
+def test_repair_workflow_requires_separate_live_acceptance_latch():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert "LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}" in text
+    assert 'if [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]' in text
+    assert 'elif [[ "${ENABLED,,}" != "true" ]]' in text
