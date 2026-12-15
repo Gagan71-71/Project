@@ -54,6 +54,21 @@ def test_cross_facet_ranking_adapter_preserves_facet_and_identifiers():
     assert scored[1]["identifiers"]["patent_number"] == "US-1"
 
 
+def test_ranker_adapter_preserves_all_five_facet_types_in_one_mixed_corpus():
+    facets = ["datasets", "articles", "journals", "patents_ip", "primary_sources"]
+    items = [
+        UnifiedResearchItem.from_native(
+            {"title": f"AI sycophancy evidence record {facet}",
+             "abstract": "Research on AI language model agreement and user pressure."},
+            facet=facet, provider="fixture")
+        for facet in facets
+    ]
+    scored = score_research_items(items, "AI sycophancy")
+    assert len(scored) == len(facets)
+    assert {row["facet"] for row in scored} == set(facets)
+    assert all(row["record_type"] == row["facet"] for row in scored)
+
+
 class FakeClient:
     def __init__(self, response):
         self.response = response
