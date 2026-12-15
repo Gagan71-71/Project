@@ -32,12 +32,11 @@ What this settles and what it does not:
 - **LaunchAgent install (RC-3, W-03): PASS.** The PR #116 launchd logic worked on its first run.
 - **Correction:** before this bootstrap the Mac reported gateway **1.3.1**, not 1.3.0 as inferred earlier. Live runs #4
   and #5 therefore hit 1.3.1, which also sent triage as free-form JSON, so RC-1 stands unchanged.
-- **Mac now runs 1.3.3: inferred, not yet verified.** The bootstrap copied `autonomous_control` from `7837817`
-  (`GATEWAY_VERSION = "1.3.3"`) and restarted the service, and its local probe passed. Its health file is in the run
-  artifact, which this environment cannot download.
-- **Live acceptance over the tailnet (W-04, criterion 9): NOT VERIFIED.** No live acceptance run has started since the
-  bootstrap. The bootstrap's own acceptance runs on the Mac itself; it does not exercise the GitHub → tailnet → Mac path or
-  the version check. One manual run of **Ollama Gateway Live Acceptance** closes this.
+- **Mac runs 1.3.3: PASS.** Live acceptance 49574954669 logged `Deployed gateway version: 1.3.3; version under test: 1.3.3`.
+- **Live acceptance over the tailnet (W-04, criterion 9): PASS.** Ollama Gateway Live Acceptance 49574954669 (dispatch,
+  15:22 UTC, `7837817`) passed every step: OIDC join, reachability, version check, 401 rejection, and the triage and RCA
+  probe. Summary line: `status: ok`, `gateway_version: 1.3.3`, triage `engineering-triage:v4` ok, RCA
+  `engineering-rca:v1` ok.
 - **Reboot persistence (W-06, criterion 12): still NOT VERIFIED.** Recommended after W-04 passes.
 - **New finding (W-15): the event ledger rejects every automatic QA event.** Ledger run 49499465991 (08:39 UTC, `main`
   `2981d9d`) failed with `workflow name does not match the allowlisted path`. `event_normalizer.py` compares
@@ -103,9 +102,9 @@ real failure. Repair is correctly disabled and should stay that way until those 
 | Tailscale OIDC and reachability | CI reaches the Mac privately | tailscale action, OIDC subject pinned to main | PASS | Live #5 ping and health 200 (observed) | ACL scope not verified |
 | Tailscale Serve | HTTPS 443 → gateway 8766 | configured by bootstrap | PASS (reachable) | Live #5 health 200 (observed) | Config not inspected |
 | Mac LaunchAgent | Persistent gateway service | plist with RunAtLoad and KeepAlive, installed by bootstrap | PASS (install); reboot NOT VERIFIED | Bootstrap 49571865232 at `7837817`: every step success (observed) | Reboot test (W-06) |
-| Deployed gateway version | Mac runs current main | Copied by bootstrap only | PASS (inferred) | Before bootstrap the Mac reported 1.3.1 (live 49571587979, observed); bootstrap then installed `7837817` = 1.3.3 (observed); post-bootstrap health not read | Confirm in W-04 |
+| Deployed gateway version | Mac runs current main | Copied by bootstrap only | PASS | Before bootstrap 1.3.1 (live 49571587979); after bootstrap 1.3.3 (live 49574954669) (observed) | None |
 | Ollama models | `engineering-triage:v4`, `engineering-rca:v1` | Digests checked by bootstrap | PARTIAL | Bootstrap #2 and #3 passed the model-digest step (observed); Ollama version not recorded anywhere | Record Ollama version |
-| Live gateway acceptance | Authenticated triage and RCA probe | `ollama-gateway-live-acceptance.yml` | NOT VERIFIED | Earlier runs failed (RC-1); 49571587979 failed at the version check before the bootstrap; local probe on the Mac passed in 49571865232 (observed) | Rerun once (W-04) |
+| Live gateway acceptance | Authenticated triage and RCA probe | `ollama-gateway-live-acceptance.yml` | PASS | 49574954669: every step success, triage ok, RCA ok (observed) | Reboot rerun (W-06) |
 | Squid research egress | Controlled egress on `100.115.174.34:3128` | `verify_tailscale_egress.sh` | NOT VERIFIED | Not exercised in this audit | PR #118 adjusts its port checks |
 | Cloud supervisor | Durable, leased task loop | `cloud-autonomy-supervisor.yml`, `cloud_supervisor.py` | NOT IMPLEMENTED in practice | 0 runs since merge at 05:04; `autonomous-state` branch has no `queue.json` (observed) | Manual dispatch, then watch schedule |
 | Failure responder and repair agent | Diagnose then propose repair | workflows gated by `ENABLE_CLAUDE_REPAIR`, `AUTONOMOUS_REPAIR_LIVE_ACCEPTED`, `CODE_GATE` | BLOCKED (by design) | `CODE_GATE: "false"` hard-coded (observed); variable values not readable | Keep disabled |
@@ -242,8 +241,8 @@ LaunchAgent install (bootstrap #2, #3).
 |---|---|---|---|---|---|---|
 | W-01 | Review and merge `fix/gateway-contract-recovery` into PR #119, then PR #119 into main | P1 | none | Owner | Contract, Research Workspace and Browser CI green on the merge commit | Done (main `7837817`, all CI green) |
 | W-02 | Triage validator parity with schema | P1 | W-01 | gateway | Tests in E pass | Done (on main) |
-| W-03 | Run Project Mac Runner Bootstrap with PR #116 logic | P0 | W-01 | Mac / launchd | Bootstrap job green; Mac `/health` reports 1.3.3 | Bootstrap green (49571865232); version confirmed by W-04 |
-| W-04 | Live acceptance against redeployed gateway | P0 | W-03 | acceptance workflow | Version check, 401, triage ok, RCA ok, digests present | Needs one manual run (owner) |
+| W-03 | Run Project Mac Runner Bootstrap with PR #116 logic | P0 | W-01 | Mac / launchd | Bootstrap job green; Mac `/health` reports 1.3.3 | Done (49571865232; 1.3.3 confirmed by 49574954669) |
+| W-04 | Live acceptance against redeployed gateway | P0 | W-03 | acceptance workflow | Version check, 401, triage ok, RCA ok, digests present | Done (49574954669) |
 | W-05 | Fit evidence to the context budget | P1 | none | gateway | Max-size evidence probe returns valid triage; `prompt_eval_count` below `num_ctx`; either raise `num_ctx` after measuring Mac memory or cap evidence tokens | Open |
 | W-06 | Reboot persistence test | P0 | W-04 | Mac | After reboot, without manual steps, acceptance passes | Not started |
 | W-07 | First supervisor run | P1 | none | cloud supervisor | Manual dispatch creates `queue.json`; a scheduled run follows within an hour; a lease and a retry are recorded | Not started |
@@ -297,8 +296,8 @@ CI runs inspected: Live acceptance #1 49449317070, #2 49450225702, #4 4945128500
 | 6 | Research Workspace CI passes | PASS (#788 on `11859f0`) |
 | 7 | Browser E2E passes | PASS (#278 on `11859f0`) |
 | 8 | Client validates the complete response | PASS (branch) |
-| 9 | Live acceptance passes on updated gateway | NOT VERIFIED — merged and bootstrapped; one manual live acceptance run still needed |
-| 10 | Model identity and digest checks pass | NOT VERIFIED live; enforced in client code |
+| 9 | Live acceptance passes on updated gateway | PASS — run 49574954669 |
+| 10 | Model identity and digest checks pass | PASS — client re-validated both models in 49574954669 |
 | 11 | Auth and unauthenticated rejection | PASS in live #5 (older deployment) |
 | 12 | Restart and persistence | PARTIAL — LaunchAgent installed and started by bootstrap; reboot NOT VERIFIED |
 | 13 | Repair remains disabled | PASS — no gate, variable or secret touched; variable values not readable here |
