@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - "autonomous_control/**"
+      - "AGENTS.md"
       - "!autonomous_control/EXECUTION_STATE.json"
       - "!autonomous_control/TASK_QUEUE.json"
       - "tests/autonomous_control/**"
