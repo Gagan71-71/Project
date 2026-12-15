@@ -196,6 +196,9 @@ def run_benchmark(corpus, queries, qrels_train, qrels_test, candidate_k=100):
         reranked[qid] = [d for _, d in sorted(zip(pred, ids), reverse=True)]
     bm25_metrics = metrics(qrels_test, baseline)
     ranker_metrics = metrics(qrels_test, reranked)
+    # Report both conventional @10 metrics and the requested top-five-paper view.
+    bm25_metrics_at_5 = metrics(qrels_test, baseline, k=5)
+    ranker_metrics_at_5 = metrics(qrels_test, reranked, k=5)
     ceiling = metrics(qrels_test, baseline, k=candidate_k)
     return {
         "status": "COMPLETED",
@@ -207,6 +210,14 @@ def run_benchmark(corpus, queries, qrels_train, qrels_test, candidate_k=100):
         "bm25_candidate_recall_at_k": ceiling[f"recall@{candidate_k}"],
         "baseline_bm25": bm25_metrics,
         "lightgbm_reranker_over_bm25_candidates": ranker_metrics,
+        "top_5_papers": {
+            "baseline_bm25": bm25_metrics_at_5,
+            "lightgbm_reranker_over_bm25_candidates": ranker_metrics_at_5,
+            "delta_ndcg_at_5": round(ranker_metrics_at_5["ndcg@5"] - bm25_metrics_at_5["ndcg@5"], 6),
+            "delta_recall_at_5": round(ranker_metrics_at_5["recall@5"] - bm25_metrics_at_5["recall@5"], 6),
+            "delta_mrr_at_5": round(ranker_metrics_at_5["mrr@5"] - bm25_metrics_at_5["mrr@5"], 6),
+            "decision": "RERANKER_IMPROVED" if ranker_metrics_at_5["ndcg@5"] > bm25_metrics_at_5["ndcg@5"] else "NO_PROVEN_IMPROVEMENT",
+        },
         "delta_ndcg_at_10": round(ranker_metrics["ndcg@10"] - bm25_metrics["ndcg@10"], 6),
         "delta_recall_at_10": round(ranker_metrics["recall@10"] - bm25_metrics["recall@10"], 6),
         "delta_mrr_at_10": round(ranker_metrics["mrr@10"] - bm25_metrics["mrr@10"], 6),
