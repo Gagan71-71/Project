@@ -1,0 +1,104 @@
+# Mac Ollama Gateway Activation
+
+This runbook activates the existing Mac inference host as a private, authenticated Ollama gateway. It does not enable autonomous repair.
+
+## Verified starting point
+
+- The GitHub Actions runner named `Causal-Research-Mac-Runner` is registered and has executed Browser E2E on `MacBookAir`.
+- The runner is macOS ARM64.
+- The installed model names previously reported by the operator are `engineering-triage:v4` and `engineering-rca:v1`; the live workflow checks their current digests before acceptance.
+- The gateway must bind only to `127.0.0.1:8766`. Tailscale Serve provides the private HTTPS edge.
+- Browser E2E is moved to ephemeral GitHub-hosted Ubuntu runners so untrusted pull-request code no longer runs on the persistent Mac runner.
+
+## Activation sequence
+
+### 1. Create the gateway bearer secret on the Mac
+
+After this change is merged to `main`, download:
+
+`scripts/ops/prepare_ollama_gateway_secret.command`
+
+Open it on the Mac. It creates a 48-byte-entropy URL-safe token at:
+
+`~/Library/Application Support/ProjectAutonomy/ollama-gateway-token.txt`
+
+The file and containing directory are owner-only. The script copies the token to the clipboard and opens the repository's Actions secrets page. It never prints the token.
+
+Create or replace this repository Actions secret:
+
+| Name | Kind | Value |
+|---|---|---|
+| `OLLAMA_GATEWAY_TOKEN` | Secret | Paste the token copied by the setup script |
+
+Do not put the token in chat, commits, workflow outputs, issue comments or artifacts.
+
+### 2. Run the Mac bootstrap and acceptance workflow
+
+Open **Actions → Project Mac Runner Bootstrap and Acceptance → Run workflow**. Select `main`.
+
+The workflow is manual-only and uses the already registered runner's built-in labels. It will:
+
+- Verify macOS ARM64 and the Ollama listener is loopback-only.
+- Verify both required model names and record their exact digests.
+- Install the gateway code into a stable Application Support directory, not the temporary Actions checkout.
+- Install or refresh a user LaunchAgent with a mode-0600 plist and logs.
+- Verify local health and unauthenticated HTTP 401.
+- Send a synthetic authenticated probe through both models and require valid triage/RCA output, exact event identity, model digests and `repair_authorized=false`.
+- Configure Tailscale Serve and verify tailnet health and unauthenticated HTTP 401.
+- Compile and run the control-plane tests.
+
+A failed or missing test is not acceptance. Review the uploaded `project-mac-runner-acceptance-<run-id>` artifact.
+
+### 3. Configure the gateway endpoint variable
+
+Read the exact HTTPS endpoint from the bootstrap artifact's `gateway-endpoint.txt`. Add this repository Actions variable:
+
+| Name | Kind | Value |
+|---|---|---|
+| `OLLAMA_GATEWAY_URL` | Variable | Exact URL from the artifact, ending in `/v1/triage` |
+
+Do not guess the MagicDNS hostname.
+
+### 4. Verify GitHub-to-Mac OIDC access
+
+The cloud acceptance workflow consumes the same Tailscale OIDC settings used by the existing repair diagnosis workflow. Verify these repository Actions secrets are present and match the Tailscale OIDC provider:
+
+| Name | Kind |
+|---|---|
+| `TAILSCALE_OIDC_CLIENT_ID` | Secret |
+| `TAILSCALE_OIDC_AUDIENCE` | Secret |
+
+The expected GitHub subject is bound to this repository's `main` ref. The workflow uses the existing `tag:ci` Tailscale identity and does not request general access to the Mac.
+
+Then run **Actions → Ollama Gateway Live Acceptance → Run workflow** on `main`.
+
+A pass proves all of the following in one run:
+
+- GitHub OIDC successfully joins the intended tailnet identity.
+- The endpoint is reachable only through the configured private route.
+- An unauthenticated request receives HTTP 401.
+- An authenticated request reaches both allowlisted Ollama models.
+- The response contains exact event/SHA identity, valid model names and digests, and `repair_authorized=false`.
+
+Review the `ollama-gateway-live-acceptance-<run-id>` artifact.
+
+## Repair activation remains a separate gate
+
+Do not set `ENABLE_CLAUDE_REPAIR=true` yet.
+
+After live gateway acceptance, the remaining repair gates are:
+
+1. Verify the existing Claude subscription OAuth credential is valid without using a paid API key.
+2. Verify the independent Claude reviewer path, including exact patch SHA and exact changed-file coverage.
+3. Verify the repair runner trust boundary, sandbox/network restrictions, allowlisted paths and no-secret exposure.
+4. Run a complete synthetic failure → triage → RCA → candidate → independent review → test → rollback simulation.
+5. Verify event idempotency, concurrency limits, retry/runtime budgets, audit ledger and rollback evidence.
+6. Review the resulting acceptance artifacts and explicitly authorize the repair milestone.
+
+The Ollama gateway is advisory only. It cannot authorize repairs. No auto-merge, protected-branch merge or deployment is enabled by this runbook.
+
+## Repository settings
+
+- [Actions secrets and variables](https://github.com/Gagan71-71/Project/settings/secrets/actions)
+- [Actions workflows](https://github.com/Gagan71-71/Project/actions)
+- [Tailscale OIDC documentation](https://tailscale.com/kb/1276/tailscale-github-action)
