@@ -15,7 +15,7 @@ def fake_launchctl(tmp_path: Path, *, gui=True, user=True, stuck=False, delay_po
     state.write_text("loaded\n")
     program = tmp_path / "launchctl"
     program.write_text(f'''#!/usr/bin/env python3
-import pathlib, sys
+import os, pathlib, sys
 state=pathlib.Path({str(state)!r}); calls=pathlib.Path({str(calls)!r}); pending=pathlib.Path({str(pending)!r})
 a=sys.argv[1:]; calls.write_text(calls.read_text() + " ".join(a) + "\\n" if calls.exists() else " ".join(a)+"\\n")
 if a[:1] == ["print"]:
@@ -24,7 +24,7 @@ if a[:1] == ["print"]:
         count=int(pending.read_text())
         if count > 0: pending.write_text(str(count-1))
         else: state.write_text("unloaded\\n"); pending.unlink()
-    if target == "gui/{os.getuid()}" and {gui!r}: print("gui domain"); raise SystemExit(0)
+    if target == "gui/{os.getuid()}" and {gui!r}: print("gui domain OLLAMA_GATEWAY_TOKEN=" + os.environ.get("OLLAMA_GATEWAY_TOKEN", "")); raise SystemExit(0)
     if target == "user/{os.getuid()}" and {user!r}: print("user domain"); raise SystemExit(0)
     if target.endswith("com.project.autonomy.ollama-gateway") and state.read_text().strip() == "loaded": print("service loaded"); raise SystemExit(0)
     raise SystemExit(113)
@@ -95,4 +95,5 @@ def test_bootstrap_failure_captures_diagnostics_and_redacts_secret(tmp_path):
     assert result.returncode == 5
     assert "simulated bootstrap error" in (report / "launchd-bootstrap-error.txt").read_text()
     assert (report / "launchd-domain-state.txt").exists()
+    assert "[REDACTED]" in (report / "launchd-domain-state.txt").read_text()
     assert "s" * 48 not in "".join(p.read_text(errors="replace") for p in report.glob("*.txt"))
