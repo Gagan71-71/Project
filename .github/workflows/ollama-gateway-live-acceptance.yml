@@ -1,6 +1,10 @@
 name: Ollama Gateway Live Acceptance
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ollama-gateway-live-acceptance.yml
   workflow_dispatch:
 
 permissions:
