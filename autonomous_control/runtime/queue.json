@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 4,
+  "revision": 5,
   "schema_version": 1,
   "tasks": [
     {
@@ -28,16 +28,19 @@
       "updated_at": 1797352390
     },
     {
-      "attempts": 0,
+      "attempts": 1,
       "blocked_reason": null,
       "id": "CLOUD-003",
       "kind": "readiness_audit",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797354205,
+        "run_id": "49590694417"
+      },
       "max_attempts": 2,
-      "status": "queued",
+      "status": "running",
       "title": "Audit cloud control-plane safety invariants",
-      "updated_at": null
+      "updated_at": 1797352405
     },
     {
       "attempts": 0,
