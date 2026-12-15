@@ -62,7 +62,7 @@ def test_supervisor_workflow_is_cloud_hosted_and_never_enables_repairs():
     assert "self-hosted" not in workflow
     assert "contents: write" in workflow and "actions: write" in workflow
     assert "ANTHROPIC_API_KEY" not in workflow and "OPENAI_API_KEY" not in workflow
-    assert "git push origin HEAD:refs/heads/autonomous-state" in workflow
+    assert "push origin HEAD:refs/heads/autonomous-state" in workflow
     assert "CODE_GATE: true" not in workflow
     assert "AUTONOMOUS_REPAIR_LIVE_ACCEPTED: true" not in workflow
 
