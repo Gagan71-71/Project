@@ -22,13 +22,13 @@ Open it on the Mac. It creates a 48-byte-entropy URL-safe token at:
 
 `~/Library/Application Support/ProjectAutonomy/ollama-gateway-token.txt`
 
-The file and containing directory are owner-only. The script copies the token to the clipboard and opens the repository's Actions secrets page. It never prints the token.
+The file and containing directory are owner-only. If the GitHub CLI is installed and already authenticated with permission to manage repository Actions secrets, the script creates or replaces the secret directly without displaying it. Otherwise it copies the token to the clipboard and opens the repository's Actions secrets page.
 
-Create or replace this repository Actions secret:
+Verify that this repository Actions secret exists:
 
 | Name | Kind | Value |
 |---|---|---|
-| `OLLAMA_GATEWAY_TOKEN` | Secret | Paste the token copied by the setup script |
+| `OLLAMA_GATEWAY_TOKEN` | Secret | Created by the GitHub CLI path, or paste the clipboard value in the browser fallback |
 
 Do not put the token in chat, commits, workflow outputs, issue comments or artifacts.
 
