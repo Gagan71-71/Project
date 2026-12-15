@@ -61,3 +61,34 @@ def test_ranking_metrics_missed_positive_is_zero():
 def test_ranking_metrics_empty_qrels_are_finite():
     result = ranking_metrics({}, {})
     assert result == {"queries": 0, "ndcg@10": 0.0, "recall@10": 0.0, "mrr@10": 0.0}
+
+
+def test_load_pairs_falls_back_to_secondary_dataset(monkeypatch):
+    import run_codesearchnet_benchmark as benchmark
+
+    calls = []
+
+    class FakeDataset(list):
+        def shuffle(self, seed):
+            return self
+
+        def select(self, indices):
+            return FakeDataset(self[i] for i in indices)
+
+    rows = [
+        {"sha": str(i), "docstring": f"Find record {i}",
+         "func_code_string": f"def find_record_{i}(): return {i}"}
+        for i in range(100)
+    ]
+
+    def fake_load_dataset(dataset_id, language, split):
+        calls.append(dataset_id)
+        if dataset_id == benchmark.DATASET_IDS[0]:
+            raise RuntimeError("mirror unavailable")
+        return FakeDataset(rows)
+
+    monkeypatch.setattr(benchmark, "load_dataset", fake_load_dataset)
+    pairs = benchmark.load_pairs("train", 100, 42)
+    assert len(pairs) == 100
+    assert calls == list(benchmark.DATASET_IDS)
+    assert benchmark.ACTIVE_DATASET_ID == benchmark.DATASET_IDS[1]
