@@ -137,33 +137,17 @@ jobs:
           PY
           UID_NOW="$(id -u)"
           LABEL="com.project.autonomy.ollama-gateway"
-          # Capture launchd domain availability before changing the running service.
           {
             echo "uid=$UID_NOW"
             if launchctl print "user/$UID_NOW" >/dev/null 2>&1; then echo "user_domain=available"; else echo "user_domain=unavailable"; fi
             if launchctl print "gui/$UID_NOW" >/dev/null 2>&1; then echo "gui_domain=available"; else echo "gui_domain=unavailable"; fi
             plutil -lint "$PLIST"
           } > "$REPORT/launchd-preflight.txt" 2>&1
-          # This gateway is a headless background service; prefer the per-user
-          # launchd domain so it does not depend on an interactive GUI session.
-          if launchctl print "user/$UID_NOW" >/dev/null 2>&1; then
-            SERVICE_DOMAIN="user/$UID_NOW"
-          elif launchctl print "gui/$UID_NOW" >/dev/null 2>&1; then
-            SERVICE_DOMAIN="gui/$UID_NOW"
-          else
-            echo "::error::Neither user nor GUI launchd domain is available for this runner account."
-            exit 1
-          fi
-          echo "service_domain=$SERVICE_DOMAIN" > "$REPORT/launchd-domain.txt"
-          launchctl bootout "$SERVICE_DOMAIN/$LABEL" >/dev/null 2>&1 || true
-          if ! launchctl bootstrap "$SERVICE_DOMAIN" "$PLIST" 2> "$REPORT/launchd-bootstrap-error.txt"; then
-            # Keep the failure evidence, including domain availability and plist validation,
-            # without ever copying the token-bearing plist into the artifact.
-            launchctl print-disabled "$SERVICE_DOMAIN" > "$REPORT/launchd-disabled-services.txt" 2>&1 || true
-            tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
-            echo "::error::launchd rejected the gateway service in $SERVICE_DOMAIN."
-            exit 1
-          fi
+          # Prefer the known-working GUI LaunchAgent domain. The helper waits for
+          # launchd to remove the old registration before bootstrapping the new one.
+          python3 scripts/ops/bootstrap_gateway_launchagent.py "$PLIST" "$REPORT"
+          SERVICE_DOMAIN="$(sed -n 's/^service_domain=//p' "$REPORT/launchd-domain.txt")"
+          [[ -n "$SERVICE_DOMAIN" ]] || { echo "::error::LaunchAgent helper did not report its service domain."; exit 1; }
           launchctl kickstart -k "$SERVICE_DOMAIN/$LABEL"
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"; then break; fi
