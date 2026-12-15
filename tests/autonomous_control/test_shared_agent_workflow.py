@@ -54,5 +54,5 @@ def test_claude_repair_uses_pinned_trusted_copy_of_shared_instructions():
 
 def test_repair_agent_still_obeys_role_specific_no_execution_rule():
     instructions = (ROOT / ".github/claude/repair-instructions.md").read_text(encoding="utf-8")
-    assert "Do not run tests, build scripts or project code" in instructions
+    assert "Do not run tests, build scripts, package hooks or project code" in instructions
     assert "Do not commit, push, open pull requests, call the network or read secrets." in instructions
