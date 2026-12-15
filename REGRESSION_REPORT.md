@@ -44,6 +44,7 @@ No new facet connector or ranking change was introduced in this increment, so th
 - Added `ranker.score_research_items`, which routes normalized items through the existing `score_papers` implementation. This preserves one ranking implementation; it does **not** claim cross-facet score calibration.
 - Added `model_assisted_pri_items` and `model_assisted_iasr_items`, which route normalized records through the existing evidence-ID-constrained PRI/IASR validation.
 - Extended `ResearchMapService` with `create_from_research_item` and `attach_research_item`. Typed records retain facet, identifiers, provenance and relationship metadata in the existing persisted graph.
+- Added a Research Map UI import path for JSON records across all five facets, supporting creation of a new map or attachment to an existing map. This is an explicit typed-record import bridge; automatic import from live facet result feeds awaits retrieval integration.
 - Added deterministic tests for five facet adapters, unknown metadata abstention, malformed records, ranker field preservation, PRI/IASR adapter payloads and saved-map persistence/relationships.
 
 ### Regression and validation status
