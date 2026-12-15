@@ -63,7 +63,7 @@ def _read_jsonl(path: Path):
 def _read_qrels(path: Path):
     qrels = {}
     with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\\t")
+        reader = csv.DictReader(handle, delimiter="\t")
         required = {"query-id", "corpus-id", "score"}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError(f"Unexpected qrels header in {path}: {reader.fieldnames}")
@@ -71,6 +71,15 @@ def _read_qrels(path: Path):
             qid, docid = row["query-id"], row["corpus-id"]
             qrels.setdefault(qid, {})[docid] = int(row["score"])
     return qrels
+
+
+def validate_qrels_splits(qrels_train, qrels_test, queries):
+    overlap = set(qrels_train).intersection(qrels_test)
+    if overlap:
+        raise ValueError(f"Train/test qrels query leakage: {len(overlap)} overlapping query IDs")
+    missing = (set(qrels_train) | set(qrels_test)) - set(queries)
+    if missing:
+        raise KeyError(f"Qrels contain {len(missing)} query IDs absent from queries.jsonl")
 
 
 def load_scifact(data_dir: Path):
@@ -91,6 +100,7 @@ def load_scifact(data_dir: Path):
     queries = {qid: item.get("text", "") for qid, item in queries_raw.items()}
     qrels_train = _read_qrels(dataset_dir / "qrels" / "train.tsv")
     qrels_test = _read_qrels(dataset_dir / "qrels" / "test.tsv")
+    validate_qrels_splits(qrels_train, qrels_test, queries)
     return corpus, queries, qrels_train, qrels_test
 
 
@@ -118,8 +128,6 @@ def main():
     def retrieve(qrels, training):
         feature_rows, labels, groups, ranked = [], [], [], {}
         for qid in sorted(qrels):
-            if qid not in queries:
-                raise KeyError(f"Query {qid} from qrels is missing in queries.jsonl")
             tokens = tokenize(queries[qid])
             scores = bm25.get_scores(tokens)
             candidate_idx = np.argsort(scores)[::-1][:args.candidate_k]
