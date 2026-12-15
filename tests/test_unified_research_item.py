@@ -46,3 +46,43 @@ def test_cross_facet_ranking_adapter_preserves_facet_and_identifiers():
     assert len(scored) == 2
     assert {x["facet"] for x in scored} == {"datasets"}
     assert rows[1]["patent_number"] == "US-1"
+
+
+class FakeClient:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def complete_json(self, system, payload):
+        self.calls.append((system, payload))
+        return self.response
+
+
+def test_pri_adapter_passes_facet_and_native_identifier_to_existing_guardrails():
+    from sycophancy_search.model_orchestration import model_assisted_pri_items
+    item = UnifiedResearchItem.from_native(
+        {"title": "Patent on AI model feedback", "patent_number": "US1234567",
+         "abstract": "The invention describes feedback from an AI language model."},
+        facet="patents_ip", provider="fixture")
+    client = FakeClient({"directions": []})
+    result = model_assisted_pri_items(client, "AI model feedback", [item])
+    sent = client.calls[0][1]["papers"][0]
+    assert sent["paper_id"] == item.record_id
+    assert sent["title"] == item.title
+    assert result["record_scope"] == "multi_facet"
+    assert result["record_count"] == 1
+
+
+def test_iasr_adapter_passes_primary_source_through_existing_evidence_checks():
+    from sycophancy_search.model_orchestration import model_assisted_iasr_items
+    item = UnifiedResearchItem.from_native(
+        {"title": "FOIA report on AI procurement", "foia_id": "FOIA-2020-1",
+         "abstract": "The agency evaluated automated decision systems."},
+        facet="primary_sources", provider="fixture")
+    client = FakeClient({"evaluations": []})
+    result = model_assisted_iasr_items(client, "AI procurement", ["oversight"], [item])
+    sent = client.calls[0][1]["papers"][0]
+    assert sent["paper_id"] == item.record_id
+    assert sent["title"] == item.title
+    assert result["record_scope"] == "multi_facet"
+    assert result["record_count"] == 1
