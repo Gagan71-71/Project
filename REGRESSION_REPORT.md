@@ -33,3 +33,28 @@ Do not mark the multi-facet expansion accepted. Do not infer benchmark passage f
 ## Rejection ledger
 
 No new facet connector or ranking change was introduced in this increment, so there is no feature-level rejection to record. Future changes that regress objective citation/identifier validation, licence disclosure, SSRF controls, evidence attribution, or judged relevance must be rejected and recorded here with commit, failing cases, metrics and revert SHA.
+
+
+## Step 7 — cross-facet reconciliation increment (2026-12-15)
+
+### Main-only implementation
+
+- Added `sycophancy_search.unified_research_item.UnifiedResearchItem`, a typed canonical envelope with facet-specific identifiers, source provenance, evidence chunks, access/licence state, classifications and graph relationships.
+- Added native-record adaptation and loss-minimizing views for the existing ranker and evidence-reasoning interfaces.
+- Added `ranker.score_research_items`, which routes normalized items through the existing `score_papers` implementation. This preserves one ranking implementation; it does **not** claim cross-facet score calibration.
+- Added `model_assisted_pri_items` and `model_assisted_iasr_items`, which route normalized records through the existing evidence-ID-constrained PRI/IASR validation.
+- Extended `ResearchMapService` with `create_from_research_item` and `attach_research_item`. Typed records retain facet, identifiers, provenance and relationship metadata in the existing persisted graph.
+- Added deterministic tests for five facet adapters, unknown metadata abstention, malformed records, ranker field preservation, PRI/IASR adapter payloads and saved-map persistence/relationships.
+
+### Regression and validation status
+
+- The frozen `party` branch remains unchanged; GitHub comparison reports `main` ahead by 13 commits and `party` behind by 0.
+- No application deployment or merge to another branch was performed.
+- GitHub Actions did not return a push workflow run for the latest adapter test commit.
+- A local clone/test attempt was blocked because this execution environment could not resolve `github.com`. Therefore the newly added tests have **not been executed** here.
+- No live APIs or model endpoints were called. No cross-facet precision/recall, calibration or latency claim is made.
+- The new cross-facet scorer intentionally reuses existing paper-centric relevance features. Facet-specific relevance calibration and a common judged benchmark remain prerequisites before using its scores to compare heterogeneous records in production.
+
+### Known boundary / next required integration
+
+The service layer now supports generic typed map nodes, but the Streamlit Research Map UI still primarily seeds maps from saved scholarly papers. A visible UI path for creating and attaching non-paper items must be added when multi-facet result records are available. The search engine/provider registry also remains paper-centric until the facet adapters are wired into retrieval. This increment is the shared-interface bridge, not end-to-end facet launch.
