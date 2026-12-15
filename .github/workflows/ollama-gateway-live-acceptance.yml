@@ -70,11 +70,31 @@ jobs:
           timeout: 2m
           retry: "2"
 
+      - name: Diagnose gateway reachability over the tailnet
+        shell: bash
+        run: |
+          set -euo pipefail
+          GATEWAY_HOST="$(python3 -c 'import os,urllib.parse; print(urllib.parse.urlsplit(os.environ["OLLAMA_GATEWAY_URL"]).hostname or "")')"
+          [[ -n "$GATEWAY_HOST" ]] || { echo "::error::Gateway URL has no hostname."; exit 1; }
+          echo "Checking private gateway host: $GATEWAY_HOST"
+          if command -v getent >/dev/null 2>&1; then
+            getent ahosts "$GATEWAY_HOST" | awk '{print $1}' | sort -u || true
+          fi
+          tailscale ping --timeout=5s "$GATEWAY_HOST" || true
+          HEALTH_URL="${OLLAMA_GATEWAY_URL%/v1/triage}/health"
+          HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/gateway-health.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 "$HEALTH_URL" || true)"
+          if [[ "$HEALTH_CODE" != "200" ]]; then
+            echo "::error::Private gateway health endpoint was not reachable (HTTP ${HEALTH_CODE:-no-response}). Check that the Mac remains online in Tailscale and that the tag:ci identity is permitted to reach the Mac's HTTPS Serve endpoint."
+            if [[ -f "$RUNNER_TEMP/gateway-health.json" ]]; then cat "$RUNNER_TEMP/gateway-health.json"; fi
+            exit 1
+          fi
+          echo "Private gateway health endpoint returned HTTP 200."
+
       - name: Verify unauthorized requests are rejected over the tailnet
         shell: bash
         run: |
           set -euo pipefail
-          CODE="$(curl --silent --output "$RUNNER_TEMP/unauthorized.json" --write-out '%{http_code}' --max-time 15 -X POST "$OLLAMA_GATEWAY_URL" -H 'Content-Type: application/json' --data '{}')"
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/unauthorized.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 -X POST "$OLLAMA_GATEWAY_URL" -H 'Content-Type: application/json' --data '{}')"
           [[ "$CODE" == "401" ]] || { echo "::error::Expected HTTP 401 without bearer token; got $CODE"; exit 1; }
 
       - name: Send a synthetic, evidence-bounded triage and RCA probe
