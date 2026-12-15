@@ -1,7 +1,8 @@
 from __future__ import annotations
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
 from autonomous_control.cloud_supervisor import claim_next,finish_task,has_queued,initial_state,load,save
 
 def seed():
