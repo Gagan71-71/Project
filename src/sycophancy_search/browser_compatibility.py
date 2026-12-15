@@ -278,6 +278,8 @@ def run(args) -> dict:
 
 
 def main():
+    from .runtime_config import load_local_env
+    load_local_env()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("input", help="TXT (one URL per line) or CSV")
     ap.add_argument("--column", default="url", help="URL column for CSV")

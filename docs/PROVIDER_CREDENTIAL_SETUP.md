@@ -42,13 +42,40 @@ GitHub does not reveal stored secret values after saving. A successful preflight
 
 Copy `.env.example` to an untracked `.env` in the repository root and fill only the values you have. Confirm `.env` is ignored by Git before adding secrets. Keep the approved `SYCO_PUBLIC_EGRESS_PROXY` value in this local file only.
 
+### How `.env` reaches each process
+
+`.env` is read by `app.py` (Streamlit), `scripts/run_project_monitor.py` (the daily launchd monitor), the `sycophancy-search` and `sycophancy-link-audit` command-line entry points (`python -m sycophancy_search.cli ...`) and `scripts/ops/live_provider_smoke.py`. Values already exported in the shell win over `.env`. Before 2026-12-15 the command-line entry points did **not** read `.env`, so a correctly written proxy never reached them and every provider request failed with `SecureEgressError`.
+
+Code that imports the package directly (for example `PYTHONPATH="$PWD/src" python -c "..."` or a notebook) does **not** read `.env`. Either call `sycophancy_search.runtime_config.load_local_env()` first, or export the file into the shell:
+
+```bash
+set -a; source .env; set +a
+```
+
+Write the proxy line with the exact name, no spaces around `=`, no credentials, no path, query or fragment:
+
+```
+SYCO_PUBLIC_EGRESS_PROXY=http://<approved proxy host>:<port>
+```
+
+An exported empty value (`export SYCO_PUBLIC_EGRESS_PROXY=`) takes precedence over `.env` and blocks requests; `unset SYCO_PUBLIC_EGRESS_PROXY` removes it.
+
+### Check the proxy setting without revealing it
+
+```bash
+cd ~/Project
+PYTHONPATH="$PWD/src" python -m sycophancy_search.cli egress-check
+```
+
+It prints JSON with only names, presence, emptiness and validity (never the value), whether `.env` exists and defines the variable, any similarly named variables that are being ignored (for example `YCO_PUBLIC_EGRESS_PROXY`), and hints. Exit code 0 means the process sees a valid proxy; 2 means requests will fail closed.
+
 The ordinary application can run OpenAlex, Crossref, Semantic Scholar, arXiv and Europe PMC without every optional credential. Missing optional credentials must be shown as reduced access/quota, not misreported as provider failure. The full real-corpus benchmark deliberately requires authenticated Semantic Scholar access.
 
 ## 4. Safe verification
 
 - Run **Provider key check** for OpenAlex/Crossref.
 - Run the authenticated Semantic Scholar preflight through the dedicated benchmark workflow when the account is not being used by another study.
-- Run a small live application-path smoke query with the approved proxy configured. Confirm per-provider diagnostics show success/cache-hit/zero-results separately from errors.
+- Run a small live application-path smoke query with the approved proxy configured: `python scripts/ops/live_provider_smoke.py --output live-provider-smoke.json`. It checks Crossref and Europe PMC for `hypertension AND stroke` through the real provider transport with an empty cache, and reports reachability, HTTP status, record count, DOI/PMID and abstract coverage and provenance fields. It makes no request when the proxy is missing or malformed. PubMed has no adapter yet and is reported as `NOT_IMPLEMENTED`. Confirm per-provider diagnostics show success/cache-hit/zero-results separately from errors.
 - Confirm diagnostics, URLs, exception messages, artifacts and workflow logs contain no key, e-mail, proxy credential or authorization header.
 - Keep benchmark requests serialized: Semantic Scholar requests are paced at one request per second in-process, and the large-corpus workflow serializes runs to protect the account-wide quota.
 
