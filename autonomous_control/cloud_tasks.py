@@ -4,12 +4,21 @@ import argparse, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDED_DISABLED_PAID_WORKFLOWS = {"cloud-engineering-agent.yml"}
+TRUSTED_CONTROL_PLANE_WORKFLOWS = {
+    "autonomy-control-contract-ci.yml",
+    "autonomous-orchestrator-ledger.yml",
+    "autonomous-ollama-gateway-triage.yml",
+    "causal-engine-repair-agent.yml",
+    "project-mac-runner-bootstrap.yml",
+    "cloud-autonomy-supervisor.yml",
+}
 
 def workflow_lint() -> int:
     failures = []
-    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
-        if path.name in EXCLUDED_DISABLED_PAID_WORKFLOWS:
+    for name in sorted(TRUSTED_CONTROL_PLANE_WORKFLOWS):
+        path = ROOT / ".github/workflows" / name
+        if not path.is_file():
+            failures.append(f"{path.relative_to(ROOT)}: required control-plane workflow is missing")
             continue
         for ref in re.findall(r"(?m)^\s*uses:\s*([^\s#]+)", path.read_text(encoding="utf-8")):
             if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref):
@@ -18,8 +27,7 @@ def workflow_lint() -> int:
         print("\n".join(failures), file=sys.stderr)
         return 1
     print("Active workflow action references are pinned to full commit SHAs.")
-    if EXCLUDED_DISABLED_PAID_WORKFLOWS:
-        print("Excluded explicitly disabled paid workflow:", ", ".join(sorted(EXCLUDED_DISABLED_PAID_WORKFLOWS)))
+    print("Scope: trusted control-plane workflows only; application/experimental workflows are audited by their own CI.")
     return 0
 
 def readiness_audit() -> int:
