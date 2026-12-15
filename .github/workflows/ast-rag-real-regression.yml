@@ -58,7 +58,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install real-corpus benchmark dependencies
-        run: python -m pip install --upgrade pip numpy lightgbm rank-bm25
+        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm rank-bm25
       - name: Run BEIR SciFact benchmark with provider fallback
         working-directory: experiments/ast_rag_lightgbm_500
         run: python run_scifact_benchmark.py --source auto --output scifact_real_benchmark.json
@@ -79,7 +79,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install CodeSearchNet benchmark dependencies
-        run: python -m pip install --upgrade pip numpy lightgbm rank-bm25 "datasets==3.6.0"
+        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm rank-bm25 "datasets==3.6.0"
       - name: Run CodeSearchNet Python benchmark
         working-directory: experiments/ast_rag_lightgbm_500
         env:
