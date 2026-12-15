@@ -407,8 +407,12 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
             for attempt in range(2):
                 try:
                     active_prompt = retry_prompt if attempt else prompt
-                    schema = rca_json_schema(ids) if role == "rca" else None
-                    raw, metadata = ollama_chat(model, active_prompt, evidence, schema)
+                    if role == "rca":
+                        raw, metadata = ollama_chat(
+                            model, active_prompt, evidence, rca_json_schema(ids)
+                        )
+                    else:
+                        raw, metadata = ollama_chat(model, active_prompt, evidence)
                     validated = validator(raw, evidence_text if role in {"rca", "triage"} else ids)
                     if attempt:
                         metadata["schema_retry_count"] = attempt
