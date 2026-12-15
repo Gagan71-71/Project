@@ -19,9 +19,17 @@ PY
 chmod 600 "$TOKEN_FILE"
 
 secret_status=""
+dispatch_status=""
 if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
   if gh secret set OLLAMA_GATEWAY_TOKEN --repo Gagan71-71/Project < "$TOKEN_FILE"; then
     secret_status="GitHub CLI created or replaced the repository secret OLLAMA_GATEWAY_TOKEN."
+    if gh workflow run project-mac-runner-bootstrap.yml --repo Gagan71-71/Project --ref main; then
+      dispatch_status="The Mac bootstrap and acceptance workflow was dispatched on main."
+      open "https://github.com/Gagan71-71/Project/actions/workflows/project-mac-runner-bootstrap.yml"
+    else
+      dispatch_status="The secret is set, but automatic dispatch was unavailable. Open Actions and run Project Mac Runner Bootstrap and Acceptance on main."
+      open "https://github.com/Gagan71-71/Project/actions/workflows/project-mac-runner-bootstrap.yml"
+    fi
   fi
 fi
 
@@ -33,14 +41,16 @@ if [[ -z "$secret_status" ]]; then
     open -a TextEdit "$TOKEN_FILE"
   fi
   secret_status="$clipboard_status Add or replace the repository Actions secret OLLAMA_GATEWAY_TOKEN in the browser."
+  dispatch_status="After saving the secret, run Project Mac Runner Bootstrap and Acceptance on main."
   open "https://github.com/Gagan71-71/Project/settings/secrets/actions"
 fi
 
-osascript - "$secret_status" "$TOKEN_FILE" <<'APPLESCRIPT'
+osascript - "$secret_status" "$dispatch_status" "$TOKEN_FILE" <<'APPLESCRIPT'
 on run argv
   set secretStatus to item 1 of argv
-  set tokenPath to item 2 of argv
-  set dialogText to "Gateway token prepared on this Mac." & linefeed & linefeed & secretStatus & linefeed & linefeed & "The token file is stored with owner-only permissions at:" & linefeed & tokenPath & linefeed & linefeed & "Do not paste the token into ChatGPT, issues, commits, or logs."
+  set dispatchStatus to item 2 of argv
+  set tokenPath to item 3 of argv
+  set dialogText to "Gateway token prepared on this Mac." & linefeed & linefeed & secretStatus & linefeed & linefeed & dispatchStatus & linefeed & linefeed & "The token file is stored with owner-only permissions at:" & linefeed & tokenPath & linefeed & linefeed & "Do not paste the token into ChatGPT, issues, commits, or logs."
   display dialog dialogText with title "Project Ollama Gateway Setup" buttons {"OK"} default button "OK"
 end run
 APPLESCRIPT
