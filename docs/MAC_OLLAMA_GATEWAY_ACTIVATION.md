@@ -51,7 +51,7 @@ A failed or missing test is not acceptance. Review the uploaded `project-mac-run
 
 ### 3. Configure the gateway endpoint variable
 
-Read the exact HTTPS endpoint from the bootstrap artifact's `gateway-endpoint.txt`. Add this repository Actions variable:
+Read the exact HTTPS endpoint from the bootstrap artifact's `gateway-endpoint.txt`, then open `scripts/ops/set_ollama_gateway_url.command` on the Mac and paste that URL into its dialog. If GitHub CLI is authenticated with permission to manage repository variables, the script sets `OLLAMA_GATEWAY_URL` and dispatches live acceptance automatically. Otherwise it copies the URL and opens the repository variables page for the browser fallback.
 
 | Name | Kind | Value |
 |---|---|---|
