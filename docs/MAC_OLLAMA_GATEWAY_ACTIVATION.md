@@ -75,7 +75,7 @@ Then run **Actions → Ollama Gateway Live Acceptance → Run workflow** on `mai
 A pass proves all of the following in one run:
 
 - GitHub OIDC successfully joins the intended tailnet identity.
-- The endpoint is reachable only through the configured private route.
+- The endpoint is reachable over the configured private tailnet route.
 - An unauthenticated request receives HTTP 401.
 - An authenticated request reaches both allowlisted Ollama models.
 - The response contains exact event/SHA identity, valid model names and digests, and `repair_authorized=false`.
