@@ -60,6 +60,7 @@ env:
 jobs:
   diagnose:
     name: Ollama triage and RCA eligibility gate
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
