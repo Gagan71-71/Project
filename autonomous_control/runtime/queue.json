@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 1,
+  "revision": 2,
   "schema_version": 1,
   "tasks": [
     {
@@ -9,14 +9,11 @@
       "id": "CLOUD-001",
       "kind": "contract_ci",
       "last_error": null,
-      "lease": {
-        "expires_at": 1797354157,
-        "run_id": "49590477165"
-      },
+      "lease": null,
       "max_attempts": 2,
-      "status": "running",
+      "status": "succeeded",
       "title": "Run autonomy contract tests and compile checks",
-      "updated_at": 1797352357
+      "updated_at": 1797352361
     },
     {
       "attempts": 0,
