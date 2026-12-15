@@ -244,7 +244,7 @@ Tests run (observed results):
 | CI Autonomy Control Contract #227 (`11859f0`) | 3.11, 3.12, 3.13 | success, 236 passed each |
 | CI Workflow lint #244 (`11859f0`) | actionlint | success |
 | CI Research Workspace #788 (`11859f0`, dispatched) | full regression 3.11–3.13, focused, native browser | success; 3,400 passed, 28 skipped on each Python version |
-| CI Browser E2E #278 (`11859f0`, dispatched) | Chromium, WebKit | see PR body for final result |
+| CI Browser E2E #278 (`11859f0`, dispatched) | Chromium, WebKit | success on both engines |
 
 CI runs inspected: Live acceptance #1 49449317070, #2 49450225702, #4 49451285000, #5 49472444388; Contract CI #222,
 #223–#226; Research Workspace #785, #786, #787; Browser E2E #275, #276, #277; Mac bootstrap #1 49448951233,
@@ -260,7 +260,7 @@ CI runs inspected: Live acceptance #1 49449317070, #2 49450225702, #4 4945128500
 | 4 | Regression tests pass | PASS (contract and full suites) |
 | 5 | All Python versions pass contract suite | PASS (3.11, 3.12, 3.13) |
 | 6 | Research Workspace CI passes | PASS (#788 on `11859f0`) |
-| 7 | Browser E2E passes | see PR body |
+| 7 | Browser E2E passes | PASS (#278 on `11859f0`) |
 | 8 | Client validates the complete response | PASS (branch) |
 | 9 | Live acceptance passes on updated gateway | BLOCKED — needs merge and Mac redeploy (owner) |
 | 10 | Model identity and digest checks pass | NOT VERIFIED live; enforced in client code |
