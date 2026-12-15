@@ -40,7 +40,7 @@ def valid_triage():
     return {
         "classification": "application_error",
         "severity": "high",
-        "observed_facts": ["pytest observed HTTP 500"],
+        "observed_facts": ["expected 200, got 500"],
         "root_cause_status": "unverified",
         "root_cause_hypotheses": [{"hypothesis": "handler raised an exception", "evidence_ids": ["LOG-0001"]}],
         "supporting_evidence": [{"evidence_id": "LOG-0001", "quote": "expected 200, got 500"}],
@@ -334,3 +334,66 @@ def test_rca_contract_verifies_quotes_are_exact_fragments_of_cited_evidence():
     }]
     with pytest.raises(gateway.GatewayError, match="not an exact fragment"):
         gateway.validate_rca_result(fabricated_quote, evidence)
+
+
+def test_triage_contract_rejects_fact_that_changes_observed_status_code():
+    evidence = {"LOG-0001": "pytest reports AssertionError: expected 200, got 500."}
+    altered = valid_triage()
+    altered["observed_facts"] = ["pytest reports AssertionError: expected 200, got 501"]
+    with pytest.raises(gateway.GatewayError, match="exact fragment"):
+        gateway.validate_triage_result(altered, evidence)
+
+
+def test_rca_schema_limits_evidence_ids_to_this_request():
+    schema = gateway.rca_json_schema({"LOG-0001", "LOG-0002"})
+    for field in ("supporting_evidence", "contradictory_evidence"):
+        allowed = schema["properties"][field]["items"]["properties"]["evidence_id"]["enum"]
+        assert allowed == ["LOG-0001", "LOG-0002"]
+        assert "LOG-9999" not in allowed
+
+
+def test_run_triage_retries_fabricated_observed_fact_and_keeps_repair_disabled(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+    calls = {"triage": 0}
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            calls["triage"] += 1
+            if calls["triage"] == 1:
+                altered = valid_triage()
+                altered["observed_facts"] = ["expected 200, got 501"]
+                return altered, {"elapsed_ms": 10}
+            assert "copy exact contiguous text fragments" in prompt
+            return valid_triage(), {"elapsed_ms": 11}
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    assert calls["triage"] == 2
+    assert result["models"]["triage"]["metadata"]["schema_retry_count"] == 1
+    assert result["repair_authorized"] is False
+
+
+def test_run_triage_passes_request_scoped_evidence_schema_to_rca(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+    captured = {}
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            return valid_triage(), {"elapsed_ms": 10}
+        captured["schema"] = format_schema
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    for field in ("supporting_evidence", "contradictory_evidence"):
+        enum = captured["schema"]["properties"][field]["items"]["properties"]["evidence_id"]["enum"]
+        assert enum == ["LOG-0001"]
