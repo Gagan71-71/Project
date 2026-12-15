@@ -82,6 +82,14 @@ A pass proves all of the following in one run:
 
 Review the `ollama-gateway-live-acceptance-<run-id>` artifact.
 
+### 5. Verify subscription-backed Claude OAuth without enabling repair
+
+After the gateway live acceptance passes, obtain the Claude Code subscription OAuth token through the eligible subscription sign-in flow (not an Anthropic API key). Open `scripts/ops/prepare_claude_oauth_secret.command` on the Mac and paste the token into its hidden input dialog.
+
+If GitHub CLI has the required permissions, the script sets `CLAUDE_CODE_OAUTH_TOKEN` and dispatches the existing **Claude subscription OAuth smoke** workflow on `main`. Otherwise it copies the token and opens Actions secrets for the browser fallback, then you can manually run the smoke workflow.
+
+That workflow permits one Claude turn with no tools and no repository file access. It tests authentication only. A successful smoke test does not enable repair.
+
 ## Repair activation remains a separate gate
 
 Keep both repository variables unset or false for now:
