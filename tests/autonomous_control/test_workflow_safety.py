@@ -406,7 +406,7 @@ def test_failure_responder_requires_live_acceptance_before_dispatching_repair():
 def test_persistent_mac_workflows_are_main_only_and_never_pr_triggered():
     for name in ("mac-runner-smoke.yml", "project-mac-runner-bootstrap.yml"):
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
-        on_block = text.split("\\non:\\n", 1)[1].split("\\npermissions:", 1)[0]
+        on_block = text.split("on:", 1)[1].split("permissions:", 1)[0]
         assert "pull_request:" not in on_block
         assert "if: github.ref == 'refs/heads/main'" in text
         assert "persist-credentials: false" in text
