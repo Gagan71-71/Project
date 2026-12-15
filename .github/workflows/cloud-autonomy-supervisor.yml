@@ -1,17 +1,50 @@
 name: Cloud Autonomy Supervisor
 # GitHub-hosted cloud control plane; cloud-safe tasks run without the Mac.
 # Durable queue/leases live on autonomous-state. No paid API, merge, deploy or repair enablement.
+#
+# Event-triggered: a failed run of any research or work pipeline listed below starts
+# this workflow, which queues one read-only triage task for that run. Loop guards:
+#   * this workflow, the event ledger and the failure responder are not in the list
+#     (autonomous_control.cloud_supervisor.WATCHED_WORKFLOWS, checked by tests and
+#     by the readiness audit), so none of their failures can start it;
+#   * successful runs skip the job; triage tasks have at most 2 attempts and at most
+#     50 can wait at once; the queue re-dispatches itself only while a task waits;
+#   * a catch-up scan of recent runs recovers failure events GitHub collapsed while
+#     a supervisor run was busy. The schedule stays as a backstop.
 on:
+  workflow_run:
+    workflows:
+      - "AST RAG LightGBM 500-query experiment"
+      - "Autonomous Ollama Gateway Triage"
+      - "Autonomy Control Contract CI"
+      - "Browser E2E"
+      - "Causal Engine Autonomous QA"
+      - "Causal Engine Repair Agent"
+      - "Cloud Engineering Agent"
+      - "Large-corpus real retrieval model ablation"
+      - "Mac Runner Smoke Test"
+      - "Ollama Gateway Live Acceptance"
+      - "Project Mac Runner Bootstrap and Acceptance"
+      - "Research Workspace CI"
+      - "Security Platform CI"
+      - "Tailscale infrastructure smoke (no Semantic Scholar key)"
+      - "Workflow lint"
+    types: [completed]
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
 permissions: {}
-concurrency:
-  group: project-cloud-autonomy-supervisor
-  cancel-in-progress: false
 jobs:
   supervise:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run'
+      || contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion))
+    # Job-level, so runs skipped for successful pipeline runs never take the slot of a
+    # waiting failure run. A waiting run replaced by a newer one is recovered by the
+    # newer run's catch-up scan.
+    concurrency:
+      group: project-cloud-autonomy-supervisor
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -51,6 +84,20 @@ jobs:
           fi
           echo "STATE_DIR=$STATE_DIR" >> "$GITHUB_ENV"
           echo "STATE_FILE=$STATE_FILE" >> "$GITHUB_ENV"
+      - name: Queue triage for failed pipeline runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN: ${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$EVENT_RUN" > "$RUNNER_TEMP/event-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=completed&per_page=100" > "$RUNNER_TEMP/recent-runs.json"
+          python -m autonomous_control.cloud_supervisor enqueue-failures --state "$STATE_FILE" --event-run "$RUNNER_TEMP/event-run.json" --recent-runs "$RUNNER_TEMP/recent-runs.json"
+          git -C "$STATE_DIR" add autonomous_control/runtime/queue.json
+          if ! git -C "$STATE_DIR" diff --cached --quiet; then
+            git -C "$STATE_DIR" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "autonomy: queue failed pipeline runs for triage"
+            git -C "$STATE_DIR" push origin HEAD:refs/heads/autonomous-state
+          fi
       - name: Claim one task with a durable lease
         id: claim
         run: |
@@ -71,9 +118,14 @@ jobs:
         if: steps.claim.outputs.has_task == 'true'
         env:
           TASK_KIND: ${{ steps.claim.outputs.task_kind }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           case "$TASK_KIND" in
+            failure_triage)
+              python -m autonomous_control.cloud_tasks failure-triage --task-file "$RUNNER_TEMP/claimed-task.json" --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/task-result.txt"
+              cat "$RUNNER_TEMP/task-result.txt" >> "$GITHUB_STEP_SUMMARY"
+              ;;
             contract_ci)
               python -m pytest -q -p no:cacheprovider tests/autonomous_control .github/ci
               python -m compileall -q autonomous_control .github/ci
@@ -97,7 +149,7 @@ jobs:
           set -euo pipefail
           SUCCESS=false
           [[ "$EXECUTION_OUTCOME" == "success" ]] && SUCCESS=true
-          python -m autonomous_control.cloud_supervisor finish --state "$STATE_FILE" --run-id "$GITHUB_RUN_ID" --task-id "$TASK_ID" --success "$SUCCESS" --error "Cloud task outcome: $EXECUTION_OUTCOME"
+          python -m autonomous_control.cloud_supervisor finish --state "$STATE_FILE" --run-id "$GITHUB_RUN_ID" --task-id "$TASK_ID" --success "$SUCCESS" --error "Cloud task outcome: $EXECUTION_OUTCOME" --result-file "$RUNNER_TEMP/task-result.txt"
           git -C "$STATE_DIR" add autonomous_control/runtime/queue.json
           git -C "$STATE_DIR" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "autonomy: record task result $TASK_ID"
           git -C "$STATE_DIR" push origin HEAD:refs/heads/autonomous-state
