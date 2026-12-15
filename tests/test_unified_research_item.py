@@ -37,15 +37,21 @@ def test_malformed_native_record_fails_closed():
 
 
 def test_cross_facet_ranking_adapter_preserves_facet_and_identifiers():
-    items = adapt_records([
-        {"title": "AI sycophancy dataset", "description": "AI language model evaluation"},
-        {"title": "AI sycophancy patent", "abstract": "AI language model evaluation", "patent_number": "US-1"},
-    ], facet="datasets")
+    items = [
+        UnifiedResearchItem.from_native(
+            {"title": "AI sycophancy dataset", "description": "AI language model evaluation"},
+            facet="datasets", provider="fixture"),
+        UnifiedResearchItem.from_native(
+            {"title": "AI sycophancy patent", "abstract": "AI language model evaluation",
+             "patent_number": "US-1"},
+            facet="patents_ip", provider="fixture"),
+    ]
     rows = ranking_records(items)
     scored = score_research_items(items, "AI sycophancy")
     assert len(scored) == 2
-    assert {x["facet"] for x in scored} == {"datasets"}
+    assert {x["facet"] for x in scored} == {"datasets", "patents_ip"}
     assert rows[1]["patent_number"] == "US-1"
+    assert scored[1]["identifiers"]["patent_number"] == "US-1"
 
 
 class FakeClient:
