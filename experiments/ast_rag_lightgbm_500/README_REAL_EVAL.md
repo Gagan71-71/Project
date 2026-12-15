@@ -9,11 +9,11 @@ The existing `run_benchmark.py` is a **synthetic code-retrieval experiment**. It
 Run:
 
 ```bash
-python -m pip install numpy scikit-learn lightgbm pytest
+python -m pip install numpy scikit-learn lightgbm pytest rank-bm25
 pytest -q
 ```
 
-The suite covers AST parsing success/failure, extracted syntax features, support/counterevidence source variants, graded nDCG behavior, empty evaluation, candidate-group cardinality, and feature/label separation.
+The suite covers AST parsing success/failure, extracted syntax features, support/counterevidence source variants, graded nDCG behavior, empty evaluation, candidate-group cardinality, and feature/label separation. It also covers the real benchmark's tokenization and metric edge cases.
 
 ## Real research-paper benchmark
 
@@ -26,11 +26,11 @@ Dataset provider: BEIR, SciFact benchmark archive.
 Run:
 
 ```bash
-python -m pip install numpy lightgbm rank-bm25 beir
+python -m pip install numpy lightgbm rank-bm25
 python run_scifact_benchmark.py --output scifact_real_benchmark.json
 ```
 
-This comparison uses the same BM25 candidate pool for baseline and reranker and reports nDCG@10, Recall@10, and MRR@10. Training uses the train qrels; evaluation uses the held-out test qrels. No paid API or API key is required.
+The script downloads and safely extracts the public BEIR archive using the Python standard library. The comparison uses the same BM25 candidate pool for baseline and reranker and reports nDCG@10, Recall@10, and MRR@10. Training uses train qrels; evaluation uses held-out test qrels. No paid API, API key, or heavyweight BEIR runtime dependency is required.
 
 **Important scope boundary:** SciFact contains scholarly prose, not source code. It can test lexical retrieval and learned reranking on a real research-paper benchmark, but cannot validate AST code parsing. The AST component must separately be evaluated on a real code-retrieval corpus with independently judged code evidence. This benchmark also does not evaluate answer-generation faithfulness.
 
