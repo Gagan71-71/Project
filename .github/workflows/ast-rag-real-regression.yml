@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install experiment dependencies
-        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm pytest rank-bm25 beir
+        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm pytest rank-bm25
       - name: Run deterministic regression suite
         working-directory: experiments/ast_rag_lightgbm_500
         run: pytest -q
@@ -36,7 +36,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install real-corpus benchmark dependencies
-        run: python -m pip install --upgrade pip numpy lightgbm rank-bm25 beir
+        run: python -m pip install --upgrade pip numpy lightgbm rank-bm25
       - name: Run BEIR SciFact paper benchmark
         working-directory: experiments/ast_rag_lightgbm_500
         run: python run_scifact_benchmark.py --output scifact_real_benchmark.json
