@@ -1,0 +1,48 @@
+name: AST RAG regression and real-paper benchmark
+
+on:
+  pull_request:
+    paths:
+      - "experiments/ast_rag_lightgbm_500/**"
+      - ".github/workflows/ast-rag-real-regression.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install experiment dependencies
+        run: python -m pip install --upgrade pip numpy scikit-learn lightgbm pytest rank-bm25 beir
+      - name: Run deterministic regression suite
+        working-directory: experiments/ast_rag_lightgbm_500
+        run: pytest -q
+
+  real-paper-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install real-corpus benchmark dependencies
+        run: python -m pip install --upgrade pip numpy lightgbm rank-bm25 beir
+      - name: Run BEIR SciFact paper benchmark
+        working-directory: experiments/ast_rag_lightgbm_500
+        run: python run_scifact_benchmark.py --output scifact_real_benchmark.json
+      - name: Upload real-paper benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: beir-scifact-real-paper-benchmark
+          path: experiments/ast_rag_lightgbm_500/scifact_real_benchmark.json
+          if-no-files-found: error
