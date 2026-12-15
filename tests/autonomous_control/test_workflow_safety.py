@@ -391,6 +391,7 @@ def test_repair_workflow_requires_separate_live_acceptance_latch():
     assert "LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}" in text
     assert 'if [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]' in text
     assert 'elif [[ "${ENABLED,,}" != "true" ]]' in text
+    assert "  diagnose:\n    name: Ollama triage and RCA eligibility gate\n    if: github.ref == 'refs/heads/main'" in text
 
 
 
