@@ -142,7 +142,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"; then break; fi
             if [[ "$attempt" -eq 30 ]]; then
-              launchctl print "gui/$UID_NOW/com.project.autonomy.ollama-gateway" > "$REPORT/launch-agent-status.txt" 2>&1 || true
+              launchctl list | grep 'com.project.autonomy.ollama-gateway' > "$REPORT/launch-agent-status.txt" || true
               tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
               echo "::error::Gateway did not become healthy after 30 attempts."
               exit 1
