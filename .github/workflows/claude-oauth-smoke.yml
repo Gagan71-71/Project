@@ -1,5 +1,9 @@
 name: Claude subscription OAuth smoke
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/claude-oauth-smoke.yml
   workflow_dispatch:
     inputs:
       confirm_no_repair:
@@ -28,7 +32,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          claude_args: --max-turns 1 --allowedTools ""
+          claude_args: --max-turns 1 --tools "" --strict-mcp-config --mcp-config '{"mcpServers":{}}'
           display_report: false
           show_full_output: true
           prompt: "Reply with exactly CLAUDE_GITHUB_OAUTH_SMOKE_OK. Do not inspect, modify, or execute files. Do not use tools."
