@@ -84,7 +84,12 @@ Review the `ollama-gateway-live-acceptance-<run-id>` artifact.
 
 ## Repair activation remains a separate gate
 
-Do not set `ENABLE_CLAUDE_REPAIR=true` yet.
+Keep both repository variables unset or false for now:
+
+- `ENABLE_CLAUDE_REPAIR`
+- `AUTONOMOUS_REPAIR_LIVE_ACCEPTED`
+
+The repair workflow now requires `AUTONOMOUS_REPAIR_LIVE_ACCEPTED=true` **and** `ENABLE_CLAUDE_REPAIR=true`, plus a valid subscription OAuth credential, before it can proceed. This separate acceptance latch prevents an accidental pre-acceptance enable.
 
 After live gateway acceptance, the remaining repair gates are:
 
@@ -93,7 +98,7 @@ After live gateway acceptance, the remaining repair gates are:
 3. Verify the repair runner trust boundary, sandbox/network restrictions, allowlisted paths and no-secret exposure.
 4. Run a complete synthetic failure → triage → RCA → candidate → independent review → test → rollback simulation.
 5. Verify event idempotency, concurrency limits, retry/runtime budgets, audit ledger and rollback evidence.
-6. Review the resulting acceptance artifacts and explicitly authorize the repair milestone.
+6. Review the resulting acceptance artifacts and explicitly authorize the repair milestone. Only then set both repository variables to `true`; keep them false until that explicit decision.
 
 The Ollama gateway is advisory only. It cannot authorize repairs. No auto-merge, protected-branch merge or deployment is enabled by this runbook.
 
