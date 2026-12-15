@@ -34,6 +34,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Checkout ref alone does not change the GitHub OIDC subject. Reject
+      # non-main dispatches before requesting an ID token or joining the tailnet.
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Run this workflow from main. The Tailscale trust credential is bound to refs/heads/main."
+            exit 1
+          fi
+
       - name: Validate required configuration and OIDC claims
         shell: bash
         env:
