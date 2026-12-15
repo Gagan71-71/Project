@@ -76,9 +76,9 @@ def ast_profile(code):
             "depth": float(max_depth)}
 
 
-def feature_vector(query, code, bm25_score):
+def feature_vector(query, code, bm25_score, profile=None):
     q_tokens = set(tokenize(query))
-    profile = ast_profile(code)
+    profile = profile if profile is not None else ast_profile(code)
     code_tokens = set(tokenize(code))
     lexical_overlap = len(q_tokens & code_tokens) / max(1, len(q_tokens))
     ast_terms = profile["names"] | profile["calls"] | profile["attrs"] | profile["functions"]
@@ -131,6 +131,9 @@ def run_benchmark(train_pairs, test_pairs, candidate_k=100):
         raise ValueError("Train/test code-document IDs overlap")
     train_corpus = [tokenize(p["code"]) for p in train_pairs]
     test_corpus = [tokenize(p["code"]) for p in test_pairs]
+    # Parse each corpus document once; avoid reparsing the same AST for every query.
+    train_profiles = [ast_profile(p["code"]) for p in train_pairs]
+    test_profiles = [ast_profile(p["code"]) for p in test_pairs]
     train_bm25, test_bm25 = BM25Okapi(train_corpus), BM25Okapi(test_corpus)
 
     x_train, y_train, groups = [], [], []
@@ -138,7 +141,7 @@ def run_benchmark(train_pairs, test_pairs, candidate_k=100):
         scores = train_bm25.get_scores(tokenize(pair["query"]))
         indices = np.argsort(scores)[::-1][:candidate_k]
         for idx in indices:
-            x_train.append(feature_vector(pair["query"], train_pairs[idx]["code"], scores[idx]))
+            x_train.append(feature_vector(pair["query"], train_pairs[idx]["code"], scores[idx], train_profiles[idx]))
             y_train.append(int(train_pairs[idx]["id"] == pair["id"]))
         groups.append(len(indices))
     if sum(y_train) == 0 or sum(y_train) == len(y_train):
@@ -159,7 +162,7 @@ def run_benchmark(train_pairs, test_pairs, candidate_k=100):
         qrels[str(qid)] = {pair["id"]}
         baseline[str(qid)] = ids
         candidate_recall.append(float(pair["id"] in ids))
-        feats = [feature_vector(pair["query"], test_pairs[i]["code"], scores[i]) for i in indices]
+        feats = [feature_vector(pair["query"], test_pairs[i]["code"], scores[i], test_profiles[i]) for i in indices]
         preds = ranker.predict(np.asarray(feats))
         reranked[str(qid)] = [doc for _, doc in sorted(zip(preds, ids), reverse=True)]
 
