@@ -76,7 +76,6 @@ jobs:
       - name: Summarize browser environment and results
         if: always()
         run: |
-          base="test-results/e2e/$SYCO_E2E_BROWSERS"
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import os
           import xml.etree.ElementTree as ET
