@@ -24,7 +24,7 @@ The current application is not yet a universal multi-facet intelligence platform
 | Dataset provenance | `dataset_provenance.py` | Provenance manifests and transformation lineage; does not itself establish truth, licensing or representativeness |
 | PDF/evidence reading | `hierarchical_evidence.py` and evidence workflows imported by `app.py` | Page-aware document extraction and evidence chunking; generic CSV/Parquet, patent-claim and docket ingestion parity is not established by this audit |
 | Persistence | `workspace_store.py` | Projects, saved searches, saved items, artifacts and local persistence |
-| Research Map | `app.py` Research Map page and `ResearchMapStore/ResearchMapService` | Saved research graph; current seed path starts from a saved paper, so arbitrary patent, docket, inventor and event nodes need adapters |
+| Research Map | `app.py` Research Map page and `ResearchMapStore/ResearchMapService` | Saved research graph; legacy seed path starts from a saved paper, and a typed JSON import/attach bridge now exists for normalized records. Automatic import from live facet search results and domain-specific graph edges remain outstanding |
 | Access/licensing | `access_resolver.py` and `licensing/` | Scholarly paper access and reuse triage; not a universal source licence resolver |
 | Egress security | `providers.py` and `secure_egress.py` | Provider-origin allowlisting, public-egress proxy, DNS validation, redirects blocked and response-size limits; new hosts must be explicitly allowlisted and tested |
 
@@ -107,6 +107,25 @@ A main-only implementation now provides `UnifiedResearchItem` plus adapters for 
 | Re-rank | `score_research_items` delegates to existing `score_papers` | Interface integrated; heterogeneous score calibration not established |
 | PRI | `model_assisted_pri_items` delegates to evidence-ID constrained PRI | Adapter added; live model and facet evidence quality not validated |
 | IASR | `model_assisted_iasr_items` delegates to evidence-ID constrained IASR | Adapter added; cross-facet score calibration not established |
-| Saved Map | Generic typed root/child nodes preserve facet, IDs, provenance and relationship metadata | Service/persistence bridge added; Streamlit non-paper UI path remains outstanding |
+| Saved Map | Generic typed root/child nodes preserve facet, IDs, provenance and relationship metadata | Service/persistence bridge added; Streamlit UI supports manual typed JSON import/attach; automatic live-result ingestion remains outstanding |
 
 The adapters preserve the existing scholarly implementation and its guardrails rather than replacing it. The five facets are now representable through the common interface, but this does not mean all five have live retrieval connectors or production UI parity. See `REGRESSION_REPORT.md` for exact validation limits.
+
+
+## Credential and live-provider readiness update
+
+- The current scholarly registry supports optional `OPENALEX_API_KEY`, optional `OPENALEX_MAILTO`, optional `CROSSREF_MAILTO` (or the OpenAlex contact address), and optional `SEMANTIC_SCHOLAR_API_KEY`.
+- arXiv and Europe PMC use their current public search endpoints without API keys.
+- The strict provider-key workflow requires OpenAlex API key plus contact e-mail(s); the large-corpus real-retrieval workflow requires Semantic Scholar key and the approved egress proxy. The ordinary application also requires `SYCO_PUBLIC_EGRESS_PROXY` for live external requests.
+- `.env.example` and `docs/PROVIDER_CREDENTIAL_SETUP.md` now list these names and safe setup/verification steps. Repository secret values cannot be read or written through the available GitHub connection; a maintainer must add them in GitHub Settings and run the preflight.
+- No API credential is yet defined for the new facets because their source connectors have not been selected and wired. Do not buy or request credentials before validating official API availability, pricing/quotas, terms, permitted use and secure-host allowlisting.
+
+## Acceptance-gap root cause
+
+The Step 7 compatibility bridge is not a full multi-facet pipeline. It converts native records to a paper-shaped view and delegates to the legacy scholarly scorer and paper-oriented PRI/IASR functions. This preserves existing checks and IDs, but it does not provide native facet semantics. In particular:
+- the current strict ranker contains AI/sycophancy-paper-specific screening and must not be treated as a calibrated dataset/patent/docket ranker;
+- PRI/IASR instructions and evidence assumptions still describe papers/scholarly records, not native dataset versions, patent claims, docket filings, agency documents or archival exhibits;
+- no live provider registry adapters for the four expansion facets are registered;
+- dataset provenance manifests do not constitute dataset discovery, CSV/Parquet ingestion or dataset-specific evidence extraction;
+- manual JSON import into Research Map does not prove live search-to-map integration;
+- the current 100-topic scholarly retrieval ablation is not the required five-facet judged acceptance suite.
