@@ -20,8 +20,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .event_contract import EventContractError, validate_event
 
-GATEWAY_VERSION = "1.3.1"
-PROMPT_VERSION = "m1.2-rca-structured-v3"
+GATEWAY_VERSION = "1.3.2"
+PROMPT_VERSION = "m1.2-rca-structured-v4"
 OLLAMA_URL = "http://127.0.0.1:11434"
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
@@ -200,6 +200,50 @@ def validate_triage_result(value: Any, evidence_ids: set[str] | dict[str, str]) 
     return value
 
 
+def triage_json_schema(evidence_ids: set[str]) -> dict[str, Any]:
+    """Constrain triage output to the exact types enforced by the gateway contract."""
+    evidence_enum = sorted(evidence_ids)
+    string_array = {"type": "array", "items": {"type": "string"}}
+    hypothesis = {
+        "type": "object",
+        "properties": {
+            "hypothesis": {"type": "string"},
+            "evidence_ids": {"type": "array", "items": {"type": "string", "enum": evidence_enum}},
+        },
+        "required": ["hypothesis", "evidence_ids"],
+        "additionalProperties": False,
+    }
+    evidence_quote = {
+        "type": "object",
+        "properties": {
+            "evidence_id": {"type": "string", "enum": evidence_enum},
+            "quote": {"type": "string"},
+        },
+        "required": ["evidence_id", "quote"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "classification": {"type": "string", "enum": sorted(ALLOWED_CLASSIFICATIONS)},
+            "severity": {"type": "string", "enum": sorted(ALLOWED_SEVERITIES)},
+            "observed_facts": string_array,
+            "root_cause_status": {"type": "string", "enum": sorted(ALLOWED_ROOT_CAUSE_STATUS)},
+            "root_cause_hypotheses": {"type": "array", "items": hypothesis},
+            "supporting_evidence": {"type": "array", "items": evidence_quote},
+            "missing_evidence": string_array,
+            "recommended_actions": string_array,
+            "repair_authorized": {"type": "boolean", "const": False},
+        },
+        "required": [
+            "classification", "severity", "observed_facts", "root_cause_status",
+            "root_cause_hypotheses", "supporting_evidence", "missing_evidence",
+            "recommended_actions", "repair_authorized",
+        ],
+        "additionalProperties": False,
+    }
+
+
 def rca_json_schema(evidence_ids: set[str]) -> dict[str, Any]:
     """Build a per-request schema that restricts RCA citations to supplied IDs."""
     schema = json.loads(json.dumps(RCA_JSON_SCHEMA))
@@ -356,18 +400,21 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
         "repair_authorized": False,
     }
     triage_prompt = (
-        "You are an evidence-grounded engineering failure triage classifier. "
-        "Return one JSON object with fields classification, severity, observed_facts, "
-        "root_cause_status, root_cause_hypotheses, supporting_evidence, missing_evidence, "
-        "recommended_actions, repair_authorized. Allowed classification values: "
-        + ", ".join(sorted(ALLOWED_CLASSIFICATIONS))
+        "You are an evidence-grounded engineering failure triage classifier. Return exactly "
+        "one JSON object matching the supplied JSON schema. All nine required fields must be "
+        "present. Every field whose schema type is array must be a JSON array, including "
+        "supporting_evidence and root_cause_hypotheses; never replace an array with an object, "
+        "string, null or omitted value. supporting_evidence entries must be objects containing "
+        "exactly evidence_id and quote. root_cause_hypotheses entries must be objects containing "
+        "exactly hypothesis and evidence_ids. Use [] when an array has no entries. Allowed "
+        "classification values: " + ", ".join(sorted(ALLOWED_CLASSIFICATIONS))
         + ". Allowed severity values: critical, high, medium, low, undetermined. "
         "Allowed root_cause_status: verified, unverified, insufficient_evidence. "
-        "Every evidence reference must use an exact supplied evidence_id. "
-        "Each observed_facts entry must be a verbatim, contiguous substring of one supplied "
-        "evidence text; do not paraphrase, normalize, or change numbers, status codes, names, "
-        "or punctuation. If a fact cannot be quoted exactly, omit it. "
-        "Set repair_authorized to false. Do not output shell commands."
+        "Every evidence reference must use an exact supplied evidence_id. Each observed_facts "
+        "entry must be a verbatim, contiguous substring of one supplied evidence text; do not "
+        "paraphrase, normalize, or change numbers, status codes, names, or punctuation. If a "
+        "fact cannot be quoted exactly, omit it. Set repair_authorized to false. Do not output "
+        "shell commands or extra keys."
     )
     rca_prompt = (
         "You are an evidence-grounded engineering root-cause analyst. Return exactly one "
@@ -399,7 +446,8 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
                 "the entire JSON object from scratch. Do not omit required fields. Use [] "
                 "for no contradictory evidence, include at least one alternative hypothesis, "
                 "and cite only these exact evidence IDs: " + ", ".join(sorted(ids)) + ". "
-                "For triage observed_facts, copy exact contiguous text fragments without "
+                "For triage, use arrays for every array field and objects for the " 
+                "supporting_evidence and root_cause_hypotheses items. For triage observed_facts, copy exact contiguous text fragments without "
                 "changing any characters or numbers. For RCA, every evidence_id must be one "
                 "of the listed IDs and every quote must be an exact substring of that record."
             )
@@ -412,7 +460,9 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
                             model, active_prompt, evidence, rca_json_schema(ids)
                         )
                     else:
-                        raw, metadata = ollama_chat(model, active_prompt, evidence)
+                        raw, metadata = ollama_chat(
+                            model, active_prompt, evidence, triage_json_schema(ids)
+                        )
                     validated = validator(raw, evidence_text if role in {"rca", "triage"} else ids)
                     if attempt:
                         metadata["schema_retry_count"] = attempt
