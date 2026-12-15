@@ -382,3 +382,43 @@ def test_failure_responder_runs_after_first_successful_repair_branch_qa():
     assert "github.event.workflow_run.run_attempt > 1" in on_condition
     assert "startsWith(github.event.workflow_run.head_branch, 'repair/claude-')" in on_condition
     assert "reconcile_repair_pull_request" in (ROOT / ".github" / "ci" / "failure_debugger.py").read_text(encoding="utf-8")
+
+
+
+def test_repair_workflow_requires_separate_live_acceptance_latch():
+    repair = WORKFLOWS / "causal-engine-repair-agent.yml"
+    text = repair.read_text(encoding="utf-8")
+    assert 'CODE_GATE: "false"' in text
+    assert 'if [[ "$CODE_GATE" != "true" ]]' in text
+    assert "LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}" in text
+    assert 'if [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]' in text
+    assert 'elif [[ "${ENABLED,,}" != "true" ]]' in text
+    assert "  diagnose:\n    name: Ollama triage and RCA eligibility gate\n    if: github.ref == 'refs/heads/main'" in text
+
+
+
+def test_failure_responder_requires_live_acceptance_before_dispatching_repair():
+    responder = WORKFLOWS / "causal-engine-failure-responder.yml"
+    text = responder.read_text(encoding="utf-8")
+    assert "vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED == 'true'" in text
+    assert "vars.ENABLE_CLAUDE_REPAIR == 'true'" in text
+
+
+
+def test_persistent_mac_workflows_are_main_only_and_never_pr_triggered():
+    for name in ("mac-runner-smoke.yml", "project-mac-runner-bootstrap.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        on_block = text.split("on:", 1)[1].split("permissions:", 1)[0]
+        assert "pull_request:" not in on_block
+        assert "if: github.ref == 'refs/heads/main'" in text
+        assert "persist-credentials: false" in text
+
+
+
+def test_pr_triggered_browser_and_security_workflows_use_ephemeral_hosted_runners():
+    for name in ("browser-e2e.yml", "security-platform-ci.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        assert "pull_request:" in text
+        assert "self-hosted" not in text
+        assert "runs-on: ubuntu-24.04" in text
+        assert "persist-credentials: false" in text

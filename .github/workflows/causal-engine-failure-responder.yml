@@ -73,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
           ALLOW_RETRY: ${{ inputs.allow_retry || 'true' }}
-          ENABLE_CLAUDE_REPAIR: ${{ vars.ENABLE_CLAUDE_REPAIR }}
+          ENABLE_CLAUDE_REPAIR: ${{ vars.ENABLE_CLAUDE_REPAIR == 'true' && vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED == 'true' && 'true' || 'false' }}
           REPAIR_DAILY_CAP: ${{ vars.CLAUDE_REPAIR_DAILY_CAP || '3' }}
           REPAIR_WORKFLOW: causal-engine-repair-agent.yml
           REPAIR_REF: ${{ github.ref_name }}
