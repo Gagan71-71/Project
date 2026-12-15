@@ -1,10 +1,7 @@
-"""Real-corpus retrieval comparison on BEIR SciFact.
+"""Real SciFact BM25 vs LightGBM benchmark with provider fallback.
 
-SciFact is a scholarly claim/evidence retrieval benchmark associated with:
-Wadden et al. (2020), "Fact or Fiction: Verifying Scientific Claims".
-This evaluates lexical BM25 against a LightGBM learning-to-rank reranker.
-AST code features are intentionally excluded: SciFact is prose, not source code.
-No API keys or paid model APIs are used.
+Primary source: BEIR SciFact archive. Mirror: Hugging Face dataset repository.
+The benchmark is explicitly marked NOT_EVALUATED if neither source is available.
 """
 from __future__ import annotations
 
@@ -22,8 +19,9 @@ import numpy as np
 from lightgbm import LGBMRanker
 from rank_bm25 import BM25Okapi
 
-
 DATASET_URL = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip"
+HF_MIRROR = "https://huggingface.co/datasets/BeIR/scifact/resolve/main/"
+REQUIRED_FILES = ("corpus.jsonl", "queries.jsonl", "qrels/train.tsv", "qrels/test.tsv")
 
 
 def tokenize(text: str) -> list[str]:
@@ -64,13 +62,12 @@ def _read_jsonl(path: Path):
 def _read_qrels(path: Path):
     qrels = {}
     with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
+        reader = csv.DictReader(handle, delimiter="\\t")
         required = {"query-id", "corpus-id", "score"}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError(f"Unexpected qrels header in {path}: {reader.fieldnames}")
         for row in reader:
-            qid, docid = row["query-id"], row["corpus-id"]
-            qrels.setdefault(qid, {})[docid] = int(row["score"])
+            qrels.setdefault(row["query-id"], {})[row["corpus-id"]] = int(row["score"])
     return qrels
 
 
@@ -83,19 +80,55 @@ def validate_qrels_splits(qrels_train, qrels_test, queries):
         raise KeyError(f"Qrels contain {len(missing)} query IDs absent from queries.jsonl")
 
 
-def load_scifact(data_dir: Path):
+def _safe_extract(archive: Path, destination: Path):
+    root = destination.resolve()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            target = (destination / member.filename).resolve()
+            if target != root and root not in target.parents:
+                raise ValueError(f"Unsafe path in SciFact archive: {member.filename}")
+        zf.extractall(destination)
+
+
+def _valid_layout(dataset_dir: Path):
+    return all((dataset_dir / name).is_file() for name in REQUIRED_FILES)
+
+
+def _download_hf_mirror(dataset_dir: Path):
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    failures = []
+    for name in REQUIRED_FILES:
+        url = HF_MIRROR + name
+        target = dataset_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            urllib.request.urlretrieve(url, target)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            failures.append(f"{name}: {type(exc).__name__}")
+    if not _valid_layout(dataset_dir):
+        raise urllib.error.URLError("Hugging Face SciFact mirror incomplete: " + "; ".join(failures))
+
+
+def load_scifact(data_dir: Path, source="auto"):
     dataset_dir = data_dir / "scifact"
-    if not dataset_dir.exists():
+    if not _valid_layout(dataset_dir):
         data_dir.mkdir(parents=True, exist_ok=True)
-        archive = data_dir / "scifact.zip"
-        urllib.request.urlretrieve(DATASET_URL, archive)
-        with zipfile.ZipFile(archive) as zf:
-            root = data_dir.resolve()
-            for member in zf.infolist():
-                destination = (data_dir / member.filename).resolve()
-                if destination != root and root not in destination.parents:
-                    raise ValueError(f"Unsafe path in SciFact archive: {member.filename}")
-            zf.extractall(data_dir)
+        failures = []
+        if source in ("auto", "beir"):
+            archive = data_dir / "scifact.zip"
+            try:
+                urllib.request.urlretrieve(DATASET_URL, archive)
+                _safe_extract(archive, data_dir)
+            except (urllib.error.URLError, TimeoutError, OSError, zipfile.BadZipFile) as exc:
+                failures.append(f"BEIR primary: {type(exc).__name__}")
+        if not _valid_layout(dataset_dir) and source in ("auto", "huggingface"):
+            try:
+                _download_hf_mirror(dataset_dir)
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                failures.append(f"Hugging Face mirror: {type(exc).__name__}")
+        if not _valid_layout(dataset_dir):
+            raise urllib.error.URLError("No complete SciFact source available; " + "; ".join(failures))
+
     corpus = _read_jsonl(dataset_dir / "corpus.jsonl")
     queries_raw = _read_jsonl(dataset_dir / "queries.jsonl")
     queries = {qid: item.get("text", "") for qid, item in queries_raw.items()}
@@ -105,129 +138,104 @@ def load_scifact(data_dir: Path):
     return corpus, queries, qrels_train, qrels_test
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", default=".cache/beir")
-    parser.add_argument("--output", default="scifact_real_benchmark.json")
-    parser.add_argument("--candidate-k", type=int, default=100)
-    args = parser.parse_args()
-    if args.candidate_k < 10:
-        raise SystemExit("--candidate-k must be at least 10")
-
-    started = time.perf_counter()
-    try:
-        corpus, queries, qrels_train, qrels_test = load_scifact(Path(args.data_dir))
-    except (urllib.error.URLError, TimeoutError) as exc:
-        report = {
-            "status": "BLOCKED_DATASET_UNAVAILABLE",
-            "decision": "NOT_EVALUATED",
-            "benchmark": "BEIR SciFact",
-            "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
-            "paper_url": "https://arxiv.org/abs/2004.14974",
-            "dataset_source": DATASET_URL,
-            "reason": f"Dataset provider could not be reached: {type(exc).__name__}",
-            "elapsed_seconds": round(time.perf_counter() - started, 3),
-        }
-        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
-        print(json.dumps(report, indent=2))
-        return
-
+def run_benchmark(corpus, queries, qrels_train, qrels_test, candidate_k=100):
     doc_ids = list(corpus)
     doc_texts = [
-        (str(corpus[doc_id].get("title", "")) + " " +
-         str(corpus[doc_id].get("text", ""))).strip()
-        for doc_id in doc_ids
+        (str(corpus[d].get("title", "")) + " " + str(corpus[d].get("text", ""))).strip()
+        for d in doc_ids
     ]
     tokenized_docs = [tokenize(text) for text in doc_texts]
     bm25 = BM25Okapi(tokenized_docs)
 
-    def retrieve(qrels, training):
+    def candidates(qrels, training):
         feature_rows, labels, groups, ranked = [], [], [], {}
         for qid in sorted(qrels):
             tokens = tokenize(queries[qid])
             scores = bm25.get_scores(tokens)
-            candidate_idx = np.argsort(scores)[::-1][:args.candidate_k]
-            candidate_ids = [doc_ids[i] for i in candidate_idx]
-            ranked[qid] = candidate_ids
+            indices = np.argsort(scores)[::-1][:candidate_k]
+            ids = [doc_ids[i] for i in indices]
+            ranked[qid] = ids
             if training:
-                group_size = 0
-                for idx, doc_id in zip(candidate_idx, candidate_ids):
-                    doc_tokens = tokenized_docs[idx]
-                    qset, dset = set(tokens), set(doc_tokens)
+                for idx, doc_id in zip(indices, ids):
+                    qt, dt = set(tokens), set(tokenized_docs[idx])
                     feature_rows.append([
-                        float(scores[idx]),
-                        len(qset & dset) / max(1, len(qset)),
-                        len(qset & dset) / max(1, len(qset | dset)),
-                        len(tokens), len(doc_tokens), len(doc_texts[idx]),
+                        float(scores[idx]), len(qt & dt) / max(1, len(qt)),
+                        len(qt & dt) / max(1, len(qt | dt)), len(tokens),
+                        len(tokenized_docs[idx]), len(doc_texts[idx]),
                     ])
                     labels.append(int(qrels[qid].get(doc_id, 0)))
-                    group_size += 1
-                groups.append(group_size)
+                groups.append(len(indices))
         if training:
-            return np.asarray(feature_rows, dtype=float), np.asarray(labels, dtype=int), groups
+            return np.asarray(feature_rows, dtype=float), np.asarray(labels), groups
         return ranked
 
-    x_train, y_train, train_groups = retrieve(qrels_train, True)
-    if len(set(y_train.tolist())) < 2 or not train_groups:
-        raise RuntimeError("Training qrels did not produce both relevant and non-relevant candidates")
+    x_train, y_train, groups = candidates(qrels_train, True)
+    if not groups or len(set(y_train.tolist())) < 2:
+        raise RuntimeError("Training candidates do not contain at least two relevance grades")
     ranker = LGBMRanker(
         objective="lambdarank", metric="ndcg", n_estimators=150,
         learning_rate=0.04, num_leaves=15, min_child_samples=10,
         reg_lambda=2.0, random_state=42, verbosity=-1,
     )
-    ranker.fit(x_train, y_train, group=train_groups)
-
-    baseline = retrieve(qrels_test, False)
+    ranker.fit(x_train, y_train, group=groups)
+    baseline = candidates(qrels_test, False)
     reranked = {}
     for qid in sorted(qrels_test):
         tokens = tokenize(queries[qid])
         scores = bm25.get_scores(tokens)
-        candidate_idx = np.argsort(scores)[::-1][:args.candidate_k]
-        candidate_ids = [doc_ids[i] for i in candidate_idx]
-        features = []
-        for idx in candidate_idx:
-            doc_tokens = tokenized_docs[idx]
-            qset, dset = set(tokens), set(doc_tokens)
+        indices = np.argsort(scores)[::-1][:candidate_k]
+        ids, features = [doc_ids[i] for i in indices], []
+        for idx in indices:
+            qt, dt = set(tokens), set(tokenized_docs[idx])
             features.append([
-                float(scores[idx]),
-                len(qset & dset) / max(1, len(qset)),
-                len(qset & dset) / max(1, len(qset | dset)),
-                len(tokens), len(doc_tokens), len(doc_texts[idx]),
+                float(scores[idx]), len(qt & dt) / max(1, len(qt)),
+                len(qt & dt) / max(1, len(qt | dt)), len(tokens),
+                len(tokenized_docs[idx]), len(doc_texts[idx]),
             ])
-        predictions = ranker.predict(np.asarray(features, dtype=float))
-        reranked[qid] = [
-            doc for _, doc in sorted(zip(predictions, candidate_ids), reverse=True)
-        ]
-
-    baseline_metrics = metrics(qrels_test, baseline)
-    reranker_metrics = metrics(qrels_test, reranked)
-    candidate_metrics = metrics(qrels_test, baseline, k=args.candidate_k)
-    report = {
+        pred = ranker.predict(np.asarray(features, dtype=float))
+        reranked[qid] = [d for _, d in sorted(zip(pred, ids), reverse=True)]
+    bm25_metrics = metrics(qrels_test, baseline)
+    ranker_metrics = metrics(qrels_test, reranked)
+    ceiling = metrics(qrels_test, baseline, k=candidate_k)
+    return {
         "status": "COMPLETED",
         "benchmark": "BEIR SciFact",
         "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
         "paper_url": "https://arxiv.org/abs/2004.14974",
-        "dataset_source": DATASET_URL,
-        "train_queries": len(qrels_train),
-        "test_queries": len(qrels_test),
-        "candidate_k": args.candidate_k,
-        "bm25_candidate_recall_at_k": candidate_metrics[f"recall@{args.candidate_k}"],
-        "baseline_bm25": baseline_metrics,
-        "lightgbm_reranker_over_bm25_candidates": reranker_metrics,
-        "delta_ndcg_at_10": round(reranker_metrics["ndcg@10"] - baseline_metrics["ndcg@10"], 6),
-        "delta_recall_at_10": round(reranker_metrics["recall@10"] - baseline_metrics["recall@10"], 6),
-        "delta_mrr_at_10": round(reranker_metrics["mrr@10"] - baseline_metrics["mrr@10"], 6),
-        "scope_note": (
-            "Real scholarly prose retrieval. This tests lexical retrieval plus learned reranking; "
-            "candidate recall at K measures the BM25 retrieval ceiling. It does not validate AST "
-            "code parsing or prove a RAG generation improvement."
-        ),
-        "elapsed_seconds": round(time.perf_counter() - started, 3),
+        "train_queries": len(qrels_train), "test_queries": len(qrels_test),
+        "candidate_k": candidate_k,
+        "bm25_candidate_recall_at_k": ceiling[f"recall@{candidate_k}"],
+        "baseline_bm25": bm25_metrics,
+        "lightgbm_reranker_over_bm25_candidates": ranker_metrics,
+        "delta_ndcg_at_10": round(ranker_metrics["ndcg@10"] - bm25_metrics["ndcg@10"], 6),
+        "delta_recall_at_10": round(ranker_metrics["recall@10"] - bm25_metrics["recall@10"], 6),
+        "delta_mrr_at_10": round(ranker_metrics["mrr@10"] - bm25_metrics["mrr@10"], 6),
+        "decision": "RERANKER_IMPROVED" if ranker_metrics["ndcg@10"] > bm25_metrics["ndcg@10"] else "NO_PROVEN_IMPROVEMENT",
+        "scope_note": "Scientific prose retrieval only; this does not validate AST code retrieval or RAG answer faithfulness.",
     }
-    report["decision"] = (
-        "RERANKER_IMPROVED" if reranker_metrics["ndcg@10"] > baseline_metrics["ndcg@10"]
-        else "NO_PROVEN_IMPROVEMENT"
-    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-dir", default=".cache/beir")
+    parser.add_argument("--output", default="scifact_real_benchmark.json")
+    parser.add_argument("--candidate-k", type=int, default=100)
+    parser.add_argument("--source", choices=("auto", "beir", "huggingface"), default="auto")
+    args = parser.parse_args()
+    if args.candidate_k < 10:
+        raise SystemExit("--candidate-k must be at least 10")
+    started = time.perf_counter()
+    try:
+        corpus, queries, train, test = load_scifact(Path(args.data_dir), args.source)
+        report = run_benchmark(corpus, queries, train, test, args.candidate_k)
+    except (urllib.error.URLError, TimeoutError) as exc:
+        report = {
+            "status": "BLOCKED_DATASET_UNAVAILABLE", "decision": "NOT_EVALUATED",
+            "benchmark": "BEIR SciFact", "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
+            "paper_url": "https://arxiv.org/abs/2004.14974",
+            "reason": f"Both configured dataset sources unavailable: {type(exc).__name__}: {exc}",
+        }
+    report["elapsed_seconds"] = round(time.perf_counter() - started, 3)
     Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
