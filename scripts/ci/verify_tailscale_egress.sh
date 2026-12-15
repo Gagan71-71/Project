@@ -115,15 +115,24 @@ else
   record tailscale cli_present "tailscale CLI installed" FAIL "tailscale not found"
 fi
 
-# Least privilege: the ACL should expose only the proxy port to tag:ci.
+# Least privilege: tag:ci may reach the designated gateway (443) and
+# research proxy (3128). Other service ports must remain closed. A TCP probe
+# cannot distinguish an ACL denial from an absent listener, so the live
+# gateway acceptance workflow separately requires HTTPS/443 when the gateway
+# is expected to be installed and healthy.
 open_extra=()
-for port in 22 80 443 445 548 5900 3129 8080; do
+for port in 22 80 445 548 5900 3129 8080; do
   tcp_open "$MAC_IP" "$port" && open_extra+=("$port")
 done
 if (( ${#open_extra[@]} == 0 )); then
-  record tailscale acl_least_privilege "only proxy port reachable on the Mac" PASS "probed 22,80,443,445,548,5900,3129,8080: all closed (ACL or no listener; not proof of ACL scope)"
+  record tailscale acl_least_privilege "non-gateway service ports remain closed" PASS "probed 22,80,445,548,5900,3129,8080: all closed (ACL or no listener; not proof of ACL scope)"
 else
-  record tailscale acl_least_privilege "only proxy port reachable on the Mac" FAIL "unexpectedly reachable: ${open_extra[*]}"
+  record tailscale acl_least_privilege "non-gateway service ports remain closed" FAIL "unexpectedly reachable: ${open_extra[*]}"
+fi
+if tcp_open "$MAC_IP" 443; then
+  record tailscale gateway_https_port "TCP 443 accepts the tagged CI runner" PASS "gateway HTTPS listener reachable"
+else
+  record tailscale gateway_https_port "TCP 443 accepts the tagged CI runner" NOT_TESTED "no HTTPS listener; run Ollama Gateway Live Acceptance after the Mac gateway is healthy"
 fi
 
 # ---------------------------------------------------------------- Squid reachability
