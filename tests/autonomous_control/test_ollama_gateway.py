@@ -397,3 +397,225 @@ def test_run_triage_passes_request_scoped_evidence_schema_to_rca(monkeypatch):
     for field in ("supporting_evidence", "contradictory_evidence"):
         enum = captured["schema"]["properties"][field]["items"]["properties"]["evidence_id"]["enum"]
         assert enum == ["LOG-0001"]
+
+
+
+def assert_schema_only_permits_false(prop):
+    """Security invariant: the schema admits exactly one value, the boolean False.
+
+    Checked semantically so either JSON Schema spelling (const or a one-value
+    enum) satisfies it, while true, 0, null, "false" or a widened enum fail.
+    """
+    assert prop.get("type") == "boolean"
+    assert ("const" in prop) != ("enum" in prop), "use exactly one of const or enum"
+    allowed = [prop["const"]] if "const" in prop else list(prop["enum"])
+    assert len(allowed) == 1 and allowed[0] is False
+    # The serialized schema sent to Ollama must carry a JSON false, not a string.
+    serialized = json.loads(json.dumps(prop))
+    assert serialized.get("enum", [serialized.get("const")]) == [False]
+
+
+def test_triage_schema_enforces_arrays_and_request_scoped_evidence_ids():
+    schema = gateway.triage_json_schema({"LOG-0001", "LOG-0002"})
+    assert schema["properties"]["supporting_evidence"]["type"] == "array"
+    assert schema["properties"]["root_cause_hypotheses"]["type"] == "array"
+    assert_schema_only_permits_false(schema["properties"]["repair_authorized"])
+    allowed = schema["properties"]["supporting_evidence"]["items"]["properties"]["evidence_id"]["enum"]
+    assert allowed == ["LOG-0001", "LOG-0002"]
+
+
+def test_run_triage_passes_request_scoped_schema_to_triage_model(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+    captured = {}
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            captured["schema"] = format_schema
+            return valid_triage(), {"elapsed_ms": 10}
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    assert captured["schema"] == gateway.triage_json_schema({"LOG-0001"})
+
+
+def test_repair_authorization_invariant_rejects_widened_or_non_boolean_schemas():
+    for bad in (
+        {"type": "boolean"},
+        {"type": "boolean", "enum": [False, True]},
+        {"type": "boolean", "enum": [True]},
+        {"type": "boolean", "enum": [0]},
+        {"type": "boolean", "enum": ["false"]},
+        {"type": "boolean", "const": True},
+        {"type": "boolean", "const": False, "enum": [False]},
+        {"type": "string", "enum": [False]},
+    ):
+        with pytest.raises(AssertionError):
+            assert_schema_only_permits_false(bad)
+    assert_schema_only_permits_false({"type": "boolean", "const": False})
+    assert_schema_only_permits_false({"type": "boolean", "enum": [False]})
+
+
+def test_triage_schema_uses_portable_single_value_enum_for_repair_authorization():
+    prop = gateway.triage_json_schema({"LOG-0001"})["properties"]["repair_authorized"]
+    assert prop == {"type": "boolean", "enum": [False]}
+    assert '"enum": [false]' in json.dumps(prop)
+
+
+@pytest.mark.parametrize("value", [True, 0, None, "false", "False", [], {}])
+def test_triage_validator_rejects_any_repair_authorized_value_except_false(value):
+    result = valid_triage()
+    result["repair_authorized"] = value
+    with pytest.raises(gateway.GatewayError, match="authorize repair"):
+        gateway.validate_triage_result(result, {"LOG-0001": valid_evidence()[0]["text"]})
+
+
+def test_triage_validator_reproduces_live_acceptance_5_object_instead_of_array():
+    """Live acceptance run 49472444388 reported this exact contract message."""
+    result = valid_triage()
+    result["supporting_evidence"] = {"evidence_id": "LOG-0001", "quote": "expected 200, got 500"}
+    with pytest.raises(gateway.GatewayError, match="triage supporting_evidence must be an array"):
+        gateway.validate_triage_result(result, {"LOG-0001": valid_evidence()[0]["text"]})
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda r: r["supporting_evidence"].__setitem__(0, {"evidence_id": "LOG-0001", "quote": "expected 200, got 501"}),
+     "not an exact fragment"),
+    (lambda r: r["supporting_evidence"].__setitem__(0, {"evidence_id": "LOG-0001", "quote": "   "}),
+     "supporting_evidence entries"),
+    (lambda r: r["supporting_evidence"].__setitem__(0, {"evidence_id": "LOG-0001", "quote": "500", "note": "x"}),
+     "supporting_evidence entries"),
+    (lambda r: r["supporting_evidence"].__setitem__(0, "LOG-0001: expected 200, got 500"),
+     "supporting_evidence entries"),
+    (lambda r: r["root_cause_hypotheses"].__setitem__(0, "handler raised an exception"),
+     "root_cause_hypotheses entries"),
+    (lambda r: r["root_cause_hypotheses"].__setitem__(0, {"hypothesis": "", "evidence_ids": ["LOG-0001"]}),
+     "root_cause_hypotheses entries"),
+    (lambda r: r["root_cause_hypotheses"].__setitem__(0, {"hypothesis": "h", "evidence_ids": "LOG-0001"}),
+     "root_cause_hypotheses entries"),
+    (lambda r: r["missing_evidence"].append(42), "missing_evidence must contain"),
+    (lambda r: r["recommended_actions"].append(""), "recommended_actions must contain"),
+    (lambda r: r.update(shell_command="rm -rf /"), "outside the contract"),
+])
+def test_triage_validator_matches_structured_output_schema(mutate, message):
+    result = valid_triage()
+    mutate(result)
+    with pytest.raises(gateway.GatewayError, match=message):
+        gateway.validate_triage_result(result, {"LOG-0001": valid_evidence()[0]["text"]})
+
+
+def test_triage_validator_accepts_empty_arrays_where_schema_allows_them():
+    result = valid_triage()
+    for field in ("observed_facts", "root_cause_hypotheses", "supporting_evidence",
+                  "missing_evidence", "recommended_actions"):
+        result[field] = []
+    assert gateway.validate_triage_result(result, {"LOG-0001": valid_evidence()[0]["text"]}) == result
+
+
+def test_run_triage_recovers_from_one_object_instead_of_array_response(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage", gateway.RCA_MODEL: "sha256-rca",
+    })
+    calls = {"triage": 0}
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            calls["triage"] += 1
+            if calls["triage"] == 1:
+                bad = valid_triage()
+                bad["supporting_evidence"] = bad["supporting_evidence"][0]
+                return bad, {"elapsed_ms": 9, "done_reason": "stop"}
+            return valid_triage(), {"elapsed_ms": 10, "done_reason": "stop"}
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    assert calls["triage"] == 2
+    assert result["models"]["triage"]["metadata"]["schema_retry_count"] == 1
+    assert result["repair_authorized"] is False
+    assert result["gateway_version"] == gateway.GATEWAY_VERSION
+
+
+def test_run_triage_records_safe_diagnostics_when_triage_stays_invalid(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage", gateway.RCA_MODEL: "sha256-rca",
+    })
+    secret_text = "MODEL-OUTPUT-SHOULD-NOT-BE-RECORDED"
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            bad = valid_triage()
+            bad["supporting_evidence"] = {"evidence_id": "LOG-0001", "quote": secret_text}
+            return bad, {"elapsed_ms": 9, "done": True, "done_reason": "length",
+                         "eval_count": 1400, "content_chars": 3000, "prompt": "never copied"}
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "partial"
+    triage = result["models"]["triage"]
+    assert triage["status"] == "invalid_response"
+    assert triage["model_digest"] == "sha256-triage"
+    assert triage["error"] == "triage supporting_evidence must be an array"
+    diagnostics = triage["diagnostics"]
+    assert diagnostics["attempts"] == 2
+    assert diagnostics["done_reason"] == "length"
+    assert diagnostics["output_budget_exhausted"] is True
+    assert diagnostics["num_predict"] == gateway.MODEL_NUM_PREDICT
+    assert "prompt" not in diagnostics
+    assert secret_text not in json.dumps(result)
+    assert result["repair_authorized"] is False
+
+
+def test_invalid_json_from_ollama_keeps_generation_metadata(monkeypatch):
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1):
+            return json.dumps({"message": {"content": "{\"classification\": "},
+                               "done": True, "done_reason": "length", "eval_count": 1400}).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse()
+
+    monkeypatch.setattr(gateway, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(gateway.GatewayError) as excinfo:
+        gateway.ollama_chat(gateway.TRIAGE_MODEL, "p", valid_evidence(), gateway.triage_json_schema({"LOG-0001"}))
+    assert excinfo.value.metadata["done_reason"] == "length"
+    assert gateway.safe_diagnostics(excinfo.value.metadata, 1)["output_budget_exhausted"] is True
+
+
+def test_run_triage_sends_triage_schema_not_free_form_json(monkeypatch):
+    """Root cause of live acceptance #4/#5: triage used format="json" with no schema."""
+    payloads = []
+
+    class FakeResponse:
+        def __init__(self, content): self.content = content
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1):
+            return json.dumps({"message": {"content": json.dumps(self.content)}, "done": True}).encode()
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            payload = json.loads(request.data.decode("utf-8"))
+            payloads.append(payload)
+            return FakeResponse(valid_triage() if payload["model"] == gateway.TRIAGE_MODEL else valid_rca())
+
+    monkeypatch.setattr(gateway, "build_opener", lambda *args: FakeOpener())
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage", gateway.RCA_MODEL: "sha256-rca",
+    })
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    triage_payload = next(p for p in payloads if p["model"] == gateway.TRIAGE_MODEL)
+    fmt = triage_payload["format"]
+    assert fmt == gateway.triage_json_schema({"LOG-0001"})
+    assert fmt["properties"]["supporting_evidence"]["type"] == "array"
+    assert fmt["additionalProperties"] is False
