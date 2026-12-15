@@ -3,8 +3,7 @@ name: Project Mac Runner Bootstrap and Acceptance
 on:
   workflow_dispatch:
 
-# This job is intentionally repository-scoped and manual-only.
-# Never run untrusted pull-request code on this persistent Mac runner.
+# Manual-only and main-ref-only. Never run untrusted pull-request code on this persistent Mac runner.
 permissions:
   contents: read
 
@@ -28,7 +27,7 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Create private report directory and validate runner identity
+      - name: Validate runner identity and gateway secret
         id: preflight
         shell: bash
         run: |
@@ -73,7 +72,7 @@ jobs:
           required=("engineering-triage:v4","engineering-rca:v1")
           missing=[name for name in required if not models.get(name)]
           with open(sys.argv[2],"w",encoding="utf-8") as f:
-              for name in required: f.write(f"{name} digest_present={bool(models.get(name))}\n")
+              for name in required: f.write(f"{name} digest_present={bool(models.get(name))}\\n")
           if missing: raise SystemExit("Required Ollama models missing or digest unavailable: "+", ".join(missing))
           PY
           tailscale status > "$REPORT/tailscale-status.txt"
@@ -116,10 +115,10 @@ jobs:
           path=Path(os.environ["PLIST"])
           path.write_bytes(plistlib.dumps(payload,fmt=plistlib.FMT_XML))
           path.chmod(0o600)
-          Path(os.environ["LOG"]).touch(mode=0o600,exist_ok=True)
-          Path(os.environ["ERR"]).touch(mode=0o600,exist_ok=True)
+          for path_text in (os.environ["LOG"], os.environ["ERR"]):
+              Path(path_text).touch(mode=0o600,exist_ok=True)
+              Path(path_text).chmod(0o600)
           PY
-          chmod 600 "$APP/gateway.log" "$APP/gateway-error.log"
           UID_NOW="$(id -u)"
           launchctl bootout "gui/$UID_NOW/com.project.autonomy.ollama-gateway" >/dev/null 2>&1 || true
           launchctl bootstrap "gui/$UID_NOW" "$PLIST"
@@ -129,14 +128,13 @@ jobs:
             sleep 2
           done
           curl --fail --silent --show-error http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"
-          chmod 600 "$PLIST"
 
       - name: Verify gateway rejects unauthenticated inference
         shell: bash
         run: |
           set -euo pipefail
           REPORT="${{ steps.preflight.outputs.report }}"
-          CODE="$(curl --silent --output "$REPORT/unauthorized-response.txt" --write-out '%{http_code}' \
+          CODE="$(curl --silent --output "$REPORT/unauthorized-response.txt" --write-out '%{http_code}' \\
             -X POST http://127.0.0.1:8766/v1/triage -H 'Content-Type: application/json' --data '{}')"
           [[ "$CODE" == "401" ]] || { echo "::error::Expected HTTP 401 without bearer token; got $CODE"; exit 1; }
           echo "Unauthenticated gateway request rejected with HTTP 401." > "$REPORT/auth-negative-test.txt"
@@ -158,7 +156,7 @@ jobs:
           )"
           echo "gateway_host=$DNS_NAME" > "$REPORT/gateway-endpoint.txt"
           curl --fail --silent --show-error --retry 10 --retry-delay 2 "https://$DNS_NAME/health" > "$REPORT/tailnet-health.json"
-          CODE="$(curl --silent --output "$REPORT/tailnet-unauthorized-response.txt" --write-out '%{http_code}' \
+          CODE="$(curl --silent --output "$REPORT/tailnet-unauthorized-response.txt" --write-out '%{http_code}' \\
             -X POST "https://$DNS_NAME/v1/triage" -H 'Content-Type: application/json' --data '{}')"
           [[ "$CODE" == "401" ]] || { echo "::error::Expected tailnet HTTP 401 without bearer token; got $CODE"; exit 1; }
 
@@ -178,7 +176,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          REPORT="${{ steps.preflight.outputs.report }}"
+          REPORT="$RUNNER_TEMP/project-mac-runner-report"
           mkdir -p "$REPORT"
           {
             echo "# Project Mac runner acceptance"
