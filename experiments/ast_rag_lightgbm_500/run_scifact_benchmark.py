@@ -201,6 +201,7 @@ def main():
 
     baseline_metrics = metrics(qrels_test, baseline)
     reranker_metrics = metrics(qrels_test, reranked)
+    candidate_metrics = metrics(qrels_test, baseline, k=args.candidate_k)
     report = {
         "status": "COMPLETED",
         "benchmark": "BEIR SciFact",
@@ -210,11 +211,16 @@ def main():
         "train_queries": len(qrels_train),
         "test_queries": len(qrels_test),
         "candidate_k": args.candidate_k,
+        "bm25_candidate_recall_at_k": candidate_metrics[f"recall@{args.candidate_k}"],
         "baseline_bm25": baseline_metrics,
         "lightgbm_reranker_over_bm25_candidates": reranker_metrics,
+        "delta_ndcg_at_10": round(reranker_metrics["ndcg@10"] - baseline_metrics["ndcg@10"], 6),
+        "delta_recall_at_10": round(reranker_metrics["recall@10"] - baseline_metrics["recall@10"], 6),
+        "delta_mrr_at_10": round(reranker_metrics["mrr@10"] - baseline_metrics["mrr@10"], 6),
         "scope_note": (
             "Real scholarly prose retrieval. This tests lexical retrieval plus learned reranking; "
-            "it does not validate AST code parsing or prove a RAG generation improvement."
+            "candidate recall at K measures the BM25 retrieval ceiling. It does not validate AST "
+            "code parsing or prove a RAG generation improvement."
         ),
         "elapsed_seconds": round(time.perf_counter() - started, 3),
     }
