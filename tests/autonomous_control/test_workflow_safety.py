@@ -391,3 +391,11 @@ def test_repair_workflow_requires_separate_live_acceptance_latch():
     assert "LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}" in text
     assert 'if [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]' in text
     assert 'elif [[ "${ENABLED,,}" != "true" ]]' in text
+
+
+
+def test_failure_responder_requires_live_acceptance_before_dispatching_repair():
+    responder = WORKFLOWS / "causal-engine-failure-responder.yml"
+    text = responder.read_text(encoding="utf-8")
+    assert "vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED == 'true'" in text
+    assert "vars.ENABLE_CLAUDE_REPAIR == 'true'" in text
