@@ -1,46 +1,54 @@
-# RAG-AST + LightGBM evaluation
+# Real-corpus evaluation: SciFact and CodeSearchNet
 
-## What is being evaluated
+## Purpose and scope
 
-The existing `run_benchmark.py` is a **synthetic code-retrieval experiment**. It compares TF-IDF, a hand-built AST-aware score, a lexical-only LightGBM ranker, and an AST-feature LightGBM ranker. It does not currently implement a retrieval-augmented generation pipeline or semantic RAG schema alignment. Its synthetic templates and 20 task families are useful for controlled regression checks, but are not evidence of production superiority.
+This experiment is separate from the production retrieval path. It compares current baselines against proposed rerankers using public real-data benchmarks and keeps each result as a CI artifact. No merge or deployment is implied by a passing experiment.
 
-## Added regression suite
+## 1. SciFact: scholarly-paper evidence retrieval
 
-Run:
-
-```bash
-python -m pip install numpy scikit-learn lightgbm pytest rank-bm25
-pytest -q
-```
-
-The suite covers AST parsing success/failure, extracted syntax features, support/counterevidence source variants, graded nDCG behavior, empty evaluation, candidate-group cardinality, and feature/label separation. It also covers the real benchmark's tokenization and metric edge cases.
-
-## Real research-paper benchmark
-
-`run_scifact_benchmark.py` evaluates BM25 against a LightGBM LambdaRank reranker using the real BEIR SciFact scientific-claim/evidence corpus. SciFact is associated with:
-
-Wadden et al. (2020), **Fact or Fiction: Verifying Scientific Claims** (EMNLP 2020).  
+Research paper: Wadden et al. (2020), **Fact or Fiction: Verifying Scientific Claims**.  
 Paper: https://arxiv.org/abs/2004.14974  
-Dataset provider: BEIR, SciFact benchmark archive.
+Benchmark: BEIR SciFact.
 
 Run:
 
 ```bash
 python -m pip install numpy lightgbm rank-bm25
-python run_scifact_benchmark.py --output scifact_real_benchmark.json
+python run_scifact_benchmark.py --source auto --output scifact_real_benchmark.json
 ```
 
-The script downloads and safely extracts the public BEIR archive using the Python standard library. The comparison uses the same BM25 candidate pool for baseline and reranker and reports nDCG@10, Recall@10, and MRR@10. Training uses train qrels; evaluation uses held-out test qrels. No paid API, API key, or heavyweight BEIR runtime dependency is required.
+The loader first tries the original BEIR archive and then a Hugging Face dataset-file mirror. A pre-downloaded BEIR-format dataset can be supplied with `--data-dir`; it must contain `scifact/corpus.jsonl`, `scifact/queries.jsonl`, and train/test qrels under `scifact/qrels/`.
 
-**Important scope boundary:** SciFact contains scholarly prose, not source code. It can test lexical retrieval and learned reranking on a real research-paper benchmark, but cannot validate AST code parsing. The AST component must separately be evaluated on a real code-retrieval corpus with independently judged code evidence. This benchmark also does not evaluate answer-generation faithfulness.
+Comparison: BM25 vs LightGBM LambdaRank reranking of the same BM25 candidate pool. Metrics: nDCG@10, Recall@10, MRR@10, candidate Recall@K and metric deltas. Training qrels and held-out test qrels are disjoint and checked. If neither provider is available, the result is `BLOCKED_DATASET_UNAVAILABLE / NOT_EVALUATED`; no synthetic substitution is made.
 
-## Decision policy
+SciFact is prose evidence retrieval. It does not validate AST code retrieval or answer-generation faithfulness.
 
-Do not promote a component because a synthetic score is high. Keep it only when:
-- unit and regression tests pass;
-- its metric improves over a matched baseline on held-out data;
-- the improvement is repeatable across seeds or folds;
-- counterevidence coverage and other safety/quality metrics do not regress;
-- real-corpus evaluation confirms the gain for the relevant modality.
+## 2. CodeSearchNet: real Python code retrieval
 
-A result of `NO_PROVEN_IMPROVEMENT` is a valid experimental outcome and must not be converted into a pass.
+Research paper: Husain et al. (2019), **CodeSearchNet Challenge: Evaluating the State of Semantic Code Search**.  
+Paper: https://arxiv.org/abs/1909.09436  
+Dataset: CodeSearchNet, Python language, official train/test splits, loaded using Hugging Face Datasets.
+
+Run:
+
+```bash
+python -m pip install numpy lightgbm rank-bm25 "datasets==3.6.0"
+python run_codesearchnet_benchmark.py --train-limit 5000 --test-limit 1000 --candidate-k 100
+```
+
+The benchmark treats each function docstring as a search query and its paired Python function as the positive code result. It compares BM25 against a LightGBM reranker with lexical and Python AST features (function names, calls, attributes, parse validity, node count and depth). It reports candidate recall ceiling, nDCG@10, Recall@10, MRR@10 and deltas. AST profiles are computed once per document to avoid repeated parsing.
+
+The official dataset train and test splits are kept separate; overlapping document IDs fail closed. This is a real code/docstring retrieval test, not a claim that generated code or RAG answers are faithful. It is Python-only and does not establish cross-language generalization.
+
+## Regression tests
+
+```bash
+python -m pip install numpy scikit-learn lightgbm pytest rank-bm25 "datasets==3.6.0"
+pytest -q
+```
+
+Coverage includes AST parse success/failure, AST feature extraction, fixed feature shape, ranking metric edge cases, qrels parsing, split leakage, mirror layout, and archive path traversal.
+
+## Promotion rule
+
+A component is retained only when it improves a matched held-out baseline, does so repeatably, does not degrade retrieval coverage or counterevidence quality, and passes the modality-appropriate real corpus. A no-improvement result or unavailable dataset is not a pass. Do not promote based on the synthetic experiment alone.
