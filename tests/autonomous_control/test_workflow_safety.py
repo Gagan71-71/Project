@@ -388,6 +388,8 @@ def test_failure_responder_runs_after_first_successful_repair_branch_qa():
 def test_repair_workflow_requires_separate_live_acceptance_latch():
     repair = WORKFLOWS / "causal-engine-repair-agent.yml"
     text = repair.read_text(encoding="utf-8")
+    assert 'CODE_GATE: "false"' in text
+    assert 'if [[ "$CODE_GATE" != "true" ]]' in text
     assert "LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}" in text
     assert 'if [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]' in text
     assert 'elif [[ "${ENABLED,,}" != "true" ]]' in text
