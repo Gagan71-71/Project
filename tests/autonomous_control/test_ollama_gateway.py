@@ -141,7 +141,7 @@ def test_run_triage_records_model_digests_and_keeps_repair_disabled(monkeypatch)
         gateway.RCA_MODEL: "sha256-rca",
     })
 
-    def fake_chat(model, prompt, evidence):
+    def fake_chat(model, prompt, evidence, format_schema=None):
         if model == gateway.TRIAGE_MODEL:
             return valid_triage(), {"elapsed_ms": 10, "content_chars": 200}
         return valid_rca(), {"elapsed_ms": 12, "content_chars": 250}
@@ -252,7 +252,7 @@ def test_run_triage_retries_one_invalid_rca_response_and_keeps_model_digest(monk
     })
     calls = {"rca": 0}
 
-    def fake_chat(model, prompt, evidence):
+    def fake_chat(model, prompt, evidence, format_schema=None):
         if model == gateway.TRIAGE_MODEL:
             return valid_triage(), {"elapsed_ms": 10, "content_chars": 200}
         calls["rca"] += 1
@@ -275,7 +275,7 @@ def test_run_triage_reports_rca_failure_with_digest_after_retry(monkeypatch):
         gateway.RCA_MODEL: "sha256-rca",
     })
 
-    def fake_chat(model, prompt, evidence):
+    def fake_chat(model, prompt, evidence, format_schema=None):
         if model == gateway.TRIAGE_MODEL:
             return valid_triage(), {"elapsed_ms": 10}
         return {"primary_hypothesis": "still incomplete"}, {"elapsed_ms": 11}
