@@ -107,7 +107,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if python -m autonomous_control.cloud_supervisor has-queued --state "$STATE_FILE"; then
+          # has-queued prints "true" or "false" and exits 0 either way, so test its
+          # output; testing its exit status re-dispatched forever (Dec 15 runs).
+          HAS_QUEUED="$(python -m autonomous_control.cloud_supervisor has-queued --state "$STATE_FILE")"
+          if [[ "$HAS_QUEUED" == "true" ]]; then
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-autonomy-supervisor.yml/dispatches" -f ref=main >/dev/null
             echo "Queued the next cloud supervisor invocation."
           else
