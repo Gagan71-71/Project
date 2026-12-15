@@ -37,7 +37,9 @@ jobs:
       - name: Validate required configuration and OIDC claims
         shell: bash
         env:
-          TAILSCALE_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
         run: |
           set -euo pipefail
           [[ -n "$OLLAMA_GATEWAY_URL" ]] || { echo "::error::Repository variable OLLAMA_GATEWAY_URL is missing."; exit 1; }
