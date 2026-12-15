@@ -1,10 +1,12 @@
 # Repository-wide failure intake
 
-Status: implemented on branch `feature/repo-wide-failure-intake` (draft PR).
-Verdict before merge: **PARTIAL**. The logic is tested against an in-memory GitHub
-and dry-run against real failed runs, but the event trigger itself can only run
-from `main`, so live proof that `workflows: ["**"]` reaches every workflow waits
-for the merge and the post-merge acceptance steps at the end of this file.
+Status: merged to `main` in PR #127 (Dec 15, 2026, 19:03 UTC).
+Verdict after the post-merge live acceptance: **PASS** for every step in section 6.
+Coverage by the event trigger is demonstrated for every workflow that has run since
+the merge (five, including one that no file names); workflows that have not run yet
+are covered by the same glob and, as a backstop, by the 3-hour reconciliation sweep.
+One defect was found live (one issue per run instead of one per failure when
+pytest's duration changes) and is fixed in the follow-up PR described in section 6.
 
 ## 1. Root cause of the coverage gap
 
@@ -218,9 +220,36 @@ selected 3 with no incident for processing.
 6. Check that the responder's own runs are skipped, and that no responder run was
    triggered by another responder run beyond GitHub's chain limit.
 
+### Results (live, Dec 15, 2026, on `main` at 88dc3b8)
+
+| Step | Run(s) | Observed | Result |
+|---|---|---|---|
+| 1 failure | probe 49622861814, responder 49622900725 | issue #130, `synthetic_test_failure` | PASS |
+| 2 timeout | probe 49622869508 (GitHub: `cancelled`), responder 49623154716 | issue #134, conclusion shown as `timed_out (GitHub reported cancelled)` | PASS |
+| 3 re-delivery | dispatch 49623650487 | comment on #130, no new issue | PASS |
+| 4 re-run | probe 49622861814 attempt 2, responder 49623699887 | comment on #130, no new issue | PASS |
+| 5 success | probe 49623664633, responder 49623697960 | responder skipped, no issue | PASS |
+| 6 no loop | all responder runs after the merge | none triggered by the responder itself | PASS |
+
+Event delivery seen in the first minutes after the merge, none of these named in
+the responder: Workflow lint, Autonomy Control Contract CI, Research Workspace CI,
+Browser E2E, QA Coverage Probe. Successful runs were skipped as designed.
+
+The reconciliation sweep also opened incidents for failures from the three hours
+before the merge (issues #131 to #143: AST RAG, Cloud Autonomy Supervisor, Browser
+E2E), three per responder run, which proves the backstop path live.
+
+Defect found: seven AST RAG runs failing the same test on the same branch got
+seven issues instead of one, because the failure fingerprint included pytest's
+elapsed time ("in 1.43s" against "in 1.05s"). Replaying the real job logs of runs
+49609862552 and 49610041534 gives different fingerprints on 88dc3b8 and the same
+fingerprint after the fix, which normalizes durations. Two unit tests cover it.
+Duplicate deliveries still add one comment each to the same issue; they never
+open a second issue.
+
 ## 7. Remaining dependencies
 
-- Merge to `main` (owner) to activate the trigger and run section 6.
+- Merge the fingerprint fix (owner) so repeated failures group into one issue.
 - Optional: a GitHub App or webhook receiver, if `"**"` turns out not to match
   every workflow, or to cover workflows deeper than three `workflow_run` levels.
   Not built and not operational.
