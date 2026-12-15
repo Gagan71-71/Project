@@ -68,7 +68,7 @@ The cloud acceptance workflow consumes the same Tailscale OIDC settings used by 
 | `TAILSCALE_OIDC_CLIENT_ID` | Secret |
 | `TAILSCALE_OIDC_AUDIENCE` | Secret |
 
-The expected GitHub subject is bound to this repository's `main` ref. The workflow uses the existing `tag:ci` Tailscale identity and does not request general access to the Mac.
+The audience must be the exact Tailscale value `api.tailscale.com/<client-id>` for the same client ID; the preflight rejects a client ID pasted as the audience or values from different credentials. The expected GitHub subject is bound to this repository's `main` ref. The workflow uses the existing `tag:ci` Tailscale identity and does not request general access to the Mac.
 
 Then run **Actions → Ollama Gateway Live Acceptance → Run workflow** on `main`.
 
