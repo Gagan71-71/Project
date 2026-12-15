@@ -27,23 +27,23 @@ SciFact is prose evidence retrieval. It does not validate AST code retrieval or 
 
 Research paper: Husain et al. (2019), **CodeSearchNet Challenge: Evaluating the State of Semantic Code Search**.  
 Paper: https://arxiv.org/abs/1909.09436  
-Dataset: CodeSearchNet, Python language, official train/test splits, loaded using Hugging Face Datasets.
+Dataset: CodeSearchNet, Python language, official train/test splits. The script reads the Parquet export of `code-search-net/code_search_net` (Hub branch `refs/convert/parquet`) with the generic Parquet loader, so no dataset loading script is run; the `claudios/code_search_net` Parquet mirror is a fallback, and the result records which source was used.
 
 Run:
 
 ```bash
-python -m pip install numpy lightgbm rank-bm25 "datasets==3.6.0"
+python -m pip install numpy scikit-learn lightgbm rank-bm25 "datasets==3.6.0" "huggingface_hub<1.0"
 python run_codesearchnet_benchmark.py --train-limit 5000 --test-limit 1000 --candidate-k 100
 ```
 
 The benchmark treats each function docstring as a search query and its paired Python function as the positive code result. It compares BM25 against a LightGBM reranker with lexical and Python AST features (function names, calls, attributes, parse validity, node count and depth). It reports candidate recall ceiling, nDCG@10, Recall@10, MRR@10 and deltas. AST profiles are computed once per document to avoid repeated parsing.
 
-The official dataset train and test splits are kept separate; overlapping document IDs fail closed. This is a real code/docstring retrieval test, not a claim that generated code or RAG answers are faithful. It is Python-only and does not establish cross-language generalization.
+Docstrings are removed from each code document before indexing and AST feature extraction, because CodeSearchNet's code field contains the docstring that is used as the query; leaving it in would let BM25 match the query word for word. The official dataset train and test splits are kept separate; overlapping document IDs fail closed. This is a real code/docstring retrieval test, not a claim that generated code or RAG answers are faithful. It is Python-only and does not establish cross-language generalization.
 
 ## Regression tests
 
 ```bash
-python -m pip install numpy scikit-learn lightgbm pytest rank-bm25 "datasets==3.6.0"
+python -m pip install numpy scikit-learn lightgbm pytest rank-bm25 "datasets==3.6.0" "huggingface_hub<1.0"
 pytest -q
 ```
 

@@ -1,5 +1,7 @@
 """Regression tests for real CodeSearchNet AST retrieval."""
-from run_codesearchnet_benchmark import ast_profile, feature_vector, ranking_metrics, row_to_pair
+from run_codesearchnet_benchmark import (
+    ast_profile, feature_vector, ranking_metrics, row_to_pair, strip_docstrings,
+)
 
 
 def test_ast_profile_extracts_python_structure():
@@ -81,9 +83,13 @@ def test_load_pairs_falls_back_to_secondary_dataset(monkeypatch):
         for i in range(100)
     ]
 
-    def fake_load_dataset(dataset_id, language, split):
-        calls.append(dataset_id)
-        if dataset_id == benchmark.DATASET_IDS[0]:
+    def fake_load_dataset(builder, data_files, split):
+        assert builder == "parquet"
+        pattern = data_files[split]
+        source_id = next(src["id"] for src in benchmark.DATASET_SOURCES
+                         if src["files"].format(split=split) == pattern)
+        calls.append(source_id)
+        if source_id == benchmark.DATASET_IDS[0]:
             raise RuntimeError("mirror unavailable")
         return FakeDataset(rows)
 
@@ -92,3 +98,70 @@ def test_load_pairs_falls_back_to_secondary_dataset(monkeypatch):
     assert len(pairs) == 100
     assert calls == list(benchmark.DATASET_IDS)
     assert benchmark.ACTIVE_DATASET_ID == benchmark.DATASET_IDS[1]
+
+
+def test_dataset_sources_are_namespaced_parquet_files():
+    import run_codesearchnet_benchmark as benchmark
+
+    for source in benchmark.DATASET_SOURCES:
+        namespace, _, name = source["id"].partition("/")
+        assert namespace and name, source["id"]
+        assert source["files"].startswith(f"hf://datasets/{source['id']}")
+        assert "{split}" in source["files"]
+
+
+def test_row_to_pair_reads_official_code_search_net_columns():
+    code = (
+        "def get_user(user_id):\n"
+        '    """Fetch the user record by id."""\n'
+        "    return db.get(user_id)\n"
+    )
+    pair = row_to_pair({
+        "repository_name": "org/repo",
+        "func_path_in_repository": "src/users.py",
+        "func_documentation_string": "Fetch the user record by id.",
+        "func_code_string": code,
+        "func_code_url": "https://github.com/org/repo/blob/abc/src/users.py#L1-L3",
+    })
+    assert pair is not None
+    assert pair["query"] == "Fetch the user record by id."
+    assert pair["id"].endswith("#L1-L3")
+    assert pair["repo"] == "org/repo"
+    assert pair["path"] == "src/users.py"
+    # The query text must not leak into the indexed code document.
+    assert "Fetch the user record" not in pair["code"]
+    assert "return db.get(user_id)" in pair["code"]
+
+
+def test_strip_docstrings_removes_multiline_docstrings_and_stays_parseable():
+    import ast
+
+    code = (
+        "    def area(self, r):\n"
+        '        """Compute the area.\n'
+        "\n"
+        "        Uses pi times r squared.\n"
+        '        """\n'
+        "        return 3.14 * r * r\n"
+    )
+    stripped = strip_docstrings(code)
+    assert "Compute the area" not in stripped
+    assert "pi times" not in stripped
+    assert "return 3.14 * r * r" in stripped
+    ast.parse(stripped)
+    assert ast_profile(stripped)["valid"] == 1.0
+
+
+def test_strip_docstrings_keeps_docstring_only_function_valid():
+    import ast
+
+    stripped = strip_docstrings('def noop():\n    """Do nothing."""\n')
+    assert "Do nothing" not in stripped
+    ast.parse(stripped)
+
+
+def test_strip_docstrings_leaves_code_without_docstring_and_invalid_code_unchanged():
+    plain = "def add(a, b):\n    return a + b\n"
+    assert strip_docstrings(plain) == plain
+    broken = "def broken(:\n"
+    assert strip_docstrings(broken) == broken

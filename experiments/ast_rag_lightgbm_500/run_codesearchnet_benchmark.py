@@ -12,6 +12,7 @@ import ast
 import hashlib
 import json
 import re
+import textwrap
 import time
 from pathlib import Path
 
@@ -20,9 +21,24 @@ from datasets import load_dataset
 from lightgbm import LGBMRanker
 from rank_bm25 import BM25Okapi
 
-DATASET_IDS = ("jinaai/code_search_net", "code_search_net")
-ACTIVE_DATASET_ID = DATASET_IDS[0]
 LANGUAGE = "python"
+# Ordered Parquet sources for the CodeSearchNet Python subset. Each is read with the
+# generic "parquet" builder, so no dataset loading script is downloaded or executed.
+# 1. The official repository's Hub-generated Parquet export (refs/convert/parquet).
+# 2. A public Parquet mirror with the same columns, used only if the first fails.
+DATASET_SOURCES = (
+    {
+        "id": "code-search-net/code_search_net",
+        "files": "hf://datasets/code-search-net/code_search_net@refs%2Fconvert%2Fparquet/"
+                 + LANGUAGE + "/{split}/*.parquet",
+    },
+    {
+        "id": "claudios/code_search_net",
+        "files": "hf://datasets/claudios/code_search_net/" + LANGUAGE + "/{split}-*",
+    },
+)
+DATASET_IDS = tuple(source["id"] for source in DATASET_SOURCES)
+ACTIVE_DATASET_ID = DATASET_IDS[0]
 
 
 def tokenize(text):
@@ -37,14 +53,52 @@ def first_text(row, keys):
     return ""
 
 
+def strip_docstrings(code):
+    """Remove docstrings from a function's source so the query text is not in the document.
+
+    CodeSearchNet's code fields include the docstring that is used as the query; leaving it
+    in would let BM25 match the query verbatim. Docstring lines are replaced with ``pass``
+    at the same indentation so the remaining code still parses. Code that cannot be parsed
+    is returned unchanged and later scored as an invalid AST.
+    """
+    lines = textwrap.dedent(code).splitlines(keepends=True)
+    try:
+        tree = ast.parse("".join(lines))
+    except (SyntaxError, ValueError, TypeError):
+        return code
+    spans = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        body = getattr(node, "body", None)
+        if not body:
+            continue
+        first = body[0]
+        if not (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)):
+            continue
+        if not isinstance(node, ast.Module) and first.lineno <= node.lineno:
+            continue  # one-line "def f(): 'doc'" form; leave it rather than cut the def line
+        spans.append((first.lineno - 1, first.end_lineno, first.col_offset))
+    if not spans:
+        return code
+    for start, end, col in sorted(spans, reverse=True):
+        lines[start:end] = [" " * col + "pass\n"]
+    return "".join(lines)
+
+
 def row_to_pair(row):
-    query = first_text(row, ("docstring", "documentation", "description"))
+    query = first_text(row, ("func_documentation_string", "docstring", "documentation", "description"))
     code = first_text(row, ("func_code_string", "code", "whole_func_string", "original_string"))
     if not query or not code:
         return None
-    repo = str(row.get("repo", ""))
-    path = str(row.get("path", ""))
-    identity = str(row.get("sha") or row.get("url") or hashlib.sha256(code.encode()).hexdigest())
+    code = strip_docstrings(code)
+    if not code.strip():
+        return None
+    repo = str(row.get("repository_name") or row.get("repo") or "")
+    path = str(row.get("func_path_in_repository") or row.get("path") or "")
+    identity = str(row.get("sha") or row.get("func_code_url") or row.get("url")
+                   or hashlib.sha256(code.encode()).hexdigest())
     return {"id": identity, "query": query, "code": code, "repo": repo, "path": path}
 
 
@@ -114,13 +168,14 @@ def load_pairs(split, limit, seed):
     dataset = None
     source_errors = []
     selected_dataset_id = None
-    for dataset_id in DATASET_IDS:
+    for source in DATASET_SOURCES:
         try:
-            dataset = load_dataset(dataset_id, LANGUAGE, split=split)
-            selected_dataset_id = dataset_id
+            dataset = load_dataset("parquet", data_files={split: source["files"].format(split=split)},
+                                   split=split)
+            selected_dataset_id = source["id"]
             break
         except Exception as exc:
-            source_errors.append(f"{dataset_id}: {type(exc).__name__}: {exc}")
+            source_errors.append(f"{source['id']}: {type(exc).__name__}: {exc}")
     if dataset is None:
         raise RuntimeError("Unable to load CodeSearchNet from configured sources: " + " | ".join(source_errors))
     global ACTIVE_DATASET_ID
@@ -194,6 +249,7 @@ def run_benchmark(train_pairs, test_pairs, candidate_k=100):
         "delta_recall_at_10": round(rerank_metrics["recall@10"] - base_metrics["recall@10"], 6),
         "delta_mrr_at_10": round(rerank_metrics["mrr@10"] - base_metrics["mrr@10"], 6),
         "decision": "AST_RERANKER_IMPROVED" if rerank_metrics["ndcg@10"] > base_metrics["ndcg@10"] else "NO_PROVEN_IMPROVEMENT",
+        "query_leakage_guard": "docstrings removed from code documents before indexing and AST features",
         "scope_note": "Real Python code/docstring retrieval. This evaluates AST-feature reranking, not generated-answer faithfulness or cross-language generalization.",
     }
 
