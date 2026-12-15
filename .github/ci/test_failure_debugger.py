@@ -181,7 +181,8 @@ def test_sanitize_truncates():
 
 def test_render_contains_marker_sha_link_and_repro():
     run = {"id": 123, "name": "Causal Engine Autonomous QA", "html_url": "https://g/r/actions/runs/123",
-           "head_sha": "a" * 40, "head_branch": "feature/x", "event": "push", "conclusion": "failure"}
+           "head_sha": "a" * 40, "head_branch": "feature/x", "event": "push", "conclusion": "failure",
+           "path": ".github/workflows/causal-engine-autonomous-qa.yml"}
     r = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
     body = fd.render_incident(run, 1, [job()], {"Focused tests": PRODUCT_LOG}, r, "recorded", "https://github.com", "o/r")
     assert fd.marker(123) in body
@@ -283,6 +284,7 @@ def test_failure_fingerprint_changes_for_distinct_root_error():
 
 def _repair_run():
     return {
+        "path": ".github/workflows/causal-engine-autonomous-qa.yml",
         "head_repository": {"full_name": "Gagan71-71/Project"},
         "head_branch": "feature/example",
         "event": "push",
