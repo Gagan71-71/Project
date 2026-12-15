@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+if [ "$branch" = "party" ]; then
+  echo "ERROR: party branch is locked; pushes are prohibited." >&2
+  exit 1
+fi
+
+while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "${local_ref:-}" ] || continue
+  if [ "$local_ref" = "refs/heads/party" ] || [ "$remote_ref" = "refs/heads/party" ]; then
+    echo "ERROR: party branch is locked; pushes to or from party are prohibited." >&2
+    exit 1
+  fi
+done
