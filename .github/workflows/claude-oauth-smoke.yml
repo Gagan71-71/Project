@@ -1,9 +1,5 @@
 name: Claude subscription OAuth smoke
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/claude-oauth-smoke.yml
   workflow_dispatch:
     inputs:
       confirm_no_repair:
@@ -15,7 +11,7 @@ permissions:
   contents: read
 jobs:
   oauth-smoke:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_no_repair == true)
+    if: github.ref == 'refs/heads/main' && inputs.confirm_no_repair == true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
