@@ -14,8 +14,14 @@ if [[ ! "$URL" =~ ^https://[A-Za-z0-9.-]+\.ts\.net/v1/triage$ ]]; then
   exit 1
 fi
 
+configured="false"
 if command -v gh >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; then
-  gh variable set OLLAMA_GATEWAY_URL --repo Gagan71-71/Project --body "$URL"
+  if gh variable set OLLAMA_GATEWAY_URL --repo Gagan71-71/Project --body "$URL"; then
+    configured="true"
+  fi
+fi
+
+if [[ "$configured" == "true" ]]; then
   if gh workflow run ollama-gateway-live-acceptance.yml --repo Gagan71-71/Project --ref main; then
     open "https://github.com/Gagan71-71/Project/actions/workflows/ollama-gateway-live-acceptance.yml"
     osascript -e 'display dialog "OLLAMA_GATEWAY_URL was saved and the live gateway acceptance workflow was dispatched on main." with title "Gateway URL Configured" buttons {"OK"}'
