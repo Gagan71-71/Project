@@ -1615,6 +1615,37 @@ elif page=="Research Map":
             else:
                 st.info("Save at least one paper to this project before creating a research map.")
             maps = map_store.list_maps()
+            with st.expander("Import a typed multi-facet research record", expanded=False):
+                st.caption("Import a normalized record from Datasets, Articles, Journals, Patents / IP, or Verifiable Primary Sources. Unknown identifiers and licence states remain unknown; no verification is inferred.")
+                import_facet = st.selectbox("Record facet", ["datasets", "articles", "journals", "patents_ip", "primary_sources"], key="research_map_import_facet")
+                import_json = st.text_area("Record JSON", height=180, key="research_map_import_json",
+                    placeholder='{"title":"Patent or archive record","patent_number":"US...","abstract":"...","source_url":"https://..."}')
+                existing_map_labels = {f'{x["title"]} · {x["id"][-6:]}': x["id"] for x in maps}
+                import_destination = st.selectbox("Save as", ["Create a new map"] + list(existing_map_labels),
+                    key="research_map_import_destination")
+                if st.button("Import record into Research Map", key="research_map_import_submit",
+                             disabled=not import_json.strip()):
+                    try:
+                        from sycophancy_search.unified_research_item import UnifiedResearchItem
+                        native_record = json.loads(import_json)
+                        if not isinstance(native_record, dict):
+                            raise ValueError("Record JSON must be an object.")
+                        item = UnifiedResearchItem.from_native(native_record, facet=import_facet,
+                            provider=str(native_record.get("provider") or native_record.get("source") or "user_import"))
+                        if import_destination == "Create a new map":
+                            created_map = map_service.create_from_research_item(item)
+                            st.session_state["active_research_map_id"] = created_map.id
+                        else:
+                            target_map_id = existing_map_labels[import_destination]
+                            target_map = map_store.get(target_map_id)
+                            map_service.attach_research_item(target_map_id, target_map.root_node_id, item,
+                                relation="references")
+                            st.session_state["active_research_map_id"] = target_map_id
+                        st.success("Typed research record saved with its facet, identifiers and provenance.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not import research record: {type(exc).__name__}: {exc}")
+            maps = map_store.list_maps()
             active_map_id = st.session_state.get("active_research_map_id")
             if maps:
                 map_options = {f"{x['title']} · {x['node_count']} nodes · {x['id'][-6:]}": x["id"] for x in maps}
