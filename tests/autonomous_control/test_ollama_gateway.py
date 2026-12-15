@@ -397,3 +397,32 @@ def test_run_triage_passes_request_scoped_evidence_schema_to_rca(monkeypatch):
     for field in ("supporting_evidence", "contradictory_evidence"):
         enum = captured["schema"]["properties"][field]["items"]["properties"]["evidence_id"]["enum"]
         assert enum == ["LOG-0001"]
+
+
+
+def test_triage_schema_enforces_arrays_and_request_scoped_evidence_ids():
+    schema = gateway.triage_json_schema({"LOG-0001", "LOG-0002"})
+    assert schema["properties"]["supporting_evidence"]["type"] == "array"
+    assert schema["properties"]["root_cause_hypotheses"]["type"] == "array"
+    assert schema["properties"]["repair_authorized"] == {"type": "boolean", "const": False}
+    allowed = schema["properties"]["supporting_evidence"]["items"]["properties"]["evidence_id"]["enum"]
+    assert allowed == ["LOG-0001", "LOG-0002"]
+
+
+def test_run_triage_passes_request_scoped_schema_to_triage_model(monkeypatch):
+    monkeypatch.setattr(gateway, "ollama_tags", lambda: {
+        gateway.TRIAGE_MODEL: "sha256-triage",
+        gateway.RCA_MODEL: "sha256-rca",
+    })
+    captured = {}
+
+    def fake_chat(model, prompt, evidence, format_schema=None):
+        if model == gateway.TRIAGE_MODEL:
+            captured["schema"] = format_schema
+            return valid_triage(), {"elapsed_ms": 10}
+        return valid_rca(), {"elapsed_ms": 12}
+
+    monkeypatch.setattr(gateway, "ollama_chat", fake_chat)
+    result = gateway.run_triage(valid_event(), valid_evidence())
+    assert result["status"] == "ok"
+    assert captured["schema"] == gateway.triage_json_schema({"LOG-0001"})
