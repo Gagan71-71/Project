@@ -135,8 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           REPORT="${{ steps.preflight.outputs.report }}"
-          CODE="$(curl --silent --output "$REPORT/unauthorized-response.txt" --write-out '%{http_code}' \\
-            -X POST http://127.0.0.1:8766/v1/triage -H 'Content-Type: application/json' --data '{}')"
+          CODE="$(curl --silent --output "$REPORT/unauthorized-response.txt" --write-out '%{http_code}' -X POST http://127.0.0.1:8766/v1/triage -H 'Content-Type: application/json' --data '{}')"
           [[ "$CODE" == "401" ]] || { echo "::error::Expected HTTP 401 without bearer token; got $CODE"; exit 1; }
           echo "Unauthenticated gateway request rejected with HTTP 401." > "$REPORT/auth-negative-test.txt"
 
@@ -157,8 +156,7 @@ jobs:
           )"
           echo "gateway_host=$DNS_NAME" > "$REPORT/gateway-endpoint.txt"
           curl --fail --silent --show-error --retry 10 --retry-delay 2 "https://$DNS_NAME/health" > "$REPORT/tailnet-health.json"
-          CODE="$(curl --silent --output "$REPORT/tailnet-unauthorized-response.txt" --write-out '%{http_code}' \\
-            -X POST "https://$DNS_NAME/v1/triage" -H 'Content-Type: application/json' --data '{}')"
+          CODE="$(curl --silent --output "$REPORT/tailnet-unauthorized-response.txt" --write-out '%{http_code}' -X POST "https://$DNS_NAME/v1/triage" -H 'Content-Type: application/json' --data '{}')"
           [[ "$CODE" == "401" ]] || { echo "::error::Expected tailnet HTTP 401 without bearer token; got $CODE"; exit 1; }
 
       - name: Compile control-plane modules and run test suite
