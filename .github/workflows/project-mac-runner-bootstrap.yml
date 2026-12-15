@@ -136,9 +136,35 @@ jobs:
               Path(path_text).chmod(0o600)
           PY
           UID_NOW="$(id -u)"
-          launchctl bootout "gui/$UID_NOW/com.project.autonomy.ollama-gateway" >/dev/null 2>&1 || true
-          launchctl bootstrap "gui/$UID_NOW" "$PLIST"
-          launchctl kickstart -k "gui/$UID_NOW/com.project.autonomy.ollama-gateway"
+          LABEL="com.project.autonomy.ollama-gateway"
+          # Capture launchd domain availability before changing the running service.
+          {
+            echo "uid=$UID_NOW"
+            if launchctl print "user/$UID_NOW" >/dev/null 2>&1; then echo "user_domain=available"; else echo "user_domain=unavailable"; fi
+            if launchctl print "gui/$UID_NOW" >/dev/null 2>&1; then echo "gui_domain=available"; else echo "gui_domain=unavailable"; fi
+            plutil -lint "$PLIST"
+          } > "$REPORT/launchd-preflight.txt" 2>&1
+          # This gateway is a headless background service; prefer the per-user
+          # launchd domain so it does not depend on an interactive GUI session.
+          if launchctl print "user/$UID_NOW" >/dev/null 2>&1; then
+            SERVICE_DOMAIN="user/$UID_NOW"
+          elif launchctl print "gui/$UID_NOW" >/dev/null 2>&1; then
+            SERVICE_DOMAIN="gui/$UID_NOW"
+          else
+            echo "::error::Neither user nor GUI launchd domain is available for this runner account."
+            exit 1
+          fi
+          echo "service_domain=$SERVICE_DOMAIN" > "$REPORT/launchd-domain.txt"
+          launchctl bootout "$SERVICE_DOMAIN/$LABEL" >/dev/null 2>&1 || true
+          if ! launchctl bootstrap "$SERVICE_DOMAIN" "$PLIST" 2> "$REPORT/launchd-bootstrap-error.txt"; then
+            # Keep the failure evidence, including domain availability and plist validation,
+            # without ever copying the token-bearing plist into the artifact.
+            launchctl print-disabled "$SERVICE_DOMAIN" > "$REPORT/launchd-disabled-services.txt" 2>&1 || true
+            tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
+            echo "::error::launchd rejected the gateway service in $SERVICE_DOMAIN."
+            exit 1
+          fi
+          launchctl kickstart -k "$SERVICE_DOMAIN/$LABEL"
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"; then break; fi
             if [[ "$attempt" -eq 30 ]]; then
