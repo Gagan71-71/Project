@@ -37,9 +37,28 @@ def normalize_workflow_run(
 
     allowlist = workflow_allowlist if workflow_allowlist is not None else WORKFLOW_ALLOWLIST
     workflow_path = run.get("path")
-    workflow_name = run.get("name")
     if not isinstance(workflow_path, str) or workflow_path not in allowlist:
         raise EventContractError("workflow path is not allowlisted")
+
+    # Identity comes from the workflow definition, not from the run. GitHub puts the
+    # run's display title in workflow_run.name, and workflows with a dynamic `run-name`
+    # (such as Causal Engine Autonomous QA) never match their static name there.
+    # The workflow object is the one GitHub sends with every workflow_run webhook;
+    # the ledger workflow fetches the same object from the REST API by workflow_id.
+    workflow = payload.get("workflow")
+    if not isinstance(workflow, dict):
+        raise EventContractError("payload must contain the workflow definition")
+    workflow_id = workflow.get("id")
+    if (
+        not isinstance(workflow_id, int)
+        or isinstance(workflow_id, bool)
+        or workflow_id <= 0
+        or run.get("workflow_id") != workflow_id
+    ):
+        raise EventContractError("workflow id does not match the run")
+    if workflow.get("path") != workflow_path:
+        raise EventContractError("workflow definition path does not match the run")
+    workflow_name = workflow.get("name")
     if workflow_name != allowlist[workflow_path]:
         raise EventContractError("workflow name does not match the allowlisted path")
 
@@ -63,6 +82,8 @@ def normalize_workflow_run(
         "head_branch": run.get("head_branch"),
         "head_sha": run.get("head_sha"),
         "html_url": run.get("html_url"),
-        "completed_at": run.get("completed_at"),
+        # GitHub's workflow run object has no completed_at field. For a completed run,
+        # updated_at is the time it finished; an explicit completed_at still wins.
+        "completed_at": run.get("completed_at") or run.get("updated_at"),
     }
     return validate_event(event, expected_repository=expected_repository)
