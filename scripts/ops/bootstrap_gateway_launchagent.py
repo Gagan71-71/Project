@@ -23,8 +23,8 @@ def redact_file(path: Path, secret: str) -> None:
     content = path.read_text(errors="replace")
     if secret:
         content = content.replace(secret, "[REDACTED]")
-    content = re.sub(r"(?i)(Bearer\\s+)[A-Za-z0-9._~+/=-]+", r"\\1[REDACTED]", content)
-    content = re.sub(r"(?i)(OLLAMA_GATEWAY_TOKEN\\s*[=:]\\s*)[^\\s,]+", r"\\1[REDACTED]", content)
+    content = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1[REDACTED]", content)
+    content = re.sub(r"(?i)(OLLAMA_GATEWAY_TOKEN\s*[=:]\s*)[^\s,]+", r"\1[REDACTED]", content)
     path.write_text(content)
 
 
@@ -50,10 +50,10 @@ def main() -> int:
     domain = f"gui/{uid}" if available[f"gui/{uid}"] else f"user/{uid}"
     if not available[domain]:
         (report / "launchd-domain-error.txt").write_text(
-            f"Neither gui/{uid} nor user/{uid} launchd domain is available.\\n"
+            f"Neither gui/{uid} nor user/{uid} launchd domain is available.\n"
         )
         return 1
-    (report / "launchd-domain.txt").write_text(f"service_domain={domain}\\n")
+    (report / "launchd-domain.txt").write_text(f"service_domain={domain}\n")
 
     service = f"{domain}/{LABEL}"
     if run([launchctl, "print", service]).returncode == 0:
@@ -68,7 +68,7 @@ def main() -> int:
             time.sleep(poll_interval)
         else:
             (report / "launchd-removal-error.txt").write_text(
-                f"Timed out waiting for {service} to disappear after bootout.\\n"
+                f"Timed out waiting for {service} to disappear after bootout.\n"
             )
             for filename, command in {
                 "launchd-domain-state.txt": [launchctl, "print", domain],
@@ -101,9 +101,9 @@ def main() -> int:
                 ], timeout=60)
                 (report / "launchd-unified-log.txt").write_text(log.stdout + log.stderr)
             except (OSError, subprocess.TimeoutExpired) as exc:
-                (report / "launchd-unified-log.txt").write_text(f"Unified log collection failed: {exc}\\n")
+                (report / "launchd-unified-log.txt").write_text(f"Unified log collection failed: {exc}\n")
         else:
-            (report / "launchd-unified-log.txt").write_text("Unified log utility unavailable.\\n")
+            (report / "launchd-unified-log.txt").write_text("Unified log utility unavailable.\n")
         for path in report.glob("launchd-*.txt"):
             redact_file(path, secret)
         print(f"launchd bootstrap failed in {domain}; diagnostics saved", file=sys.stderr)
