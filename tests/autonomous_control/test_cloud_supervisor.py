@@ -73,3 +73,65 @@ def test_seed_keeps_mac_dependent_work_blocked():
     mac=next(task for task in queue["tasks"] if task["id"]=="MAC-001")
     assert mac["status"]=="blocked"
     assert "Mac" in mac["blocked_reason"]
+
+
+def _continue_step_script() -> str:
+    # The supervisor's own contract_ci task installs only pytest, so read the
+    # step's run block as text instead of importing a YAML parser.
+    lines = (ROOT / ".github/workflows/cloud-autonomy-supervisor.yml").read_text().splitlines()
+    start = lines.index("      - name: Continue queue when more cloud-safe tasks remain")
+    run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+    body = []
+    for line in lines[run + 1:]:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        body.append(line[10:])
+    assert any("has-queued" in line for line in body)
+    return "\n".join(body) + "\n"
+
+
+def _run_continue_step(tmp_path, state) -> list[str]:
+    """Run the workflow's real continue step with a stub gh that records calls."""
+    import os, stat, subprocess, sys
+    bin_dir = tmp_path / "bin"; bin_dir.mkdir()
+    calls = tmp_path / "gh-calls.txt"
+    gh = bin_dir / "gh"
+    gh.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{calls}"\n')
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    (bin_dir / "python").symlink_to(sys.executable)
+    state_file = tmp_path / "queue.json"; save(state_file, state)
+    env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", STATE_FILE=str(state_file),
+               GITHUB_REPOSITORY="owner/repo", GH_TOKEN="unused")
+    result = subprocess.run(["bash", "-e", "-c", _continue_step_script()], cwd=ROOT, env=env,
+                            capture_output=True, text=True, check=True)
+    assert result.returncode == 0
+    return calls.read_text().splitlines() if calls.exists() else []
+
+
+def test_continue_step_stops_when_every_task_is_finished(tmp_path):
+    # Regression: has-queued exits 0 whether it prints true or false, and the step
+    # used its exit status, so a drained queue re-dispatched itself without end.
+    s = initial_state(seed())
+    while (task := claim_next(s, "11", now=1)) is not None:
+        finish_task(s, task["id"], "11", success=True, now=2)
+    assert not has_queued(s)
+    assert _run_continue_step(tmp_path, s) == []
+
+
+def test_continue_step_dispatches_while_a_task_is_queued(tmp_path):
+    s = initial_state(seed())
+    assert has_queued(s)
+    calls = _run_continue_step(tmp_path, s)
+    assert len(calls) == 1
+    assert "actions/workflows/cloud-autonomy-supervisor.yml/dispatches" in calls[0]
+
+
+def test_has_queued_cli_prints_its_answer(tmp_path):
+    import subprocess, sys
+    s = initial_state(seed())
+    while (task := claim_next(s, "11", now=1)) is not None:
+        finish_task(s, task["id"], "11", success=True, now=2)
+    state_file = tmp_path / "queue.json"; save(state_file, s)
+    out = subprocess.run([sys.executable, "-m", "autonomous_control.cloud_supervisor", "has-queued",
+                          "--state", str(state_file)], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "false"
