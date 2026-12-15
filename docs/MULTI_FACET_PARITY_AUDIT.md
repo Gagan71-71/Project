@@ -96,3 +96,17 @@ The document reports a synthetic corrugated beverage-sleeve test, edge density 0
 ## Current execution boundary
 
 This audit was performed through GitHub source inspection. No local checkout, dependency installation, pytest run, live provider query, API credential test, browser journey or model-as-judge run was executed in this environment. Do not interpret this document as implementation completion or benchmark passage.
+
+
+## Step 7 implementation update — shared interface bridge
+
+A main-only implementation now provides `UnifiedResearchItem` plus adapters for the existing ranker, evidence-grounded PRI/IASR calls and persisted Research Map service. The implementation preserves native identifiers, provenance, facet labels and licence/access unknowns. It does not force native source schemas to be identical.
+
+| Shared mechanism | Step 7 bridge | Current acceptance |
+|---|---|---|
+| Re-rank | `score_research_items` delegates to existing `score_papers` | Interface integrated; heterogeneous score calibration not established |
+| PRI | `model_assisted_pri_items` delegates to evidence-ID constrained PRI | Adapter added; live model and facet evidence quality not validated |
+| IASR | `model_assisted_iasr_items` delegates to evidence-ID constrained IASR | Adapter added; cross-facet score calibration not established |
+| Saved Map | Generic typed root/child nodes preserve facet, IDs, provenance and relationship metadata | Service/persistence bridge added; Streamlit non-paper UI path remains outstanding |
+
+The adapters preserve the existing scholarly implementation and its guardrails rather than replacing it. The five facets are now representable through the common interface, but this does not mean all five have live retrieval connectors or production UI parity. See `REGRESSION_REPORT.md` for exact validation limits.
