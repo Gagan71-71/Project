@@ -79,34 +79,11 @@ jobs:
               python -m compileall -q autonomous_control .github/ci
               ;;
             workflow_lint)
-              ruby -e 'require "yaml"; Dir[".github/workflows/*.yml"].each { |p| YAML.load_file(p, aliases: true) }'
-              python - <<'PY'
-              import pathlib, re, sys
-              failures=[]
-              for path in pathlib.Path(".github/workflows").glob("*.yml"):
-                  for ref in re.findall(r"(?m)^\s*uses:\s*([^\s#]+)", path.read_text()):
-                      if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref):
-                          failures.append(f"{path}: unpinned action {ref}")
-              if failures: print("\n".join(failures)); sys.exit(1)
-              print("Workflow YAML and immutable action pins validated.")
-              PY
+              ruby -e 'require "yaml"; Dir[".github/workflows/*.yml"].each { |path| YAML.load_file(path, aliases: true) }'
+              python -m autonomous_control.cloud_tasks workflow-lint
               ;;
             readiness_audit)
-              python - <<'PY'
-              from pathlib import Path
-              required=[".github/workflows/autonomous-orchestrator-ledger.yml",
-                ".github/workflows/autonomous-ollama-gateway-triage.yml",
-                ".github/workflows/causal-engine-repair-agent.yml",
-                ".github/workflows/project-mac-runner-bootstrap.yml",
-                "autonomous_control/github_ledger.py","autonomous_control/ollama_gateway.py",
-                "autonomous_control/repair_policy.py"]
-              missing=[p for p in required if not Path(p).is_file()]
-              if missing: raise SystemExit("Missing components: "+", ".join(missing))
-              repair=Path(".github/workflows/causal-engine-repair-agent.yml").read_text()
-              assert 'CODE_GATE: "false"' in repair and "ENABLE_CLAUDE_REPAIR" in repair
-              assert "AUTONOMOUS_REPAIR_LIVE_ACCEPTED" in repair
-              print("Control-plane components present; repair gates remain enforced.")
-              PY
+              python -m autonomous_control.cloud_tasks readiness-audit
               ;;
             *) echo "::error::Unsupported cloud task kind."; exit 64 ;;
           esac
