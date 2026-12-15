@@ -21,7 +21,7 @@ def workflow_lint() -> int:
             failures.append(f"{path.relative_to(ROOT)}: required control-plane workflow is missing")
             continue
         for ref in re.findall(r"(?m)^\s*uses:\s*([^\s#]+)", path.read_text(encoding="utf-8")):
-            if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref):
+            if not re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)?@[0-9a-f]{40}", ref):
                 failures.append(f"{path.relative_to(ROOT)}: action is not pinned to a full SHA: {ref}")
     if failures:
         print("\n".join(failures), file=sys.stderr)
