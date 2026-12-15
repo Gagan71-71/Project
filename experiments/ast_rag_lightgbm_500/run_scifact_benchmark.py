@@ -9,16 +9,17 @@ No API keys or paid model APIs are used.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
 from lightgbm import LGBMRanker
 from rank_bm25 import BM25Okapi
-from beir import util
-from beir.datasets.data_loader import GenericDataLoader
 
 
 DATASET_URL = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip"
@@ -49,6 +50,50 @@ def metrics(qrels, ranked, k=10):
     }
 
 
+def _read_jsonl(path: Path):
+    records = {}
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                item = json.loads(line)
+                records[str(item["_id"])] = item
+    return records
+
+
+def _read_qrels(path: Path):
+    qrels = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\\t")
+        required = {"query-id", "corpus-id", "score"}
+        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+            raise ValueError(f"Unexpected qrels header in {path}: {reader.fieldnames}")
+        for row in reader:
+            qid, docid = row["query-id"], row["corpus-id"]
+            qrels.setdefault(qid, {})[docid] = int(row["score"])
+    return qrels
+
+
+def load_scifact(data_dir: Path):
+    dataset_dir = data_dir / "scifact"
+    if not dataset_dir.exists():
+        data_dir.mkdir(parents=True, exist_ok=True)
+        archive = data_dir / "scifact.zip"
+        urllib.request.urlretrieve(DATASET_URL, archive)
+        with zipfile.ZipFile(archive) as zf:
+            root = data_dir.resolve()
+            for member in zf.infolist():
+                destination = (data_dir / member.filename).resolve()
+                if destination != root and root not in destination.parents:
+                    raise ValueError(f"Unsafe path in SciFact archive: {member.filename}")
+            zf.extractall(data_dir)
+    corpus = _read_jsonl(dataset_dir / "corpus.jsonl")
+    queries_raw = _read_jsonl(dataset_dir / "queries.jsonl")
+    queries = {qid: item.get("text", "") for qid, item in queries_raw.items()}
+    qrels_train = _read_qrels(dataset_dir / "qrels" / "train.tsv")
+    qrels_test = _read_qrels(dataset_dir / "qrels" / "test.tsv")
+    return corpus, queries, qrels_train, qrels_test
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", default=".cache/beir")
@@ -59,11 +104,7 @@ def main():
         raise SystemExit("--candidate-k must be at least 10")
 
     started = time.perf_counter()
-    dataset_dir = Path(args.data_dir) / "scifact"
-    if not dataset_dir.exists():
-        util.download_and_unzip(DATASET_URL, str(Path(args.data_dir)))
-    corpus, queries, qrels_test = GenericDataLoader(data_folder=str(dataset_dir)).load(split="test")
-    _, _, qrels_train = GenericDataLoader(data_folder=str(dataset_dir)).load(split="train")
+    corpus, queries, qrels_train, qrels_test = load_scifact(Path(args.data_dir))
 
     doc_ids = list(corpus)
     doc_texts = [
@@ -73,13 +114,13 @@ def main():
     ]
     tokenized_docs = [tokenize(text) for text in doc_texts]
     bm25 = BM25Okapi(tokenized_docs)
-    doc_index = {doc_id: i for i, doc_id in enumerate(doc_ids)}
 
     def retrieve(qrels, training):
         feature_rows, labels, groups, ranked = [], [], [], {}
         for qid in sorted(qrels):
-            query = queries[qid]
-            tokens = tokenize(query)
+            if qid not in queries:
+                raise KeyError(f"Query {qid} from qrels is missing in queries.jsonl")
+            tokens = tokenize(queries[qid])
             scores = bm25.get_scores(tokens)
             candidate_idx = np.argsort(scores)[::-1][:args.candidate_k]
             candidate_ids = [doc_ids[i] for i in candidate_idx]
@@ -89,12 +130,11 @@ def main():
                 for idx, doc_id in zip(candidate_idx, candidate_ids):
                     doc_tokens = tokenized_docs[idx]
                     qset, dset = set(tokens), set(doc_tokens)
-                    bm25_score = float(scores[idx])
-                    overlap = len(qset & dset) / max(1, len(qset))
-                    jaccard = len(qset & dset) / max(1, len(qset | dset))
                     feature_rows.append([
-                        bm25_score, overlap, jaccard, len(tokens), len(doc_tokens),
-                        len(doc_texts[idx]),
+                        float(scores[idx]),
+                        len(qset & dset) / max(1, len(qset)),
+                        len(qset & dset) / max(1, len(qset | dset)),
+                        len(tokens), len(doc_tokens), len(doc_texts[idx]),
                     ])
                     labels.append(int(qrels[qid].get(doc_id, 0)))
                     group_size += 1
@@ -116,8 +156,7 @@ def main():
     baseline = retrieve(qrels_test, False)
     reranked = {}
     for qid in sorted(qrels_test):
-        query = queries[qid]
-        tokens = tokenize(query)
+        tokens = tokenize(queries[qid])
         scores = bm25.get_scores(tokens)
         candidate_idx = np.argsort(scores)[::-1][:args.candidate_k]
         candidate_ids = [doc_ids[i] for i in candidate_idx]
@@ -132,16 +171,22 @@ def main():
                 len(tokens), len(doc_tokens), len(doc_texts[idx]),
             ])
         predictions = ranker.predict(np.asarray(features, dtype=float))
-        reranked[qid] = [doc for _, doc in sorted(zip(predictions, candidate_ids), reverse=True)]
+        reranked[qid] = [
+            doc for _, doc in sorted(zip(predictions, candidate_ids), reverse=True)
+        ]
 
+    baseline_metrics = metrics(qrels_test, baseline)
+    reranker_metrics = metrics(qrels_test, reranked)
     report = {
         "benchmark": "BEIR SciFact",
         "paper": "Wadden et al. (2020), Fact or Fiction: Verifying Scientific Claims",
+        "paper_url": "https://arxiv.org/abs/2004.14974",
         "dataset_source": DATASET_URL,
+        "train_queries": len(qrels_train),
         "test_queries": len(qrels_test),
         "candidate_k": args.candidate_k,
-        "baseline_bm25": metrics(qrels_test, baseline),
-        "lightgbm_reranker_over_bm25_candidates": metrics(qrels_test, reranked),
+        "baseline_bm25": baseline_metrics,
+        "lightgbm_reranker_over_bm25_candidates": reranker_metrics,
         "scope_note": (
             "Real scholarly prose retrieval. This tests lexical retrieval plus learned reranking; "
             "it does not validate AST code parsing or prove a RAG generation improvement."
@@ -149,8 +194,8 @@ def main():
         "elapsed_seconds": round(time.perf_counter() - started, 3),
     }
     report["decision"] = (
-        "RERANKER_IMPROVED" if report["lightgbm_reranker_over_bm25_candidates"]["ndcg@10"]
-        > report["baseline_bm25"]["ndcg@10"] else "NO_PROVEN_IMPROVEMENT"
+        "RERANKER_IMPROVED" if reranker_metrics["ndcg@10"] > baseline_metrics["ndcg@10"]
+        else "NO_PROVEN_IMPROVEMENT"
     )
     Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
