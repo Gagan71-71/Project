@@ -20,8 +20,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .event_contract import EventContractError, validate_event
 
-GATEWAY_VERSION = "1.3.0"
-PROMPT_VERSION = "m1.2-rca-structured-v2"
+GATEWAY_VERSION = "1.3.1"
+PROMPT_VERSION = "m1.2-rca-structured-v3"
 OLLAMA_URL = "http://127.0.0.1:11434"
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
