@@ -412,3 +412,13 @@ def test_persistent_mac_workflows_are_main_only_and_never_pr_triggered():
         assert "pull_request:" not in on_block
         assert "if: github.ref == 'refs/heads/main'" in text
         assert "persist-credentials: false" in text
+
+
+
+def test_pr_triggered_browser_and_security_workflows_use_ephemeral_hosted_runners():
+    for name in ("browser-e2e.yml", "security-platform-ci.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        assert "pull_request:" in text
+        assert "self-hosted" not in text
+        assert "runs-on: ubuntu-24.04" in text
+        assert "persist-credentials: false" in text
