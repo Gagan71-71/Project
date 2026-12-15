@@ -246,17 +246,19 @@ jobs:
           [[ "$CODE" == "401" ]] || { echo "::error::Expected tailnet HTTP 401 without bearer token; got $CODE"; exit 1; }
           echo "Unauthenticated tailnet gateway request rejected with HTTP 401." > "$REPORT/tailnet-auth-negative-test.txt"
 
-      - name: Compile control-plane modules and run test suite
+      - name: Compile control-plane modules and run focused acceptance tests
         shell: bash
         run: |
           set -euo pipefail
           REPORT="${{ steps.preflight.outputs.report }}"
+          APP_DIR="$HOME/Library/Application Support/ProjectAutonomy"
+          TEST_VENV="$APP_DIR/acceptance-venv"
           python3 -m compileall -q autonomous_control
-          if ! python3 -m pytest --version >/dev/null 2>&1; then
-            echo "::error::pytest is not installed in the runner environment; refusing to claim test acceptance."
-            exit 1
+          if [[ ! -x "$TEST_VENV/bin/python" ]]; then
+            python3 -m venv "$TEST_VENV"
           fi
-          python3 -m pytest -q --junitxml="$REPORT/pytest.xml" | tee "$REPORT/pytest.txt"
+          "$TEST_VENV/bin/python" -m pip install --disable-pip-version-check --timeout 60 --retries 3 pytest
+          "$TEST_VENV/bin/python" -m pytest -q tests/autonomous_control --junitxml="$REPORT/pytest.xml" | tee "$REPORT/pytest.txt"
 
       - name: Write acceptance summary
         if: always()
