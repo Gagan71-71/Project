@@ -62,7 +62,7 @@ def _read_jsonl(path: Path):
 def _read_qrels(path: Path):
     qrels = {}
     with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\\t")
+        reader = csv.DictReader(handle, delimiter="\t")
         required = {"query-id", "corpus-id", "score"}
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
             raise ValueError(f"Unexpected qrels header in {path}: {reader.fieldnames}")
