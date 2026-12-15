@@ -123,8 +123,9 @@ jobs:
           launchctl bootout "gui/$UID_NOW/com.project.autonomy.ollama-gateway" >/dev/null 2>&1 || true
           launchctl bootstrap "gui/$UID_NOW" "$PLIST"
           launchctl kickstart -k "gui/$UID_NOW/com.project.autonomy.ollama-gateway"
-          for i in $(seq 1 30); do
+          for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"; then break; fi
+            if [[ "$attempt" -eq 30 ]]; then echo "Gateway did not become healthy after 30 attempts." >&2; fi
             sleep 2
           done
           curl --fail --silent --show-error http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"
