@@ -97,7 +97,7 @@ Keep both repository variables unset or false for now:
 - `ENABLE_CLAUDE_REPAIR`
 - `AUTONOMOUS_REPAIR_LIVE_ACCEPTED`
 
-The repair workflow now requires `AUTONOMOUS_REPAIR_LIVE_ACCEPTED=true` **and** `ENABLE_CLAUDE_REPAIR=true`, plus a valid subscription OAuth credential, before it can proceed. This separate acceptance latch prevents an accidental pre-acceptance enable.
+The repair workflow now has a hard-coded `CODE_GATE: "false"` and also requires `AUTONOMOUS_REPAIR_LIVE_ACCEPTED=true` **and** `ENABLE_CLAUDE_REPAIR=true`, plus a valid subscription OAuth credential, before it can proceed. The code-level gate cannot be enabled from repository settings; it requires a separate reviewed code change after all acceptance tests pass.
 
 After live gateway acceptance, the remaining repair gates are:
 
