@@ -72,24 +72,27 @@ jobs:
 
       - name: Diagnose gateway reachability over the tailnet
         shell: bash
+        env:
+          MAC_TAILSCALE_IP: 100.115.174.34
         run: |
           set -euo pipefail
           GATEWAY_HOST="$(python3 -c 'import os,urllib.parse; print(urllib.parse.urlsplit(os.environ["OLLAMA_GATEWAY_URL"]).hostname or "")')"
           [[ -n "$GATEWAY_HOST" ]] || { echo "::error::Gateway URL has no hostname."; exit 1; }
-          echo "Checking private gateway host: $GATEWAY_HOST"
-          if command -v getent >/dev/null 2>&1; then
-            getent ahosts "$GATEWAY_HOST" | awk '{print $1}' | sort -u || true
-          fi
-          tailscale ping --timeout=5s "$GATEWAY_HOST" || true
+          echo "Checking Mac Tailscale peer reachability."
+          tailscale ping --until-direct=false --c 3 --timeout 5s "$MAC_TAILSCALE_IP"
+          timeout 6 bash -c "</dev/tcp/$MAC_TAILSCALE_IP/443" || {
+            echo "::error::Mac peer responds to Tailscale ping but TCP 443 is unreachable. Check the tailnet grant/ACL for tag:ci to the Mac HTTPS Serve listener."
+            exit 1
+          }
           HEALTH_URL="${OLLAMA_GATEWAY_URL%/v1/triage}/health"
-          HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/gateway-health.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 "$HEALTH_URL" || true)"
+          HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/gateway-health.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 --resolve "$GATEWAY_HOST:443:$MAC_TAILSCALE_IP" "$HEALTH_URL" || true)"
           if [[ "$HEALTH_CODE" != "200" ]]; then
-            echo "::error::Private gateway health endpoint was not reachable (HTTP ${HEALTH_CODE:-no-response}). Check that the Mac remains online in Tailscale and that the tag:ci identity is permitted to reach the Mac's HTTPS Serve endpoint."
+            echo "::error::Mac TCP 443 is reachable but gateway health did not return HTTP 200 (HTTP ${HEALTH_CODE:-no-response}). Check Tailscale Serve and the gateway LaunchAgent."
             if [[ -f "$RUNNER_TEMP/gateway-health.json" ]]; then cat "$RUNNER_TEMP/gateway-health.json"; fi
             exit 1
           fi
           echo "Private gateway health endpoint returned HTTP 200."
-
+ 
       - name: Verify unauthorized requests are rejected over the tailnet
         shell: bash
         run: |
