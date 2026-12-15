@@ -12,7 +12,7 @@ def fake_launchctl(tmp_path: Path, *, gui=True, user=True, stuck=False, delay_po
     state = tmp_path / "state"
     calls = tmp_path / "calls"
     pending = tmp_path / "pending"
-    state.write_text("loaded\\n")
+    state.write_text("loaded\n")
     program = tmp_path / "launchctl"
     program.write_text(f'''#!/usr/bin/env python3
 import pathlib, sys
@@ -56,7 +56,7 @@ def test_prefers_gui_domain_and_orders_bootout_before_bootstrap(tmp_path):
     launchctl, calls = fake_launchctl(tmp_path)
     result, report = run_helper(tmp_path, launchctl)
     assert result.returncode == 0, result.stderr
-    assert (report / "launchd-domain.txt").read_text() == f"service_domain=gui/{os.getuid()}\\n"
+    assert (report / "launchd-domain.txt").read_text() == f"service_domain=gui/{os.getuid()}\n"
     lines = calls.read_text().splitlines()
     bootout = next(i for i, line in enumerate(lines) if line.startswith("bootout gui/"))
     bootstrap = next(i for i, line in enumerate(lines) if line.startswith("bootstrap gui/"))
@@ -78,7 +78,7 @@ def test_uses_user_domain_only_when_gui_domain_is_unavailable(tmp_path):
     launchctl, _ = fake_launchctl(tmp_path, gui=False, user=True)
     result, report = run_helper(tmp_path, launchctl)
     assert result.returncode == 0, result.stderr
-    assert (report / "launchd-domain.txt").read_text() == f"service_domain=user/{os.getuid()}\\n"
+    assert (report / "launchd-domain.txt").read_text() == f"service_domain=user/{os.getuid()}\n"
 
 
 def test_refuses_bootstrap_if_old_service_never_disappears(tmp_path):
