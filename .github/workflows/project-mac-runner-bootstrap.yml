@@ -145,7 +145,10 @@ jobs:
           } > "$REPORT/launchd-preflight.txt" 2>&1
           # Prefer the known-working GUI LaunchAgent domain. The helper waits for
           # launchd to remove the old registration before bootstrapping the new one.
-          python3 scripts/ops/bootstrap_gateway_launchagent.py "$PLIST" "$REPORT"
+          if ! python3 scripts/ops/bootstrap_gateway_launchagent.py "$PLIST" "$REPORT"; then
+            tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
+            exit 1
+          fi
           SERVICE_DOMAIN="$(sed -n 's/^service_domain=//p' "$REPORT/launchd-domain.txt")"
           [[ -n "$SERVICE_DOMAIN" ]] || { echo "::error::LaunchAgent helper did not report its service domain."; exit 1; }
           launchctl kickstart -k "$SERVICE_DOMAIN/$LABEL"
