@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 12,
+  "revision": 13,
   "schema_version": 2,
   "tasks": [
     {
@@ -115,6 +115,11 @@
           "at": 1797390255,
           "detail": "run 49706801279, attempt 2",
           "event": "claimed"
+        },
+        {
+          "at": 1797390257,
+          "detail": "base_sha, phase",
+          "event": "updated"
         }
       ],
       "id": "ENG-887416a2ccb0",
@@ -135,7 +140,7 @@
         "url": null
       },
       "patch_sha256": null,
-      "phase": "planning",
+      "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
       "prompt": "Append one line to the synthetic log.",
@@ -154,7 +159,7 @@
         "submitted_by": "Gagan71-71"
       },
       "title": "Synthetic end-to-end acceptance test",
-      "updated_at": 1797390255
+      "updated_at": 1797390257
     }
   ]
 }
