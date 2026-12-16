@@ -6,34 +6,30 @@ run-name: >-
 # Single QA gate for the integrated causal research application.
 #
 # Triggers
-#   push          feature/** and repair/** branches (file must exist on the pushed branch)
-#   pull_request  into feature/** (the application integration branch and its feature PRs)
-#   schedule      every 30 minutes -- runs from the DEFAULT branch only and tests the
-#                 application target branch, never main's own commit. Target =
-#                 vars.QA_TARGET_BRANCH, else the integrated release-candidate branch
-#                 (PR #34). After PR #34 merges, set QA_TARGET_BRANCH to the
-#                 integration branch feature/causal-evidence-intelligence-2026-12-08.
-#   workflow_dispatch  manual, optional target_ref; also used by the repair agent to
-#                 validate a repair branch (downstream validation after repair completes)
+#   push          main, feature/** and repair/** branches (file must exist on the pushed branch)
+#   pull_request  every pull request, whatever its base branch, so work heading for main is
+#                 tested before it lands
+#   schedule      every 30 minutes -- runs from the DEFAULT branch and tests the default
+#                 branch (main). GitHub drops many scheduled runs in this repository, so the
+#                 push and pull_request triggers are the real gate.
+#   workflow_dispatch  manual, optional target_ref (empty = the default branch); also used
+#                 by the repair agent to validate a repair branch
 #
 # Every job checks out the one exact SHA chosen by `resolve`, so a schedule that fires
 # while the branch moves still tests a single consistent revision.
 # Independent jobs have no `needs` between them and run concurrently; only
 # `summary` waits for all of them. Failures are handled by causal-engine-failure-responder.yml.
-#
-# Keep this file byte-identical on main and on the application integration branch.
 
 on:
   push:
-    branches: ["feature/**", "repair/**"]
+    branches: ["main", "feature/**", "repair/**"]
   pull_request:
-    branches: ["feature/**"]
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       target_ref:
-        description: Branch or full 40-char SHA to test (empty = QA target branch)
+        description: Branch or full 40-char SHA to test (empty = the default branch)
         required: false
         default: ""
 
@@ -75,7 +71,10 @@ jobs:
           PR_SHA: ${{ github.event.pull_request.head.sha }}
           PR_REF: ${{ github.event.pull_request.head.ref }}
           INPUT_REF: ${{ inputs.target_ref }}
-          DEFAULT_TARGET: ${{ vars.QA_TARGET_BRANCH || 'feature/formidable-integrated-release-2026-12-09' }}
+          # Scheduled and plain manual runs test the default branch. The old fallback
+          # (a 2026-12-09 release-candidate branch) made every "QA schedule main" run
+          # test that stale branch instead of main.
+          DEFAULT_TARGET: ${{ github.event.repository.default_branch || 'main' }}
         run: |
           set -euo pipefail
           case "$EVENT" in
@@ -283,6 +282,21 @@ jobs:
         run: bandit -q -r src app.py api_server.py mcp_server.py -lll -iii
       - name: Audit declared dependencies
         run: pip-audit -r requirements.txt --strict --desc
+      - name: Audit core and optional dependencies declared in pyproject.toml
+        # requirements.txt does not list every optional group (semantic, evidence, test),
+        # so build the list from pyproject.toml itself; it cannot drift out of sync.
+        run: |
+          set -euo pipefail
+          python - > "$RUNNER_TEMP/pyproject-requirements.txt" <<'PY'
+          import tomllib
+          project = tomllib.load(open("pyproject.toml", "rb"))["project"]
+          reqs = list(project.get("dependencies", []))
+          for group in project.get("optional-dependencies", {}).values():
+              reqs.extend(group)
+          print("\n".join(sorted(set(reqs))))
+          PY
+          cat "$RUNNER_TEMP/pyproject-requirements.txt"
+          pip-audit -r "$RUNNER_TEMP/pyproject-requirements.txt" --strict --desc
 
   package:
     name: Package build, wheel validation and isolated install

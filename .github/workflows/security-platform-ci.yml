@@ -3,13 +3,12 @@ name: Security Platform CI
 on:
   push:
     branches:
+      - main
       - "automation/**"
-      - automation/security-platform
       - "integration/**"
   pull_request:
     branches:
       - main
-      - engineering/codex-backlog-handoff
       - "integration/**"
     paths:
       - "autonomous_cycle/**"

@@ -4,13 +4,10 @@ on:
   pull_request:
     branches:
       - main
-      - engineering/source-integrity-remediation
-      - engineering/symlink-copy-hardening
-      - engineering/cloud-autonomous-build-runner
-      - engineering/codex-backlog-handoff
       - "integration/**"
       - "automation/**"
-      # feature/** is covered by Causal Engine Autonomous QA (single gate; no duplicate runs)
+      # Other bases (feature/** and the rest) are covered by Causal Engine Autonomous QA,
+      # which runs on every pull request.
   push:
     branches:
       - "automation/**"
