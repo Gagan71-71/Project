@@ -47,7 +47,7 @@ try:
     STORE.migrate_legacy_research_maps()
 except ValueError as exc:
     st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
-NAV=["New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
+NAV=["New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
 if "page" not in st.session_state: st.session_state.page="New Research"
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
@@ -582,6 +582,86 @@ if page=="New Research":
                                     "original": correction_original, "corrected": correction_value,
                                     "reviewer_note": correction_note})
                                 st.success("Reviewer correction recorded with an immutable prior revision.")
+
+elif page=="Research Facets":
+    st.title("Research facets")
+    st.caption("Search datasets, articles, journals, patents and primary sources together. Every provider reports its own status; a blocked or failed provider is never shown as zero results.")
+    from sycophancy_search.facets import search as facet_search
+    from sycophancy_search.facets.saved_map import import_items_to_map, result_row
+    facet_labels = {"articles": "Articles", "datasets": "Datasets", "journals": "Journals",
+                    "patents_ip": "Patents / IP", "primary_sources": "Verifiable primary sources"}
+    facet_query = st.text_input("Research question or keywords", key="facet_query")
+    chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
+                                   format_func=lambda f: facet_labels[f], key="facet_choice")
+    facet_per_provider = st.slider("Results per provider", 5, 50, 10, key="facet_per_provider")
+    if st.button("Search facets", type="primary", key="facet_search_submit"):
+        if not facet_query.strip():
+            st.warning("Enter a research question before searching.")
+        elif not chosen_facets:
+            st.warning("Choose at least one facet.")
+        else:
+            with st.spinner("Searching each provider"):
+                st.session_state["facet_result"] = facet_search.run_facet_search(
+                    facet_query, chosen_facets, per_provider=facet_per_provider)
+    facet_result = st.session_state.get("facet_result")
+    if facet_result:
+        st.subheader("Provider status")
+        status_rows = facet_result["provider_diagnostics"]
+        st.table([{"facet": facet_labels.get(d["facet"], d["facet"]), "provider": d["provider"],
+                   "status": d["status"], "records": d["records_returned"], "error": d["error"]}
+                  for d in status_rows])
+        for f, state in facet_result["facet_status"].items():
+            if state == "unavailable":
+                st.warning(f"{facet_labels.get(f, f)}: no provider could be searched. See the status table for why.")
+            elif state == "partially_available":
+                st.info(f"{facet_labels.get(f, f)}: some providers could not be searched, so results may be incomplete.")
+        main_results = facet_result["results"]
+        st.subheader(f"Results ({len(main_results)})")
+        if facet_result["duplicates_merged"]:
+            st.caption(f"{len(facet_result['duplicates_merged'])} duplicate record(s) merged on an exact identifier.")
+        if not main_results:
+            st.info("No results from the providers that could be searched.")
+        selected_items = []
+        for ranked in main_results:
+            row = result_row(ranked)
+            with st.container(border=True):
+                left, right = st.columns([5, 1])
+                with left:
+                    st.markdown(f"**{row['rank']}. {row['title']}**")
+                    st.caption(f"{facet_labels.get(row['facet'], row['facet'])} · {row['provider']} · {row['record_type']} · "
+                               f"access: {row['access']} · licence: {row['licence']} · verification: {row['verification']}")
+                    st.caption(f"Identifiers: {row['identifiers']}")
+                    st.caption(row["why"])
+                with right:
+                    if st.checkbox("Add to map", key="facet_pick_" + row["record_id"]):
+                        selected_items.append(ranked["item"])
+        if facet_result["restricted_results"]:
+            with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
+                st.caption("These records are listed for completeness. Their full text is not openly available, and nothing here bypasses access controls.")
+                for ranked in facet_result["restricted_results"]:
+                    row = result_row(ranked)
+                    st.write(f"• {row['title']} · {row['provider']} · {row['access']}")
+        st.subheader("Add selected results to a Saved Map")
+        pid = st.session_state.active_project
+        if not pid:
+            st.info("Create or choose a project in the sidebar to save results to a map.")
+        else:
+            facet_map_store = ResearchMapStore(STORE.root/"research_maps"/pid)
+            facet_map_service = ResearchMapService(facet_map_store)
+            facet_maps = facet_map_store.list_maps()
+            facet_map_labels = {f"{x['title']} · {x['id'][-6:]}": x["id"] for x in facet_maps}
+            facet_destination = st.selectbox("Destination", ["Create a new map"] + list(facet_map_labels),
+                                             key="facet_map_destination")
+            if st.button(f"Add {len(selected_items)} selected to map", key="facet_import_submit",
+                         disabled=not selected_items):
+                try:
+                    report = import_items_to_map(facet_map_service, facet_map_store, selected_items,
+                        map_id=None if facet_destination == "Create a new map" else facet_map_labels[facet_destination])
+                    st.session_state["active_research_map_id"] = report["map_id"]
+                    st.success(f"Added {report['added']} record(s) to the map"
+                               + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
+                except Exception as exc:
+                    st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
 
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
