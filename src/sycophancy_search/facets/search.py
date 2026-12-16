@@ -11,7 +11,7 @@ import time
 
 from .. import providers as _transport
 from ..unified_research_item import UnifiedResearchItem, FACETS
-from . import datasets, journals, patents, primary_sources
+from . import datasets, journals, patents, primary_sources, uspto_odp
 from .ranking import rank_items
 from .schema import RESTRICTED_ACCESS_CLASSES, normalize_doi
 
@@ -48,7 +48,9 @@ FACET_PROVIDERS: dict[str, dict[str, Callable[[str, int], list[UnifiedResearchIt
     "datasets": {"DataCite": datasets.search_datacite, "Zenodo": datasets.search_zenodo},
     "journals": {"DOAJ": journals.search_doaj_journals, "Crossref Journals": journals.search_crossref_journals,
                  "OpenAlex Sources": journals.search_openalex_sources},
-    "patents_ip": {"USPTO PatentsView": patents.search_patentsview},
+    # ODP is searched first; PatentsView stays listed so its pause is reported, not hidden.
+    "patents_ip": {uspto_odp.PROVIDER: uspto_odp.search_uspto_odp,
+                   "USPTO PatentsView": patents.search_patentsview},
     "primary_sources": {"Federal Register": primary_sources.search_federal_register,
                         "ClinicalTrials.gov": primary_sources.search_clinicaltrials,
                         "CourtListener": primary_sources.search_courtlistener},
@@ -57,6 +59,8 @@ assert set(FACET_PROVIDERS) == set(FACETS)
 
 
 def _status_for(exc: Exception) -> str:
+    if isinstance(exc, patents.ProviderPaused):
+        return "provider_paused"
     if isinstance(exc, _transport.MissingProviderCredential):
         return "blocked_missing_credential"
     name = type(exc).__name__

@@ -89,6 +89,8 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
 
             page.get_by_role("button", name="Evidence Lab").click()
             page.get_by_role("heading", name="Evidence Intelligence Lab").wait_for(timeout=15000)
-            assert page.get_by_label("Study PDFs (upload two or more)").is_visible()
+            # The heading renders before the uploader; is_visible() does not wait, so
+            # waiting for the uploader itself removes a race seen once in CI.
+            page.get_by_label("Study PDFs (upload two or more)").wait_for(state="visible", timeout=15000)
         finally:
             browser.close()

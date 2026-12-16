@@ -1,0 +1,76 @@
+{
+  "_fixture_note": "SYNTHETIC. Shaped after the USPTO ODP patent file wrapper search response (patentFileWrapperDataBag / applicationMetaData) as described in public documentation; every title, name and number is an invented test value. Not a live capture.",
+  "count": 5,
+  "requestIdentifier": "00000000-test-0000-0000-000000000000",
+  "patentFileWrapperDataBag": [
+    {
+      "applicationNumberText": "16000001",
+      "applicationMetaData": {
+        "inventionTitle": "Synthetic glucose sensor housing",
+        "applicationTypeLabelName": "Utility",
+        "applicationTypeCode": "UTL",
+        "filingDate": "2019-02-01",
+        "effectiveFilingDate": "2018-08-01",
+        "grantDate": "2021-06-01",
+        "patentNumber": "11000001",
+        "earliestPublicationNumber": "US20190000001A1",
+        "earliestPublicationDate": "2019-08-01",
+        "publicationCategoryBag": ["Granted/Issued", "Pre-Grant Publications - PGPub"],
+        "applicationStatusCode": 150,
+        "applicationStatusDescriptionText": "Patented Case",
+        "applicationStatusDate": "2021-05-12",
+        "cpcClassificationBag": ["A61B   5/145", "A61B5/14532"],
+        "inventorBag": [
+          {"firstName": "Ada", "lastName": "Example", "inventorNameText": "Ada Example"},
+          {"firstName": "Bo", "lastName": "Sample"}
+        ],
+        "applicantBag": [{"applicantNameText": "Example Devices Inc."}]
+      },
+      "parentContinuityBag": [
+        {
+          "parentApplicationNumberText": "15999999",
+          "childApplicationNumberText": "16000001",
+          "claimParentageTypeCode": "CON",
+          "claimParentageTypeCodeDescriptionText": "is a Continuation of",
+          "parentApplicationFilingDate": "2018-08-01",
+          "parentPatentNumber": "10999999",
+          "parentApplicationStatusDescriptionText": "Patented Case"
+        }
+      ],
+      "childContinuityBag": []
+    },
+    {
+      "applicationNumberText": "17000002",
+      "applicationMetaData": {
+        "inventionTitle": "Synthetic continuous glucose monitoring method",
+        "applicationTypeLabelName": "Utility",
+        "filingDate": "2022-03-15",
+        "earliestPublicationNumber": "US20230000002A1",
+        "earliestPublicationDate": "2023-09-21",
+        "publicationCategoryBag": ["Pre-Grant Publications - PGPub"],
+        "applicationStatusCode": 41,
+        "applicationStatusDescriptionText": "Non Final Action Mailed",
+        "applicationStatusDate": "2024-01-10",
+        "firstInventorName": "Cy Placeholder",
+        "firstApplicantName": "Placeholder University"
+      }
+    },
+    {
+      "applicationNumberText": "17000003",
+      "applicationMetaData": {
+        "inventionTitle": "Synthetic record with a patent number but no grant date",
+        "filingDate": "2021-01-04",
+        "patentNumber": "11500003"
+      }
+    },
+    {
+      "applicationMetaData": {
+        "inventionTitle": "Synthetic record without an application number"
+      }
+    },
+    {
+      "applicationNumberText": "17000005",
+      "applicationMetaData": {"filingDate": "2020-01-01"}
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import re
 import time
 
 import base64
+import hashlib
 import json
 from datetime import datetime
 from typing import Any, Callable
@@ -86,6 +87,9 @@ class GitHubContentsLedger:
                     "event_id": event["event_id"],
                     "path": path,
                     "commit_sha": result.get("commit", {}).get("sha"),
+                    # SHA-256 of the exact stored bytes: the event record hash that
+                    # diagnoses bind to (event_ledger.event_record_sha256).
+                    "content_sha256": hashlib.sha256(encoded).hexdigest(),
                 }
             if status in (409, 422):
                 check_status, check_body = self._request("GET", path)
@@ -117,6 +121,7 @@ class GitHubContentsLedger:
             "event_id": event_id,
             "path": path,
             "blob_sha": response.get("sha"),
+            "content_sha256": hashlib.sha256(existing).hexdigest(),
         }
 
     def _request(self, method: str, path: str, payload: dict[str, Any] | None = None):

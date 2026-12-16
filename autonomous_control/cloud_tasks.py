@@ -48,6 +48,13 @@ def readiness_audit() -> int:
         "autonomous_control/prompt_intake.py",
         "autonomous_control/judge_policy.py",
         "autonomous_control/notifications.py",
+        "autonomous_control/task_spec.py",
+        "autonomous_control/event_ledger.py",
+        "autonomous_control/rca_contract.py",
+        "autonomous_control/review_judge.py",
+        "autonomous_control/repair_controller.py",
+        "autonomous_control/notification_outbox.py",
+        "autonomous_control/cloud_lifecycle.py",
     ]
     missing = [name for name in required if not (ROOT / name).is_file()]
     if missing:
@@ -56,6 +63,10 @@ def readiness_audit() -> int:
     repair = (ROOT / ".github/workflows/causal-engine-repair-agent.yml").read_text(encoding="utf-8")
     if 'CODE_GATE: "false"' not in repair or "ENABLE_CLAUDE_REPAIR" not in repair or "AUTONOMOUS_REPAIR_LIVE_ACCEPTED" not in repair:
         print("Repair authorization guards are missing or changed.", file=sys.stderr)
+        return 1
+    controller = (ROOT / "autonomous_control/repair_controller.py").read_text(encoding="utf-8")
+    if 'if mode != "simulation":' not in controller or "def merge" in controller or "def deploy" in controller:
+        print("The repair controller must stay simulation-only with no merge or deploy operation.", file=sys.stderr)
         return 1
     supervisor = (ROOT / ".github/workflows/cloud-autonomy-supervisor.yml").read_text(encoding="utf-8")
     if "runs-on: ubuntu-24.04" not in supervisor or "self-hosted" in supervisor:

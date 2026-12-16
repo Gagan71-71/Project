@@ -17,6 +17,11 @@
     "benchmark/equal_top50_review/equal_top50_manifest.csv": "fe514df33d4d993283562cd82c8c4900f60c8d3ac434e1cc5068f5f82f9932d8",
     "benchmark/equal_top50_review/scopus_top50.csv": "e2442aaf91566f47f7e6fd5a0b8df6193c08c3430a888a2d420487273727f17b",
     "benchmark/evidence_intelligence_cases.json": "534ceb7ef3ab402f7c38600b4bd5b7b2b705f11d5bd6920887004d4c2070f279",
+    "benchmark/fixtures/provider_scenarios/arxiv.json": "979ea618bbb540c303d592ae6591ffe99c3761836a5c14bfbb06a16d93812f32",
+    "benchmark/fixtures/provider_scenarios/crossref.json": "d4d76099395aacb37472819404b847986659d78bb131dc677f763b030b164c32",
+    "benchmark/fixtures/provider_scenarios/europe_pmc.json": "2dd114bcd21a0c8cee2ce58470f752bbb317166ea5656885ad7a0d0dc99c57c0",
+    "benchmark/fixtures/provider_scenarios/openalex.json": "86a3574c606bbc4520926f5c7beb9f0ce79ed394a57b2a398b4ac5d88e1bc4f6",
+    "benchmark/fixtures/provider_scenarios/semantic_scholar.json": "f608fa5c364fcea406a0edeaccc4866dc444c741d9177bfcf2e20ed8eb3e7e13",
     "benchmark/input/consensus_50.csv": "d18dd5a09d9c51abc3554f0dc442bb13a9c9fe97ed6ca459ec17e8781eeeec88",
     "benchmark/input/consensus_50_enriched.csv": "f40a0a496cb8bb95029e0a07ef81ce65559d6c38be6f5964781b44117b735895",
     "benchmark/input/consensus_50_original.ris": "e2a463609c4a71329b8cfbcf4e680c31236072d052da2a643731d7da95b8fcd9",
@@ -61,6 +66,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Add the frozen five-cohort research acceptance pilot topic suite (research_acceptance_pilot_v1.csv) for the 25-case acceptance benchmark",
-  "updated_at": "2026-12-16T04:44:00.401065+00:00"
+  "update_reason": "Add synthetic offline replay fixtures for the provider scenario runner (benchmark/fixtures/provider_scenarios)",
+  "updated_at": "2026-12-16T19:00:01.298297+00:00"
 }
