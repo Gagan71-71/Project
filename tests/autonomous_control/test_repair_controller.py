@@ -90,6 +90,9 @@ class Hooks:
         self.calls.append(name)
         return {"ok": name not in self.fail.get("failing", ()), "detail": f"{name} result"}
 
+    def static_checks(self, patch):
+        return self._stage("static_checks")
+
     def focused_tests(self, patch):
         return self._stage("focused_tests")
 
@@ -112,11 +115,18 @@ class Hooks:
         def ollama(request):
             if decision == "unavailable":
                 raise review_judge.BackendUnavailable("gateway offline")
-            dims = {d: {"rating": "pass", "rationale": "checked", "evidence_refs": ["LOG-0001"]}
-                    for d in review_judge.DIMENSIONS}
-            return {"schema_version": 1, "reviewer": "ollama", "request_sha256": request["request_sha256"],
-                    "decision": decision, "confidence": "high", "dimensions": dims,
-                    "summary": "Reviewed the bounded patch against evidence."}
+            verdict = {"approve": "ready_for_merge", "request_changes": "needs_changes",
+                       "reject": "human_intervention_required"}[decision]
+            return {"schema_version": 1, "task_id": request["task_id"], "base_sha": request["source_sha"],
+                    "patch_sha256": request["patch_sha256"], "verdict": verdict, "confidence": "high",
+                    "criteria": [{"criterion": c, "satisfied": verdict == "ready_for_merge",
+                                  "evidence_refs": ["E-regression_tests", "LOG-0001"]}
+                                 for c in request["acceptance_criteria"]],
+                    "findings": [], "rejected_claims": [],
+                    "reasons": "Reviewed the bounded patch against the reproduction and the test evidence.",
+                    "reviewed_files": request["changed_files"],
+                    "security_review": "Patch stays inside the repair allowlist; no secrets or network use.",
+                    "unrelated_impact": False}
         return [("claude", claude), ("ollama", ollama)]
 
     def publish_draft_pr(self, branch, patch):
@@ -182,6 +192,11 @@ def test_review_changes_lead_to_correct_then_re_qa(env):
     ({"patch": make_patch(files=(".github/workflows/x.yml",))}, "patch_failure", ["discard_patch", "delete_branch"]),
     ({"patch": make_patch(diff="+@pytest.mark.skip\n", files=("tests/test_a.py",))}, "patch_failure",
      ["discard_patch", "delete_branch"]),
+    ({"patch": make_patch(diff="+    return weights.get('weight', 1.0)   \n")}, "patch_failure",
+     ["discard_patch", "delete_branch"]),
+    ({"patch": make_patch(diff="+<<<<<<< HEAD\n+    return 1.0\n")}, "patch_failure",
+     ["discard_patch", "delete_branch"]),
+    ({"failing": ("static_checks",)}, "regression_failure", ["discard_patch", "delete_branch"]),
     ({"failing": ("focused_tests",)}, "regression_failure", ["discard_patch", "delete_branch"]),
     ({"failing": ("full_regression",)}, "regression_failure", ["discard_patch", "delete_branch"]),
     ({"failing": ("security",)}, "security_failure", ["discard_patch", "delete_branch"]),
@@ -295,3 +310,16 @@ def test_budget_is_durable_across_restarts(tmp_path):
     second = rcx.RepairBudget(path)
     assert second.check(fingerprint="fp", branch="main", source_sha="a" * 40, day="2026-12-12") == [
         "another repair is active for this branch", "a repair was already attempted for this source commit"]
+
+
+def test_the_review_uses_the_judge_policy_contract_and_its_gates():
+    """The repair reviewer answers in judge_policy's verdict contract; the manifest carries
+    the gates the attempt passed, so judge_policy's REQUIRED_GATES are all evidenced."""
+    from autonomous_control import judge_policy
+    record = {"evidence": [{"evidence_id": "LOG-0001"}, {"evidence_id": "LOG-0002"}]}
+    manifest = rcx._review_manifest(record)
+    assert all(manifest[f"E-{g}"]["status"] == "passed" for g in judge_policy.REQUIRED_GATES)
+    assert manifest["LOG-0001"] == {"status": "info"}
+    assert rcx._diff_check("+ok\n+++ b/file\n-removed  \n") == []
+    assert rcx._diff_check("+trailing \n") == ["diff line 1: trailing whitespace"]
+    assert rcx._diff_check("+=======\n") == ["diff line 1: conflict marker"]

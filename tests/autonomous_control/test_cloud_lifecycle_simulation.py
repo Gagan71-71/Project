@@ -126,11 +126,16 @@ def claude_unavailable(request):
 
 
 def fake_ollama(request):
-    dims = {d: {"rating": "pass", "rationale": f"{d}: consistent with the evidence",
-                "evidence_refs": ["E-regression_tests"]} for d in review_judge.DIMENSIONS}
-    return {"schema_version": 1, "reviewer": "ollama", "request_sha256": request["request_sha256"],
-            "decision": "approve", "confidence": "high", "dimensions": dims,
-            "summary": "Docs-only change satisfies both criteria."}
+    """A reachable Ollama reviewer answering in judge_policy's verdict contract."""
+    return {"schema_version": 1, "task_id": request["task_id"], "base_sha": request["source_sha"],
+            "patch_sha256": request["patch_sha256"], "verdict": "ready_for_merge", "confidence": "high",
+            "criteria": [{"criterion": c, "satisfied": True, "evidence_refs": ["E-regression_tests"]}
+                         for c in request["acceptance_criteria"]],
+            "findings": [], "rejected_claims": [],
+            "reasons": "Docs-only change satisfies both criteria; the regression log is recorded.",
+            "reviewed_files": request["changed_files"],
+            "security_review": "Documentation only; no code, secrets or network access change.",
+            "unrelated_impact": False}
 
 
 def ollama_unavailable(request):

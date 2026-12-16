@@ -131,7 +131,8 @@ def run_engineering_once(state: dict[str, Any], run_id: str, *, now: int, worker
 
     request = review_judge.build_request(
         task_id=task["id"], source_sha=task["base_sha"], patch_sha256=patch["patch_sha256"],
-        acceptance_criteria=task["acceptance_criteria"], evidence_ids=manifest, changed_files=patch["changed_files"])
+        acceptance_criteria=task["acceptance_criteria"], manifest=manifest, changed_files=patch["changed_files"],
+        risk=task.get("risk", "medium"))
     outcome = review_judge.run_review(request, review_backends)
     gates = review_judge.gates_from_manifest(manifest, guard, required_checks=task.get("required_checks", ()),
                                              logs=logs)
@@ -140,7 +141,8 @@ def run_engineering_once(state: dict[str, Any], run_id: str, *, now: int, worker
              "accepted_verdict": "ready_for_merge" if decision["approved"] else decision["decision"],
              "reviewer": outcome["reviewer"], "review_status": outcome["status"],
              "attempts": outcome["attempts"], "reasons": decision["reasons"],
-             "confidence": (outcome.get("review") or {}).get("confidence")}
+             "confidence": (outcome.get("policy") or {}).get("confidence"),
+             "judge_verdict": (outcome.get("policy") or {}).get("judge_verdict")}
     queue.update_task(state, task["id"], run_id, {"judge": judge, "patch_sha256": patch["patch_sha256"],
                                                    "evidence": {"gates": gates, "change_summary": task["objective"]}},
                       now=now)

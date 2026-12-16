@@ -39,8 +39,8 @@ from .judge_policy import is_protected
 from .repair_policy import ALLOWED_REPAIR_ROOT_FILES
 
 STAGES = ("detect", "evidence", "normalise", "triage", "rca", "eligibility", "reproduce", "bounded_patch",
-          "focused_tests", "full_regression", "security", "review", "correct", "re_qa", "draft_pr",
-          "post_publication_qa", "notify")
+          "diff_check", "static_checks", "focused_tests", "full_regression", "security", "review", "correct",
+          "re_qa", "draft_pr", "post_publication_qa", "notify")
 LIMITS = {"max_attempts_per_fingerprint": 2, "max_concurrent_per_branch": 1, "max_per_day": 3,
           "max_per_source_commit": 1}
 REPAIRABLE = frozenset({"product_code_defect", "test_defect"})
@@ -158,6 +158,40 @@ class SimulatedEffects:
         if self.close_pr_works:
             self.prs = {b: n for b, n in self.prs.items() if n != number}
         return self.close_pr_works
+
+
+# QA stages run after the patch guard and diff check, each mapped to the judge_policy
+# gate it evidences. A stage that fails rolls back before any review happens.
+QA_STAGES = (("static_checks", "regression_failure"), ("focused_tests", "regression_failure"),
+             ("full_regression", "regression_failure"), ("security", "security_failure"))
+GATE_EVIDENCE = {"patch_guard": "E-patch_guard", "diff_check": "E-diff_check",
+                 "static_checks": "E-static_checks", "focused_tests": "E-focused_tests",
+                 "full_regression": "E-regression_tests", "security": "E-security_audit"}
+
+
+def _diff_check(diff: str) -> list[str]:
+    """The ``git diff --check`` rules on added lines: no trailing whitespace, no conflict markers."""
+    problems = []
+    for number, line in enumerate(diff.splitlines(), start=1):
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        body = line[1:]
+        if body != body.rstrip(" \t"):
+            problems.append(f"diff line {number}: trailing whitespace")
+        if body.startswith(("<<<<<<< ", ">>>>>>> ")) or body.rstrip() == "=======":
+            problems.append(f"diff line {number}: conflict marker")
+    return problems[:20]
+
+
+def _review_manifest(record: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Evidence manifest for the judge: redacted log evidence plus the gates this attempt passed.
+
+    Review only happens after the guard, diff check and every QA stage passed, so each
+    gate entry here records a stage that actually ran on this patch.
+    """
+    manifest = {e["evidence_id"]: {"status": "info"} for e in record["evidence"]}
+    manifest.update({entry: {"status": "passed"} for entry in GATE_EVIDENCE.values()})
+    return manifest
 
 
 def _check_patch(patch: Any) -> list[str]:
@@ -357,8 +391,12 @@ class RepairController:
             return self._rollback("patch_failure", ctx, timeline, now, "; ".join(problems))
         step("bounded_patch", "passed", patch["patch_sha256"])
 
-        for stage, kind in (("focused_tests", "regression_failure"), ("full_regression", "regression_failure"),
-                            ("security", "security_failure")):
+        problems = _diff_check(patch["diff"])
+        if problems:
+            step("diff_check", "failed", problems)
+            return self._rollback("patch_failure", ctx, timeline, now, "; ".join(problems))
+        step("diff_check", "passed")
+        for stage, kind in QA_STAGES:
             outcome = getattr(self.hooks, stage)(patch)
             if not _ok(outcome):
                 step(stage, "failed", (outcome or {}).get("detail"))
@@ -369,16 +407,16 @@ class RepairController:
         step("review", decision["decision"], decision["reasons"])
         if decision["decision"] == "changes_required":
             patch = self.hooks.correct(patch, decision)
-            problems = _check_patch(patch)
+            problems = _check_patch(patch) + (_diff_check(patch["diff"]) if isinstance(patch, dict)
+                                              and isinstance(patch.get("diff"), str) else [])
             if problems:
                 step("correct", "failed", problems)
                 return self._rollback("patch_failure", ctx, timeline, now, "; ".join(problems))
             self.effects.apply_patch(branch, patch)
             step("correct", "passed", patch["patch_sha256"])
-            for stage in ("focused_tests", "full_regression", "security"):
+            for stage, kind in QA_STAGES:
                 if not _ok(getattr(self.hooks, stage)(patch)):
                     step("re_qa", "failed", f"{stage} failed after correction")
-                    kind = "security_failure" if stage == "security" else "regression_failure"
                     return self._rollback(kind, ctx, timeline, now, f"re-QA {stage} failed")
             again = self._review(record, rca, patch, failing)
             if not again["approved"]:
@@ -430,7 +468,7 @@ class RepairController:
         request = review_judge.build_request(
             task_id=f"REPAIR-{record['event']['run_id']}", source_sha=record["event"]["head_sha"],
             patch_sha256=patch["patch_sha256"], acceptance_criteria=[f"{t} passes" for t in failing] or ["fixed"],
-            evidence_ids=[e["evidence_id"] for e in record["evidence"]], changed_files=patch["changed_files"],
+            manifest=_review_manifest(record), changed_files=patch["changed_files"], risk="medium",
             rca_sha256=hashlib.sha256(json.dumps(rca, sort_keys=True).encode()).hexdigest())
         outcome = review_judge.run_review(request, self.hooks.review_backends())
         try:
