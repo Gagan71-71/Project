@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 11,
+  "revision": 12,
   "schema_version": 2,
   "tasks": [
     {
@@ -68,7 +68,7 @@
         "Required CI workflows pass on the exact PR head SHA.",
         "No secrets, credentials or unrelated personal data are added."
       ],
-      "attempts": 1,
+      "attempts": 2,
       "base_branch": "main",
       "base_sha": "8c3b65de2d7a80bfdd6c28b80b4267fdf13b614d",
       "blocked_reason": null,
@@ -110,6 +110,11 @@
           "at": 1797390235,
           "detail": "retrying by run 49706661116: implementation job failed before producing a change set",
           "event": "finished"
+        },
+        {
+          "at": 1797390255,
+          "detail": "run 49706801279, attempt 2",
+          "event": "claimed"
         }
       ],
       "id": "ENG-887416a2ccb0",
@@ -117,7 +122,10 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": "implementation job failed before producing a change set",
-      "lease": null,
+      "lease": {
+        "expires_at": 1797397455,
+        "run_id": "49706801279"
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -127,14 +135,14 @@
         "url": null
       },
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "prompt": "Append one line to the synthetic log.",
       "reevaluations": 0,
       "repository": "Gagan71-71/Project",
       "risk": "low",
-      "status": "retrying",
+      "status": "running",
       "submission": {
         "content_sha256": "f8946cdc8f1637673ca1d5b5460ebc4d367071e47ef3d620c79c85e1040e58e3",
         "issue_number": 148,
@@ -146,7 +154,7 @@
         "submitted_by": "Gagan71-71"
       },
       "title": "Synthetic end-to-end acceptance test",
-      "updated_at": 1797390235
+      "updated_at": 1797390255
     }
   ]
 }
