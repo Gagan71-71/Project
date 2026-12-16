@@ -20,8 +20,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .event_contract import EventContractError, validate_event
 
-GATEWAY_VERSION = "1.3.1"
-PROMPT_VERSION = "m1.2-rca-structured-v3"
+GATEWAY_VERSION = "1.3.3"
+PROMPT_VERSION = "m1.2-rca-structured-v4"
 OLLAMA_URL = "http://127.0.0.1:11434"
 BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8766
@@ -31,6 +31,15 @@ MAX_EVIDENCE_TEXT = 1_500
 MAX_TOTAL_EVIDENCE = 32_000
 MODEL_TIMEOUT_SECONDS = 135
 MAX_OUTPUT_BYTES = 1_000_000
+MODEL_NUM_CTX = 4096
+MODEL_NUM_PREDICT = 1400
+# Diagnostic fields that may be returned for a rejected model response. They
+# describe generation (budget, stop reason, size) and never contain model text,
+# evidence text, prompts or credentials.
+SAFE_DIAGNOSTIC_FIELDS = (
+    "elapsed_ms", "done", "done_reason", "prompt_eval_count", "eval_count",
+    "content_chars", "thinking_present",
+)
 ALLOWED_CLASSIFICATIONS = {
     "application_error", "test_defect", "dependency_failure",
     "infrastructure_failure", "flaky_test", "security_failure",
@@ -69,7 +78,15 @@ RCA_JSON_SCHEMA = {
 
 
 class GatewayError(ValueError):
-    """A request or model response failed the gateway contract."""
+    """A request or model response failed the gateway contract.
+
+    ``metadata`` optionally carries generation metadata from ``ollama_chat`` so
+    a rejected response can be diagnosed without recording model output.
+    """
+
+    def __init__(self, message: str, metadata: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.metadata = metadata
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -184,12 +201,40 @@ def validate_triage_result(value: Any, evidence_ids: set[str] | dict[str, str]) 
                   "missing_evidence", "recommended_actions"):
         if not isinstance(value[field], list):
             raise GatewayError(f"triage {field} must be an array")
+    # Identity check, not equality: 0, None and "false" must not pass as False.
     if value["repair_authorized"] is not False:
         raise GatewayError("model attempted to authorize repair; response rejected")
+    extra = set(value) - required
+    if extra:
+        raise GatewayError("triage response contains fields outside the contract")
     cited = referenced_evidence_ids(value)
     unknown = cited - allowed_ids
     if unknown:
         raise GatewayError("triage response cites evidence IDs not present in this request")
+    for field in ("missing_evidence", "recommended_actions"):
+        if any(not isinstance(item, str) or not item.strip() for item in value[field]):
+            raise GatewayError(f"triage {field} must contain non-empty strings")
+    for item in value["root_cause_hypotheses"]:
+        if (not isinstance(item, dict) or set(item) != {"hypothesis", "evidence_ids"}
+                or not isinstance(item["hypothesis"], str) or not item["hypothesis"].strip()
+                or not isinstance(item["evidence_ids"], list)
+                or any(not isinstance(ref, str) or ref not in allowed_ids
+                       for ref in item["evidence_ids"])):
+            raise GatewayError(
+                "triage root_cause_hypotheses entries must contain hypothesis and supplied evidence_ids"
+            )
+    for item in value["supporting_evidence"]:
+        if (not isinstance(item, dict) or set(item) != {"evidence_id", "quote"}
+                or not isinstance(item["evidence_id"], str)
+                or item["evidence_id"] not in allowed_ids
+                or not isinstance(item["quote"], str) or not item["quote"].strip()):
+            raise GatewayError(
+                "triage supporting_evidence entries must contain a supplied evidence_id and non-empty quote"
+            )
+        if evidence_text is not None and item["quote"] not in evidence_text[item["evidence_id"]]:
+            raise GatewayError(
+                "triage supporting_evidence quote is not an exact fragment of its cited evidence"
+            )
     if evidence_text is not None:
         facts = value["observed_facts"]
         for fact in facts:
@@ -198,6 +243,55 @@ def validate_triage_result(value: Any, evidence_ids: set[str] | dict[str, str]) 
             if not any(fact in supplied_text for supplied_text in evidence_text.values()):
                 raise GatewayError("triage observed_fact is not an exact fragment of supplied evidence")
     return value
+
+
+def triage_json_schema(evidence_ids: set[str]) -> dict[str, Any]:
+    """Constrain triage output to the exact types enforced by the gateway contract."""
+    evidence_enum = sorted(evidence_ids)
+    string_array = {"type": "array", "items": {"type": "string"}}
+    hypothesis = {
+        "type": "object",
+        "properties": {
+            "hypothesis": {"type": "string"},
+            "evidence_ids": {"type": "array", "items": {"type": "string", "enum": evidence_enum}},
+        },
+        "required": ["hypothesis", "evidence_ids"],
+        "additionalProperties": False,
+    }
+    evidence_quote = {
+        "type": "object",
+        "properties": {
+            "evidence_id": {"type": "string", "enum": evidence_enum},
+            "quote": {"type": "string"},
+        },
+        "required": ["evidence_id", "quote"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "classification": {"type": "string", "enum": sorted(ALLOWED_CLASSIFICATIONS)},
+            "severity": {"type": "string", "enum": sorted(ALLOWED_SEVERITIES)},
+            "observed_facts": string_array,
+            "root_cause_status": {"type": "string", "enum": sorted(ALLOWED_ROOT_CAUSE_STATUS)},
+            "root_cause_hypotheses": {"type": "array", "items": hypothesis},
+            "supporting_evidence": {"type": "array", "items": evidence_quote},
+            "missing_evidence": string_array,
+            "recommended_actions": string_array,
+            # Single-value enum, not const: Ollama compiles `format` schemas to a
+            # llama.cpp grammar where both keywords emit the literal `false`, but
+            # enum has the longer support history across grammar converters and
+            # OpenAI-style schema subsets. validate_triage_result still rejects
+            # any value that is not the boolean False.
+            "repair_authorized": {"type": "boolean", "enum": [False]},
+        },
+        "required": [
+            "classification", "severity", "observed_facts", "root_cause_status",
+            "root_cause_hypotheses", "supporting_evidence", "missing_evidence",
+            "recommended_actions", "repair_authorized",
+        ],
+        "additionalProperties": False,
+    }
 
 
 def rca_json_schema(evidence_ids: set[str]) -> dict[str, Any]:
@@ -291,8 +385,8 @@ def ollama_chat(
             "temperature": 0.1,
             "top_p": 0.8,
             "top_k": 20,
-            "num_ctx": 4096,
-            "num_predict": 1400,
+            "num_ctx": MODEL_NUM_CTX,
+            "num_predict": MODEL_NUM_PREDICT,
         },
         "keep_alive": 0,
     }
@@ -323,8 +417,21 @@ def ollama_chat(
     }
     parsed = extract_json_object(content)
     if parsed is None:
-        raise GatewayError("Ollama returned empty or invalid JSON content")
+        raise GatewayError("Ollama returned empty or invalid JSON content", metadata)
     return parsed, metadata
+
+
+def safe_diagnostics(metadata: dict[str, Any] | None, attempts: int) -> dict[str, Any]:
+    """Summarize why a model response was rejected without exposing its content."""
+    source = metadata if isinstance(metadata, dict) else {}
+    diagnostics = {key: source[key] for key in SAFE_DIAGNOSTIC_FIELDS if key in source}
+    diagnostics["attempts"] = attempts
+    diagnostics["num_ctx"] = MODEL_NUM_CTX
+    diagnostics["num_predict"] = MODEL_NUM_PREDICT
+    # done_reason "length" means generation stopped at the output budget, which
+    # truncates JSON and is a different defect from a schema-shape violation.
+    diagnostics["output_budget_exhausted"] = source.get("done_reason") == "length"
+    return diagnostics
 
 
 def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[str, Any]:
@@ -337,6 +444,7 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
             "schema_version": 1,
             "event_id": event["event_id"],
             "source_sha": event["head_sha"],
+            "gateway_version": GATEWAY_VERSION,
             "prompt_version": PROMPT_VERSION,
             "evidence_sha256": hashlib.sha256(canonical_json(evidence)).hexdigest(),
             "models": {
@@ -350,24 +458,28 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
         "schema_version": 1,
         "event_id": event["event_id"],
         "source_sha": event["head_sha"],
+        "gateway_version": GATEWAY_VERSION,
         "prompt_version": PROMPT_VERSION,
         "evidence_sha256": hashlib.sha256(canonical_json(evidence)).hexdigest(),
         "models": {},
         "repair_authorized": False,
     }
     triage_prompt = (
-        "You are an evidence-grounded engineering failure triage classifier. "
-        "Return one JSON object with fields classification, severity, observed_facts, "
-        "root_cause_status, root_cause_hypotheses, supporting_evidence, missing_evidence, "
-        "recommended_actions, repair_authorized. Allowed classification values: "
-        + ", ".join(sorted(ALLOWED_CLASSIFICATIONS))
+        "You are an evidence-grounded engineering failure triage classifier. Return exactly "
+        "one JSON object matching the supplied JSON schema. All nine required fields must be "
+        "present. Every field whose schema type is array must be a JSON array, including "
+        "supporting_evidence and root_cause_hypotheses; never replace an array with an object, "
+        "string, null or omitted value. supporting_evidence entries must be objects containing "
+        "exactly evidence_id and quote. root_cause_hypotheses entries must be objects containing "
+        "exactly hypothesis and evidence_ids. Use [] when an array has no entries. Allowed "
+        "classification values: " + ", ".join(sorted(ALLOWED_CLASSIFICATIONS))
         + ". Allowed severity values: critical, high, medium, low, undetermined. "
         "Allowed root_cause_status: verified, unverified, insufficient_evidence. "
-        "Every evidence reference must use an exact supplied evidence_id. "
-        "Each observed_facts entry must be a verbatim, contiguous substring of one supplied "
-        "evidence text; do not paraphrase, normalize, or change numbers, status codes, names, "
-        "or punctuation. If a fact cannot be quoted exactly, omit it. "
-        "Set repair_authorized to false. Do not output shell commands."
+        "Every evidence reference must use an exact supplied evidence_id. Each observed_facts "
+        "entry must be a verbatim, contiguous substring of one supplied evidence text; do not "
+        "paraphrase, normalize, or change numbers, status codes, names, or punctuation. If a "
+        "fact cannot be quoted exactly, omit it. Set repair_authorized to false. Do not output "
+        "shell commands or extra keys."
     )
     rca_prompt = (
         "You are an evidence-grounded engineering root-cause analyst. Return exactly one "
@@ -399,21 +511,23 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
                 "the entire JSON object from scratch. Do not omit required fields. Use [] "
                 "for no contradictory evidence, include at least one alternative hypothesis, "
                 "and cite only these exact evidence IDs: " + ", ".join(sorted(ids)) + ". "
-                "For triage observed_facts, copy exact contiguous text fragments without "
+                "For triage, use arrays for every array field and objects for the " 
+                "supporting_evidence and root_cause_hypotheses items. For triage observed_facts, copy exact contiguous text fragments without "
                 "changing any characters or numbers. For RCA, every evidence_id must be one "
                 "of the listed IDs and every quote must be an exact substring of that record."
             )
             last_error = None
+            attempts = 0
             for attempt in range(2):
+                attempts = attempt + 1
                 try:
                     active_prompt = retry_prompt if attempt else prompt
-                    if role == "rca":
-                        raw, metadata = ollama_chat(
-                            model, active_prompt, evidence, rca_json_schema(ids)
-                        )
-                    else:
-                        raw, metadata = ollama_chat(model, active_prompt, evidence)
-                    validated = validator(raw, evidence_text if role in {"rca", "triage"} else ids)
+                    schema = rca_json_schema(ids) if role == "rca" else triage_json_schema(ids)
+                    raw, metadata = ollama_chat(model, active_prompt, evidence, schema)
+                    try:
+                        validated = validator(raw, evidence_text)
+                    except GatewayError as exc:
+                        raise GatewayError(str(exc), metadata) from None
                     if attempt:
                         metadata["schema_retry_count"] = attempt
                     last_error = None
@@ -438,10 +552,17 @@ def run_triage(event: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[st
                 "status": "unavailable", "model": model, "model_digest": model_digest,
                 "error_type": type(exc).__name__,
             }
-        except (GatewayError, ValueError, TypeError, KeyError) as exc:
+        except GatewayError as exc:
             output["models"][role] = {
                 "status": "invalid_response", "model": model, "model_digest": model_digest,
                 "error": str(exc)[:240],
+                "diagnostics": safe_diagnostics(exc.metadata, attempts),
+            }
+        except (ValueError, TypeError, KeyError) as exc:
+            output["models"][role] = {
+                "status": "invalid_response", "model": model, "model_digest": model_digest,
+                "error": str(exc)[:240],
+                "diagnostics": safe_diagnostics(None, attempts),
             }
 
     statuses = [item["status"] for item in output["models"].values()]
@@ -462,7 +583,7 @@ class GatewayServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ProjectOllamaGateway/1.2"
+    server_version = "ProjectOllamaGateway/" + GATEWAY_VERSION
     sys_version = ""
 
     def _send(self, status: int, value: dict[str, Any]) -> None:

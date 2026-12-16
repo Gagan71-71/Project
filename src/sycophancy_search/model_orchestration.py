@@ -391,3 +391,27 @@ def extract_pdf_figures(client: OpenAICompatibleClient, pdf_path: str, *, pages:
     return {"source_pdf":Path(path).name,"rendered_pages":selected,"figures":figures,
             "rejected_model_rows":rejected,"status":"vision_extracted_page_linked",
             "warning":"Visual descriptions are model-generated and must be checked against the original figure. Do not treat approximate visual readings as exact numeric data."}
+
+
+def model_assisted_iasr_items(client: OpenAICompatibleClient, question: str,
+                              interpretations: list[str], items: list[Any]) -> dict[str, Any]:
+    """Run existing evidence-ID-constrained IASR over normalized cross-facet items."""
+    rows = [item.to_model_record() if hasattr(item, "to_model_record") else dict(item)
+            for item in items]
+    result = model_assisted_iasr(client, question, interpretations, rows)
+    result["record_scope"] = "multi_facet"
+    result["record_count"] = len(rows)
+    result["warning"] += " Cross-facet scores are exploratory and are not calibrated to a common scale."
+    return result
+
+
+def model_assisted_pri_items(client: OpenAICompatibleClient, question: str,
+                             items: list[Any]) -> dict[str, Any]:
+    """Run existing evidence-grounded PRI over normalized cross-facet items."""
+    rows = [item.to_model_record() if hasattr(item, "to_model_record") else dict(item)
+            for item in items]
+    result = model_assisted_pri(client, question, rows)
+    result["record_scope"] = "multi_facet"
+    result["record_count"] = len(rows)
+    result["warning"] += " Corpus-gap claims are limited to this retrieved multi-facet corpus."
+    return result

@@ -59,17 +59,24 @@ jobs:
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::run_id must be digits only"; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
-          python3 - "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/event.json" <<'PY'
+          # The run's "name" is its display title; the workflow's own name and path come
+          # from the workflow definition, looked up by the run's numeric workflow_id.
+          WORKFLOW_ID="$(jq -r '.workflow_id' "$RUNNER_TEMP/run.json")"
+          [[ "$WORKFLOW_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::run has no numeric workflow_id"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID" > "$RUNNER_TEMP/workflow.json"
+          python3 - "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/workflow.json" "$RUNNER_TEMP/event.json" <<'PY'
           import json, os, sys
           run = json.load(open(sys.argv[1]))
+          workflow = json.load(open(sys.argv[2]))
           if run.get("status") != "completed":
               sys.exit("::error::that run has not completed yet")
           event = {
               "action": "completed",
               "repository": {"full_name": os.environ["REPOSITORY"]},
+              "workflow": {key: workflow.get(key) for key in ("id", "name", "path")},
               "workflow_run": run,
           }
-          json.dump(event, open(sys.argv[2], "w"))
+          json.dump(event, open(sys.argv[3], "w"))
           PY
 
       - name: Ensure the dedicated ledger branch exists

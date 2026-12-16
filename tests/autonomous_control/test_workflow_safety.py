@@ -114,9 +114,12 @@ def _payload():
     return {
         "action": "completed",
         "repository": {"full_name": "Gagan71-71/Project"},
+        "workflow": {"id": 7, "name": "Research Workspace CI",
+                     "path": ".github/workflows/research-workspace-ci.yml"},
         "workflow_run": {
             "head_repository": {"full_name": "Gagan71-71/Project"},
             "id": 42,
+            "workflow_id": 7,
             "run_attempt": 1,
             "name": "Research Workspace CI",
             "path": ".github/workflows/research-workspace-ci.yml",
@@ -422,3 +425,11 @@ def test_pr_triggered_browser_and_security_workflows_use_ephemeral_hosted_runner
         assert "self-hosted" not in text
         assert "runs-on: ubuntu-24.04" in text
         assert "persist-credentials: false" in text
+
+
+def test_ledger_workflow_takes_identity_from_the_workflow_definition():
+    text = LEDGER_WF.read_text(encoding="utf-8")
+    assert 'WORKFLOW_ID="$(jq -r \'.workflow_id\' "$RUNNER_TEMP/run.json")"' in text
+    assert '[[ "$WORKFLOW_ID" =~ ^[0-9]{1,20}$ ]]' in text
+    assert 'gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID"' in text
+    assert '"workflow": {key: workflow.get(key) for key in ("id", "name", "path")}' in text

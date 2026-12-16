@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+if [ "$branch" = "party" ]; then
+  echo "ERROR: party branch is locked; commits are prohibited." >&2
+  exit 1
+fi

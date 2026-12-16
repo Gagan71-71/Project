@@ -22,6 +22,43 @@ class ResearchMapService:
         self.store.save(m); return m
 
     @_map_locked
+    def create_from_research_item(self, item: Any) -> ResearchMap:
+        """Create a saved map from any normalized facet record."""
+        payload = item.to_map_payload() if hasattr(item, "to_map_payload") else dict(item)
+        m = ResearchMap.from_saved_paper(payload)
+        root = m.nodes[m.root_node_id]
+        root.node_type = "research_item"
+        root.source = str(payload.get("provider") or "import")
+        root.paper = payload
+        facet = str(payload.get("facet") or payload.get("record_type") or "unknown")
+        root.tags = [facet]
+        root.metadata = {"facet": facet, "record_id": payload.get("record_id", "")}
+        m.record("research_item_saved_as_map", root.id, {"facet": facet, "record_id": payload.get("record_id")})
+        self.store.save(m)
+        return m
+
+    @_map_locked
+    def attach_research_item(self, map_id: str, parent_id: str, item: Any,
+                             relation: str = "references") -> ResearchNode:
+        """Attach a typed record from any facet to an existing research graph."""
+        m = self.store.get(map_id)
+        if parent_id not in m.nodes:
+            raise KeyError(parent_id)
+        payload = item.to_map_payload() if hasattr(item, "to_map_payload") else dict(item)
+        title = str(payload.get("title") or "Untitled research item")
+        facet = str(payload.get("facet") or payload.get("record_type") or "unknown")
+        siblings = [e for e in m.edges if e.source_id == parent_id]
+        node = ResearchNode.create("research_item", title, source=str(payload.get("provider") or "import"),
+                                   paper=payload, order=len(siblings), tags=[facet],
+                                   metadata={"facet": facet, "record_id": payload.get("record_id", "")})
+        m.nodes[node.id] = node
+        m.edges.append(ResearchEdge.create(parent_id, node.id, relation=relation, order=len(siblings),
+                                           metadata={"facet": facet, "record_id": payload.get("record_id", "")}))
+        m.record("research_item_attached", node.id, {"parent_id": parent_id, "facet": facet})
+        self.store.save(m)
+        return node
+
+    @_map_locked
     def add_direction(self, map_id: str, parent_id: str, title: str, description: str = "",
                       source: str = "user", pri_payload: dict | None = None,
                       relation: str = "explores", tags: list[str] | None = None) -> ResearchNode:
