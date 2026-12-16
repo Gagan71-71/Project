@@ -71,6 +71,25 @@ It prints JSON with only names, presence, emptiness and validity (never the valu
 
 The ordinary application can run OpenAlex, Crossref, Semantic Scholar, arXiv and Europe PMC without every optional credential. Missing optional credentials must be shown as reduced access/quota, not misreported as provider failure. The full real-corpus benchmark deliberately requires authenticated Semantic Scholar access.
 
+### When the proxy itself refuses a provider
+
+`ALLOWED_PROVIDER_HOSTS` in the application is only half of the allowlist; the
+operator's Squid policy must also allow each provider host. A request the proxy
+refuses shows up as `ProviderRequestError: ... (ProxyError)` and, with curl, as
+`CONNECT tunnel failed, response 403`. On the Mac that runs Squid, this adds
+Europe PMC (`www.ebi.ac.uk`) to the same Squid acl that already allows Crossref,
+reloads Squid and runs the validation checks in one go:
+
+```bash
+cd ~/Project
+bash scripts/ops/allow_europe_pmc_in_squid.sh              # asks once before editing
+bash scripts/ops/allow_europe_pmc_in_squid.sh --check-only # validation only, edits nothing
+```
+
+It backs up the settings file, rejects the edit if `squid -k parse` reports a new
+error, never prints the proxy value, and confirms that an unlisted site is still
+refused so the allowlist is not opened.
+
 ## 4. Safe verification
 
 - Run **Provider key check** for OpenAlex/Crossref.
