@@ -142,7 +142,8 @@ class StreamlitServer:
         # The egress proxy and provider keys are blanked the same way, so provider
         # searches fail closed instead of reaching the network.
         for key in ("RESEARCH_LLM_ENDPOINT", "RESEARCH_LLM_API_KEY", "RESEARCH_LLM_MODEL",
-                    "SYCO_PUBLIC_EGRESS_PROXY", "PATENTSVIEW_API_KEY", "COURTLISTENER_API_TOKEN"):
+                    "SYCO_PUBLIC_EGRESS_PROXY", "PATENTSVIEW_API_KEY", "USPTO_ODP_API_KEY",
+                    "COURTLISTENER_API_TOKEN"):
             env[key] = ""
         env.update({
             "DISABLE_EMBEDDINGS": "1",

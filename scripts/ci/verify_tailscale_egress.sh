@@ -233,9 +233,11 @@ if [[ -n "$PROXY" ]]; then
   # publishes a replacement endpoint.
   record provider_route facet_patentsview "proxy allows the research provider" NOT_TESTED \
     "provider paused upstream: USPTO paused the PatentSearch API on 2026-03-20; search.patentsview.org no longer resolves"
-  # USPTO's official route to its patent data is now the Open Data Portal API.
-  # Without the user's ODP key it answers 401/403 itself, which is recorded as
-  # PROVIDER_UNAVAILABLE: the proxy allowed the route; the provider wants a key.
+  # USPTO's official route to its patent data is now the Open Data Portal API,
+  # searched by facets/uspto_odp.py (key: USPTO_ODP_API_KEY, header X-API-KEY;
+  # see docs/PATENT_DATA_SOURCES.md). No key is sent here: it answers 401/403
+  # itself, which is recorded as PROVIDER_UNAVAILABLE: the proxy allowed the
+  # route; the provider wants a key.
   provider_route facet_uspto_odp       "https://api.uspto.gov/api/v1/patent/applications/search?q=sensor&limit=1" "$facet_refused"
   provider_route facet_federalregister "https://www.federalregister.gov/api/v1/documents.json?per_page=1" "$facet_refused"
   provider_route facet_clinicaltrials  "https://clinicaltrials.gov/api/v2/studies?pageSize=1" "$facet_refused"
