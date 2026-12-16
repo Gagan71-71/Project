@@ -57,6 +57,8 @@ assert set(FACET_PROVIDERS) == set(FACETS)
 
 
 def _status_for(exc: Exception) -> str:
+    if isinstance(exc, patents.ProviderPaused):
+        return "provider_paused"
     if isinstance(exc, _transport.MissingProviderCredential):
         return "blocked_missing_credential"
     name = type(exc).__name__

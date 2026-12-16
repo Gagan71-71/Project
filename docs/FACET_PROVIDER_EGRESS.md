@@ -20,7 +20,7 @@ reports each of them as blocked, and the egress check records them as refused
 | `api.datacite.org` | Datasets | DataCite REST API | No (may already be allowed; the link checker uses it) |
 | `zenodo.org` | Datasets | Zenodo records API | No |
 | `doaj.org` | Journals | DOAJ search API v4 | No |
-| `search.patentsview.org` | Patents / IP | USPTO PatentSearch API | Yes: `PATENTSVIEW_API_KEY`, free on request from PatentsView |
+| `api.uspto.gov` | Patents / IP | USPTO Open Data Portal API, which replaces the PatentSearch API that USPTO paused on 2026-03-20 (see below); route only, no adapter yet | Yes: an ODP key from a USPTO.gov account with ID.me verification |
 | `www.federalregister.gov` | Primary sources | Federal Register API | No |
 | `clinicaltrials.gov` | Primary sources | ClinicalTrials.gov API v2 | No |
 | `www.courtlistener.com` | Primary sources | CourtListener REST v4 | Optional: `COURTLISTENER_API_TOKEN` raises rate limits |
@@ -38,7 +38,7 @@ providers. If it uses a domain list file, append:
 api.datacite.org
 zenodo.org
 doaj.org
-search.patentsview.org
+api.uspto.gov
 www.federalregister.gov
 clinicaltrials.gov
 www.courtlistener.com
@@ -49,7 +49,7 @@ the existing research-provider ACL name (shown here as `research_providers`;
 use the name your configuration already has):
 
 ```
-acl research_providers dstdomain api.datacite.org zenodo.org doaj.org search.patentsview.org www.federalregister.gov clinicaltrials.gov www.courtlistener.com
+acl research_providers dstdomain api.datacite.org zenodo.org doaj.org api.uspto.gov www.federalregister.gov clinicaltrials.gov www.courtlistener.com
 ```
 
 Leave every other rule as it is: the `CONNECT` port restriction to 443, the
@@ -66,8 +66,9 @@ squid -k reconfigure
 1. Run the **Tailscale infrastructure smoke** workflow (or any workflow that
    runs `scripts/ci/verify_tailscale_egress.sh`).
 2. In the step summary, each `facet_*` check in the `provider_route` layer
-   should read PASS, or PROVIDER_UNAVAILABLE for PatentsView without a key
-   (the proxy allowed the route; the provider asked for its key).
+   should read PASS, or PROVIDER_UNAVAILABLE for the USPTO Open Data Portal
+   without a key (the proxy allowed the route; the provider asked for its key).
+   `facet_patentsview` reads NOT_TESTED while PatentsView is paused upstream.
 3. The deny suite must still pass unchanged (17 checks), and the
    `acl_least_privilege` check must be unchanged.
 
@@ -82,3 +83,30 @@ These are public, read-only research APIs reached over HTTPS on port 443.
 Opening them widens which public hosts the runner can reach through the proxy;
 it does not change Tailscale reachability, the open-port policy or the private
 address denials. Each host is exact, so no subdomain is opened with it.
+
+
+## PatentsView paused upstream (2026-12-16)
+
+USPTO moved PatentsView to its Open Data Portal on 2026-03-20 and paused the
+PatentSearch API, with no relaunch date
+([USPTO notice](https://www.uspto.gov/subscription-center/2026/patentsview-migrating-uspto-open-data-portal-march-20),
+updated 2026-06-04). On 2026-12-16 Squid on the Mac answered CONNECT 503 for
+`search.patentsview.org` while the other five facet hosts answered 200, which
+fits a name that no longer resolves.
+
+Until USPTO publishes a replacement search endpoint:
+
+- `facets.patents.search_patentsview` raises `ProviderPaused` without any
+  network call, and the facet search reports `provider_paused`.
+- The egress check records `facet_patentsview` as `NOT_TESTED` (never `PASS`).
+- The Squid allowlist swaps `search.patentsview.org` for `api.uspto.gov`, the
+  host of USPTO's Open Data Portal API, and the egress check probes that route
+  as `facet_uspto_odp`. No adapter calls it yet: the portal's search needs a
+  free key (sent as `X-API-KEY`) from a USPTO.gov account with ID.me
+  verification, its query fields are documented only inside the portal, and it
+  covers application file-wrapper data rather than PatentsView's granted-patent
+  tables. Old PatentSearch keys do not carry over.
+
+To re-enable once a working endpoint is confirmed, point
+`PATENTSVIEW_ENDPOINT` at it, set `PATENTSVIEW_PAUSED = False`, restore the
+`provider_route facet_patentsview` probe and update the allowlist.

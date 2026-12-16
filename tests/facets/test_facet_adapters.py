@@ -84,7 +84,32 @@ def test_doaj_query_goes_in_path_encoded():
     assert rec.calls[0]["url"].endswith("/journals/a%2Fb%20c")
 
 
-def test_patentsview_requires_credential_and_types_grants():
+@pytest.fixture
+def patentsview_live(monkeypatch):
+    # The service is paused upstream; these tests check the mapping for when it returns.
+    monkeypatch.setattr(patents, "PATENTSVIEW_PAUSED", False)
+
+
+def test_patentsview_paused_upstream_raises_before_any_request():
+    rec = Recorder(load("patentsview.json"))
+    with patch.object(providers, "_get", rec), pytest.raises(patents.ProviderPaused) as err:
+        patents.search_patentsview("glucose", 10)
+    assert rec.calls == []
+    assert "2026-03-20" in str(err.value) and "uspto.gov" in str(err.value)
+
+
+def test_patentsview_paused_shows_as_provider_paused_in_facet_search():
+    from sycophancy_search.facets.search import run_facet_search
+    rec = Recorder(load("patentsview.json"))
+    with patch.object(providers, "_get", rec):
+        out = run_facet_search("sensor", ["patents_ip"])
+    diag = out["provider_diagnostics"][0]
+    assert diag["provider"] == "USPTO PatentsView" and diag["status"] == "provider_paused"
+    assert diag["records_returned"] == 0 and diag["request_count"] == 0 and rec.calls == []
+    assert out["facet_status"] == {"patents_ip": "unavailable"}
+
+
+def test_patentsview_requires_credential_and_types_grants(patentsview_live):
     items, rec = run(patents.search_patentsview, "patentsview.json")
     call = rec.calls[0]
     assert call["credential"] == "patentsview" and call["credential_required"] is True
@@ -115,7 +140,7 @@ def test_patent_query_validation_and_filters():
         patents.build_patentsview_query("   ")
 
 
-def test_patent_families_only_from_explicit_ids_and_doi_links_only_on_exact_match():
+def test_patent_families_only_from_explicit_ids_and_doi_links_only_on_exact_match(patentsview_live):
     items, _ = run(patents.search_patentsview, "patentsview.json")
     groups = patents.group_patent_families(patents.deduplicate_patents(items))
     assert groups[0]["basis"] == "no_family_identifier_from_source"

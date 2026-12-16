@@ -227,7 +227,16 @@ if [[ -n "$PROXY" ]]; then
   provider_route facet_datacite        "https://api.datacite.org/dois?query=retrieval&page%5Bsize%5D=1" "$facet_refused"
   provider_route facet_zenodo          "https://zenodo.org/api/records?q=retrieval&size=1" "$facet_refused"
   provider_route facet_doaj            "https://doaj.org/api/search/journals/retrieval?pageSize=1" "$facet_refused"
-  provider_route facet_patentsview     "https://search.patentsview.org/api/v1/patent/" "$facet_refused"
+  # PatentsView: USPTO paused the PatentSearch API on 2026-03-20 (move to the
+  # Open Data Portal) and search.patentsview.org no longer resolves, so there is
+  # no route to prove. Recorded as NOT_TESTED, never PASS, until USPTO
+  # publishes a replacement endpoint.
+  record provider_route facet_patentsview "proxy allows the research provider" NOT_TESTED \
+    "provider paused upstream: USPTO paused the PatentSearch API on 2026-03-20; search.patentsview.org no longer resolves"
+  # USPTO's official route to its patent data is now the Open Data Portal API.
+  # Without the user's ODP key it answers 401/403 itself, which is recorded as
+  # PROVIDER_UNAVAILABLE: the proxy allowed the route; the provider wants a key.
+  provider_route facet_uspto_odp       "https://api.uspto.gov/api/v1/patent/applications/search?q=sensor&limit=1" "$facet_refused"
   provider_route facet_federalregister "https://www.federalregister.gov/api/v1/documents.json?per_page=1" "$facet_refused"
   provider_route facet_clinicaltrials  "https://clinicaltrials.gov/api/v2/studies?pageSize=1" "$facet_refused"
   provider_route facet_courtlistener   "https://www.courtlistener.com/api/rest/v4/search/?q=retrieval" "$facet_refused"
