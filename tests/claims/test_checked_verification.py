@@ -52,7 +52,7 @@ def test_supported_with_structured_references_and_model_metadata():
     assert ref["locator"]["char_start"] == len("Methods. ")
     assert out["verifier"] == {"status": "available", "verifier": "scripted", "model": "fake",
                                "model_digest": "sha256:abc", "prompt_version": "test-v1"}
-    assert out["check_policy_version"] == "formidable-claim-checks-v1"
+    assert out["check_policy_version"] == "formidable-claim-checks-v2"
     assert isinstance(Scripted({}), ClaimVerifier)
 
 
