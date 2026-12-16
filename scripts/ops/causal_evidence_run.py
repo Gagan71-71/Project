@@ -380,6 +380,8 @@ def print_summary(r: dict, out: Path) -> None:
             print(f"Claude credential used: {u['credential_source']}")
         if u.get("auth_error"):
             print(f"STOPPED, sign-in problem: {u['auth_error']}")
+        if u.get("last_error_detail"):
+            print(f"Last Claude Code error (secrets removed): {u['last_error_detail']}")
     if r.get("handoff"):
         print(f"PAUSED: {r['handoff']['reason']}. {r['handoff']['resume']}")
     rt = r["retrieval"]

@@ -174,4 +174,14 @@ def test_auth_failure_stops_further_calls(fake):
     n = len(calls())
     with pytest.raises(ClaudeCodeAuthError):
         client.complete_json("s", {"a": 2})
-    assert len(calls()) == n and client.usage_summary()["auth_error"]
+    summary = client.usage_summary()
+    assert len(calls()) == n and summary["auth_error"]
+    assert "Please run /login" in summary["last_error_detail"]
+
+
+def test_redact_removes_tokens_and_url_credentials():
+    from sycophancy_search.claude_code_client import redact
+    out = redact("token sk-ant-oat01-abcDEF_123 via http://user:pw@proxy.test:3128 Bearer xyz "
+                 + "A" * 40)
+    assert "sk-ant-oat01" not in out and "user:pw" not in out and "xyz" not in out and "A" * 40 not in out
+    assert "proxy.test:3128" in out

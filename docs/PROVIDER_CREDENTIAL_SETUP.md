@@ -112,9 +112,20 @@ If no `RESEARCH_LLM_*` endpoint is set, the run uses the Claude Code program
 (`claude -p`) with `CLAUDE_CODE_OAUTH_TOKEN` (made with `claude setup-token`,
 kept in the shell or `.env`, never in Git). Without that variable it uses the
 subscription login Claude Code already saved on the computer, when
-`claude auth status` reports one (an API-key login is not used). If that saved
-login stops working through Squid, make a long-lived token with
-`claude setup-token` and save it as `CLAUDE_CODE_OAUTH_TOKEN`. The child process gets only the
+`claude auth status` reports one (an API-key login is not used). The saved
+browser login usually cannot be used through Squid, because it refreshes itself
+at `platform.claude.com`, which Squid does not allow. The one-command helper
+makes a long-lived token instead (about a year, only `api.anthropic.com` needed),
+saves it only to the git-ignored `.env` with permissions 600, then runs the
+workflow:
+
+```bash
+bash scripts/ops/run_causal_with_claude.sh             # first time, or any later run
+bash scripts/ops/run_causal_with_claude.sh --new-token # replace a token that stopped working
+```
+
+When a Claude Code call fails, the summary prints a short excerpt of the error
+with tokens, bearer values and URL credentials removed. The child process gets only the
 token, `PATH`, `HOME` and the Squid proxy; it runs with every tool disabled and
 no `ANTHROPIC_API_KEY`. Squid must allow `api.anthropic.com`:
 

@@ -128,6 +128,22 @@ def describe_status(cc: dict[str, Any]) -> str:
     return "; ".join(parts)
 
 
+_SECRET_RXES = (
+    re.compile(r"sk-ant-[A-Za-z0-9_\-]+"),
+    re.compile(r"(?i)bearer\s+\S+"),
+    re.compile(r"(?i)(https?://)[^/\s@]+@"),
+    re.compile(r"[A-Za-z0-9_\-]{32,}"),
+)
+
+
+def redact(text: str, limit: int = 400) -> str:
+    """Short, secret-free excerpt of an error message for the report."""
+    value = " ".join(str(text or "").split())
+    for rx in _SECRET_RXES:
+        value = rx.sub(lambda m: (m.group(1) if m.groups() else "") + "[redacted]", value)
+    return value[-limit:]
+
+
 def _json_object(text: str) -> dict[str, Any]:
     value = (text or "").strip()
     fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", value, re.DOTALL)
@@ -164,6 +180,7 @@ class ClaudeCodeClient:
                                       "was found.")
         self.credential_source = "token" if token else "claude-login"
         self.auth_error: str | None = None
+        self.last_error_detail: str | None = None
         proxy = configured_public_egress_proxy() if environ is None else _proxy_from(env)
         self.model = (model or env.get("RESEARCH_CLAUDE_MODEL") or "").strip() or None
         self.timeout = int(timeout)
@@ -194,7 +211,8 @@ class ClaudeCodeClient:
         return {"backend": "claude-code", "model_calls": self.calls, "cache_hits": self.cache_hits,
                 "call_budget": self.max_calls, "budget_used_pct": round(100 * self.calls / self.max_calls, 1)
                 if self.max_calls else None, **self.usage, "limit_reached": self.limit_reached,
-                "credential_source": self.credential_source, "auth_error": self.auth_error}
+                "credential_source": self.credential_source, "auth_error": self.auth_error,
+                "last_error_detail": self.last_error_detail}
 
     def _key(self, system: str, payload: dict) -> str:
         blob = json.dumps({"model": self.model, "system": system, "payload": payload}, sort_keys=True,
@@ -259,6 +277,8 @@ class ClaudeCodeClient:
                     self.usage[k] += usage[k]
         failed = proc.returncode != 0 or (isinstance(envelope, dict) and envelope.get("is_error"))
         diagnostic = (text if failed else "") + " " + err
+        if failed:
+            self.last_error_detail = redact(diagnostic)
         if _LIMIT_RX.search(diagnostic) and failed:
             self.limit_reached = "Claude reported a usage or rate limit"
             raise UsageLimitReached(self.limit_reached)
