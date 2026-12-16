@@ -164,6 +164,28 @@ def test_allowed_provider_routes_pass(tmp_path):
     assert checks["arxiv"]["status"] == "PASS" and checks["europepmc"]["status"] == "PASS"
 
 
+FACET_HOSTS = ("api.datacite.org zenodo.org doaj.org search.patentsview.org www.federalregister.gov "
+               "clinicaltrials.gov www.courtlistener.com")
+FACET_IDS = ("facet_datacite", "facet_zenodo", "facet_doaj", "facet_patentsview", "facet_federalregister",
+             "facet_clinicaltrials", "facet_courtlistener")
+
+
+def test_facet_provider_routes_refused_are_reported_not_gating(tmp_path):
+    proc, checks, _ = run(tmp_path, [3128])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    for cid in FACET_IDS:
+        assert checks[cid]["layer"] == "provider_route"
+        assert checks[cid]["status"] == "FAIL"
+        assert "facet search will report this provider as blocked" in checks[cid]["detail"]
+    assert "SKIPPED" in checks["arxiv"]["detail"] or checks["arxiv"]["status"] == "PASS"
+
+
+def test_facet_provider_routes_pass_when_squid_allows_them(tmp_path):
+    proc, checks, _ = run(tmp_path, [3128], route_allow="export.arxiv.org www.ebi.ac.uk " + FACET_HOSTS)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert all(checks[cid]["status"] == "PASS" for cid in FACET_IDS)
+
+
 def test_deny_suite_and_host_side_checks_are_unchanged(tmp_path):
     _, checks, _ = run(tmp_path, [3128])
     denies = [c for c in checks.values() if c["layer"] == "deny"]

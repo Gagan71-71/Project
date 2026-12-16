@@ -1,0 +1,84 @@
+# Research-facet providers: egress allowlist change (prepared, not applied)
+
+Status: **written change for review. Nothing on the Mac, in Squid or in the
+Tailscale policy has been changed.** Applying it is an operator action on the
+egress host and needs the owner's approval.
+
+## Why
+
+The facet search (datasets, journals, patents, primary sources) sends every
+request through the same fixed-host, proxied transport as the article search
+(`src/sycophancy_search/providers.py`, `FACET_PROVIDER_HOSTS`). The Squid proxy
+on the egress host must allow those hosts too; until it does, the facet search
+reports each of them as blocked, and the egress check records them as refused
+`provider_route` entries. Nothing is silently skipped.
+
+## Hosts to allow (HTTPS, port 443 only)
+
+| Host | Facet | Provider | Key needed |
+|---|---|---|---|
+| `api.datacite.org` | Datasets | DataCite REST API | No (may already be allowed; the link checker uses it) |
+| `zenodo.org` | Datasets | Zenodo records API | No |
+| `doaj.org` | Journals | DOAJ search API v4 | No |
+| `search.patentsview.org` | Patents / IP | USPTO PatentSearch API | Yes: `PATENTSVIEW_API_KEY`, free on request from PatentsView |
+| `www.federalregister.gov` | Primary sources | Federal Register API | No |
+| `clinicaltrials.gov` | Primary sources | ClinicalTrials.gov API v2 | No |
+| `www.courtlistener.com` | Primary sources | CourtListener REST v4 | Optional: `COURTLISTENER_API_TOKEN` raises rate limits |
+
+Crossref (`api.crossref.org`) and OpenAlex (`api.openalex.org`) are already on
+the allowlist and also serve the journal facet.
+
+## The change, in Squid syntax
+
+Add exact host names (no leading dot, so subdomains are not opened) to the
+file or `acl` line your Squid configuration already uses for research
+providers. If it uses a domain list file, append:
+
+```
+api.datacite.org
+zenodo.org
+doaj.org
+search.patentsview.org
+www.federalregister.gov
+clinicaltrials.gov
+www.courtlistener.com
+```
+
+If it uses inline ACLs instead, the equivalent is one more `dstdomain` line on
+the existing research-provider ACL name (shown here as `research_providers`;
+use the name your configuration already has):
+
+```
+acl research_providers dstdomain api.datacite.org zenodo.org doaj.org search.patentsview.org www.federalregister.gov clinicaltrials.gov www.courtlistener.com
+```
+
+Leave every other rule as it is: the `CONNECT` port restriction to 443, the
+private-address denials and the final `http_access deny all` stay unchanged.
+Then validate and reload:
+
+```
+squid -k parse
+squid -k reconfigure
+```
+
+## How to check it worked
+
+1. Run the **Tailscale infrastructure smoke** workflow (or any workflow that
+   runs `scripts/ci/verify_tailscale_egress.sh`).
+2. In the step summary, each `facet_*` check in the `provider_route` layer
+   should read PASS, or PROVIDER_UNAVAILABLE for PatentsView without a key
+   (the proxy allowed the route; the provider asked for its key).
+3. The deny suite must still pass unchanged (17 checks), and the
+   `acl_least_privilege` check must be unchanged.
+
+## Rollback
+
+Remove the seven lines and run `squid -k reconfigure`. The facet search then
+reports these providers as blocked again; nothing else changes.
+
+## Risk
+
+These are public, read-only research APIs reached over HTTPS on port 443.
+Opening them widens which public hosts the runner can reach through the proxy;
+it does not change Tailscale reachability, the open-port policy or the private
+address denials. Each host is exact, so no subdomain is opened with it.

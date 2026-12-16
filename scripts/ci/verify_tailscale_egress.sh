@@ -201,21 +201,36 @@ if [[ -n "$PROXY" ]]; then
   # proxy refuses is reported explicitly instead of surfacing later as a vague
   # provider error. Not part of the security gate: a refused research provider
   # weakens coverage, not isolation, and the benchmark records it as SKIPPED.
-  provider_route() { # id url
+  provider_route() { # id url [consequence of a refusal]
     local id="$1" url="$2"
+    local consequence="${3:-benchmark will record this provider as SKIPPED}"
     read -r c h rc se < <(probe 2 "$url")
     if [[ "$c" == "200" && "$h" =~ ^[23] ]]; then
       record provider_route "$id" "proxy allows the research provider" PASS "connect=$c http=$h"
     elif [[ "$c" == "200" ]]; then
       record provider_route "$id" "proxy allows the research provider" PROVIDER_UNAVAILABLE "connect=$c http=$h (proxy allowed; provider-side status)"
     elif [[ "$c" == "403" ]]; then
-      record provider_route "$id" "proxy allows the research provider" FAIL "connect=403 squid_error=$se: not on the Squid allowlist; benchmark will record this provider as SKIPPED"
+      record provider_route "$id" "proxy allows the research provider" FAIL "connect=403 squid_error=$se: not on the Squid allowlist; $consequence"
     else
       record provider_route "$id" "proxy allows the research provider" FAIL "connect=$c http=$h curl_exit=$rc"
     fi
   }
   provider_route arxiv     "https://export.arxiv.org/api/query?search_query=all:retrieval&max_results=1"
   provider_route europepmc "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=retrieval&format=json&pageSize=1"
+
+  # Research-facet providers (datasets, journals, patents, primary sources).
+  # Same rule: a refusal is a coverage gap, reported so the facet search's
+  # "blocked" status has a named cause. No key is sent; a provider that wants
+  # one (PatentsView) answers 401/403 itself, which is recorded as
+  # PROVIDER_UNAVAILABLE because the proxy did allow the route.
+  facet_refused="facet search will report this provider as blocked"
+  provider_route facet_datacite        "https://api.datacite.org/dois?query=retrieval&page%5Bsize%5D=1" "$facet_refused"
+  provider_route facet_zenodo          "https://zenodo.org/api/records?q=retrieval&size=1" "$facet_refused"
+  provider_route facet_doaj            "https://doaj.org/api/search/journals/retrieval?pageSize=1" "$facet_refused"
+  provider_route facet_patentsview     "https://search.patentsview.org/api/v1/patent/" "$facet_refused"
+  provider_route facet_federalregister "https://www.federalregister.gov/api/v1/documents.json?per_page=1" "$facet_refused"
+  provider_route facet_clinicaltrials  "https://clinicaltrials.gov/api/v2/studies?pageSize=1" "$facet_refused"
+  provider_route facet_courtlistener   "https://www.courtlistener.com/api/rest/v4/search/?q=retrieval" "$facet_refused"
 
   # ------------------------------------------------------------ denied
   denied() { # id expectation url [curl args]
