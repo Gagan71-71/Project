@@ -682,9 +682,14 @@ jobs:
           OK=false; [[ "$STATUS" == "0" ]] && OK=true
           [[ "$KEY" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::notification could not be prepared"; exit 1; }
           python -m autonomous_control.cloud_supervisor notified --sync --state "$STATE_FILE" --task-id "$TASK_ID" --key "$KEY" --success "$OK"
-          [[ "$OK" == "true" ]] || { echo "::error::notification delivery failed; it will be retried by the next run"; exit 1; }
-      - name: Re-run merge readiness after a re-evaluation
-        if: steps.decide.outputs.outcome == 'published' && env.PHASE == 'reevaluate'
+          if [[ "$OK" != "true" ]]; then
+            # Runs started with the workflow token send no completion event, so ask the supervisor
+            # backstop to retry the undelivered notice (deduplicated, bounded).
+            GH_TOKEN="$GITHUB_TOKEN" gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-autonomy-supervisor.yml/dispatches" -f ref=main >/dev/null || true
+            echo "::error::notification delivery failed; the supervisor backstop retries it"; exit 1
+          fi
+      - name: Start merge readiness for the published PR (it waits for required CI)
+        if: steps.decide.outputs.outcome == 'published'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-merge-readiness.yml/dispatches" -f ref=main -f "inputs[task_id]=$TASK_ID" >/dev/null

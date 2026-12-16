@@ -120,6 +120,31 @@ def test_every_failure_path_escalates_on_the_last_attempt():
     assert decide.count('"blocked" if last_try else "retry"') >= 4
 
 
+def test_no_schedules_and_backstop_is_dispatched_where_events_are_missing():
+    # Runs started with the workflow token send no workflow_run event, so the supervisor is
+    # dispatched by the workflows that leave work for it, never by a cron schedule.
+    for name in ALL:
+        assert "schedule:" not in text(name) and "cron:" not in text(name), name
+    sup = "actions/workflows/cloud-autonomy-supervisor.yml/dispatches"
+    assert sup in jobs("project-engineering-task.yml")["finalize"]
+    assert sup in text("project-merge-readiness.yml")
+    on_block = text("cloud-autonomy-supervisor.yml").split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert set(re.findall(r"^  ([a-z_]+):", on_block, re.M)) == {"workflow_run", "workflow_dispatch"}
+    assert 'workflows: ["Project Prompt Intake"]' in on_block and "branches: [main]" in on_block
+
+
+def test_published_prs_get_a_bounded_readiness_wait():
+    fin = jobs("project-engineering-task.yml")["finalize"]
+    step = fin.split("Start merge readiness for the published PR", 1)[1].split("\n      - name:", 1)[0]
+    assert "if: steps.decide.outputs.outcome == 'published'\n" in step
+    assert "project-merge-readiness.yml/dispatches" in step
+    ready = text("project-merge-readiness.yml")
+    assert 'CI_WAIT_SECONDS: "3000"' in ready and "timeout-minutes: 60" in ready
+    assert "sleep 60" in ready and 'EVENT_NAME" == "workflow_dispatch"' in ready
+    assert "required CI did not finish within" in ready  # a wait that runs out escalates
+    assert "group: project-merge-readiness-${{ inputs.task_id" in ready
+
+
 def test_agent_and_judge_tool_scopes():
     t = text("project-engineering-task.yml")
     agent = '--allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"'

@@ -11,7 +11,7 @@ This is a GitHub-hosted, event/schedule-driven service made from ephemeral jobs,
 1. **Trusted controller code** — checked out from main, never from an untrusted PR head.
 2. **Durable mutable task queue** — autonomous-state branch, separate from the immutable autonomous-ledger event branch and source branches.
 3. **Lease and recovery state machine** — autonomous_control/cloud_supervisor.py; one task lease per workflow run, lease expiry recovery, bounded retries (maximum three), and task-kind allowlisting.
-4. **Cloud worker** — .github/workflows/cloud-autonomy-supervisor.yml, scheduled every five minutes and manually dispatchable. It uses GitHub-hosted ubuntu-24.04, claims one task, runs only a fixed allowlisted task implementation, checkpoints the result, and dispatches a continuation when runnable tasks remain.
+4. **Cloud worker** — .github/workflows/cloud-autonomy-supervisor.yml, event-driven (no schedule): it starts when Project Prompt Intake completes, when the Project engineering or merge-readiness workflows dispatch it to retry an undelivered notice, and by manual dispatch. It uses GitHub-hosted ubuntu-24.04, claims one task, runs only a fixed allowlisted task implementation, checkpoints the result, and dispatches a continuation when runnable tasks remain.
 5. **Seed queue** — autonomous_control/cloud_task_queue.seed.json; starts with contract CI, workflow lint, and safety readiness audit. Mac-dependent acceptance is explicitly blocked while the Mac/gateway is unavailable.
 6. **Existing specialized workflows** — immutable event ledger, Mac Ollama triage, bounded Claude/Ollama repair proposal workflow, Mac gateway bootstrap and CI workflows remain separate components.
 
@@ -35,15 +35,15 @@ No OpenAI API, Anthropic API, paid Codex API, or other hosted inference API is c
 
 ## Activation and remaining acceptance
 
-This workflow becomes active only after this branch is reviewed and reconciled to main; scheduled workflows run from the default branch. After activation, validate:
+This workflow runs from the default branch. Validate:
 - state-branch initialization and write permissions;
 - queue claim/complete commits and expired-lease recovery;
 - workflow self-dispatch continuation and bounded retry behavior;
-- scheduled execution under the repository's GitHub Actions quota;
+- event-triggered execution under the repository's GitHub Actions quota;
 - Mac-offline operation and blocked Mac task preservation;
 - Mac-online OIDC, tailnet, gateway and model acceptance separately.
 
-A GitHub-hosted schedule is not a contractual always-on SLA: GitHub may delay scheduled runs, and account quota/concurrency limits apply. A dedicated cloud VM/service would require a provider selection, account access and a separate cost/operations decision; no provider or VM credentials have been selected in the project baseline.
+The supervisor no longer has a cron schedule (removed 2026-12-16 at the owner's request; GitHub never started it on schedule and the event-driven Project workflows supersede it). Expired leases are recovered the next time a task is claimed, and account quota/concurrency limits apply. A dedicated cloud VM/service would require a provider selection, account access and a separate cost/operations decision; no provider or VM credentials have been selected in the project baseline.
 
 ## Safety boundaries preserved
 

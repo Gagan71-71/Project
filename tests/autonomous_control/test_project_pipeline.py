@@ -267,6 +267,18 @@ def test_recovery_finds_undelivered_final_notifications(tmp_path):
     assert report["ready_tasks"] == ["ENG-000000000002"] and len(report["intervention"]) == 1
 
 
+def test_ready_notice_retries_are_capped():
+    s = q.initial_state({"schema_version": 1, "queue_id": "t", "tasks": []})
+    t = q._base_task("ENG-000000000009", q.ENGINEERING_KIND, "t", "succeeded", 2)
+    t.update({"submission": {"issue_number": 9}, "notification": {}, "head_sha": "c" * 40})
+    s["tasks"].append(t)
+    key = ep.pending_notifications(s)["ready"][0]["key"]
+    for _ in range(ep.MAX_READY_ATTEMPTS):
+        assert [x["task_id"] for x in ep.pending_notifications(s)["ready"]] == ["ENG-000000000009"]
+        q.record_notification(s, "ENG-000000000009", key=key, status="failed")
+    assert ep.pending_notifications(s)["ready"] == []
+
+
 def test_ready_notification_refuses_a_head_that_was_not_judged(tmp_path):
     t = tmp_path / "t.json"; t.write_text(json.dumps({"id": "ENG-0", "head_sha": "a" * 40, "submission": {}}))
     r = tmp_path / "r.json"; r.write_text(json.dumps({"ready": True, "head_sha": "b" * 40}))
