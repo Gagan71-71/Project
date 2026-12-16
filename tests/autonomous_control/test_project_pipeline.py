@@ -252,12 +252,13 @@ def test_recovery_finds_undelivered_final_notifications(tmp_path):
     for i, status in enumerate(["blocked", "failed", "succeeded", "awaiting_ci"]):
         t = q._base_task(f"ENG-00000000000{i}", q.ENGINEERING_KIND, "t", status, 2)
         t.update({"submission": {"issue_number": 5 + i}, "notification": {}, "head_sha": "a" * 40,
-                  "last_error": "boom", "blocker": None})
+                  "last_error": "boom", "blocker": None, "evidence": {"run_url": f"https://run/{i}"}})
         s["tasks"].append(t)
     pending = ep.pending_notifications(s)
     assert [x["task"]["id"] for x in pending["intervention"]] == ["ENG-000000000000", "ENG-000000000001"]
     assert [x["task_id"] for x in pending["ready"]] == ["ENG-000000000002"]
     blocked = pending["intervention"][0]
+    assert blocked["blocker"]["evidence"] == ["https://run/0"]  # rebuilt notices link the run
     q.record_notification(s, blocked["task"]["id"], key=blocked["key"], status="delivered")
     assert [x["task"]["id"] for x in ep.pending_notifications(s)["intervention"]] == ["ENG-000000000001"]
     state = tmp_path / "s.json"; q.save(state, s)

@@ -395,7 +395,8 @@ def pending_notifications(state: dict[str, Any]) -> dict[str, list[dict[str, Any
         if task["status"] in ("blocked", "failed"):
             blocker = task.get("blocker") or build_blocker(
                 "repeated_failure", error=str(task.get("last_error") or task.get("blocked_reason") or ""),
-                attempted=[f"{task.get('attempts', 0)} bounded cloud attempt(s)"], evidence=[])
+                attempted=[f"{task.get('attempts', 0)} bounded cloud attempt(s)"],
+                evidence=[u for u in [(task.get("evidence") or {}).get("run_url")] if u])
             key = notifications.notification_key(task["id"], notifications.INTERVENTION,
                                                  notifications.blocker_anchor(blocker))
             if not (note.get("key") == key and note.get("status") == "delivered"):
