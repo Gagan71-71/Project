@@ -190,6 +190,14 @@ def evaluate(rows, score_key, query_ids):
         if row["qid"] in query_ids:
             by_q.setdefault(row["qid"], []).append(row)
     ndcgs, recall, counter_recall, mrr = [], [], [], []
+    if not by_q:
+        return {
+            "queries": 0,
+            "ndcg_at_5": 0.0,
+            "recall_at_5": 0.0,
+            "counterevidence_coverage_at_5": 0.0,
+            "mrr": 0.0,
+        }
     for group in by_q.values():
         ordered = sorted(group, key=lambda x: x[score_key], reverse=True)
         labels = [x["label"] for x in group]
