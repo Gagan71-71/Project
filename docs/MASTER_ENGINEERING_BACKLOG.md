@@ -145,7 +145,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
-| DOC-FRESH | Single engineering inventory with a freshness check | IMPLEMENTED_UNVERIFIED | pr |  | This inventory, scripts/ci/check_engineering_docs.py and its tests. |  |
+| DOC-FRESH | Single engineering inventory with a freshness check | IMPLEMENTED_UNVERIFIED | pr | #188 | This inventory, scripts/ci/check_engineering_docs.py and its tests. |  |
 <!-- inventory:items:end -->
 
 ## Pull requests
@@ -161,6 +161,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | #185 | `feature/claim-checks-local-verifier` | open | this work | Atomic claim checks and loopback Ollama verifier |
 | #186 | `feature/autonomy-gap-closure` | open | this work | Autonomous control gap closure (simulation-only repair) |
 | #187 | `security/egress-hardening-suite` | open | this work | Egress negative suite and hardening |
+| #188 | `docs/engineering-inventory-freshness` | open | this work | Engineering inventory, generated status docs and freshness check |
 | #179 | `feature/expert-labelled-validation` | open | another task | Expert-labelled validation |
 | #145 | `fix/secure-egress-proxy-propagation` | draft | another task | Proxy propagation to cli and link audit |
 | #125 | `research/rag-ast-real-eval-2026-12-15` | draft | earlier work | RAG-AST experiments |
