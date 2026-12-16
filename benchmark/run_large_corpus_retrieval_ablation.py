@@ -58,15 +58,26 @@ RERANKER_SPECS = {
 }
 
 
-def read_topics(limit: int, offset: int = 0) -> list[dict[str, str]]:
-    with TOPIC_FILE.open(encoding="utf-8-sig", newline="") as handle:
+# Frozen, pre-registered suites and their exact sizes. Only these may be run.
+# research_acceptance_pilot_v1 holds the five biomedical cohort queries of
+# docs/RESEARCH_ACCEPTANCE_BENCHMARK_25.md, verbatim and in protocol order.
+PILOT_TOPIC_FILE = ROOT / "benchmark/topic_suite/research_acceptance_pilot_v1.csv"
+FROZEN_TOPIC_SUITES = {TOPIC_FILE.name: 100, PILOT_TOPIC_FILE.name: 5}
+
+
+def read_topics(limit: int, offset: int = 0, topic_file: Path = TOPIC_FILE) -> list[dict[str, str]]:
+    topic_file = Path(topic_file)
+    expected = FROZEN_TOPIC_SUITES.get(topic_file.name)
+    if expected is None or topic_file.resolve().parent != TOPIC_FILE.resolve().parent:
+        raise ValueError(f"Not a frozen topic suite: {topic_file.name}")
+    with topic_file.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
-    if len(rows) != 100:
-        raise ValueError(f"Expected 100 frozen topics, found {len(rows)}")
-    if len({row["topic_id"] for row in rows}) != 100:
+    if len(rows) != expected:
+        raise ValueError(f"Expected {expected} frozen topics, found {len(rows)}")
+    if len({row["topic_id"] for row in rows}) != expected:
         raise ValueError("Topic IDs are not unique")
     if offset < 0 or limit < 1 or offset + limit > len(rows):
-        raise ValueError("Topic offset/limit must select a range inside the frozen 100-topic suite")
+        raise ValueError(f"Topic offset/limit must select a range inside the frozen {expected}-topic suite")
     return rows[offset:offset + limit]
 
 
@@ -343,6 +354,8 @@ def main() -> None:
     parser.add_argument("--per-provider", type=int, default=100)
     parser.add_argument("--out", type=Path, default=ROOT / "benchmark/large_scale_v1/real_corpus_ablation")
     parser.add_argument("--providers", nargs="+", default=PROVIDERS)
+    parser.add_argument("--topic-suite", type=Path, default=TOPIC_FILE,
+                        help="Frozen topic-suite CSV (topic_suite_100_v1.csv or research_acceptance_pilot_v1.csv)")
     parser.add_argument("--pool-per-system", type=int, default=20)
     parser.add_argument("--top-k", type=int, default=50)
     args = parser.parse_args()
@@ -357,7 +370,7 @@ def main() -> None:
     out = args.out / run_id
     out.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
-    topics = read_topics(args.limit, args.topic_offset)
+    topics = read_topics(args.limit, args.topic_offset, args.topic_suite)
     try:
         # Fail before model downloads or 300 futile provider calls if the operator
         # has not configured the repository's required public egress proxy.
@@ -645,10 +658,11 @@ def main() -> None:
         "python": platform.python_version(),
         "platform": platform.platform(),
         "retrieval_design": {
-            "frozen_topic_suite_sha256": hashlib.sha256(TOPIC_FILE.read_bytes()).hexdigest(),
+            "frozen_topic_suite": Path(args.topic_suite).name,
+            "frozen_topic_suite_sha256": hashlib.sha256(Path(args.topic_suite).read_bytes()).hexdigest(),
             "same_candidate_pool_for_all_rankers": True,
             "candidate_pool": "One exact-query retrieval per topic, shared by every ranking variant.",
-            "retrieval": "OpenAlex + Crossref + Semantic Scholar; citation expansion and query expansion disabled for paired comparison.",
+            "retrieval": " + ".join(args.providers) + "; citation expansion and query expansion disabled for paired comparison.",
             "ranking_variants": system_names,
             "requested_ranking_variants": requested_systems,
             "strict_tier_order": "direct, then adjacent, then irrelevant; model scores cannot promote across tiers.",

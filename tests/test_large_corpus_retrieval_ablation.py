@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -109,3 +110,41 @@ def test_proxy_reachable_detects_listening_and_closed_ports():
         server.close()
     assert not mod.proxy_reachable(f"http://127.0.0.1:{port}", attempts=1, timeout=1)
     assert not mod.proxy_reachable("not-a-url", attempts=1)
+
+
+PILOT_QUERIES = [
+    "GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+    "Fabry disease migalastat renal cardiac outcomes",
+    "CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+    "SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+    "vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+]
+
+
+def test_pilot_suite_holds_the_five_protocol_queries_verbatim_and_in_order():
+    topics = mod.read_topics(5, 0, mod.PILOT_TOPIC_FILE)
+    assert [t["query"] for t in topics] == PILOT_QUERIES
+    assert [t["role"] for t in topics] == ["high_volume_common", "rare_long_tail", "recent_temporal",
+                                          "mechanistic_causal", "contradictory_negative"]
+    assert all(t["domain"] == "biomedical" for t in topics)
+    protocol = (ROOT / "docs/RESEARCH_ACCEPTANCE_BENCHMARK_25.md").read_text(encoding="utf-8")
+    for query in PILOT_QUERIES:
+        assert f"`{query}`" in protocol
+
+
+def test_pilot_suite_range_is_bounded():
+    with pytest.raises(ValueError):
+        mod.read_topics(6, 0, mod.PILOT_TOPIC_FILE)
+
+
+def test_unfrozen_topic_files_are_refused(tmp_path):
+    rogue = tmp_path / "topic_suite_100_v1.csv"
+    rogue.write_text("topic_id,query,domain,role\nX1,anything,x,y\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Not a frozen topic suite"):
+        mod.read_topics(1, 0, rogue)
+    with pytest.raises(ValueError, match="Not a frozen topic suite"):
+        mod.read_topics(1, 0, ROOT / "benchmark/topic_suite/other.csv")
+
+
+def test_default_suite_is_still_the_frozen_100_topic_suite():
+    assert len(mod.read_topics(100)) == 100
