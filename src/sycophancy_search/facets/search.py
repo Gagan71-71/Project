@@ -44,7 +44,8 @@ def _scholarly(name: str) -> Callable[[str, int], list[UnifiedResearchItem]]:
 
 
 FACET_PROVIDERS: dict[str, dict[str, Callable[[str, int], list[UnifiedResearchItem]]]] = {
-    "articles": {name: _scholarly(name) for name in ("OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC")},
+    "articles": {name: _scholarly(name) for name in ("OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC",
+                                                       "PubMed")},
     "datasets": {"DataCite": datasets.search_datacite, "Zenodo": datasets.search_zenodo},
     "journals": {"DOAJ": journals.search_doaj_journals, "Crossref Journals": journals.search_crossref_journals,
                  "OpenAlex Sources": journals.search_openalex_sources},
@@ -136,13 +137,19 @@ def run_facet_search(query: str, facets: Iterable[str] | None = None, *, per_pro
                     status = "success" if count else "zero_results"
                 except Exception as exc:  # each provider fails independently
                     status = _status_for(exc)
+                    if facet == "articles":
+                        # Scholarly providers use the shared transport classification, so
+                        # a timeout, malformed answer or rejected key has its own status
+                        # here exactly as in the article search.
+                        status, _ = _transport.classify_provider_failure(exc, _transport._REQUEST_EVENTS)
                     if status == "error" and any(
                             e.get("error") == "ProxyTunnelRefused" for e in _transport._REQUEST_EVENTS):
                         # Squid answered CONNECT with 403/407: the host is not on the egress allowlist.
                         status = "blocked_egress_host_not_allowed"
                     error = _transport._redact_text(f"{type(exc).__name__}: {exc}")
             events = [dict(x) for x in _transport._REQUEST_EVENTS]
-            diagnostics.append({"facet": facet, "provider": name, "status": status, "records_returned": count,
+            diagnostics.append({"facet": facet, "provider": name, "status": status,
+                                "status_label": _transport.status_label(status), "records_returned": count,
                                 "error": error, "request_count": len(events),
                                 "http_statuses": [e.get("http_status") for e in events if e.get("http_status") is not None],
                                 "cache_hits": sum(bool(e.get("cache_hit")) for e in events),

@@ -37,11 +37,20 @@ streamed bodies under 8 MB, header/credential binding and the private SQLite cac
 | `blocked_egress_host_not_allowed` | `egress_blocked` | Proxy refused the tunnel (host not on the Squid allowlist) |
 | `blocked_egress_dns_failed` | `egress_blocked` | Public-DNS validation failed (refinement) |
 | `blocked_missing_credential` | `credentials_missing` | Required key absent |
-| `blocked_provider_refused` | `access_refused` | Provider answered 401/403 |
+| `blocked_invalid_credential` | `credentials_invalid` | Provider answered 401/403 to a request that carried a key (or NCBI's 400 "API key invalid") |
+| `blocked_provider_refused` | `access_refused` | Provider answered 401/403 to a request without a key |
 | `rate_limited` | `rate_limited` | 429 after retries, or a Retry-After beyond 30 s |
 | `provider_paused` | `paused` | Adapter raised `ProviderPaused` |
-| `provider_unavailable` | `unavailable` | 5xx, timeouts or connection errors after retries (refinement) |
-| `error` | `error` | Malformed response, other 4xx, unexpected failure |
+| `provider_unavailable` | `unavailable` | 5xx or connection errors after retries (refinement) |
+| `provider_timeout` | `timeout` | Timeouts after retries |
+| `provider_malformed_response` | `malformed_response` | Not the documented response shape, invalid JSON/XML, or a provider error entry |
+| `error` | `error` | Other 4xx, unexpected failure |
+
+Every status also has a plain-language `status_label` (`providers.STATUS_LABELS`),
+shown in diagnostics and in the Research Facets status table for article
+providers. The last three rows and `blocked_invalid_credential` were split out of
+`provider_unavailable` / `error` / `blocked_provider_refused` by the scholarly
+acceptance work (`docs/SCHOLARLY_PROVIDER_ACCEPTANCE.md`).
 
 `classify_provider_failure` never maps a failure to `success` or `zero_results`.
 Diagnostics also carry `error_class`, `cache_misses` and `retries`. Existing keys
@@ -143,22 +152,17 @@ bare list), writes `ops_report.json` (health report plus `source.data_origin`) a
 `ops_report.md` (p50/p95, error rates, cache hit rate, retries per provider). It
 never touches the network. Reports from synthetic replays are titled as such.
 
-## 5. PubMed E-utilities: decision — not added
+## 5. PubMed E-utilities: added (decision revised)
 
-Europe PMC's search already returns MEDLINE/PubMed records (source `MED`) with
-PMIDs, PMCIDs and DOIs, plus PMC full-text records and preprints, through a
-provider that is already allowlisted and adapted. A PubMed search adapter would
-mostly return the same PMIDs again. What E-utilities offers beyond that — PubMed
-"Best Match" ranking, automatic MeSH term mapping, ELink similar-article
-neighbours — changes ranking/recall characteristics but is not a distinct record
-source, and it would need a new allowlisted provider host (outside this
-workstream; the host sets are owned elsewhere) plus NCBI's tool/email etiquette
-and 3 req/s (10 with a key) limit. The capabilities where PubMed *is* distinct are
-already used outside search: `integrity.py` verifies PMIDs/PMCIDs via `esummary`,
-and `research_currency.py` checks PubMed publication types and correction /
-retraction links. Decision: no PubMed search adapter now. Revisit if the live
-scenario runs show Europe PMC missing PubMed records that matter (compare
-per-scenario PMID sets), or if MeSH-mapped recall becomes a requirement.
+The first version of this document decided against a PubMed search adapter
+because Europe PMC already returns MEDLINE records. That decision was revised:
+PubMed is now the sixth scholarly adapter (`providers.search_pubmed`, esearch for
+"Best Match" ranked PMIDs, then efetch for PubMed XML), registered in
+`PROVIDERS`, the articles facet, the engine's provider summary and the scenario
+runner. It adds PubMed's own ranking and MeSH-mapped recall, PubMed publication
+types and CommentsCorrections links (retractions, errata) on the search records
+themselves. Details, limits and the Squid allowlist need are in
+`docs/SCHOLARLY_PROVIDER_ACCEPTANCE.md`.
 
 ## 6. Limits and external dependencies
 

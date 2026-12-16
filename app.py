@@ -612,7 +612,8 @@ elif page=="Research Facets":
         st.subheader("Provider status")
         status_rows = facet_result["provider_diagnostics"]
         st.table([{"facet": facet_labels.get(d["facet"], d["facet"]), "provider": d["provider"],
-                   "status": d["status"], "records": d["records_returned"], "error": d["error"]}
+                   "status": d["status"], "meaning": d.get("status_label", ""),
+                   "records": d["records_returned"], "error": d["error"]}
                   for d in status_rows])
         for f, state in facet_result["facet_status"].items():
             if state == "unavailable":

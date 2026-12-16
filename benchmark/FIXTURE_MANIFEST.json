@@ -21,6 +21,7 @@
     "benchmark/fixtures/provider_scenarios/crossref.json": "d4d76099395aacb37472819404b847986659d78bb131dc677f763b030b164c32",
     "benchmark/fixtures/provider_scenarios/europe_pmc.json": "2dd114bcd21a0c8cee2ce58470f752bbb317166ea5656885ad7a0d0dc99c57c0",
     "benchmark/fixtures/provider_scenarios/openalex.json": "86a3574c606bbc4520926f5c7beb9f0ce79ed394a57b2a398b4ac5d88e1bc4f6",
+    "benchmark/fixtures/provider_scenarios/pubmed.json": "6ebe4551234eb407ec572906503c045e50ac3f53d7fc400f5e92bd6744f6c037",
     "benchmark/fixtures/provider_scenarios/semantic_scholar.json": "f608fa5c364fcea406a0edeaccc4866dc444c741d9177bfcf2e20ed8eb3e7e13",
     "benchmark/input/consensus_50.csv": "d18dd5a09d9c51abc3554f0dc442bb13a9c9fe97ed6ca459ec17e8781eeeec88",
     "benchmark/input/consensus_50_enriched.csv": "f40a0a496cb8bb95029e0a07ef81ce65559d6c38be6f5964781b44117b735895",
@@ -66,6 +67,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Add synthetic offline replay fixtures for the provider scenario runner (benchmark/fixtures/provider_scenarios)",
-  "updated_at": "2026-12-16T19:00:01.298297+00:00"
+  "update_reason": "Add the synthetic PubMed (E-utilities) offline replay fixture for the provider scenario runner",
+  "updated_at": "2026-12-16T21:55:14.477879+00:00"
 }
