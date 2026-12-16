@@ -48,9 +48,11 @@ def run_visual_query(index, data: bytes, *, top_k: int = 10, first_frame_only: b
         return {"status": "refused", "message": str(exc), "candidates": [], "caveat": SIMILARITY_CAVEAT}
 
 
-def render_visual_patent_search(st=None) -> None:
+def render_visual_patent_search(st=None, uploader=None) -> None:
+    """``uploader`` lets the app apply per-role upload limits (defaults to ``st.file_uploader``)."""
     if st is None:
         import streamlit as st  # noqa: WPS433
+    uploader = uploader or st.file_uploader
     with st.expander("Visual patent search"):
         st.caption("Rank patent drawings in a local, provenance-tagged index by visual similarity to a drawing "
                    "you upload. Nothing is sent to any service.")
@@ -67,7 +69,7 @@ def render_visual_patent_search(st=None) -> None:
         s = loaded["summary"]
         st.caption(f"Index: {s['items']} drawing(s) · corpus: {s['corpus']} · approved by: {s['approved_by']} · "
                    f"built {s['created_at']} · extractor {s['feature_extractor_version']}")
-        upload = st.file_uploader("Query drawing (PNG, JPEG, TIFF, GIF or single-page PDF)", type=UPLOAD_TYPES,
+        upload = uploader("Query drawing (PNG, JPEG, TIFF, GIF or single-page PDF)", type=UPLOAD_TYPES,
                                   key="visual_query_upload")
         top_k = st.slider("Candidates to show", 1, 25, 10, key="visual_top_k")
         first_frame = st.checkbox("Use only the first frame of animated or multi-page files", value=False,

@@ -112,15 +112,19 @@ def _render_save(store_root: Path, project_id: str | None, profile: dict[str, An
             st.error(f"Could not add the dataset to the map: {type(exc).__name__}: {exc}")
 
 
-def render_dataset_upload_panel(store_root: Path, project_id: str | None) -> None:
-    """Render the Dataset upload section of the Research Facets page."""
+def render_dataset_upload_panel(store_root: Path, project_id: str | None, uploader=None) -> None:
+    """Render the Dataset upload section of the Research Facets page.
+
+    ``uploader`` lets the app apply per-role upload limits (defaults to ``st.file_uploader``).
+    """
+    uploader = uploader or st.file_uploader
     limits = du.upload_limits_from_env()
     st.divider()
     st.subheader("Dataset upload")
     st.caption(f"Profile a CSV, TSV, JSON, JSON Lines, Parquet or Excel (.xlsx) file up to "
                f"{limits.max_bytes // (1024 * 1024)} MB. The file is checked by content, parsed as data only, "
                "and kept in this session unless you add it to a map.")
-    uploaded = st.file_uploader("Dataset file", type=du.UPLOADER_TYPES, key="dataset_upload_file")
+    uploaded = uploader("Dataset file", type=du.UPLOADER_TYPES, key="dataset_upload_file")
     if uploaded is None:
         st.session_state.pop(_STATE_KEY, None)
         return

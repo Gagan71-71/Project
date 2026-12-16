@@ -21,6 +21,7 @@ from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAI
 from sycophancy_search.research_intelligence_workflows import investigate_study_pair
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, extract_scientific_evidence, explain_study_disagreement, model_assisted_iasr, model_assisted_pri)
 from sycophancy_search.citation_graph import build_citation_graph
+from sycophancy_search.access_control import access_mode, scrub_payload
 
 STORE=WorkspaceStore(os.getenv('RESEARCH_WORKSPACE_DATA','data/workspace'))
 TOOLS=[
@@ -37,7 +38,14 @@ TOOLS=[
  {'name':'get_citation_map','description':'Build a descriptive citation graph from the references supplied in a saved project. Graph completeness depends on provider metadata.','inputSchema':{'type':'object','properties':{'project_id':{'type':'string'}},'required':['project_id']}},
 ]
 
+# Tools that read the shared workspace files. The MCP server has no per-user
+# sessions, so in invitation mode (FORMIDABLE_ACCESS_DIR set) these are refused
+# rather than bypassing workspace isolation. The stateless tools still work.
+WORKSPACE_TOOLS={'list_projects','get_project_context','build_roadmap','get_citation_map'}
+
 def dispatch(name,args):
+    if name in WORKSPACE_TOOLS and access_mode()!='local':
+        raise PermissionError('Workspace tools are disabled in invitation mode; use the authenticated REST API.')
     if name=='search_literature':
         q=str(args.get('query','')).strip()
         if not q: raise ValueError('query is required')
@@ -94,9 +102,9 @@ def handle(msg):
         name=params.get('name'); args=params.get('arguments') or {}
         try:
             result=dispatch(name,args)
-            reply(mid,{'content':[{'type':'text','text':json.dumps(result,ensure_ascii=False,default=str)}],'isError':False})
+            reply(mid,{'content':[{'type':'text','text':json.dumps(scrub_payload(result),ensure_ascii=False,default=str)}],'isError':False})
         except Exception as exc:
-            reply(mid,{'content':[{'type':'text','text':f'{type(exc).__name__}: {exc}'}],'isError':True})
+            reply(mid,{'content':[{'type':'text','text':scrub_payload(f'{type(exc).__name__}: {exc}')}],'isError':True})
         return
     if mid is not None:
         reply(mid,error={'code':-32601,'message':'Method not found: '+str(method)})
