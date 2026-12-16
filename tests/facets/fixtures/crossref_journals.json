@@ -1,0 +1,6 @@
+{"status":"ok","message":{"items":[
+ {"title":"Journal of Synthetic Endocrinology","publisher":"Example Press Ltd","ISSN":["0028-0836","1476-4687"],
+  "issn-type":[{"value":"0028-0836","type":"print"},{"value":"1476-4687","type":"electronic"}],
+  "subjects":[],"counts":{"total-dois":1234}},
+ {"title":"Bad ISSN Quarterly","publisher":"Nobody","ISSN":["1234-5678"],"issn-type":[{"value":"1234-5678","type":"print"}],"counts":{"total-dois":5}}
+]}}

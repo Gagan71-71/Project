@@ -29,6 +29,12 @@ CACHE_TTL = int(os.getenv("SYCO_SEARCH_CACHE_TTL", "86400"))
 RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semanticscholar.org",
                           "export.arxiv.org", "www.ebi.ac.uk"}
+# Research-facet origins (datasets, journals, patents, primary sources). They
+# share this transport, cache, retry and redirect policy; the Squid allowlist on
+# the egress host must list them too before live requests can succeed.
+FACET_PROVIDER_HOSTS = {"api.datacite.org", "zenodo.org", "doaj.org",
+                        "search.patentsview.org", "www.federalregister.gov",
+                        "clinicaltrials.gov", "www.courtlistener.com"}
 
 
 class ProviderRequestError(RuntimeError):
@@ -375,6 +381,40 @@ def _cache_put(key, payload, *, expect="json"):
 _API_KEY_HEADER = "x-api-key"
 _API_KEY_ORIGIN = "api.semanticscholar.org"
 
+# Named credential profiles for facet providers. The transport reads the secret
+# from the named environment variable itself, so callers never handle it, and
+# binds it to exactly one HTTPS origin. Header names and values never appear in
+# errors or telemetry.
+_CREDENTIAL_PROFILES = {
+    "patentsview": {"env": "PATENTSVIEW_API_KEY", "header": "X-Api-Key",
+                    "origin": "search.patentsview.org", "format": "{}"},
+    "courtlistener": {"env": "COURTLISTENER_API_TOKEN", "header": "Authorization",
+                      "origin": "www.courtlistener.com", "format": "Token {}"},
+}
+
+
+class MissingProviderCredential(ProviderRequestError):
+    """A provider that requires a credential has none configured."""
+
+
+def _credential_header(profile_name, host, *, required):
+    if profile_name is None:
+        return {}
+    profile = _CREDENTIAL_PROFILES.get(profile_name)
+    if profile is None:
+        raise ValueError("Provider request names an unknown credential profile.")
+    if host != profile["origin"]:
+        raise ValueError("Provider credential may only be sent to its fixed provider origin.")
+    value = os.getenv(profile["env"], "")
+    if not value:
+        if required:
+            raise MissingProviderCredential(
+                f"{profile['env']} is not configured; this provider requires a key.")
+        return {}
+    if len(value) > 4096 or any(ord(char) < 33 or ord(char) > 126 for char in value):
+        raise ValueError("Provider credential is malformed; value withheld.")
+    return {profile["header"]: profile["format"].format(value)}
+
 
 def _validated_provider_headers(headers):
     """Allow only the one provider-specific credential header; reject routing or ambient credentials.
@@ -407,7 +447,35 @@ def _validated_provider_headers(headers):
     return result
 
 
-def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True):
+_PROXY_REFUSAL = re.compile(r"Tunnel connection failed:\s*40[37]\b")
+
+
+def _proxy_refused_tunnel(exc: BaseException) -> bool:
+    """True when the egress proxy answered the CONNECT with 403 or 407.
+
+    Walks the exception chain and arguments (Requests wraps urllib3's
+    ProxyError, which wraps the OSError carrying the proxy's status line).
+    """
+    if not isinstance(exc, requests.exceptions.ProxyError):
+        return False
+    seen, stack = set(), [exc]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        if _PROXY_REFUSAL.search(str(item)):
+            return True
+        if isinstance(item, BaseException):
+            stack.extend(arg for arg in item.args if isinstance(arg, BaseException))
+            for linked in (item.__cause__, item.__context__):
+                if linked is not None:
+                    stack.append(linked)
+    return False
+
+
+def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True,
+             credential=None, credential_required=False):
     # Header policy is enforced before any cache lookup, DNS check or socket.
     h = _validated_provider_headers(headers)
     # Reject ambiguous raw authorities before Requests can normalize them.
@@ -442,7 +510,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         raw_host = _normalize_host_or_ip(raw_parts.hostname)
         if host != raw_host:
             raise ValueError("provider authority changed during URL preparation")
-        if host not in ALLOWED_PROVIDER_HOSTS:
+        if host not in ALLOWED_PROVIDER_HOSTS and host not in FACET_PROVIDER_HOSTS:
             raise ValueError("provider origin is not allowlisted")
         # Use the same canonical ASCII host for the cache identity and the
         # eventual request, not a separately interpreted Unicode spelling.
@@ -465,6 +533,22 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         })
         _REQUEST_EVENTS.append(event)
         raise ValueError("Semantic Scholar API key may only be sent to its fixed provider origin.")
+
+    try:
+        credential_headers = _credential_header(credential, host, required=credential_required)
+    except MissingProviderCredential as exc:
+        event.update({"error": "MissingProviderCredential",
+                      "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)})
+        _REQUEST_EVENTS.append(event)
+        raise
+    except ValueError as exc:
+        event.update({"error": "ProviderRequestError: credential refused",
+                      "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)})
+        _REQUEST_EVENTS.append(event)
+        raise ValueError(str(exc)) from None
+    if credential_headers and _API_KEY_HEADER in h:
+        raise ValueError("Provider request contains an unsupported or unsafe header.")
+    h.update(credential_headers)
 
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
@@ -513,8 +597,12 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             return payload
         except (requests.Timeout, requests.ConnectionError) as exc:
             last = exc
-            if attempt == 3:
-                event["error"] = f"{type(exc).__name__}"
+            # The egress proxy refusing the tunnel (403/407) is a policy answer,
+            # not a transient fault: retrying only adds back-off delay to every
+            # topic (arXiv when it is not on the Squid allowlist).
+            refused = _proxy_refused_tunnel(exc)
+            if attempt == 3 or refused:
+                event["error"] = "ProxyTunnelRefused" if refused else f"{type(exc).__name__}"
                 event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
                 _REQUEST_EVENTS.append(event)
                 raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
@@ -528,7 +616,11 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             event["error"] = f"{type(exc).__name__}"
             event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
             _REQUEST_EVENTS.append(event)
-            raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
+            status = event.get("http_status")
+            # Only the integer status is surfaced; the exception text may carry the URL.
+            status_note = f" HTTP {status}" if isinstance(status, int) and status >= 400 else ""
+            raise ProviderRequestError(
+                f"Provider request failed ({type(exc).__name__}{status_note}); details redacted.") from None
         finally:
             # Keep no open sockets after this bounded request attempt.
             if response is not None:
@@ -540,8 +632,9 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     raise RuntimeError("Request failed without a response")
 
 
-def _get(url, params=None, headers=None, timeout=25):
-    return _request(url, params=params, headers=headers, timeout=timeout, expect="json")
+def _get(url, params=None, headers=None, timeout=25, credential=None, credential_required=False):
+    return _request(url, params=params, headers=headers, timeout=timeout, expect="json",
+                    credential=credential, credential_required=credential_required)
 
 
 def _get_text(url, params=None, headers=None, timeout=35):

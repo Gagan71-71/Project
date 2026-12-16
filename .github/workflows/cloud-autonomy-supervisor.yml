@@ -1,11 +1,17 @@
 name: Cloud Autonomy Supervisor
 # GitHub-hosted cloud control plane; cloud-safe tasks run without the Mac.
 # Durable queue/leases live on autonomous-state. No paid API, merge, deploy or repair enablement.
-# It also backstops the Project engineering queue (dispatch, lease recovery, notification
-# retry); engineering work itself runs in project-engineering-task.yml.
+# It also backstops the Project engineering queue (dispatch, notification retry); engineering
+# work itself runs in project-engineering-task.yml.
+# Event-driven, no schedule. Runs started with the workflow token send no workflow_run event,
+# so the engineering and merge-readiness workflows dispatch this backstop themselves when a
+# notice failed to send. Intake (an issue event) is watched directly in case its own
+# dispatch of the engineering workflow was lost. Expired leases are recovered by the next claim.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  workflow_run:
+    workflows: ["Project Prompt Intake"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -13,7 +19,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   supervise:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

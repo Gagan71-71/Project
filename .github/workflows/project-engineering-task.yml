@@ -126,11 +126,12 @@ jobs:
       patch_sha: ${{ steps.guard.outputs.patch_sha }}
       agent: ${{ steps.agent_outcome.outputs.agent }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       MODE: ${{ needs.claim.outputs.mode }}
       PHASE: ${{ needs.claim.outputs.phase }}
       HAS_OAUTH: ${{ needs.claim.outputs.has_oauth }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base (or PR head for re-evaluation), no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,9 +236,9 @@ jobs:
       contents: read
     outputs:
       regression: ${{ steps.tests.outcome }}
-    env:
-      WORK_DIR: ${{ github.workspace }}/../work
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base, no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -319,9 +320,10 @@ jobs:
       judge_agent: ${{ steps.judge_outcome.outputs.agent }}
       result_sha: ${{ steps.gate.outputs.result_sha }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       HAS_OAUTH: ${{ needs.claim.outputs.has_oauth }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base, no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -434,9 +436,10 @@ jobs:
       pr_number: ${{ steps.pr.outputs.pr_number }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       PHASE: ${{ needs.claim.outputs.phase }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base (this job never runs project code)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -551,8 +554,9 @@ jobs:
       PR_NUMBER: ${{ needs.publish.outputs.pr_number }}
       HEAD_SHA: ${{ needs.publish.outputs.head_sha }}
       BASE_SHA: ${{ needs.claim.outputs.base_sha }}
-      WORK_DIR: ${{ github.workspace }}/../work
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -602,6 +606,9 @@ jobs:
               kind = "claude_credential_missing" if "credential_missing" in (env["AGENT"], env.get("JUDGE_AGENT")) else "claude_credential_invalid"
               outcome, error = "blocked", f"Claude subscription OAuth unavailable ({kind})"
           elif env["IMPLEMENT"] != "success" or not meta:
+              # The last attempt escalates (blocked + one notice) instead of failing silently.
+              outcome = "blocked" if last_try else "retry"
+              kind = "repeated_failure" if last_try else ""
               error = "implementation job failed before producing a change set"
           elif env["GUARD_OK"] != "true":
               problems = "; ".join(meta.get("problems", []))
@@ -675,9 +682,14 @@ jobs:
           OK=false; [[ "$STATUS" == "0" ]] && OK=true
           [[ "$KEY" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::notification could not be prepared"; exit 1; }
           python -m autonomous_control.cloud_supervisor notified --sync --state "$STATE_FILE" --task-id "$TASK_ID" --key "$KEY" --success "$OK"
-          [[ "$OK" == "true" ]] || { echo "::error::notification delivery failed; it will be retried by the next run"; exit 1; }
-      - name: Re-run merge readiness after a re-evaluation
-        if: steps.decide.outputs.outcome == 'published' && env.PHASE == 'reevaluate'
+          if [[ "$OK" != "true" ]]; then
+            # Runs started with the workflow token send no completion event, so ask the supervisor
+            # backstop to retry the undelivered notice (deduplicated, bounded).
+            GH_TOKEN="$GITHUB_TOKEN" gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-autonomy-supervisor.yml/dispatches" -f ref=main >/dev/null || true
+            echo "::error::notification delivery failed; the supervisor backstop retries it"; exit 1
+          fi
+      - name: Start merge readiness for the published PR (it waits for required CI)
+        if: steps.decide.outputs.outcome == 'published'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-merge-readiness.yml/dispatches" -f ref=main -f "inputs[task_id]=$TASK_ID" >/dev/null

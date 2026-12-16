@@ -1,0 +1,7 @@
+{"total":1,"page":1,"pageSize":10,"results":[
+ {"id":"doajid0001","last_updated":"2024-04-01T00:00:00Z","bibjson":{
+   "title":"Journal of Synthetic Endocrinology","alternative_title":"J Synth Endocrinol",
+   "pissn":"0028-0836","eissn":"1476-4687","publisher":{"name":"Example Press","country":"GB"},
+   "subject":[{"term":"Endocrinology","scheme":"LCC","code":"RC648-665"}],
+   "license":[{"type":"CC BY","url":"https://creativecommons.org/licenses/by/4.0/"}],
+   "apc":{"has_apc":true},"ref":{"journal":"https://journal.example.org"},"language":["EN"]}}]}

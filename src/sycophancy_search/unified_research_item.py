@@ -60,6 +60,10 @@ class UnifiedResearchItem:
     verification: dict[str, Any] = field(default_factory=dict)
     evidence_chunks: list[dict[str, Any]] = field(default_factory=list)
     native_payload: dict[str, Any] = field(default_factory=dict)
+    # Typed facet-specific extension (dataset files/version, journal ISSNs,
+    # patent kind codes, primary-source class). Kept separate so patents,
+    # journals and datasets are not forced into article-only fields.
+    extension: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_native(cls, record: Mapping[str, Any], *, facet: str | None = None,
@@ -105,6 +109,7 @@ class UnifiedResearchItem:
             verification=dict(raw.get("verification") or {}),
             evidence_chunks=[dict(x) for x in evidence_chunks if isinstance(x, Mapping)],
             native_payload=raw,
+            extension=dict(raw.get("extension") or {}),
         )
 
     def to_model_record(self) -> dict[str, Any]:
@@ -125,6 +130,7 @@ class UnifiedResearchItem:
             "citation_edges": list(self.citation_edges), "entity_edges": list(self.entity_edges),
             "provenance": dict(self.provenance), "verification": dict(self.verification),
             "evidence_chunks": list(self.evidence_chunks),
+            "extension": dict(self.extension),
         })
         for key, value in self.identifiers.items():
             row.setdefault(key, value)
@@ -142,7 +148,7 @@ class UnifiedResearchItem:
             "access_status": self.access_status, "license_status": self.license_status,
             "license_evidence": dict(self.license_evidence), "provenance": dict(self.provenance),
             "verification": dict(self.verification), "citation_edges": list(self.citation_edges),
-            "entity_edges": list(self.entity_edges),
+            "entity_edges": list(self.entity_edges), "extension": dict(self.extension),
         }
 
 

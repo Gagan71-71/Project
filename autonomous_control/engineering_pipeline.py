@@ -381,6 +381,9 @@ def cmd_notify(a: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------- recovery
+MAX_READY_ATTEMPTS = 3
+
+
 def pending_notifications(state: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """Final outcomes whose notification was never delivered (failed, or the run died).
 
@@ -395,14 +398,18 @@ def pending_notifications(state: dict[str, Any]) -> dict[str, list[dict[str, Any
         if task["status"] in ("blocked", "failed"):
             blocker = task.get("blocker") or build_blocker(
                 "repeated_failure", error=str(task.get("last_error") or task.get("blocked_reason") or ""),
-                attempted=[f"{task.get('attempts', 0)} bounded cloud attempt(s)"], evidence=[])
+                attempted=[f"{task.get('attempts', 0)} bounded cloud attempt(s)"],
+                evidence=[u for u in [(task.get("evidence") or {}).get("run_url")] if u])
             key = notifications.notification_key(task["id"], notifications.INTERVENTION,
                                                  notifications.blocker_anchor(blocker))
             if not (note.get("key") == key and note.get("status") == "delivered"):
                 intervention.append({"task": task, "blocker": blocker, "key": key})
         elif task["status"] == "succeeded" and re.fullmatch(r"[0-9a-f]{40}", str(task.get("head_sha"))):
             key = notifications.notification_key(task["id"], notifications.READY, task["head_sha"])
-            if not (note.get("key") == key and note.get("status") == "delivered"):
+            tried = int(note.get("attempts") or 0) if note.get("key") == key else 0
+            # Each retry starts a merge-readiness run, which dispatches this backstop again when
+            # delivery fails, so the retries are capped to keep that chain finite.
+            if not (note.get("key") == key and note.get("status") == "delivered") and tried < MAX_READY_ATTEMPTS:
                 ready.append({"task_id": task["id"], "key": key})
     return {"intervention": intervention, "ready": ready}
 

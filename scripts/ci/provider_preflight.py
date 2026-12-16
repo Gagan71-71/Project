@@ -4,9 +4,14 @@
     python scripts/ci/provider_preflight.py openalex [--require]
     python scripts/ci/provider_preflight.py crossref [--require]
 
-* OpenAlex: verifies OPENALEX_API_KEY (sent as an Authorization: Bearer header,
-  never in the URL). 401/403 fails at once; 429/5xx/network errors are retried
-  with the same bounded backoff as the Semantic Scholar pre-flight.
+* OpenAlex: verifies OPENALEX_API_KEY exactly as the application sends it
+  (``search_openalex`` in src/sycophancy_search/providers.py): as the
+  ``api_key`` query parameter, with ``mailto`` when configured. OpenAlex
+  documents the query parameter and a Bearer header as equivalent, but the
+  application's secure transport deliberately refuses an Authorization header,
+  so a Bearer pre-flight would validate a request the benchmark never makes.
+  The URL is never printed. 401/403 fails at once; 429/5xx/network errors are
+  retried with the same bounded backoff as the Semantic Scholar pre-flight.
 * Crossref: has no free key. Verifies that a request carrying CROSSREF_MAILTO
   (or OPENALEX_MAILTO) succeeds and reports which pool Crossref served
   ("polite" means the contact address was accepted).
@@ -63,6 +68,20 @@ def live_fetch(url: str, headers: Dict[str, str], proxy: str) -> RichFetch:
     return fetch
 
 
+def openalex_auth_params(key: str, mailto: str) -> Dict[str, str]:
+    """The OpenAlex credential parameters, built the way search_openalex builds them."""
+    params: Dict[str, str] = {}
+    if mailto:
+        params["mailto"] = mailto
+    if key:
+        params["api_key"] = key
+    return params
+
+
+def openalex_preflight_url(key: str, mailto: str) -> str:
+    return OPENALEX_URL + "&" + urllib.parse.urlencode(openalex_auth_params(key, mailto))
+
+
 def check_openalex(env, fetch_factory=live_fetch, sleep=None, log=print, require=False) -> bool:
     key = (env.get("OPENALEX_API_KEY") or "").strip()
     if not key:
@@ -71,10 +90,9 @@ def check_openalex(env, fetch_factory=live_fetch, sleep=None, log=print, require
             return False
         log("OpenAlex: no API key configured; continuing keyless (lower rate limits).")
         return True
-    headers = {"Authorization": f"Bearer {key}"}
     mailto = (env.get("OPENALEX_MAILTO") or "").strip()
-    url = OPENALEX_URL + ("&mailto=" + urllib.parse.quote(mailto) if mailto else "")
-    rich = fetch_factory(url, headers, env.get("SYCO_PUBLIC_EGRESS_PROXY", ""))
+    url = openalex_preflight_url(key, mailto)
+    rich = fetch_factory(url, {}, env.get("SYCO_PUBLIC_EGRESS_PROXY", ""))
     ok = run_preflight(lambda: rich()[:2], **({"sleep": sleep} if sleep else {}),
                        log=lambda m: log(m.replace("Semantic Scholar", "OpenAlex")
                                           .replace("SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY")))

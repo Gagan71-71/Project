@@ -1,0 +1,8 @@
+{"error":false,"count":2,"total_hits":2,"patents":[
+ {"patent_id":"11000001","patent_title":"Glucose sensor housing with corrugated grip","patent_abstract":"A housing for a wearable glucose sensor.",
+  "patent_date":"2021-05-04","patent_type":"utility","patent_num_times_cited_by_us_patents":3,
+  "inventors":[{"inventor_name_first":"Alex","inventor_name_last":"Example","inventor_id":"inv-1"}],
+  "assignees":[{"assignee_organization":"Example Devices Inc.","assignee_id":"asg-1"}],
+  "cpc_current":[{"cpc_group_id":"A61B5/145"}],"application":[{"application_id":"16/000,001","filing_date":"2019-02-01"}]},
+ {"patent_id":"11000001","patent_title":"Glucose sensor housing with corrugated grip","patent_date":"2021-05-04"}
+]}
