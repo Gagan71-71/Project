@@ -2,6 +2,8 @@
 import importlib.util
 from pathlib import Path
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,15 +31,38 @@ def run(check, env, responses, require=False):
     return ok, calls, "\n".join(logs)
 
 
-def test_openalex_key_sent_as_header_never_in_url():
+def test_openalex_key_sent_the_way_the_application_sends_it():
     ok, calls, log = run(pp.check_openalex, {"OPENALEX_API_KEY": KEY, "OPENALEX_MAILTO": MAIL,
                                              "SYCO_PUBLIC_EGRESS_PROXY": "http://p:3128"},
                          [(200, None, {})])
     assert ok
-    assert calls[0]["headers"]["Authorization"] == f"Bearer {KEY}"
-    assert KEY not in calls[0]["url"] and "api_key" not in calls[0]["url"]
+    query = parse_qs(urlsplit(calls[0]["url"]).query)
+    assert query["api_key"] == [KEY] and query["mailto"] == [MAIL]
+    # No Authorization header: the application's transport refuses one, so a
+    # Bearer pre-flight would test a request the benchmark never makes.
+    assert "Authorization" not in calls[0]["headers"]
     assert calls[0]["proxy"] == "http://p:3128"
     assert "accepted" in log and KEY not in log and MAIL not in log
+
+
+def test_openalex_preflight_matches_search_openalex_parameters(monkeypatch):
+    providers = pytest.importorskip("sycophancy_search.providers")
+    seen = {}
+
+    def fake_get(url, params=None, headers=None, timeout=25):
+        seen.update(url=url, params=dict(params or {}), headers=headers)
+        return {"results": []}
+
+    monkeypatch.setattr(providers, "_get", fake_get)
+    monkeypatch.setenv("OPENALEX_API_KEY", KEY)
+    monkeypatch.setenv("OPENALEX_MAILTO", MAIL)
+    providers.search_openalex("glp-1", per_page=1)
+    app_auth = {k: v for k, v in seen["params"].items() if k in ("api_key", "mailto")}
+    assert app_auth == pp.openalex_auth_params(KEY, MAIL)
+    assert not seen["headers"]
+    pre = parse_qs(urlsplit(pp.openalex_preflight_url(KEY, MAIL)).query)
+    assert {k: v[0] for k, v in pre.items() if k in ("api_key", "mailto")} == app_auth
+    assert urlsplit(pp.openalex_preflight_url(KEY, MAIL)).netloc == urlsplit(seen["url"]).netloc
 
 
 @pytest.mark.parametrize("status", [401, 403])
