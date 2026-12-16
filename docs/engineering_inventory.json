@@ -1,0 +1,810 @@
+{
+  "schema_version": 1,
+  "repository": "Gagan71-71/Project",
+  "as_of": "2026-12-16",
+  "baseline": {
+    "branch": "main",
+    "commit": "a36af4522b8158f368e19a5438d55ae48f88b486",
+    "short": "a36af45",
+    "merged_pull_request": 187,
+    "ci": "All PR checks green before merge; main push CI re-run after merge"
+  },
+  "status_labels": {
+    "COMPLETE": "Merged to main, tested, and accepted against live or human-labelled evidence where the item needs it.",
+    "IMPLEMENTED_UNVERIFIED": "Code and offline tests exist (on main or in an open PR) but live acceptance has not run.",
+    "PARTIAL": "Some of the item exists; the rest is listed.",
+    "NOT_IMPLEMENTED": "Nothing usable exists yet.",
+    "FAILING": "Exists but a test or workflow run fails.",
+    "BLOCKED_EXTERNAL": "Cannot progress without an outside action (a key, a running service, an approval).",
+    "DEFERRED": "Deliberately postponed."
+  },
+  "items": [
+    {
+      "id": "F-ART",
+      "area": "Research facets",
+      "title": "Articles: OpenAlex, Crossref, Semantic Scholar, arXiv, Europe PMC",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        180
+      ],
+      "evidence": "Adapters on main; PR #180 adds pagination, Retry-After, shape validation and identifier preservation (84 tests).",
+      "blocker": "Squid on the Mac (N-SQUID)."
+    },
+    {
+      "id": "F-HEALTH",
+      "area": "Research facets",
+      "title": "Provider health report and honest status groups",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        180
+      ],
+      "evidence": "provider_health.py and the provider-health CLI; blocked or broken providers never shown as empty success.",
+      "blocker": "No live numbers until egress works."
+    },
+    {
+      "id": "F-PUBMED",
+      "area": "Research facets",
+      "title": "PubMed adapter",
+      "status": "DEFERRED",
+      "where": "main",
+      "prs": [
+        180
+      ],
+      "evidence": "Not added: Europe PMC already returns MEDLINE records with PMIDs; reasons in docs/PROVIDER_RELIABILITY_AND_SCENARIOS.md.",
+      "blocker": ""
+    },
+    {
+      "id": "F-DS",
+      "area": "Research facets",
+      "title": "Datasets: DataCite and Zenodo metadata search",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "facets/datasets.py with offline tests.",
+      "blocker": "Egress (N-SQUID, N-FACET-HOSTS)."
+    },
+    {
+      "id": "F-DS-READ",
+      "area": "Research facets",
+      "title": "Safe dataset file readers",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        167
+      ],
+      "evidence": "dataset_readers.py, 34 tests.",
+      "blocker": ""
+    },
+    {
+      "id": "UI-DATASET",
+      "area": "Research facets",
+      "title": "Dataset upload panel with profile, provenance and Saved Map link",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        181
+      ],
+      "evidence": "dataset_upload.py and ui_panels/dataset_panel.py; 68 tests plus 2 AppTests.",
+      "blocker": ""
+    },
+    {
+      "id": "F-JNL",
+      "area": "Research facets",
+      "title": "Journals: DOAJ, Crossref journals, OpenAlex sources",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "facets/journals.py with offline tests.",
+      "blocker": "Egress."
+    },
+    {
+      "id": "F-PAT-PV",
+      "area": "Research facets",
+      "title": "Patents: PatentsView PatentSearch API",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "Adapter reports provider_paused.",
+      "blocker": "USPTO paused the PatentSearch API on 2026-03-20."
+    },
+    {
+      "id": "F-PAT-ODP",
+      "area": "Research facets",
+      "title": "Patents: USPTO Open Data Portal provider",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        182
+      ],
+      "evidence": "facets/uspto_odp.py; grant vs application rules; legal status never assessed.",
+      "blocker": "USPTO_ODP_API_KEY secret (ID.me-verified USPTO account) and api.uspto.gov on the Squid allowlist."
+    },
+    {
+      "id": "UI-VISUAL",
+      "area": "Research facets",
+      "title": "Visual patent search: safe upload, versioned index, UI panel",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        183
+      ],
+      "evidence": "visual_upload.py, visual_preprocess.py, visual_index.py, build_drawing_index.py; 81 new tests.",
+      "blocker": ""
+    },
+    {
+      "id": "F-VIS-CORPUS",
+      "area": "Research facets",
+      "title": "Approved patent drawing corpus",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "none",
+      "prs": [],
+      "evidence": "Only synthetic drawings are committed.",
+      "blocker": "Gagan chooses and approves a drawing source."
+    },
+    {
+      "id": "F-PRIM",
+      "area": "Research facets",
+      "title": "Primary sources: Federal Register, ClinicalTrials.gov, CourtListener",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "facets/primary_sources.py with offline tests.",
+      "blocker": "Egress."
+    },
+    {
+      "id": "F-CLAIM",
+      "area": "Research facets",
+      "title": "Claim verification with deterministic atomic checks",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        185
+      ],
+      "evidence": "claim_checks.py and verify_claim_checked; 82 new tests incl. prompt injection.",
+      "blocker": ""
+    },
+    {
+      "id": "F-CLAIM-LIVE",
+      "area": "Research facets",
+      "title": "Local Ollama claim verifier running live",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "main",
+      "prs": [
+        185
+      ],
+      "evidence": "local_claim_verifier.py talks to loopback only.",
+      "blocker": "Ollama on the Mac with SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL."
+    },
+    {
+      "id": "U-SCHEMA",
+      "area": "Unified model",
+      "title": "Unified record with facet extension, identifiers, provenance",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "unified_research_item.py and facets/schema.py.",
+      "blocker": ""
+    },
+    {
+      "id": "U-DEDUP",
+      "area": "Unified model",
+      "title": "Identifier-only de-duplication",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "facets/search.py::deduplicate.",
+      "blocker": ""
+    },
+    {
+      "id": "U-RANK",
+      "area": "Unified model",
+      "title": "Facet-aware ranking with explanations",
+      "status": "PARTIAL",
+      "where": "main",
+      "prs": [
+        166
+      ],
+      "evidence": "facets/ranking.py; heuristic scores.",
+      "blocker": "Calibration needs human labels (DEFERRED)."
+    },
+    {
+      "id": "U-PRI-IASR",
+      "area": "Unified model",
+      "title": "Per-facet PRI contracts and IASR relationships",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        184
+      ],
+      "evidence": "facet_reasoning.py; model output scoped after the call; 49 tests. Closes gap G7.",
+      "blocker": ""
+    },
+    {
+      "id": "U-REL",
+      "area": "Unified model",
+      "title": "Typed relationships from exact identifiers only",
+      "status": "PARTIAL",
+      "where": "main",
+      "prs": [
+        184
+      ],
+      "evidence": "Builder exists; adapters do not yet fetch references, trial numbers or priority claims.",
+      "blocker": ""
+    },
+    {
+      "id": "SM-IMPORT",
+      "area": "Saved Map",
+      "title": "Opt-in import of facet results into a Saved Map",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        171
+      ],
+      "evidence": "facets/saved_map.py with AppTest.",
+      "blocker": ""
+    },
+    {
+      "id": "SM-JSON",
+      "area": "Saved Map",
+      "title": "Manual JSON map import",
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [],
+      "evidence": "research_map package and tests.",
+      "blocker": ""
+    },
+    {
+      "id": "A-TRANSPORT",
+      "area": "Access and security",
+      "title": "Secure provider transport",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        187
+      ],
+      "evidence": "providers._request with offline security tests; PR #187 adds the negative suite.",
+      "blocker": "Live path through Squid has never succeeded."
+    },
+    {
+      "id": "A-CRED",
+      "area": "Access and security",
+      "title": "Credentials from the environment only, never in URLs",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        182,
+        187
+      ],
+      "evidence": "_CREDENTIAL_PROFILES; key-redaction tests.",
+      "blocker": ""
+    },
+    {
+      "id": "A-LIC",
+      "area": "Access and security",
+      "title": "Licence never inferred",
+      "status": "PARTIAL",
+      "where": "main",
+      "prs": [],
+      "evidence": "Facet and dataset records keep licence unknown unless stated.",
+      "blocker": "Per-source terms review not done."
+    },
+    {
+      "id": "A-RESTRICT",
+      "area": "Access and security",
+      "title": "Restricted records kept apart",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        171
+      ],
+      "evidence": "Separate expander on the Research Facets page.",
+      "blocker": ""
+    },
+    {
+      "id": "S-NEG",
+      "area": "Access and security",
+      "title": "Egress negative suite and NAT64, multicast and redaction fixes",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        187
+      ],
+      "evidence": "tests/security: 239 passed, 4 xfailed; 13 fail with the fixes reverted.",
+      "blocker": ""
+    },
+    {
+      "id": "S-PROXY-PROP",
+      "area": "Access and security",
+      "title": "Proxy configuration reaches every entry point",
+      "status": "PARTIAL",
+      "where": "pr",
+      "prs": [
+        187,
+        145
+      ],
+      "evidence": "app.py and project monitor already load .env; #187 adds api_server.py and mcp_server.py.",
+      "blocker": "cli.py and link audit wait on draft PR #145 (another task)."
+    },
+    {
+      "id": "S-ARCHIVE",
+      "area": "Access and security",
+      "title": "Safe archive and untrusted-text utilities",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        187
+      ],
+      "evidence": "safe_archive.py and untrusted_text.py with tests; not yet adopted by callers.",
+      "blocker": ""
+    },
+    {
+      "id": "S-DEPS",
+      "area": "Access and security",
+      "title": "Dependency and action-pin integrity check",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        187
+      ],
+      "evidence": "scripts/ci/check_dependency_integrity.py: 0 dangerous, 1 warning.",
+      "blocker": ""
+    },
+    {
+      "id": "S-PIN-CODEX",
+      "area": "Access and security",
+      "title": "SHA-pin openai/codex-action in cloud-engineering-agent.yml",
+      "status": "NOT_IMPLEMENTED",
+      "where": "none",
+      "prs": [],
+      "evidence": "Flagged by the integrity check.",
+      "blocker": "Privileged agent workflow; left for the owner of the autonomous workflow."
+    },
+    {
+      "id": "N-443",
+      "area": "Network",
+      "title": "Port 443 gateway attribution and ACL check",
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [
+        157
+      ],
+      "evidence": "Run 49831803679: ACL, 443 edge, OIDC and Mac reachability PASS.",
+      "blocker": ""
+    },
+    {
+      "id": "N-SQUID",
+      "area": "Network",
+      "title": "Squid egress proxy on the Mac",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "none",
+      "prs": [],
+      "evidence": "Run 49831803679: every Squid request curl_exit=7; issue #174.",
+      "blocker": "Gagan starts Squid on the Mac."
+    },
+    {
+      "id": "N-FACET-HOSTS",
+      "area": "Network",
+      "title": "Squid allowlist for facet hosts and api.uspto.gov",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "main",
+      "prs": [
+        172,
+        182
+      ],
+      "evidence": "Written change in docs/FACET_PROVIDER_EGRESS.md; not applied.",
+      "blocker": "Gagan approves and applies the allowlist."
+    },
+    {
+      "id": "E-PIPE",
+      "area": "Autonomous system",
+      "title": "Prompt intake, pipeline, repair policy, notifications",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        146
+      ],
+      "evidence": "autonomous_control on main.",
+      "blocker": "Live cycle needs Claude OAuth (E-CLAUDE-OAUTH)."
+    },
+    {
+      "id": "E-QUEUE",
+      "area": "Autonomous system",
+      "title": "Queue priority, dependencies, branch isolation, timeout, resume, execution ledger",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "cloud_supervisor.py additions with tests.",
+      "blocker": ""
+    },
+    {
+      "id": "E-TASKSPEC",
+      "area": "Autonomous system",
+      "title": "Validated engineering task specification",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "task_spec.py and schema.",
+      "blocker": ""
+    },
+    {
+      "id": "E-LEDGER",
+      "area": "Autonomous system",
+      "title": "Hash-verified, replay-protected event ledger",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "event_ledger.py.",
+      "blocker": "Needs a durable CI location (state branch)."
+    },
+    {
+      "id": "E-RCA",
+      "area": "Autonomous system",
+      "title": "Separate triage and RCA contracts with evidence-backed claims",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "rca_contract.py plus schemas.",
+      "blocker": ""
+    },
+    {
+      "id": "E-JUDGE",
+      "area": "Autonomous system",
+      "title": "Review: Claude, then Ollama, then review_unavailable",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "review_judge.py; review_unavailable never counts as a pass.",
+      "blocker": ""
+    },
+    {
+      "id": "E-OLLAMA-REVIEW",
+      "area": "Autonomous system",
+      "title": "Ollama review endpoint reachable from the cloud",
+      "status": "NOT_IMPLEMENTED",
+      "where": "none",
+      "prs": [],
+      "evidence": "The Mac gateway serves only /v1/triage.",
+      "blocker": "Needs a gateway change on the Mac and live verification."
+    },
+    {
+      "id": "E-NOTIFY",
+      "area": "Autonomous system",
+      "title": "Durable notification outbox, three kinds only",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "notification_outbox.py; delivery recorded only on a confirmed receipt.",
+      "blocker": ""
+    },
+    {
+      "id": "E-REPAIR-SIM",
+      "area": "Autonomous system",
+      "title": "Repair controller with limits and rollbacks (simulation only)",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        186
+      ],
+      "evidence": "repair_controller.py refuses any mode but simulation.",
+      "blocker": ""
+    },
+    {
+      "id": "E-REPAIR-LIVE",
+      "area": "Autonomous system",
+      "title": "Live autonomous repair",
+      "status": "DEFERRED",
+      "where": "none",
+      "prs": [],
+      "evidence": "ENABLE_CLAUDE_REPAIR stays off.",
+      "blocker": "Live acceptance plus Gagan's explicit authorisation."
+    },
+    {
+      "id": "E-WIRING",
+      "area": "Autonomous system",
+      "title": "Wire the new autonomy modules into workflows",
+      "status": "NOT_IMPLEMENTED",
+      "where": "none",
+      "prs": [],
+      "evidence": "No workflow calls them yet.",
+      "blocker": ""
+    },
+    {
+      "id": "E-CLAUDE-OAUTH",
+      "area": "Autonomous system",
+      "title": "Claude OAuth live smoke",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "main",
+      "prs": [],
+      "evidence": "Run 49832022480: weekly limit reached.",
+      "blocker": "Limit resets Fri Dec 18, 1 AM Phoenix."
+    },
+    {
+      "id": "E-ROOTUID",
+      "area": "Autonomous system",
+      "title": "Three autonomous-cycle tests fail when run as root",
+      "status": "FAILING",
+      "where": "main",
+      "prs": [],
+      "evidence": "Environment only; pass in CI (non-root).",
+      "blocker": ""
+    },
+    {
+      "id": "B-SCENARIO",
+      "area": "Benchmark",
+      "title": "Provider scenario runner over the five frozen cohorts",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        180
+      ],
+      "evidence": "--offline replays labelled synthetic fixtures; --live records blocked states.",
+      "blocker": "Live run needs egress."
+    },
+    {
+      "id": "B-HUMAN",
+      "area": "Benchmark",
+      "title": "Human-labelled relevance evaluation",
+      "status": "DEFERRED",
+      "where": "none",
+      "prs": [],
+      "evidence": "Deferred by the directive; no labels have been generated.",
+      "blocker": ""
+    },
+    {
+      "id": "UI-FACETS",
+      "area": "UI and CI",
+      "title": "Research Facets page with provider status table",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        171
+      ],
+      "evidence": "Browser E2E passes in CI.",
+      "blocker": "Live results need egress."
+    },
+    {
+      "id": "CI-177",
+      "area": "UI and CI",
+      "title": "Issue #177 browser E2E incident",
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [
+        176
+      ],
+      "evidence": "Fixed by PR #176; QA run on d657095 passed. Issue still open.",
+      "blocker": ""
+    },
+    {
+      "id": "CI-174",
+      "area": "UI and CI",
+      "title": "Issue #174 retrieval ablation incident",
+      "status": "BLOCKED_EXTERNAL",
+      "where": "none",
+      "prs": [],
+      "evidence": "Cause is Squid not listening on the Mac.",
+      "blocker": "N-SQUID."
+    },
+    {
+      "id": "CI-MATRIX",
+      "area": "UI and CI",
+      "title": "Python 3.11 to 3.13, security, AppTest, browser E2E, package build",
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [],
+      "evidence": "All checks succeed on main at eb5927a.",
+      "blocker": ""
+    },
+    {
+      "id": "CI-LIVE-FACET",
+      "area": "UI and CI",
+      "title": "Manual live-smoke workflow for facet providers",
+      "status": "NOT_IMPLEMENTED",
+      "where": "none",
+      "prs": [],
+      "evidence": "Scenario runner --live is the building block.",
+      "blocker": "Egress."
+    },
+    {
+      "id": "OPS-PERF",
+      "area": "Operations",
+      "title": "Latency, cache hit rate and error-rate report",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        180
+      ],
+      "evidence": "scripts/ops/ops_report.py from request events.",
+      "blocker": "No live numbers until egress works."
+    },
+    {
+      "id": "DOC-FRESH",
+      "area": "Docs",
+      "title": "Single engineering inventory with a freshness check",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        188
+      ],
+      "evidence": "This inventory, scripts/ci/check_engineering_docs.py and its tests.",
+      "blocker": ""
+    }
+  ],
+  "pull_requests": [
+    {
+      "number": 180,
+      "branch": "feature/provider-reliability-health",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Provider reliability, health report, scenario runner, ops report"
+    },
+    {
+      "number": 181,
+      "branch": "feature/dataset-upload-panel",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Dataset upload panel"
+    },
+    {
+      "number": 182,
+      "branch": "feature/uspto-odp-patents",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "USPTO Open Data Portal patents provider"
+    },
+    {
+      "number": 183,
+      "branch": "feature/visual-patent-workflow",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Visual patent search workflow"
+    },
+    {
+      "number": 184,
+      "branch": "feature/facet-pri-iasr",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Per-facet PRI and IASR"
+    },
+    {
+      "number": 185,
+      "branch": "feature/claim-checks-local-verifier",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Atomic claim checks and loopback Ollama verifier"
+    },
+    {
+      "number": 186,
+      "branch": "feature/autonomy-gap-closure",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Autonomous control gap closure (simulation-only repair)"
+    },
+    {
+      "number": 187,
+      "branch": "security/egress-hardening-suite",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Egress negative suite and hardening"
+    },
+    {
+      "number": 188,
+      "branch": "docs/engineering-inventory-freshness",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Engineering inventory, generated status docs and freshness check"
+    },
+    {
+      "number": 179,
+      "branch": "feature/expert-labelled-validation",
+      "state": "open",
+      "owner": "another task",
+      "purpose": "Expert-labelled validation"
+    },
+    {
+      "number": 145,
+      "branch": "fix/secure-egress-proxy-propagation",
+      "state": "draft",
+      "owner": "another task",
+      "purpose": "Proxy propagation to cli and link audit"
+    },
+    {
+      "number": 125,
+      "branch": "research/rag-ast-real-eval-2026-12-15",
+      "state": "draft",
+      "owner": "earlier work",
+      "purpose": "RAG-AST experiments"
+    },
+    {
+      "number": 110,
+      "branch": "codex/shared-agent-workflow-20261214",
+      "state": "draft",
+      "owner": "earlier work",
+      "purpose": "Codex shared agent workflow"
+    },
+    {
+      "number": 178,
+      "branch": "fix/egress-route-warning-wording",
+      "state": "merged",
+      "owner": "earlier work",
+      "purpose": "Egress route warning wording"
+    },
+    {
+      "number": 176,
+      "branch": "fix/patentsview-paused",
+      "state": "merged",
+      "owner": "earlier work",
+      "purpose": "Browser E2E fix for issue #177"
+    }
+  ],
+  "human_actions": [
+    {
+      "id": "H-SQUID",
+      "action": "Start Squid on the Mac and apply the allowlist in docs/FACET_PROVIDER_EGRESS.md, including api.uspto.gov",
+      "unblocks": [
+        "N-SQUID",
+        "N-FACET-HOSTS",
+        "CI-174",
+        "F-ART"
+      ]
+    },
+    {
+      "id": "H-ODP-KEY",
+      "action": "Get a USPTO Open Data Portal API key (ID.me-verified USPTO.gov account) and add the USPTO_ODP_API_KEY secret",
+      "unblocks": [
+        "F-PAT-ODP"
+      ]
+    },
+    {
+      "id": "H-DRAWINGS",
+      "action": "Choose and approve a patent drawing corpus",
+      "unblocks": [
+        "F-VIS-CORPUS"
+      ]
+    },
+    {
+      "id": "H-OLLAMA",
+      "action": "Run Ollama on the Mac and set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL",
+      "unblocks": [
+        "F-CLAIM-LIVE"
+      ]
+    },
+    {
+      "id": "H-CLAUDE",
+      "action": "None: the Claude weekly limit resets Fri Dec 18, 1 AM Phoenix",
+      "unblocks": [
+        "E-CLAUDE-OAUTH"
+      ]
+    },
+    {
+      "id": "H-PRS",
+      "action": "Decide on draft PRs #125 and #110 only if the reconciliation report asks (PRs #180 to #188 merged on 2026-12-16)",
+      "unblocks": []
+    }
+  ]
+}

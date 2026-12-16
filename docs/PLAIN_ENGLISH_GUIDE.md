@@ -31,7 +31,7 @@ find into a Research Map.
 | zero_results | The source answered but found nothing. | Try other words. |
 | blocked_egress_not_configured | The app is not allowed out to the internet yet. | The Squid proxy on the Mac needs to be running and set up. |
 | blocked_egress_host_not_allowed | The proxy is running but this source's website isn't on its allowlist. | Approve the allowlist change in `docs/FACET_PROVIDER_EGRESS.md`. |
-| blocked_missing_credential | This source needs a key that isn't set. | Add the key as a GitHub secret (PatentsView needs one). |
+| blocked_missing_credential | This source needs a key that isn't set. | Add the key as a GitHub secret (the USPTO Open Data Portal needs one). |
 | rate_limited | The source asked us to slow down. | Try again later. |
 | blocked_provider_refused | The source refused the request. | Check the key or the source's terms. |
 | error | Something else went wrong. Details are hidden so no secret can leak. | Check the logs. |
@@ -67,8 +67,17 @@ a legal finding: it does not tell you whether something infringes a patent or is
 ## What still needs a person
 
 1. Start the Squid proxy on the Mac.
-2. Approve adding the seven new source websites to the proxy's allowlist (written up in
-   `docs/FACET_PROVIDER_EGRESS.md`).
-3. Ask PatentsView for a free key and save it as the GitHub secret `PATENTSVIEW_API_KEY`.
-4. Two reviewers label the 25 test questions per kind of source, so results can be scored fairly.
-5. Decide when to merge the open pull requests. Nothing is merged or deployed without your say-so.
+2. Approve adding the new source websites, including `api.uspto.gov`, to the proxy's allowlist
+   (written up in `docs/FACET_PROVIDER_EGRESS.md`).
+3. Patents: USPTO paused PatentsView on 2026-03-20, so the app now uses the USPTO Open Data Portal
+   (PR #182). Get a free key there (it needs a USPTO.gov account checked through ID.me) and save it as
+   the GitHub secret `USPTO_ODP_API_KEY`.
+4. To check claims with a model on your own computer, run Ollama on the Mac and set
+   `SYCO_LOCAL_VERIFIER_URL` and `SYCO_LOCAL_VERIFIER_MODEL` (PR #185). Without it, claims stay
+   "unverified" rather than guessed.
+5. For drawing search, choose a set of patent drawings you're happy to use; only test drawings exist now.
+6. Scoring results against human labels is postponed; nothing waits on it.
+7. Decide when to merge the open pull requests. Nothing is merged or deployed without your say-so.
+
+The full, current list of what's done and what's waiting lives in `docs/engineering_inventory.json`
+and the tables generated from it in `docs/MASTER_ENGINEERING_BACKLOG.md`.
