@@ -96,12 +96,13 @@ def test_without_model_every_relationship_abstains_and_triage_is_not_evidence():
     cand = rel(report, "R4")["lexical_candidates_not_evidence"]
     assert cand and all(c["exact_sentence"] in ABSTRACTS[c["paper"].split(":", 1)[1]][1] for c in cand)
     assert report["mediation"]["verdict"] == "ABSTAIN_NOT_ADJUDICATED"
-    assert report["scientific_validity"].startswith("NOT_INDEPENDENTLY_VALIDATED")
+    assert report["scientific_validity"].startswith("NOT_ASSESSED")
 
 
 def test_model_run_keeps_causal_null_and_mediation_separate():
     report = run_with(list(ABSTRACTS), client=FakeClient(), model=CONFIGURED)
     assert report["extraction"]["status"] == "RAN"
+    assert report["scientific_validity"].startswith("NOT_INDEPENDENTLY_VALIDATED")
     r4 = rel(report, "R4")
     assert r4["verdict"] == "CAUSAL_CLAIMS_FOUND_IN_LITERATURE"
     assert all(e["exact_quote"] in {v[1] for v in ABSTRACTS.values()} for e in r4["validated_edges"])

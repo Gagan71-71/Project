@@ -324,8 +324,10 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
                                         "reviewed_claims_incl_null_and_hedged": rel_claims,
                                         "lexical_candidates_not_evidence": lexical_candidates(papers, rel)})
     report["mediation"] = mediation_report(graph, papers, model_ran)
-    report["scientific_validity"] = ("NOT_INDEPENDENTLY_VALIDATED: abstract-only, model-adjudicated claims; "
-                                     "methods, bias and full-text limitations are unassessed.")
+    report["scientific_validity"] = (
+        "NOT_INDEPENDENTLY_VALIDATED: abstract-only, model-adjudicated claims; methods, bias and full-text "
+        "limitations are unassessed." if model_ran else
+        "NOT_ASSESSED: no claim was extracted or reviewed, so no causal or mediation conclusion is drawn.")
     report["papers"] = [{k: p.get(k) for k in ("title", "doi", "pmid", "pmcid", "year", "venue", "url",
                                                 "source", "sources", "retrieved_by", "abstract",
                                                 "causal_extraction_status", "causal_propositions")}
