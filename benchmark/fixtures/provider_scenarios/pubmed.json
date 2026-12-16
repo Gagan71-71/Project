@@ -1,0 +1,194 @@
+{
+  "generated_by": "benchmark/fixtures/provider_scenarios/build_fixtures.py",
+  "host": "eutils.ncbi.nlm.nih.gov",
+  "notice": "SYNTHETIC offline replay fixture: invented records in each provider's documented response shape. Not live provider output, not evidence, not a benchmark result.",
+  "provider": "PubMed",
+  "scenarios": {
+    "P01": {
+      "query": "GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+      "responses": [
+        {
+          "body": {
+            "_synthetic": true,
+            "esearchresult": {
+              "count": "6",
+              "idlist": [
+                "990100003",
+                "990100004",
+                "990100006",
+                "990100007",
+                "990100009",
+                "990100010"
+              ],
+              "retmax": "6",
+              "retstart": "0"
+            },
+            "header": {
+              "type": "esearch",
+              "version": "0.3"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        },
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- SYNTHETIC offline replay fixture; not PubMed output --><PubmedArticleSet><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100003</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 3: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>3A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>3B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100003</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p01.w03</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100004</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 4: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 4 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>4A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>4B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100004</ArticleId><ArticleId IdType=\"pmc\">PMC990100004</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100006</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2020</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 6: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 6 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>6A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>6B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100006</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p01.w06</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100007</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 7: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>7A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>7B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100007</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p01.w07</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100009</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 9: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 9 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>9A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>9B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100009</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990100010</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P01 work 10: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 10 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>10A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>10B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990100010</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p01.w10</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>",
+          "headers": {
+            "Content-Type": "text/xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "high_volume_common"
+    },
+    "P02": {
+      "query": "Fabry disease migalastat renal cardiac outcomes",
+      "responses": [
+        {
+          "body": {
+            "_synthetic": true,
+            "esearchresult": {
+              "count": "2",
+              "idlist": [
+                "990200003",
+                "990200004"
+              ],
+              "retmax": "2",
+              "retstart": "0"
+            },
+            "header": {
+              "type": "esearch",
+              "version": "0.3"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        },
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- SYNTHETIC offline replay fixture; not PubMed output --><PubmedArticleSet><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990200003</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P02 work 3: Fabry disease migalastat renal cardiac outcomes</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>3A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>3B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990200003</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p02.w03</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990200004</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P02 work 4: Fabry disease migalastat renal cardiac outcomes</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 4 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>4A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>4B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990200004</ArticleId><ArticleId IdType=\"pmc\">PMC990200004</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>",
+          "headers": {
+            "Content-Type": "text/xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "rare_long_tail"
+    },
+    "P03": {
+      "query": "CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+      "responses": [
+        {
+          "body": {
+            "_synthetic": true,
+            "esearchresult": {
+              "count": "3",
+              "idlist": [
+                "990300003",
+                "990300004",
+                "990300006"
+              ],
+              "retmax": "3",
+              "retstart": "0"
+            },
+            "header": {
+              "type": "esearch",
+              "version": "0.3"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        },
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- SYNTHETIC offline replay fixture; not PubMed output --><PubmedArticleSet><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990300003</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P03 work 3: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>3A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>3B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990300003</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p03.w03</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990300004</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P03 work 4: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 4 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>4A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>4B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990300004</ArticleId><ArticleId IdType=\"pmc\">PMC990300004</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990300006</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2020</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P03 work 6: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 6 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>6A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>6B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990300006</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p03.w06</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>",
+          "headers": {
+            "Content-Type": "text/xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "recent_temporal"
+    },
+    "P04": {
+      "query": "SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+      "responses": [
+        {
+          "body": {
+            "_synthetic": true,
+            "esearchresult": {
+              "count": "4",
+              "idlist": [
+                "990400003",
+                "990400004",
+                "990400006",
+                "990400007"
+              ],
+              "retmax": "4",
+              "retstart": "0"
+            },
+            "header": {
+              "type": "esearch",
+              "version": "0.3"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        },
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- SYNTHETIC offline replay fixture; not PubMed output --><PubmedArticleSet><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990400003</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P04 work 3: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>3A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>3B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990400003</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p04.w03</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990400004</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P04 work 4: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 4 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>4A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>4B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990400004</ArticleId><ArticleId IdType=\"pmc\">PMC990400004</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990400006</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2020</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P04 work 6: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 6 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>6A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>6B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990400006</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p04.w06</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990400007</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P04 work 7: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>7A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>7B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990400007</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p04.w07</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>",
+          "headers": {
+            "Content-Type": "text/xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "mechanistic_causal"
+    },
+    "P05": {
+      "query": "vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+      "responses": [
+        {
+          "body": {
+            "_synthetic": true,
+            "esearchresult": {
+              "count": "4",
+              "idlist": [
+                "990500003",
+                "990500004",
+                "990500006",
+                "990500007"
+              ],
+              "retmax": "4",
+              "retstart": "0"
+            },
+            "header": {
+              "type": "esearch",
+              "version": "0.3"
+            }
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        },
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- SYNTHETIC offline replay fixture; not PubMed output --><PubmedArticleSet><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990500003</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2023</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P05 work 3: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>3A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>3B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990500003</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p05.w03</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990500004</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2024</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P05 work 4: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 4 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>4A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>4B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990500004</ArticleId><ArticleId IdType=\"pmc\">PMC990500004</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990500006</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2020</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P05 work 6: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis</ArticleTitle><Abstract><AbstractText>Synthetic placeholder abstract 6 for offline replay; not a real study.</AbstractText></Abstract><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>6A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>6B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990500006</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p05.w06</ArticleId></ArticleIdList></PubmedData></PubmedArticle><PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\"><PMID Version=\"1\">990500007</PMID><Article PubModel=\"Print\"><Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><Title>Synthetic Journal of Offline Fixtures</Title></Journal><ArticleTitle>[SYNTHETIC FIXTURE] P05 work 7: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis</ArticleTitle><AuthorList><Author><LastName>Synthetic Author</LastName><Initials>7A</Initials></Author><Author><LastName>Synthetic Author</LastName><Initials>7B</Initials></Author></AuthorList><PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList></Article></MedlineCitation><PubmedData><ArticleIdList><ArticleId IdType=\"pubmed\">990500007</ArticleId><ArticleId IdType=\"doi\">10.5555/synthetic.p05.w07</ArticleId></ArticleIdList></PubmedData></PubmedArticle></PubmedArticleSet>",
+          "headers": {
+            "Content-Type": "text/xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "contradictory_negative"
+    }
+  },
+  "schema": "provider-scenario-replay/1",
+  "synthetic": true
+}

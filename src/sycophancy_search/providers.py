@@ -29,7 +29,7 @@ CACHE_PATH = Path(os.getenv("SYCO_SEARCH_CACHE", str(Path.home() / ".sycophancy_
 CACHE_TTL = int(os.getenv("SYCO_SEARCH_CACHE_TTL", "86400"))
 RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semanticscholar.org",
-                          "export.arxiv.org", "www.ebi.ac.uk"}
+                          "export.arxiv.org", "www.ebi.ac.uk", "eutils.ncbi.nlm.nih.gov"}
 # Research-facet origins (datasets, journals, patents, primary sources). They
 # share this transport, cache, retry and redirect policy; the Squid allowlist on
 # the egress host must list them too before live requests can succeed.
@@ -82,6 +82,31 @@ def _pace_semantic_scholar_request(host):
             if remaining > 0:
                 time.sleep(remaining)
         _SEMANTIC_SCHOLAR_LAST_REQUEST_AT = time.monotonic()
+
+
+# NCBI E-utilities allow 3 requests/second without an API key and 10 with one
+# (https://www.ncbi.nlm.nih.gov/books/NBK25497/). Every PubMed attempt is paced.
+_NCBI_HOST = "eutils.ncbi.nlm.nih.gov"
+_NCBI_RATE_LOCK = threading.Lock()
+_NCBI_LAST_REQUEST_AT = None
+
+
+def _ncbi_min_interval():
+    return 0.11 if os.getenv("NCBI_API_KEY") else 0.34
+
+
+def _pace_ncbi_request(host):
+    """Keep PubMed E-utilities requests under NCBI's per-second limit."""
+    global _NCBI_LAST_REQUEST_AT
+    if host != _NCBI_HOST:
+        return
+    with _NCBI_RATE_LOCK:
+        now = time.monotonic()
+        if _NCBI_LAST_REQUEST_AT is not None:
+            remaining = _ncbi_min_interval() - (now - _NCBI_LAST_REQUEST_AT)
+            if remaining > 0:
+                time.sleep(remaining)
+        _NCBI_LAST_REQUEST_AT = time.monotonic()
 
 
 def _redact_url(url):
@@ -563,13 +588,44 @@ def _fail_event(event, started, error, error_class):
     _REQUEST_EVENTS.append(event)
 
 
+# Query parameters that carry a provider credential (not contact details).
+_CREDENTIAL_QUERY_KEYS = {"api_key", "apikey", "key", "token", "access_token"}
+
+
+def _sends_credential(request_url, headers):
+    """True when this request carries a provider credential (header or query key).
+
+    Used only to tell "the provider rejected the key we sent" apart from "the
+    provider refused an anonymous request"; the value itself is never read here.
+    """
+    if any(name.casefold() in {_API_KEY_HEADER, "authorization", "x-api-key"} for name in headers):
+        return True
+    try:
+        query = parse_qsl(urlsplit(request_url).query, keep_blank_values=False)
+    except ValueError:
+        return False
+    return any(k.casefold() in _CREDENTIAL_QUERY_KEYS and v for k, v in query)
+
+
+def _refusal_error_class(status, credential_sent):
+    """401/403 with a credential attached means the credential was rejected."""
+    if status in (401, 403) and credential_sent:
+        return "invalid_credential"
+    return _http_error_class(status)
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True,
-             credential=None, credential_required=False, validate=None):
+             credential=None, credential_required=False, validate=None, classify_error=None):
     """Fetch one provider response through the secure egress transport.
 
     ``validate`` (optional) checks the decoded payload's shape. A payload that
     fails it raises :class:`ProviderResponseError` and is never cached, and a
     cached payload that fails it is treated as a cache miss.
+
+    ``classify_error`` (optional) receives ``(http_status, body_text)`` for a
+    non-retryable 4xx answer and may return a more precise ``error_class`` (for
+    example NCBI's HTTP 400 "API key invalid"). The body is read under the same
+    size ceiling and is never logged or returned.
     """
     if validate is None:
         validate = getattr(_SHAPE, "validator", None)
@@ -640,6 +696,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     if credential_headers and _API_KEY_HEADER in h:
         raise ValueError("Provider request contains an unsupported or unsafe header.")
     h.update(credential_headers)
+    credential_sent = _sends_credential(request_url, h)
+    event["credential_sent"] = credential_sent
 
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
@@ -673,6 +731,7 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         try:
             # Pace every attempt, including retries, before opening the socket.
             _pace_semantic_scholar_request(host)
+            _pace_ncbi_request(host)
             # Send the exact Requests-prepared URL whose hostname was checked above.
             response = session.get(request_url, headers=h, timeout=timeout,
                                    proxies={"https":proxy}, allow_redirects=False, stream=True)
@@ -697,7 +756,16 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                 time.sleep(delay)
                 continue
             if isinstance(status, int) and status >= 400:
-                event["error_class"] = _http_error_class(status)
+                error_class = _refusal_error_class(status, credential_sent)
+                if classify_error is not None:
+                    try:
+                        _buffer_provider_response(response)
+                        refined = classify_error(status, response.text)
+                    except Exception:
+                        refined = None
+                    if refined:
+                        error_class = str(refined)
+                event["error_class"] = error_class
                 raise requests.HTTPError(f"HTTP {status}")
             response.raise_for_status()
             _buffer_provider_response(response)
@@ -762,13 +830,16 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
 
 
 def _get(url, params=None, headers=None, timeout=25, credential=None, credential_required=False,
-         validate=None):
+         validate=None, classify_error=None):
+    extra = {"classify_error": classify_error} if classify_error is not None else {}
     return _request(url, params=params, headers=headers, timeout=timeout, expect="json",
-                    credential=credential, credential_required=credential_required, validate=validate)
+                    credential=credential, credential_required=credential_required, validate=validate, **extra)
 
 
-def _get_text(url, params=None, headers=None, timeout=35, validate=None):
-    return _request(url, params=params, headers=headers, timeout=timeout, expect="text", validate=validate)
+def _get_text(url, params=None, headers=None, timeout=35, validate=None, classify_error=None):
+    extra = {"classify_error": classify_error} if classify_error is not None else {}
+    return _request(url, params=params, headers=headers, timeout=timeout, expect="text", validate=validate,
+                    **extra)
 
 
 def _abstract_from_inverted(inv):
@@ -826,6 +897,22 @@ def _normalized(row):
         row.setdefault(key, default)
     row["doi"] = _clean_doi(row.get("doi"))
     return row
+
+
+def _access_evidence(provider, pairs):
+    """Licence/access facts exactly as the provider stated them (RS-08).
+
+    Only present, non-empty values are kept; nothing is inferred here. The
+    classification lives in ``licensing.source_access``.
+    """
+    out = []
+    for field, value in pairs:
+        if value is None or value == "" or value == [] or value == {}:
+            continue
+        if isinstance(value, (dict, list)):
+            value = json.loads(json.dumps(value, default=str))
+        out.append({"provider": provider, "field": field, "value": value})
+    return out
 
 
 def _require(condition, provider):
@@ -889,6 +976,10 @@ def _openalex_record(x, source="OpenAlex"):
     pmid, pmcid = _clean_pmid(ids.get("pmid")), _clean_pmcid(ids.get("pmcid"))
     if pmid: row["pmid"] = pmid
     if pmcid: row["pmcid"] = pmcid
+    evidence = _access_evidence(source, [("primary_location.license", loc.get("license")),
+                                         ("primary_location.is_oa", loc.get("is_oa")),
+                                         ("primary_location.version", loc.get("version"))])
+    if evidence: row["access_evidence"] = evidence
     return _normalized(row)
 
 
@@ -921,7 +1012,7 @@ def _validate_crossref(data):
 
 def search_crossref(query, per_page=50):
     params = {"query.bibliographic": query, "rows": None,
-              "select": "DOI,title,author,abstract,published,URL,container-title,type,update-to"}
+              "select": "DOI,title,author,abstract,published,URL,container-title,type,update-to,license"}
     mailto = os.getenv("CROSSREF_MAILTO") or os.getenv("OPENALEX_MAILTO")
     if mailto: params["mailto"] = mailto
 
@@ -941,12 +1032,18 @@ def search_crossref(query, per_page=50):
             date = ((x.get("published") or {}).get("date-parts") or [[None]])[0] or [None]
             authors = [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in (x.get("author") or [])[:8]]
             abstract = (x.get("abstract") or "").replace("<jats:p>", " ").replace("</jats:p>", " ")
-            out.append(_normalized({"title": title, "doi": x.get("DOI", ""), "abstract": abstract,
-                        "year": date[0] if date else None, "authors": "; ".join(authors),
-                        "source": "Crossref", "url": x.get("URL", ""),
-                        "venue": (x.get("container-title") or [""])[0],
-                        "publication_type": x.get("type", ""), "keywords": [],
-                        "crossref_update_to": x.get("update-to", [])}))
+            row = {"title": title, "doi": x.get("DOI", ""), "abstract": abstract,
+                   "year": date[0] if date else None, "authors": "; ".join(authors),
+                   "source": "Crossref", "url": x.get("URL", ""),
+                   "venue": (x.get("container-title") or [""])[0],
+                   "publication_type": x.get("type", ""), "keywords": [],
+                   "crossref_update_to": x.get("update-to", [])}
+            licences = [{k: item.get(k) for k in ("URL", "content-version", "start", "delay-in-days")
+                         if item.get(k) is not None}
+                        for item in (x.get("license") or []) if isinstance(item, dict)]
+            evidence = _access_evidence("Crossref", [("license", licences)])
+            if evidence: row["access_evidence"] = evidence
+            out.append(_normalized(row))
         more = not isinstance(total, int) or offset + len(items) < total
         return out, more, None
 
@@ -967,7 +1064,8 @@ def search_semantic_scholar(query, per_page=50):
     key = os.getenv("SEMANTIC_SCHOLAR_API_KEY")
     if key: headers["x-api-key"] = key
     params = {"query": query, "limit": None,
-              "fields": "title,abstract,year,authors,externalIds,url,citationCount,fieldsOfStudy,venue"}
+              "fields": "title,abstract,year,authors,externalIds,url,citationCount,fieldsOfStudy,venue,"
+                        "isOpenAccess,openAccessPdf"}
 
     def fetch(page, size, offset, state):
         page_params = dict(params, limit=size)
@@ -992,6 +1090,11 @@ def search_semantic_scholar(query, per_page=50):
             if pmid: row["pmid"] = pmid
             if pmcid: row["pmcid"] = pmcid
             if ext.get("ArXiv"): row["arxiv_id"] = str(ext["ArXiv"])
+            pdf = x.get("openAccessPdf") if isinstance(x.get("openAccessPdf"), dict) else {}
+            evidence = _access_evidence("Semantic Scholar", [("isOpenAccess", x.get("isOpenAccess")),
+                                                             ("openAccessPdf.license", pdf.get("license")),
+                                                             ("openAccessPdf.status", pdf.get("status"))])
+            if evidence: row["access_evidence"] = evidence
             out.append(_normalized(row))
         return out, "next" in data, None
 
@@ -1079,6 +1182,9 @@ def _europe_pmc_record(x):
            "keywords": [str(k) for k in keywords if k]}
     if x.get("id"): row["europepmc_id"] = str(x["id"])
     if x.get("source"): row["europepmc_source"] = str(x["source"])
+    evidence = _access_evidence("Europe PMC", [("license", x.get("license")), ("isOpenAccess", x.get("isOpenAccess")),
+                                               ("inPMC", x.get("inPMC")), ("inEPMC", x.get("inEPMC"))])
+    if evidence: row["access_evidence"] = evidence
     return _normalized(row)
 
 
@@ -1101,15 +1207,192 @@ def search_europe_pmc(query, per_page=50):
     return _collect_pages(fetch, per_page)
 
 
+# ---------------------------------------------------------------------------
+# PubMed (NCBI E-utilities): esearch for ranked PMIDs, efetch for the records
+# ---------------------------------------------------------------------------
+
+PUBMED_ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+PUBMED_EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+NCBI_TOOL = "SycophancyResearchDiscovery"
+# ESearch serves at most the first 10,000 PMIDs of a PubMed query.
+PUBMED_MAX_RECORDS = 9_999
+
+
+def _ncbi_error_class(status, body):
+    """NCBI answers HTTP 400 with an ``API key invalid`` JSON body for a bad key."""
+    text = str(body or "")[:2000].casefold()
+    if "api key invalid" in text or '"type":"invalid"' in text.replace(" ", ""):
+        return "invalid_credential"
+    if status == 429 or "rate limit" in text:
+        return "http_429"
+    return None
+
+
+def _ncbi_params(extra):
+    """E-utilities etiquette: tool name, optional contact email, optional API key.
+
+    The key is read from ``NCBI_API_KEY`` here only; the transport redacts the
+    ``api_key`` and ``email`` query values from every event and error.
+    """
+    params = dict(extra)
+    params["tool"] = NCBI_TOOL
+    email = os.getenv("NCBI_EMAIL")
+    key = os.getenv("NCBI_API_KEY")
+    if email:
+        params["email"] = email
+    if key:
+        params["api_key"] = key
+    return params
+
+
+def _validate_pubmed_esearch(data):
+    _require(isinstance(data, dict), "PubMed")
+    result = data.get("esearchresult")
+    _require(isinstance(result, dict), "PubMed")
+    if result.get("ERROR"):
+        raise ProviderResponseError("PubMed answered with an E-utilities error.", error_class="provider_error_entry")
+    count = str(result.get("count", ""))
+    _require(count.isdigit(), "PubMed")
+    ids = result.get("idlist")
+    if ids is None and count == "0":
+        return
+    _require(isinstance(ids, list) and all(str(i).isdigit() for i in ids), "PubMed")
+
+
+def _parse_pubmed_xml(xml_text):
+    """Parse an efetch PubmedArticleSet; anything else is malformed."""
+    try:
+        root = ET.fromstring(xml_text)
+    except (ET.ParseError, TypeError, ValueError):
+        raise ProviderResponseError("PubMed returned a response that is not valid PubMed XML.") from None
+    if root.tag != "PubmedArticleSet":
+        raise ProviderResponseError("PubMed returned an unexpected response shape.")
+    return root
+
+
+def _xml_text(node):
+    return " ".join("".join(node.itertext()).split()) if node is not None else ""
+
+
+def _pubmed_year(article):
+    for path in ("Journal/JournalIssue/PubDate/Year", "ArticleDate/Year"):
+        year = _year(article.findtext(path))
+        if year:
+            return year
+    match = re.search(r"\b(1[89]\d\d|20\d\d)\b", article.findtext("Journal/JournalIssue/PubDate/MedlineDate") or "")
+    return int(match.group(1)) if match else None
+
+
+# CommentsCorrections RefTypes kept on the record so correction / retraction
+# notices stay linked to (and distinct from) the article they concern.
+_PUBMED_RELATIONS = {"RetractionIn", "RetractionOf", "ErratumIn", "ErratumFor", "ExpressionOfConcernIn",
+                     "ExpressionOfConcernFor", "UpdateIn", "UpdateOf", "RepublishedIn", "RepublishedFrom",
+                     "CorrectedandRepublishedIn", "CorrectedandRepublishedFrom", "RetractionAndRepublicationIn",
+                     "RetractionAndRepublicationOf"}
+
+
+def _pubmed_record(node):
+    citation = node.find("MedlineCitation")
+    if citation is None:
+        return None
+    article = citation.find("Article")
+    pmid = _clean_pmid(citation.findtext("PMID"))
+    if article is None or not pmid:
+        return None
+    ids = {}
+    for item in node.findall("PubmedData/ArticleIdList/ArticleId"):
+        id_type = (item.get("IdType") or "").lower()
+        if id_type and (item.text or "").strip():
+            ids.setdefault(id_type, item.text.strip())
+    doi = ids.get("doi", "")
+    if not doi:
+        for loc in article.findall("ELocationID"):
+            if (loc.get("EIdType") or "").lower() == "doi" and (loc.text or "").strip():
+                doi = loc.text.strip()
+                break
+    abstract_parts = []
+    for part in article.findall("Abstract/AbstractText"):
+        text = _xml_text(part)
+        if text:
+            label = part.get("Label")
+            abstract_parts.append(f"{label}: {text}" if label else text)
+    authors = []
+    for author in article.findall("AuthorList/Author")[:8]:
+        collective = author.findtext("CollectiveName")
+        name = collective or " ".join(filter(None, [author.findtext("LastName"), author.findtext("Initials")]))
+        if name:
+            authors.append(name.strip())
+    pub_types = [_xml_text(p) for p in article.findall("PublicationTypeList/PublicationType")]
+    keywords = [_xml_text(k) for k in citation.findall("KeywordList/Keyword") if _xml_text(k)]
+    relations = []
+    for ref in citation.findall("CommentsCorrectionsList/CommentsCorrections"):
+        ref_type = ref.get("RefType") or ""
+        if ref_type in _PUBMED_RELATIONS:
+            relation = {"relation": ref_type, "pmid": _clean_pmid(ref.findtext("PMID"))}
+            source = " ".join((ref.findtext("RefSource") or "").split())
+            if source:
+                relation["ref_source"] = source[:300]
+            relations.append(relation)
+    row = {"title": _xml_text(article.find("ArticleTitle")), "doi": _clean_doi(doi), "pmid": pmid,
+           "abstract": " ".join(abstract_parts), "year": _pubmed_year(article),
+           "authors": "; ".join(authors), "source": "PubMed",
+           "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+           "venue": _xml_text(article.find("Journal/Title")),
+           "publication_type": "; ".join(t for t in pub_types if t), "keywords": keywords,
+           "mesh_terms": [_xml_text(d) for d in citation.findall("MeshHeadingList/MeshHeading/DescriptorName")],
+           "is_retracted": True if "Retracted Publication" in pub_types else None}
+    pmcid = _clean_pmcid(ids.get("pmc"))
+    if pmcid:
+        row["pmcid"] = pmcid
+        row["access_evidence"] = _access_evidence("PubMed", [("ArticleIdList.pmc", pmcid)])
+    if relations:
+        row["pubmed_relations"] = relations
+    return _normalized(row)
+
+
+def search_pubmed(query, per_page=50):
+    """Search PubMed through NCBI E-utilities (esearch, then efetch for the records).
+
+    No key is required; ``NCBI_API_KEY`` (optional, from the environment only)
+    raises NCBI's limit from 3 to 10 requests per second. Records come back in
+    PubMed's relevance ("Best Match") order.
+    """
+    def fetch(page, size, offset, state):
+        search_params = _ncbi_params({"db": "pubmed", "term": query, "retmode": "json", "retmax": size,
+                                      "retstart": offset, "sort": "relevance"})
+        with _expect_shape(_validate_pubmed_esearch):
+            data = _get(PUBMED_ESEARCH, search_params, classify_error=_ncbi_error_class)
+        _validate_pubmed_esearch(data)
+        result = data["esearchresult"]
+        ids = [str(i) for i in (result.get("idlist") or [])]
+        total = int(result["count"])
+        if not ids:
+            return [], False, None
+        fetch_params = _ncbi_params({"db": "pubmed", "id": ",".join(ids), "retmode": "xml"})
+        with _expect_shape(_parse_pubmed_xml):
+            xml_text = _get_text(PUBMED_EFETCH, fetch_params, timeout=35, classify_error=_ncbi_error_class)
+        root = _parse_pubmed_xml(xml_text)
+        by_pmid = {}
+        for node in root.findall("PubmedArticle"):
+            record = _pubmed_record(node)
+            if record is not None:
+                by_pmid.setdefault(record["pmid"], record)
+        # Keep esearch's ranking; a PMID efetch did not return is simply absent.
+        out = [by_pmid[i] for i in ids if i in by_pmid]
+        return out, offset + len(ids) < total, None
+
+    return _collect_pages(fetch, per_page, max_total=PUBMED_MAX_RECORDS)
+
+
 PROVIDERS = {
     "OpenAlex": search_openalex, "Crossref": search_crossref,
     "Semantic Scholar": search_semantic_scholar, "arXiv": search_arxiv,
-    "Europe PMC": search_europe_pmc,
+    "Europe PMC": search_europe_pmc, "PubMed": search_pubmed,
 }
 
 PROVIDER_HOSTS = {"OpenAlex": "api.openalex.org", "Crossref": "api.crossref.org",
                   "Semantic Scholar": "api.semanticscholar.org", "arXiv": "export.arxiv.org",
-                  "Europe PMC": "www.ebi.ac.uk"}
+                  "Europe PMC": "www.ebi.ac.uk", "PubMed": "eutils.ncbi.nlm.nih.gov"}
 
 
 # ---------------------------------------------------------------------------
@@ -1126,12 +1409,40 @@ STATUS_GROUPS = {
     "blocked_egress_host_not_allowed": "egress_blocked",
     "blocked_egress_dns_failed": "egress_blocked",
     "blocked_missing_credential": "credentials_missing",
+    "blocked_invalid_credential": "credentials_invalid",
     "blocked_provider_refused": "access_refused",
     "rate_limited": "rate_limited",
     "provider_paused": "paused",
     "provider_unavailable": "unavailable",
+    "provider_timeout": "timeout",
+    "provider_malformed_response": "malformed_response",
     "error": "error",
 }
+# What a person sees for each status (RS-03/RS-04). Every failure class has its
+# own wording, so "no results" can never be confused with "could not search".
+STATUS_LABELS = {
+    "success": "Searched: results returned",
+    "zero_results": "Searched: the provider reported no matching records",
+    "blocked_egress_not_configured": "Not searched: the secure egress proxy is not configured",
+    "blocked_egress_host_not_allowed": "Not searched: the egress proxy does not allow this provider",
+    "blocked_egress_dns_failed": "Not searched: the provider host failed public DNS validation",
+    "blocked_missing_credential": "Not searched: this provider needs an API key that is not configured",
+    "blocked_invalid_credential": "Not searched: the provider rejected the configured API key",
+    "blocked_provider_refused": "Not searched: the provider refused the request (HTTP 401/403)",
+    "rate_limited": "Not searched: the provider rate limit was hit; try again later",
+    "provider_paused": "Not searched: the provider has paused this service upstream",
+    "provider_unavailable": "Not searched: the provider was unavailable (server error or connection failure)",
+    "provider_timeout": "Not searched: the provider did not answer before the timeout",
+    "provider_malformed_response": "Search failed: the provider answered with an unexpected or malformed response",
+    "error": "Search failed: unexpected error (see the error column)",
+}
+
+
+def status_label(status):
+    """Plain-language label shown to a person for a provider status."""
+    return STATUS_LABELS.get(str(status or ""), STATUS_LABELS["error"])
+
+
 SUCCESS_STATUSES = frozenset({"success", "zero_results"})
 
 _ERROR_CLASS_STATUS = {
@@ -1139,12 +1450,15 @@ _ERROR_CLASS_STATUS = {
     "proxy_tunnel_refused": "blocked_egress_host_not_allowed",
     "dns_validation_failed": "blocked_egress_dns_failed",
     "missing_credential": "blocked_missing_credential",
+    "invalid_credential": "blocked_invalid_credential",
     "http_401": "blocked_provider_refused",
     "http_403": "blocked_provider_refused",
     "http_429": "rate_limited",
     "http_5xx": "provider_unavailable",
-    "timeout": "provider_unavailable",
     "connection_error": "provider_unavailable",
+    "timeout": "provider_timeout",
+    "malformed_response": "provider_malformed_response",
+    "provider_error_entry": "provider_malformed_response",
 }
 
 
@@ -1205,6 +1519,7 @@ def search_all(query, per_provider=50, providers=None, return_diagnostics=False)
         network = [x for x in events if not x.get("cache_hit") and x.get("attempts")]
         diagnostics.append({"provider": name, "query": query,
             "called": bool(events), "status": status, "status_group": STATUS_GROUPS.get(status, "error"),
+            "status_label": status_label(status),
             "error_class": error_class,
             "records_returned": count, "request_count": len(events),
             "http_statuses": statuses, "cache_hits": sum(bool(x.get("cache_hit")) for x in events),

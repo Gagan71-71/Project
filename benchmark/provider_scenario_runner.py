@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Run the five scholarly providers against the five frozen biomedical pilot scenarios.
+"""Run the scholarly providers against the five frozen biomedical pilot scenarios.
+
+Providers: OpenAlex, Crossref, Semantic Scholar, arXiv, Europe PMC and PubMed
+(NCBI E-utilities).
 
 Scenarios are the pre-registered cohorts in
 benchmark/topic_suite/research_acceptance_pilot_v1.csv (verified against
@@ -32,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,17 +49,23 @@ from sycophancy_search import providers  # noqa: E402
 from sycophancy_search.provider_health import (  # noqa: E402
     build_provider_health, percentile, redact, render_health_markdown,
 )
+from sycophancy_search.scholarly_identity import (  # noqa: E402
+    primary_identity, record_identifiers, record_kind,
+)
 
 SCHEMA = "provider-scenario-report/1"
+EXECUTION_RECORD_SCHEMA = "provider-execution-record/1"
 SUITE_RELATIVE = "benchmark/topic_suite/research_acceptance_pilot_v1.csv"
 SUITE_PATH = ROOT / SUITE_RELATIVE
 FIXTURE_DIR = ROOT / "benchmark/fixtures/provider_scenarios"
 MANIFEST_PATH = ROOT / "benchmark/FIXTURE_MANIFEST.json"
-PROVIDER_NAMES = ["OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC"]
+PROVIDER_NAMES = ["OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC", "PubMed"]
 FIXTURE_FILES = {"OpenAlex": "openalex.json", "Crossref": "crossref.json",
-                 "Semantic Scholar": "semantic_scholar.json", "arXiv": "arxiv.json", "Europe PMC": "europe_pmc.json"}
+                 "Semantic Scholar": "semantic_scholar.json", "arXiv": "arxiv.json", "Europe PMC": "europe_pmc.json",
+                 "PubMed": "pubmed.json"}
 QUERY_PARAMS = {"api.openalex.org": "search", "api.crossref.org": "query.bibliographic",
-                "api.semanticscholar.org": "query", "export.arxiv.org": "search_query", "www.ebi.ac.uk": "query"}
+                "api.semanticscholar.org": "query", "export.arxiv.org": "search_query", "www.ebi.ac.uk": "query",
+                "eutils.ncbi.nlm.nih.gov": "term"}
 DEFERRED = "DEFERRED: needs human labels"
 HUMAN_METRICS = ("ndcg@5", "ndcg@10", "precision@10", "recall@10")
 
@@ -137,6 +147,9 @@ class ReplayTransport:
                 self.recorded[(document["host"], scenario["query"])] = list(scenario["responses"])
         self.served = 0
         self.virtual_sleep_s = 0.0
+        # PubMed efetch carries PMIDs, not the query: it is served from the queue of
+        # the last esearch query (the adapter always calls esearch, then efetch).
+        self._last_query: dict[str, str] = {}
         self.reset()
 
     def reset(self) -> None:
@@ -149,6 +162,11 @@ class ReplayTransport:
         query = params.get(QUERY_PARAMS.get(parts.hostname or "", ""), "")
         if parts.hostname == "export.arxiv.org":
             query = re.sub(r"^all:", "", query)
+        if parts.hostname == "eutils.ncbi.nlm.nih.gov":
+            if parts.path.endswith("/efetch.fcgi"):
+                query = self._last_query.get(parts.hostname, "")
+            else:
+                self._last_query[parts.hostname] = query
         queue = self.queues.get((parts.hostname or "", query))
         if not queue:
             raise ReplayMiss("No recorded offline response for this request.")
@@ -254,13 +272,26 @@ def record_metrics(records: list[dict]) -> dict[str, Any]:
     }
 
 
-def _cell(provider: str, scenario: dict, records: list[dict], diag: dict, origin: str, pass_no: int) -> dict:
+def ranked_identities(records: list[dict]) -> list[dict]:
+    """Rank-ordered identity of each record (no titles or abstracts): input for the metrics harness."""
+    out = []
+    for record in records:
+        ids = record_identifiers(record)
+        out.append({"identity": primary_identity(record), "doi": ids.get("doi"), "pmid": ids.get("pmid"),
+                    "pmcid": ids.get("pmcid"), "arxiv": ids.get("arxiv"), "kind": record_kind(record)})
+    return out
+
+
+def _cell(provider: str, scenario: dict, records: list[dict], diag: dict, origin: str, pass_no: int,
+          execution: dict | None = None) -> dict:
     events = diag.get("requests") or []
     network = [e for e in events if not e.get("cache_hit") and e.get("attempts")]
     latencies = [e.get("elapsed_ms") for e in network]
     return {
         "pass": pass_no, "provider": provider, "scenario": scenario["topic_id"], "role": scenario["role"],
+        "query": scenario["query"], **(execution or {}),
         "data_origin": origin, "status": diag["status"], "status_group": diag.get("status_group"),
+        "status_label": diag.get("status_label") or providers.status_label(diag["status"]),
         "error_class": diag.get("error_class", ""), "error": diag.get("error", ""),
         **record_metrics(records),
         "latency_ms": {"search": diag.get("elapsed_ms"), "request_p50": percentile(latencies, 50),
@@ -271,6 +302,7 @@ def _cell(provider: str, scenario: dict, records: list[dict], diag: dict, origin
                    "retries": diag.get("retries", 0),
                    "retry_reasons": sorted({r for e in events for r in (e.get("retry_reasons") or [])}),
                    "http_statuses": diag.get("http_statuses", [])},
+        "ranked_records": ranked_identities(records),
         "diagnostics": diag,
     }
 
@@ -324,10 +356,12 @@ def _run_cells(scenarios: list[dict], names: list[str], per_provider: int, origi
             replay.reset()
         for scenario in scenarios:
             for name in names:
+                execution = {"execution_id": uuid.uuid4().hex,
+                             "started_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}
                 rows, _errors, diags = providers.search_all(scenario["query"], per_provider=per_provider,
                                                             providers=[name], return_diagnostics=True)
                 records_by_cell[(pass_no, name, scenario["topic_id"])] = rows
-                cells.append(_cell(name, scenario, rows, diags[0], origin, pass_no))
+                cells.append(_cell(name, scenario, rows, diags[0], origin, pass_no, execution))
                 if save_dir is not None:
                     save_dir.mkdir(parents=True, exist_ok=True)
                     target = save_dir / f"pass{pass_no}_{scenario['topic_id']}_{FIXTURE_FILES[name].split('.')[0]}.jsonl"
@@ -347,6 +381,7 @@ def run(mode: str = "offline", *, per_provider: int = 20, passes: int = 1, provi
     if unknown:
         raise ValueError("Unknown provider(s): " + ", ".join(unknown))
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run_id = uuid.uuid4().hex
     replay = ReplayTransport(fixture_dir) if mode == "offline" else None
     origin = "synthetic_offline_fixture" if mode == "offline" else "live_provider_api"
     with isolated_cache(cache_path) as cache_mode:
@@ -366,7 +401,7 @@ def run(mode: str = "offline", *, per_provider: int = 20, passes: int = 1, provi
                    if mode == "offline" else
                    "LIVE RUN through the secure transport. Blocked, unavailable or rate-limited cells are "
                    "reported as such; no data is substituted."),
-        "manifest": {"commit": _git_sha(), "started_at": started,
+        "manifest": {"run_id": run_id, "commit": _git_sha(), "started_at": started,
                      "finished_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                      "providers": names, "per_provider": per_provider, "passes": passes, "cache": cache_mode,
                      "scenario_suite": suite, "scenarios": scenarios,
@@ -389,6 +424,52 @@ def run(mode: str = "offline", *, per_provider: int = 20, passes: int = 1, provi
         },
     }
     return redact(report)
+
+
+def execution_records(report: dict) -> list[dict]:
+    """One record per provider per frozen query (per pass), as run through the application path.
+
+    Fields: execution (request) id, run id, provider, scenario, query, start time,
+    elapsed time, status / group / label, error class and the sanitised error,
+    record count, request count, HTTP statuses and retries. Nothing here comes
+    from anywhere but the cell diagnostics, and every string is redacted again.
+    """
+    manifest = report.get("manifest") or {}
+    out = []
+    for cell in (report.get("machine_diagnostics") or {}).get("cells") or []:
+        diag = cell.get("diagnostics") or {}
+        out.append({
+            "schema": EXECUTION_RECORD_SCHEMA,
+            "request_id": cell.get("execution_id"),
+            "run_id": manifest.get("run_id"),
+            "commit": manifest.get("commit"),
+            "mode": report.get("mode"),
+            "data_origin": cell.get("data_origin"),
+            "pass": cell.get("pass"),
+            "provider": cell.get("provider"),
+            "scenario": cell.get("scenario"),
+            "query": cell.get("query"),
+            "started_at": cell.get("started_at"),
+            "elapsed_ms": (cell.get("latency_ms") or {}).get("search"),
+            "status": cell.get("status"),
+            "status_group": cell.get("status_group"),
+            "status_label": cell.get("status_label"),
+            "error_class": cell.get("error_class", ""),
+            "error": cell.get("error", ""),
+            "records": cell.get("records", 0),
+            "request_count": diag.get("request_count", 0),
+            "http_statuses": diag.get("http_statuses", []),
+            "retries": diag.get("retries", 0),
+            "cache_hits": diag.get("cache_hits", 0),
+        })
+    return redact(out)
+
+
+def write_execution_records(report: dict, path: Path) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in execution_records(report)),
+                    encoding="utf-8")
+    return str(path)
 
 
 def write_outputs(report: dict, out_dir: Path) -> dict[str, str]:
@@ -415,10 +496,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache-path", default=None, help="Provider cache file (default: private temporary cache)")
     parser.add_argument("--save-records", type=Path, default=None, help="Write fetched records as JSONL here")
     parser.add_argument("--out", type=Path, default=ROOT / "outputs/provider_scenarios")
+    parser.add_argument("--execution-records", type=Path, default=None,
+                        help="Also write one JSONL execution record per provider per scenario here")
     args = parser.parse_args(argv)
     report = run(args.mode, per_provider=args.per_provider, passes=max(1, args.passes),
                  provider_names=args.providers, cache_path=args.cache_path, save_records=args.save_records)
     paths = write_outputs(report, args.out)
+    if args.execution_records is not None:
+        paths["execution_records"] = write_execution_records(report, args.execution_records)
     health = report["machine_diagnostics"]["operational"]
     print(json.dumps({"mode": report["mode"], "overall_status": health["overall_status"],
                       "cells": len(report["machine_diagnostics"]["cells"]), **paths}, indent=2))

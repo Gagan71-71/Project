@@ -14,6 +14,8 @@ This document separates provider API credentials from the network egress proxy a
 | Semantic Scholar | `SEMANTIC_SCHOLAR_API_KEY` | Optional for ordinary search; required by the large-corpus real-retrieval benchmark | Authenticated API access |
 | arXiv | none | No key | Public Atom API |
 | Europe PMC | none | No key | Public REST API |
+| PubMed (NCBI E-utilities) | `NCBI_API_KEY` | Optional; raises NCBI's limit from 3 to 10 requests/second. Not used by any workflow (no repository secret is needed) | Quota |
+| PubMed (NCBI E-utilities) | `NCBI_EMAIL` | Optional | Contact identity requested by NCBI etiquette |
 
 Crossref does not require an API key. Do not create or purchase one for Crossref. arXiv and Europe PMC do not require keys for the current public search adapters.
 

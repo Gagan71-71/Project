@@ -29,11 +29,11 @@ NOTICE = ("SYNTHETIC offline replay fixture: invented records in each provider's
 
 # Records per provider per scenario (0 = provider answers with an empty result set).
 COUNTS = {
-    "P01": {"OpenAlex": 10, "Crossref": 10, "Semantic Scholar": 8, "arXiv": 2, "Europe PMC": 10},
-    "P02": {"OpenAlex": 3, "Crossref": 2, "Semantic Scholar": 2, "arXiv": 0, "Europe PMC": 3},
-    "P03": {"OpenAlex": 5, "Crossref": 4, "Semantic Scholar": 4, "arXiv": 1, "Europe PMC": 5},
-    "P04": {"OpenAlex": 6, "Crossref": 5, "Semantic Scholar": 4, "arXiv": 1, "Europe PMC": 6},
-    "P05": {"OpenAlex": 6, "Crossref": 6, "Semantic Scholar": 5, "arXiv": 0, "Europe PMC": 6},
+    "P01": {"OpenAlex": 10, "Crossref": 10, "Semantic Scholar": 8, "arXiv": 2, "Europe PMC": 10, "PubMed": 8},
+    "P02": {"OpenAlex": 3, "Crossref": 2, "Semantic Scholar": 2, "arXiv": 0, "Europe PMC": 3, "PubMed": 3},
+    "P03": {"OpenAlex": 5, "Crossref": 4, "Semantic Scholar": 4, "arXiv": 1, "Europe PMC": 5, "PubMed": 4},
+    "P04": {"OpenAlex": 6, "Crossref": 5, "Semantic Scholar": 4, "arXiv": 1, "Europe PMC": 6, "PubMed": 5},
+    "P05": {"OpenAlex": 6, "Crossref": 6, "Semantic Scholar": 5, "arXiv": 0, "Europe PMC": 6, "PubMed": 5},
 }
 # Failure injections: responses served before the successful one.
 INJECTED = {
@@ -41,9 +41,10 @@ INJECTED = {
     ("Crossref", "P05"): [{"status": 503, "headers": {}, "body": {"message": "Service Unavailable"}}] * 4,
 }
 SLUGS = {"OpenAlex": "openalex", "Crossref": "crossref", "Semantic Scholar": "semantic_scholar",
-         "arXiv": "arxiv", "Europe PMC": "europe_pmc"}
+         "arXiv": "arxiv", "Europe PMC": "europe_pmc", "PubMed": "pubmed"}
 HOSTS = {"OpenAlex": "api.openalex.org", "Crossref": "api.crossref.org",
-         "Semantic Scholar": "api.semanticscholar.org", "arXiv": "export.arxiv.org", "Europe PMC": "www.ebi.ac.uk"}
+         "Semantic Scholar": "api.semanticscholar.org", "arXiv": "export.arxiv.org", "Europe PMC": "www.ebi.ac.uk",
+         "PubMed": "eutils.ncbi.nlm.nih.gov"}
 
 
 def _work(topic: str, index: int, query: str) -> dict:
@@ -65,7 +66,7 @@ def _work(topic: str, index: int, query: str) -> dict:
 def _works(topic: str, provider: str, query: str) -> list[dict]:
     count = COUNTS[topic][provider]
     # Providers draw overlapping slices so the merged pool has cross-provider duplicates.
-    offset = {"OpenAlex": 0, "Crossref": 1, "Semantic Scholar": 2, "arXiv": 6, "Europe PMC": 0}[provider]
+    offset = {"OpenAlex": 0, "Crossref": 1, "Semantic Scholar": 2, "arXiv": 6, "Europe PMC": 0, "PubMed": 3}[provider]
     works = [_work(topic, offset + i, query) for i in range(count)]
     if topic == "P01" and provider == "OpenAlex":
         works[-1] = dict(works[0])  # one within-provider duplicate (same DOI twice)
@@ -137,8 +138,38 @@ def _europe_pmc(works: list[dict]) -> dict:
         for w in works]}}
 
 
+def _pubmed(works: list[dict]) -> list[dict]:
+    """PubMed is two calls per page: esearch (JSON PMIDs), then efetch (PubMed XML)."""
+    works = [w for w in works if w["pmid"]]
+    esearch = {"header": {"type": "esearch", "version": "0.3"}, "_synthetic": True,
+               "esearchresult": {"count": str(len(works)), "retmax": str(len(works)), "retstart": "0",
+                                 "idlist": [w["pmid"] for w in works]}}
+    articles = "".join(
+        "<PubmedArticle><MedlineCitation Status=\"MEDLINE\" Owner=\"NLM\">"
+        f"<PMID Version=\"1\">{w['pmid']}</PMID><Article PubModel=\"Print\">"
+        f"<Journal><JournalIssue><PubDate><Year>{w['year']}</Year></PubDate></JournalIssue>"
+        f"<Title>{escape(w['venue'])}</Title></Journal><ArticleTitle>{escape(w['title'])}</ArticleTitle>"
+        + (f"<Abstract><AbstractText>{escape(w['abstract'])}</AbstractText></Abstract>" if w["abstract"] else "")
+        + "<AuthorList>" + "".join(
+            f"<Author><LastName>{escape(a.rsplit(' ', 1)[0])}</LastName><Initials>{escape(a.rsplit(' ', 1)[1])}</Initials></Author>"
+            for a in w["authors"]) + "</AuthorList>"
+        + "<PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList>"
+        "</Article></MedlineCitation><PubmedData><ArticleIdList>"
+        f"<ArticleId IdType=\"pubmed\">{w['pmid']}</ArticleId>"
+        + (f"<ArticleId IdType=\"doi\">{w['doi']}</ArticleId>" if w["doi"] else "")
+        + (f"<ArticleId IdType=\"pmc\">{w['pmcid']}</ArticleId>" if w["pmcid"] else "")
+        + "</ArticleIdList></PubmedData></PubmedArticle>" for w in works)
+    efetch = ('<?xml version="1.0" encoding="UTF-8"?>'
+              "<!-- SYNTHETIC offline replay fixture; not PubMed output -->"
+              f"<PubmedArticleSet>{articles}</PubmedArticleSet>")
+    if not works:
+        return [{"status": 200, "headers": {"Content-Type": "application/json"}, "body": esearch}]
+    return [{"status": 200, "headers": {"Content-Type": "application/json"}, "body": esearch},
+            {"status": 200, "headers": {"Content-Type": "text/xml"}, "body": efetch}]
+
+
 BUILDERS = {"OpenAlex": _openalex, "Crossref": _crossref, "Semantic Scholar": _semantic_scholar,
-            "arXiv": _arxiv, "Europe PMC": _europe_pmc}
+            "arXiv": _arxiv, "Europe PMC": _europe_pmc, "PubMed": _pubmed}
 
 
 def build() -> dict[str, dict]:
@@ -150,12 +181,13 @@ def build() -> dict[str, dict]:
         for topic in topics:
             tid, query = topic["topic_id"], topic["query"]
             injected = INJECTED.get((provider, tid), [])
-            ok = {"status": 200, "headers": {"Content-Type": "application/atom+xml" if provider == "arXiv"
-                                             else "application/json"},
-                  "body": builder(_works(tid, provider, query))}
             responses = [dict(r, injected=True) for r in injected]
-            if not (provider == "Crossref" and tid == "P05"):  # four 503s exhaust the retries
-                responses.append(ok)
+            if provider == "PubMed":
+                responses.extend(builder(_works(tid, provider, query)))
+            elif not (provider == "Crossref" and tid == "P05"):  # four 503s exhaust the retries
+                responses.append({"status": 200, "headers": {"Content-Type": "application/atom+xml"
+                                                             if provider == "arXiv" else "application/json"},
+                                  "body": builder(_works(tid, provider, query))})
             scenarios[tid] = {"query": query, "role": topic["role"], "responses": responses}
         out[SLUGS[provider]] = {"schema": "provider-scenario-replay/1", "synthetic": True, "notice": NOTICE,
                                 "provider": provider, "host": HOSTS[provider],
