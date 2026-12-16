@@ -18,6 +18,12 @@ on:
       - ".github/ci/**"
       - ".github/workflows/causal-engine-failure-responder.yml"
       - ".github/workflows/qa-coverage-probe.yml"
+      - ".github/workflows/project-prompt-intake.yml"
+      - ".github/workflows/project-engineering-task.yml"
+      - ".github/workflows/project-merge-readiness.yml"
+      - ".github/workflows/cloud-autonomy-supervisor.yml"
+      - ".github/claude/engineering-instructions.md"
+      - ".github/claude/judge-instructions.md"
   pull_request:
     paths:
       - "autonomous_control/**"
@@ -31,6 +37,12 @@ on:
       - ".github/ci/**"
       - ".github/workflows/causal-engine-failure-responder.yml"
       - ".github/workflows/qa-coverage-probe.yml"
+      - ".github/workflows/project-prompt-intake.yml"
+      - ".github/workflows/project-engineering-task.yml"
+      - ".github/workflows/project-merge-readiness.yml"
+      - ".github/workflows/cloud-autonomy-supervisor.yml"
+      - ".github/claude/engineering-instructions.md"
+      - ".github/claude/judge-instructions.md"
   workflow_dispatch:
 
 permissions:

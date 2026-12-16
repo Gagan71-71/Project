@@ -1,0 +1,165 @@
+name: Project Prompt Intake
+# Durable, authenticated intake for engineering prompts sent from ChatGPT.
+#
+# The ChatGPT "Send to Project" action creates an issue titled "[project-task] ..."
+# through the GitHub REST API with a fine-grained token limited to Issues on this
+# repository (docs/project-engineering/CHATGPT_ACTION_SETUP.md). This workflow:
+#   - runs trusted code from main only; the issue text is untrusted data passed via files;
+#   - accepts submissions only from allowlisted logins with an owner/collaborator role
+#     (vars.PROJECT_INTAKE_ALLOWED_LOGINS, default: the repository owner);
+#   - validates the project.prompt-submission/v1 contract, replay window, size limits;
+#   - rejects credential-like text, redacts it from the public issue and closes it;
+#   - enqueues idempotently on the autonomous-state branch and starts the cloud
+#     engineering workflow directly (GitHub schedules are unreliable in this repo).
+# Closing the intake issue cancels its task. Routine progress is never commented.
+on:
+  issues:
+    types: [opened, closed]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Intake issue to (re)process
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: project-prompt-intake-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.issue.title, '[project-task]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # autonomous-state branch only (enforced by state_sync)
+      issues: write     # labels, redaction of rejected credentials, final notices
+      actions: write    # start the engineering workflow
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+      EVENT_ACTION: ${{ github.event.action || 'dispatch' }}
+      ALLOWED_LOGINS: ${{ vars.PROJECT_INTAKE_ALLOWED_LOGINS || github.repository_owner }}
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE_NUMBER" =~ ^[0-9]{1,10}$ ]] || { echo "::error::invalid issue number"; exit 1; }
+      - name: Fetch the current issue from the API (not the event copy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" > "$RUNNER_TEMP/issue.json"
+          python3 -c 'import json,sys; json.dump({"issue": json.load(open(sys.argv[1]))}, open(sys.argv[2], "w"))' \
+            "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/event.json"
+      - name: Open the durable state branch
+        run: |
+          set -euo pipefail
+          STATE_FILE="$(python -m autonomous_control.state_sync prepare --dir "$RUNNER_TEMP/autonomous-state" --seed autonomous_control/cloud_task_queue.seed.json)"
+          echo "STATE_FILE=$STATE_FILE" >> "$GITHUB_ENV"
+      - name: Cancel the task when its intake issue is closed
+        if: env.EVENT_ACTION == 'closed'
+        run: |
+          set -euo pipefail
+          python -m autonomous_control.cloud_supervisor cancel --sync --state "$STATE_FILE" \
+            --issue "$ISSUE_NUMBER" --error "intake issue closed by the owner"
+      - name: Validate and enqueue
+        id: intake
+        if: env.EVENT_ACTION != 'closed'
+        run: |
+          set -euo pipefail
+          python -m autonomous_control.engineering_pipeline intake \
+            --event-file "$RUNNER_TEMP/event.json" --state "$STATE_FILE" \
+            --repository "$GITHUB_REPOSITORY" --allowed-logins "$ALLOWED_LOGINS" \
+            --output "$RUNNER_TEMP/decision.json"
+          python3 - "$RUNNER_TEMP/decision.json" "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          with open(sys.argv[2], "a", encoding="utf-8") as out:
+              out.write(f"accepted={'true' if d['accepted'] else 'false'}\n")
+              out.write(f"code={d['code']}\n")
+              out.write(f"task_id={d.get('task_id') or ''}\n")
+          PY
+      - name: Redact and close a submission that contained credentials
+        if: steps.intake.outputs.code == 'credential_detected'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/redacted.json" <<'PY'
+          import json, sys
+          from autonomous_control.prompt_intake import redact_credentials
+          issue = json.load(open(sys.argv[1], encoding="utf-8"))
+          json.dump({"body": redact_credentials(issue.get("body") or ""), "state": "closed",
+                     "state_reason": "not_planned"}, open(sys.argv[2], "w", encoding="utf-8"))
+          PY
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --input "$RUNNER_TEMP/redacted.json" >/dev/null
+      - name: Notify the submitter when an authorised submission was rejected
+        if: >-
+          steps.intake.outputs.accepted == 'false' &&
+          steps.intake.outputs.code != 'unauthorized' &&
+          steps.intake.outputs.code != 'not_a_submission'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.intake.outputs.code }}
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/decision.json" "$RUNNER_TEMP/issue.json" "$RUNNER_TEMP/rejected-task.json" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          issue = json.load(open(sys.argv[2], encoding="utf-8"))
+          json.dump({"id": f"INTAKE-{issue['number']}", "title": "Submission rejected at intake",
+                     "submission": {"issue_number": issue["number"]}, "pr_number": None},
+                    open(sys.argv[3], "w", encoding="utf-8"))
+          PY
+          KIND="judge_rejected"
+          [[ "$CODE" == "credential_detected" ]] && KIND="intake_credential_detected"
+          MESSAGE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["message"])' "$RUNNER_TEMP/decision.json")"
+          python -m autonomous_control.engineering_pipeline blocker --kind "$KIND" \
+            --error "intake rejected ($CODE): $MESSAGE" \
+            --attempted "validated the issue against project.prompt-submission/v1" \
+            --evidence "Project Prompt Intake run $GITHUB_RUN_ID" \
+            --output "$RUNNER_TEMP/blocker.json"
+          if [[ "$KIND" == "judge_rejected" ]]; then
+            python3 - "$RUNNER_TEMP/blocker.json" <<'PY'
+          import json, sys
+          b = json.load(open(sys.argv[1], encoding="utf-8"))
+          b.update({"what": "The submission did not match the intake contract and was not queued.",
+                    "why_unsafe": "Malformed, stale or replayed submissions are never executed.",
+                    "minimum_action": "Resubmit from ChatGPT with a fresh submission_id and timestamp."})
+          json.dump(b, open(sys.argv[1], "w", encoding="utf-8"))
+          PY
+          fi
+          python -m autonomous_control.engineering_pipeline notify --outcome intervention \
+            --task-json "$RUNNER_TEMP/rejected-task.json" --blocker-json "$RUNNER_TEMP/blocker.json" \
+            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+      - name: Label the accepted submission (labels do not notify)
+        if: steps.intake.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/labels" -f "labels[]=project-task" >/dev/null || \
+            echo "::warning::could not label the intake issue; the queue record is authoritative"
+      - name: Start the cloud engineering workflow
+        if: steps.intake.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK_ID: ${{ steps.intake.outputs.task_id }}
+          CODE: ${{ steps.intake.outputs.code }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-engineering-task.yml/dispatches" -f ref=main >/dev/null
+          echo "### Enqueued $TASK_ID ($CODE)" >> "$GITHUB_STEP_SUMMARY"
