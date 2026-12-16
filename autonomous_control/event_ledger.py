@@ -14,7 +14,11 @@ are bound to:
 * per-consumer processing markers: a completed event cannot be processed again
   (replay), an in-progress one can only be resumed by its own run or after its
   processing lease expires;
-* ``recover()`` after a restart verifies every record and lists unfinished work.
+* ``recover()`` after a restart verifies every record and lists unfinished work;
+* ``admit()`` quarantines an event that cannot be recorded as is (a ref or short
+  SHA instead of the exact commit, a SHA that differs from the one the caller
+  expected, a conflicting re-delivery, a non-allowlisted workflow): only the
+  payload digest, the reason and the claimed identity are kept, never the payload.
 
 Writes are atomic and exclusive (temp file + hard link), so a crash never leaves
 a half-written record and two writers can never both create the same record.
@@ -37,6 +41,7 @@ from .prompt_intake import find_credentials, redact_credentials
 
 RECORD_SCHEMA = "project.event-record/v1"
 MARKER_SCHEMA = "project.event-consumer/v1"
+QUARANTINE_SCHEMA = "project.event-quarantine/v1"
 MAX_RECORD_BYTES = 65_536
 MAX_EVIDENCE_ITEMS = 80
 MAX_EVIDENCE_TEXT = 1_500
@@ -182,6 +187,7 @@ class LocalEventLedger:
         self.allowlist = WORKFLOW_ALLOWLIST if workflow_allowlist is None else workflow_allowlist
         (self.root / "records").mkdir(parents=True, exist_ok=True)
         (self.root / "consumers").mkdir(parents=True, exist_ok=True)
+        (self.root / "quarantine").mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------ records
     def _path(self, event_id: str) -> Path:
@@ -235,6 +241,46 @@ class LocalEventLedger:
                                                                        envelope["evidence_sha256"]):
             raise LedgerConflict(f"event {event['event_id']} already recorded with different content")
         return {"created": False, "duplicate": True, "record": existing}
+
+    def admit(self, raw_event: Any, *, evidence: Any = None, expected_head_sha: str | None = None,
+              now: int | None = None) -> dict[str, Any]:
+        """Record the event, or quarantine it (stale/mismatched SHA, conflict, invalid)."""
+        now = int(time.time()) if now is None else int(now)
+        reason = None
+        if expected_head_sha is not None:
+            claimed = raw_event.get("head_sha") if isinstance(raw_event, dict) else None
+            if not isinstance(expected_head_sha, str) or not SHA40.fullmatch(expected_head_sha):
+                reason = "the expected source is not a full 40-character SHA"
+            elif claimed != expected_head_sha:
+                reason = "event head SHA differs from the expected exact source (stale or mismatched)"
+        if reason is None:
+            try:
+                return {"admitted": True, "quarantined": False, **self.record(raw_event, evidence=evidence, now=now)}
+            except LedgerIntegrityError:
+                raise                      # a corrupt store is never hidden in quarantine
+            except EventLedgerError as exc:
+                reason = str(exc)[:300]
+        return {"admitted": False, "quarantined": True, "reason": reason,
+                "quarantine_id": self._quarantine(raw_event, reason, now)}
+
+    def _quarantine(self, raw_event: Any, reason: str, now: int) -> str:
+        digest = hashlib.sha256(_canonical(raw_event if isinstance(raw_event, (dict, list, str, int)) else
+                                           repr(raw_event))).hexdigest()
+        identity = {}
+        if isinstance(raw_event, dict):
+            for key in ("event_id", "run_id", "run_attempt", "head_sha", "workflow_path"):
+                value = raw_event.get(key)
+                if isinstance(value, (str, int)) and not isinstance(value, bool) and len(str(value)) <= 200:
+                    identity[key] = redact_credentials(str(value)) if isinstance(value, str) else value
+        entry = {"schema": QUARANTINE_SCHEMA, "payload_sha256": digest, "reason": redact_credentials(reason),
+                 "claimed_identity": identity, "quarantined_at": now}
+        self._exclusive_write(self.root / "quarantine" / f"{digest}.json",
+                              (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8"))
+        return digest
+
+    def quarantined(self) -> list[dict[str, Any]]:
+        return [json.loads(p.read_text(encoding="utf-8"))
+                for p in sorted((self.root / "quarantine").glob("*.json"))]
 
     def get(self, event_id: str) -> dict[str, Any]:
         path = self._path(event_id)

@@ -122,7 +122,8 @@ jobs:
             python -m autonomous_control.cloud_supervisor get --state "$STATE_FILE" --task-id "$TASK_ID" > "$RUNNER_TEMP/task.json"
             set +e
             python -m autonomous_control.engineering_pipeline notify --outcome intervention --task-json "$RUNNER_TEMP/task.json" \
-              --blocker-json "$RUNNER_TEMP/blocker.json" --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+              --blocker-json "$RUNNER_TEMP/blocker.json" --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json" \
+              --outbox "$(dirname "$STATE_FILE")/notification_outbox.json" --sync-outbox
             local rc=$?
             set -e
             record_notification "$rc"
@@ -175,7 +176,8 @@ jobs:
             set +e
             python -m autonomous_control.engineering_pipeline notify --outcome ready --task-json "$RUNNER_TEMP/task.json" \
               --pr-json "$RUNNER_TEMP/pr.json" --readiness-json "$RUNNER_TEMP/readiness.json" --runs-json "$RUNNER_TEMP/runs.json" \
-              --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+              --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json" \
+              --outbox "$(dirname "$STATE_FILE")/notification_outbox.json" --sync-outbox
             RC=$?
             set -e
             record_notification "$RC"
