@@ -68,3 +68,6 @@ data/pdf_cache/
 # Created by full-suite runs (tests/test_api*), never committed
 tests/tmp_api_workspace/
 live-provider-smoke.json
+
+# Expert-labelled validation dataset downloads
+.cache/expert_datasets/

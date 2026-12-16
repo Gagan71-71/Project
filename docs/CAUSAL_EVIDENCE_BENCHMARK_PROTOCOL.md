@@ -1,7 +1,8 @@
 # Causal Evidence Intelligence — Benchmark and Test Protocol
 
 **Status:** Protocol baseline; benchmark execution not yet performed  
-**Specification:** `docs/CAUSAL_EVIDENCE_INTELLIGENCE_SPEC.md`
+**Specification:** `docs/CAUSAL_EVIDENCE_INTELLIGENCE_SPEC.md`  
+**External expert-labelled validation:** `docs/EXPERT_LABELLED_VALIDATION.md` (SciFact, Yu 2019 causal language, TREC-COVID)
 
 ## 1. Evaluation objectives
 
