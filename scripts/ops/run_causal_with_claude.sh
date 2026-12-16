@@ -18,6 +18,8 @@
 # Usage (from the repository root):
 #   bash scripts/ops/run_causal_with_claude.sh            # extra options go to causal_evidence_run.py
 #   bash scripts/ops/run_causal_with_claude.sh --new-token   # replace a token that stopped working
+#   bash scripts/ops/run_causal_with_claude.sh --from-clipboard  # save the token you already copied
+#     (macOS: reads the clipboard with pbpaste, joins wrapped lines, never prints it)
 #
 # Written for macOS's default bash 3.2.
 
@@ -27,11 +29,13 @@ cd "$REPO_ROOT" || exit 1
 if command -v python >/dev/null 2>&1; then PY=python; else PY=python3; fi
 
 NEW_TOKEN=0
+FROM_CLIPBOARD=0
 PASS_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --new-token) NEW_TOKEN=1 ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    --from-clipboard) FROM_CLIPBOARD=1; NEW_TOKEN=1 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) PASS_ARGS+=("$arg") ;;
   esac
 done
@@ -55,6 +59,11 @@ else
     echo "STOP: .env is not git-ignored here, so I won't save a token into it."
     exit 3
   fi
+  if [ "$FROM_CLIPBOARD" -eq 1 ]; then
+    if ! command -v pbpaste >/dev/null 2>&1; then echo "STOP: pbpaste (macOS clipboard) is not available."; exit 3; fi
+    echo "Reading the token you copied (clipboard). It is not shown."
+    TOKEN_INPUT="$(pbpaste | tr -d '[:space:]')"
+  else
   if [ "$NEW_TOKEN" -eq 1 ]; then echo "Making a new token (--new-token)."; else echo "No token yet."; fi
   echo "Claude Code will now open your browser so you can approve a"
   echo "long-lived token for your subscription. When it finishes, it prints a token"
@@ -74,6 +83,7 @@ else
     TOKEN_INPUT="$TOKEN_INPUT$line"
   done
   echo
+  fi
   case "$TOKEN_INPUT" in
     sk-ant-oat*)
       if [ ${#TOKEN_INPUT} -lt 90 ]; then
@@ -81,7 +91,8 @@ else
         echo "Run again with --new-token and paste both lines."
         unset TOKEN_INPUT; exit 3
       fi ;;
-    *) echo "STOP: that didn't look like a Claude token (it should start with sk-ant-oat). Nothing was saved."
+    *) [ "$FROM_CLIPBOARD" -eq 1 ] && echo "(The clipboard must hold only the token: copy just its two lines, nothing else.)"
+       echo "STOP: that didn't look like a Claude token (it should start with sk-ant-oat). Nothing was saved."
        unset TOKEN_INPUT; exit 3 ;;
   esac
   TOKEN_INPUT="$TOKEN_INPUT" "$PY" - <<'PYEOF'
