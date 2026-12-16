@@ -15,12 +15,13 @@ import sys
 import time
 import threading
 import xml.etree.ElementTree as ET
+from datetime import timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl, urlencode as encode_qs
 import requests
 from .secure_egress import (
     configured_public_egress_proxy, validate_public_host, _strict_urlsplit,
-    _normalize_host_or_ip, _canonical_https_url,
+    _normalize_host_or_ip, _canonical_https_url, SecureEgressError,
 )
 
 UA = "SycophancyResearchDiscovery/2.4 (academic literature discovery; contact via OPENALEX_MAILTO)"
@@ -34,11 +35,26 @@ ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semantics
 # the egress host must list them too before live requests can succeed.
 FACET_PROVIDER_HOSTS = {"api.datacite.org", "zenodo.org", "doaj.org",
                         "search.patentsview.org", "www.federalregister.gov",
-                        "clinicaltrials.gov", "www.courtlistener.com"}
+                        "clinicaltrials.gov", "www.courtlistener.com", "api.uspto.gov"}
 
 
 class ProviderRequestError(RuntimeError):
-    """Sanitized provider failure safe to surface to callers."""
+    """Sanitized provider failure safe to surface to callers.
+
+    ``error_class`` is a short machine label (for example ``timeout`` or
+    ``http_429``) used by diagnostics; it never carries URLs or secrets.
+    """
+
+    def __init__(self, *args, error_class=""):
+        super().__init__(*args)
+        self.error_class = error_class
+
+
+class ProviderResponseError(ProviderRequestError):
+    """A provider answered, but not with the documented response shape."""
+
+    def __init__(self, *args, error_class="malformed_response"):
+        super().__init__(*args, error_class=error_class)
 
 
 # Per-search request telemetry. Cleared by search_all before each provider call.
@@ -86,6 +102,48 @@ def _redact_text(value):
 
 
 MAX_PROVIDER_RESPONSE_BYTES = 8_000_000
+MAX_ATTEMPTS = 4
+# A Retry-After longer than this is not slept through: the request fails at once
+# as rate limited / unavailable instead of blocking a search for minutes.
+MAX_RETRY_AFTER_SECONDS = 30.0
+MAX_BACKOFF_SECONDS = 12.0
+
+
+def _retry_after_seconds(value, now=None):
+    """Parse a Retry-After header (delta-seconds or HTTP-date); None if absent or unusable."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if when is None:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        seconds = when.timestamp() - (time.time() if now is None else now)
+    if not math.isfinite(seconds):
+        return None
+    return max(0.0, seconds)
+
+
+def _backoff_delay(attempt):
+    """Exponential back-off (1, 2, 4 ... s) plus up to 1 s of random jitter, capped."""
+    return min(MAX_BACKOFF_SECONDS, (2 ** attempt) + random.random())
+
+
+def _http_error_class(status):
+    if status == 429:
+        return "http_429"
+    if status in (401, 403):
+        return f"http_{status}"
+    if isinstance(status, int) and status >= 500:
+        return "http_5xx"
+    return "http_4xx"
 
 
 def _buffer_provider_response(response, max_bytes=MAX_PROVIDER_RESPONSE_BYTES):
@@ -96,18 +154,20 @@ def _buffer_provider_response(response, max_bytes=MAX_PROVIDER_RESPONSE_BYTES):
             try:
                 declared = int(raw_length)
             except (TypeError, ValueError):
-                raise ProviderRequestError("Provider response has an invalid Content-Length header.") from None
+                raise ProviderResponseError("Provider response has an invalid Content-Length header.") from None
             if declared < 0:
-                raise ProviderRequestError("Provider response has an invalid Content-Length header.")
+                raise ProviderResponseError("Provider response has an invalid Content-Length header.")
             if declared > max_bytes:
-                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.",
+                                           error_class="response_too_large")
         body = bytearray()
         for chunk in response.iter_content(64 * 1024):
             if not chunk:
                 continue
             body.extend(chunk)
             if len(body) > max_bytes:
-                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.")
+                raise ProviderRequestError("Provider response exceeds the 8 MB response limit.",
+                                           error_class="response_too_large")
         response._content = bytes(body)
         response._content_consumed = True
     finally:
@@ -390,6 +450,8 @@ _CREDENTIAL_PROFILES = {
                     "origin": "search.patentsview.org", "format": "{}"},
     "courtlistener": {"env": "COURTLISTENER_API_TOKEN", "header": "Authorization",
                       "origin": "www.courtlistener.com", "format": "Token {}"},
+    "uspto_odp": {"env": "USPTO_ODP_API_KEY", "header": "X-API-KEY",
+                  "origin": "api.uspto.gov", "format": "{}"},
 }
 
 
@@ -474,8 +536,43 @@ def _proxy_refused_tunnel(exc: BaseException) -> bool:
     return False
 
 
+# Shape validator for the adapter call in progress. Adapters keep calling
+# ``_get``/``_get_text`` with their historical signatures (callers and tests patch
+# them), and the transport picks the validator up here so a malformed payload is
+# never cached.
+_SHAPE = threading.local()
+
+
+@contextmanager
+def _expect_shape(validator):
+    previous = getattr(_SHAPE, "validator", None)
+    _SHAPE.validator = validator
+    try:
+        yield
+    finally:
+        _SHAPE.validator = previous
+
+
+def _elapsed_ms(started):
+    return round((time.perf_counter() - started) * 1000, 1)
+
+
+def _fail_event(event, started, error, error_class):
+    """Record a request that failed before or without a provider response."""
+    event.update({"error": error, "error_class": error_class, "elapsed_ms": _elapsed_ms(started)})
+    _REQUEST_EVENTS.append(event)
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True,
-             credential=None, credential_required=False):
+             credential=None, credential_required=False, validate=None):
+    """Fetch one provider response through the secure egress transport.
+
+    ``validate`` (optional) checks the decoded payload's shape. A payload that
+    fails it raises :class:`ProviderResponseError` and is never cached, and a
+    cached payload that fails it is treated as a cache miss.
+    """
+    if validate is None:
+        validate = getattr(_SHAPE, "validator", None)
     # Header policy is enforced before any cache lookup, DNS check or socket.
     h = _validated_provider_headers(headers)
     # Reject ambiguous raw authorities before Requests can normalize them.
@@ -492,8 +589,10 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     parts = _strict_urlsplit(request_url)
     host = (parts.hostname or "").lower()
     started = time.perf_counter()
-    event = {"host": host, "url": _redact_url(request_url), "cache_hit": False, "http_status": None,
-             "attempts": 0, "elapsed_ms": 0, "error": ""}
+    event = {"host": host, "url": _redact_url(request_url), "cache_hit": False,
+             "cache_enabled": bool(cache), "http_status": None, "attempts": 0, "retries": 0,
+             "retry_reasons": [], "backoff_s": 0.0, "retry_after_s": None,
+             "elapsed_ms": 0, "error": "", "error_class": ""}
     # The fixed-origin policy is checked before cache access. A cache hit is still
     # a response to a provider request and must not turn an arbitrary URL into an
     # accepted source merely because a matching key happens to exist locally.
@@ -518,33 +617,25 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         event["host"] = host
         event["url"] = _redact_url(request_url)
     except (ValueError, RuntimeError, UnicodeError):
-        event.update({"error":"SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
-                      "elapsed_ms":round((time.perf_counter()-started)*1000,1)})
-        _REQUEST_EVENTS.append(event)
+        _fail_event(event, started, "SecureEgressError: provider URL is outside the fixed HTTPS host allowlist",
+                    "origin_not_allowed")
         raise ValueError("Provider URL is outside the fixed HTTPS host allowlist") from None
 
     # Bind the API credential to its exact provider origin (after the host has
     # been canonicalized above), so it can never be forwarded to another
     # allowlisted provider, and refuse before cache or network.
     if _API_KEY_HEADER in h and host != _API_KEY_ORIGIN:
-        event.update({
-            "error": "ProviderRequestError: API key restricted to Semantic Scholar origin",
-            "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
-        })
-        _REQUEST_EVENTS.append(event)
+        _fail_event(event, started, "ProviderRequestError: API key restricted to Semantic Scholar origin",
+                    "credential_refused")
         raise ValueError("Semantic Scholar API key may only be sent to its fixed provider origin.")
 
     try:
         credential_headers = _credential_header(credential, host, required=credential_required)
-    except MissingProviderCredential as exc:
-        event.update({"error": "MissingProviderCredential",
-                      "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)})
-        _REQUEST_EVENTS.append(event)
+    except MissingProviderCredential:
+        _fail_event(event, started, "MissingProviderCredential", "missing_credential")
         raise
     except ValueError as exc:
-        event.update({"error": "ProviderRequestError: credential refused",
-                      "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)})
-        _REQUEST_EVENTS.append(event)
+        _fail_event(event, started, "ProviderRequestError: credential refused", "credential_refused")
         raise ValueError(str(exc)) from None
     if credential_headers and _API_KEY_HEADER in h:
         raise ValueError("Provider request contains an unsupported or unsafe header.")
@@ -553,15 +644,29 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
         hit = _cache_get(key, expect=expect)
+        if hit is not None and validate is not None:
+            try:
+                validate(hit)
+            except Exception:
+                hit = None  # an invalid cached payload is a miss, never a result
         if hit is not None:
-            event.update({"cache_hit": True, "elapsed_ms": round((time.perf_counter()-started)*1000, 1)})
+            event.update({"cache_hit": True, "elapsed_ms": _elapsed_ms(started)})
             _REQUEST_EVENTS.append(event)
             return hit
-    proxy = configured_public_egress_proxy()
-    validate_public_host(host, 443)
+    try:
+        proxy = configured_public_egress_proxy()
+    except SecureEgressError:
+        _fail_event(event, started, "SecureEgressError: egress proxy not configured", "egress_not_configured")
+        raise
+    try:
+        validate_public_host(host, 443)
+    except SecureEgressError:
+        _fail_event(event, started, "SecureEgressError: public DNS validation failed", "dns_validation_failed")
+        raise
     last = None
-    for attempt in range(4):
+    for attempt in range(MAX_ATTEMPTS):
         event["attempts"] = attempt + 1
+        event["retries"] = attempt
         session = requests.Session()
         session.trust_env = False
         response = None
@@ -571,28 +676,39 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             # Send the exact Requests-prepared URL whose hostname was checked above.
             response = session.get(request_url, headers=h, timeout=timeout,
                                    proxies={"https":proxy}, allow_redirects=False, stream=True)
-            event["http_status"] = getattr(response, "status_code", None)
-            if 300 <= getattr(response, "status_code", 200) < 400:
+            status = getattr(response, "status_code", 200)
+            event["http_status"] = status
+            if 300 <= status < 400:
                 response.close()
-                raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding")
-            if getattr(response, "status_code", 200) in RETRYABLE:
-                if attempt == 3:
-                    response.raise_for_status()
-                retry_after = getattr(response, "headers", {}).get("Retry-After", "")
-                try: delay = min(30.0, max(1.0, float(retry_after)))
-                except ValueError:
-                    try:
-                        dt = email.utils.parsedate_to_datetime(retry_after)
-                        delay = min(30.0, max(1.0, dt.timestamp() - time.time()))
-                    except Exception:
-                        delay = min(12.0, (2 ** attempt) + random.random())
+                raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding",
+                                           error_class="redirect_blocked")
+            if status in RETRYABLE:
+                retry_after = _retry_after_seconds((getattr(response, "headers", None) or {}).get("Retry-After"))
+                if retry_after is not None:
+                    event["retry_after_s"] = round(retry_after, 3)
+                if attempt == MAX_ATTEMPTS - 1 or (retry_after is not None and
+                                                   retry_after > MAX_RETRY_AFTER_SECONDS):
+                    event["error_class"] = _http_error_class(status)
+                    # Message carries the status only, never the URL.
+                    raise requests.HTTPError(f"HTTP {status}")
+                delay = max(1.0, retry_after) if retry_after is not None else _backoff_delay(attempt)
+                event["retry_reasons"].append(f"http_{status}")
+                event["backoff_s"] = round(event["backoff_s"] + delay, 3)
                 time.sleep(delay)
                 continue
+            if isinstance(status, int) and status >= 400:
+                event["error_class"] = _http_error_class(status)
+                raise requests.HTTPError(f"HTTP {status}")
             response.raise_for_status()
             _buffer_provider_response(response)
-            payload = response.json() if expect == "json" else response.text
+            try:
+                payload = response.json() if expect == "json" else response.text
+            except ValueError:
+                raise ProviderResponseError("Provider returned a response that is not valid JSON.") from None
+            if validate is not None:
+                validate(payload)
             if cache: _cache_put(key, payload, expect=expect)
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            event["elapsed_ms"] = _elapsed_ms(started)
             _REQUEST_EVENTS.append(event)
             return payload
         except (requests.Timeout, requests.ConnectionError) as exc:
@@ -601,44 +717,58 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             # not a transient fault: retrying only adds back-off delay to every
             # topic (arXiv when it is not on the Squid allowlist).
             refused = _proxy_refused_tunnel(exc)
-            if attempt == 3 or refused:
+            error_class = ("proxy_tunnel_refused" if refused else
+                           "timeout" if isinstance(exc, requests.Timeout) else "connection_error")
+            if attempt == MAX_ATTEMPTS - 1 or refused:
                 event["error"] = "ProxyTunnelRefused" if refused else f"{type(exc).__name__}"
-                event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+                event["error_class"] = error_class
+                event["elapsed_ms"] = _elapsed_ms(started)
                 _REQUEST_EVENTS.append(event)
-                raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None
-            time.sleep(min(12.0, (2 ** attempt) + random.random()))
+                raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.",
+                                           error_class=error_class) from None
+            delay = _backoff_delay(attempt)
+            event["retry_reasons"].append(error_class)
+            event["backoff_s"] = round(event["backoff_s"] + delay, 3)
+            time.sleep(delay)
         except ProviderRequestError as exc:
             event["error"] = type(exc).__name__
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            event["error_class"] = getattr(exc, "error_class", "") or "provider_error"
+            event["elapsed_ms"] = _elapsed_ms(started)
             _REQUEST_EVENTS.append(event)
             raise
         except Exception as exc:
             event["error"] = f"{type(exc).__name__}"
-            event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+            if not event.get("error_class"):
+                status = event.get("http_status")
+                event["error_class"] = (_http_error_class(status) if isinstance(status, int) and status >= 400
+                                        else "unexpected_error")
+            event["elapsed_ms"] = _elapsed_ms(started)
             _REQUEST_EVENTS.append(event)
             status = event.get("http_status")
             # Only the integer status is surfaced; the exception text may carry the URL.
             status_note = f" HTTP {status}" if isinstance(status, int) and status >= 400 else ""
             raise ProviderRequestError(
-                f"Provider request failed ({type(exc).__name__}{status_note}); details redacted.") from None
+                f"Provider request failed ({type(exc).__name__}{status_note}); details redacted.",
+                error_class=event["error_class"]) from None
         finally:
             # Keep no open sockets after this bounded request attempt.
             if response is not None:
                 response.close()
             session.close()
-    event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
+    event["elapsed_ms"] = _elapsed_ms(started)
     _REQUEST_EVENTS.append(event)
     if last: raise last
     raise RuntimeError("Request failed without a response")
 
 
-def _get(url, params=None, headers=None, timeout=25, credential=None, credential_required=False):
+def _get(url, params=None, headers=None, timeout=25, credential=None, credential_required=False,
+         validate=None):
     return _request(url, params=params, headers=headers, timeout=timeout, expect="json",
-                    credential=credential, credential_required=credential_required)
+                    credential=credential, credential_required=credential_required, validate=validate)
 
 
-def _get_text(url, params=None, headers=None, timeout=35):
-    return _request(url, params=params, headers=headers, timeout=timeout, expect="text")
+def _get_text(url, params=None, headers=None, timeout=35, validate=None):
+    return _request(url, params=params, headers=headers, timeout=timeout, expect="text", validate=validate)
 
 
 def _abstract_from_inverted(inv):
@@ -649,12 +779,105 @@ def _abstract_from_inverted(inv):
     return " ".join(w for _, w in sorted(words))
 
 
+# ---------------------------------------------------------------------------
+# Identifier and shape helpers shared by the adapters
+# ---------------------------------------------------------------------------
+
+PAGE_SIZE = 100
+# Hard ceiling on pages per provider call, so a large per_page cannot turn one
+# search into an unbounded crawl (default 5 pages = 500 records).
+MAX_PAGES = max(1, min(10, int(os.getenv("SYCO_PROVIDER_MAX_PAGES", "5") or 5)))
+
+_DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.I)
+
+
+def _clean_doi(value):
+    """Strip resolver/`doi:` prefixes and whitespace; keep the DOI's own case."""
+    return _DOI_PREFIX.sub("", str(value or "").strip()).strip()
+
+
+def _clean_pmid(value):
+    text = re.sub(r"^https?://pubmed\.ncbi\.nlm\.nih\.gov/", "", str(value or "").strip(), flags=re.I).strip("/")
+    return text if text.isdigit() else ""
+
+
+def _clean_pmcid(value):
+    text = re.sub(r"^https?://(?:www\.)?ncbi\.nlm\.nih\.gov/pmc/articles/", "", str(value or "").strip(),
+                  flags=re.I).strip("/")
+    if text.isdigit():
+        text = "PMC" + text
+    return text.upper() if re.fullmatch(r"(?i)PMC\d+", text) else ""
+
+
+def _year(value):
+    text = str(value or "")[:4]
+    return int(text) if text.isdigit() else None
+
+
+_CORE_FIELDS = {"title": "", "doi": "", "abstract": "", "year": None, "authors": "", "source": "",
+                "url": "", "venue": "", "publication_type": "", "keywords": []}
+
+
+def _normalized(row):
+    """Give every provider record the same core fields; add identifiers only when present."""
+    for key, default in _CORE_FIELDS.items():
+        if row.get(key) is None and default is not None:
+            row[key] = list(default) if isinstance(default, list) else default
+        row.setdefault(key, default)
+    row["doi"] = _clean_doi(row.get("doi"))
+    return row
+
+
+def _require(condition, provider):
+    if not condition:
+        raise ProviderResponseError(f"{provider} returned an unexpected response shape.")
+
+
+def _list_at(data, provider, *path, empty_ok_when=None):
+    """Return the list at ``path``; a missing list is malformed unless the provider reported zero hits."""
+    _require(isinstance(data, dict), provider)
+    node = data
+    for key in path:
+        if not isinstance(node, dict) or key not in node:
+            if empty_ok_when is not None and empty_ok_when(data):
+                return []
+            raise ProviderResponseError(f"{provider} returned an unexpected response shape.")
+        node = node[key]
+    _require(isinstance(node, list), provider)
+    return node
+
+
+def _collect_pages(fetch_page, per_page, *, max_total=None):
+    """Fetch fixed-size pages until ``per_page`` records, a short page, or the page cap.
+
+    ``fetch_page(page_index, page_size, offset, state)`` returns ``(rows, more, state)``.
+    The page size is constant across pages so page-number pagination stays aligned.
+    """
+    want = max(1, int(per_page or 1))
+    if max_total is not None:
+        want = min(want, max_total)
+    size = min(PAGE_SIZE, want)
+    rows, state = [], None
+    for page in range(MAX_PAGES):
+        batch, more, state = fetch_page(page, size, len(rows), state)
+        rows.extend(batch)
+        if len(rows) >= want or not more or len(batch) < size:
+            break
+    return rows[:want]
+
+
+def _validate_openalex(data):
+    _list_at(data, "OpenAlex", "results")
+
+
 def _openalex_record(x, source="OpenAlex"):
     loc = x.get("primary_location") or {}
-    return {"title": x.get("title") or "", "doi": (x.get("doi") or "").replace("https://doi.org/", ""),
+    ids = x.get("ids") or {}
+    row = {"title": x.get("title") or "", "doi": _clean_doi(x.get("doi")),
             "abstract": _abstract_from_inverted(x.get("abstract_inverted_index")),
             "year": x.get("publication_year"),
-            "authors": "; ".join(a.get("author", {}).get("display_name", "") for a in x.get("authorships", [])[:8]),
+            "authors": "; ".join((a.get("author") or {}).get("display_name", "") or ""
+                                 for a in (x.get("authorships") or [])[:8]),
             "source": source, "url": loc.get("landing_page_url") or x.get("doi") or "",
             "venue": (loc.get("source") or {}).get("display_name", ""),
             "publication_type": x.get("type", ""), "openalex_id": x.get("id"),
@@ -662,106 +885,220 @@ def _openalex_record(x, source="OpenAlex"):
             "referenced_works": x.get("referenced_works", []),
             "is_retracted": x.get("is_retracted"), "updated_date": x.get("updated_date"),
             "publication_date": x.get("publication_date"),
-            "keywords": [k.get("display_name", "") for k in x.get("keywords", [])]}
+            "keywords": [k.get("display_name", "") for k in (x.get("keywords") or [])]}
+    pmid, pmcid = _clean_pmid(ids.get("pmid")), _clean_pmcid(ids.get("pmcid"))
+    if pmid: row["pmid"] = pmid
+    if pmcid: row["pmcid"] = pmcid
+    return _normalized(row)
 
 
 def search_openalex(query, per_page=50):
-    params = {"search": query, "per-page": min(per_page, 100),
+    # Key order matches the pre-pagination URLs so existing cache entries still hit.
+    params = {"search": query, "per-page": None,
               "select": "id,doi,title,publication_year,publication_date,updated_date,is_retracted,authorships,abstract_inverted_index,keywords,primary_location,ids,cited_by_count,referenced_works,type"}
     mailto = os.getenv("OPENALEX_MAILTO")
     api_key = os.getenv("OPENALEX_API_KEY")
     if mailto: params["mailto"] = mailto
     if api_key: params["api_key"] = api_key
-    data = _get("https://api.openalex.org/works", params)
-    return [_openalex_record(x) for x in data.get("results", [])]
+
+    def fetch(page, size, offset, state):
+        page_params = dict(params, **{"per-page": size})
+        if page:
+            page_params["page"] = page + 1
+        with _expect_shape(_validate_openalex):
+            data = _get("https://api.openalex.org/works", page_params)
+        items = _list_at(data, "OpenAlex", "results")
+        total = (data.get("meta") or {}).get("count")
+        more = not isinstance(total, int) or offset + len(items) < total
+        return [_openalex_record(x) for x in items if isinstance(x, dict)], more, None
+
+    return _collect_pages(fetch, per_page, max_total=10_000)
+
+
+def _validate_crossref(data):
+    _list_at(data, "Crossref", "message", "items")
 
 
 def search_crossref(query, per_page=50):
-    params = {"query.bibliographic": query, "rows": min(per_page, 100),
+    params = {"query.bibliographic": query, "rows": None,
               "select": "DOI,title,author,abstract,published,URL,container-title,type,update-to"}
     mailto = os.getenv("CROSSREF_MAILTO") or os.getenv("OPENALEX_MAILTO")
     if mailto: params["mailto"] = mailto
-    data = _get("https://api.crossref.org/works", params)
-    out = []
-    for x in data.get("message", {}).get("items", []):
-        title = (x.get("title") or [""])[0]
-        date = x.get("published", {}).get("date-parts", [[None]])[0]
-        authors = [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in x.get("author", [])[:8]]
-        abstract = (x.get("abstract") or "").replace("<jats:p>", " ").replace("</jats:p>", " ")
-        out.append({"title": title, "doi": x.get("DOI", ""), "abstract": abstract,
-                    "year": date[0] if date else None, "authors": "; ".join(authors),
-                    "source": "Crossref", "url": x.get("URL", ""),
-                    "venue": (x.get("container-title") or [""])[0],
-                    "publication_type": x.get("type", ""), "keywords": [],
-                    "crossref_update_to": x.get("update-to", [])})
-    return out
+
+    def fetch(page, size, offset, state):
+        page_params = dict(params, rows=size)
+        if offset:
+            page_params["offset"] = offset
+        with _expect_shape(_validate_crossref):
+            data = _get("https://api.crossref.org/works", page_params)
+        items = _list_at(data, "Crossref", "message", "items")
+        total = data["message"].get("total-results")
+        out = []
+        for x in items:
+            if not isinstance(x, dict):
+                continue
+            title = (x.get("title") or [""])[0]
+            date = ((x.get("published") or {}).get("date-parts") or [[None]])[0] or [None]
+            authors = [" ".join(filter(None, [a.get("given"), a.get("family")])) for a in (x.get("author") or [])[:8]]
+            abstract = (x.get("abstract") or "").replace("<jats:p>", " ").replace("</jats:p>", " ")
+            out.append(_normalized({"title": title, "doi": x.get("DOI", ""), "abstract": abstract,
+                        "year": date[0] if date else None, "authors": "; ".join(authors),
+                        "source": "Crossref", "url": x.get("URL", ""),
+                        "venue": (x.get("container-title") or [""])[0],
+                        "publication_type": x.get("type", ""), "keywords": [],
+                        "crossref_update_to": x.get("update-to", [])}))
+        more = not isinstance(total, int) or offset + len(items) < total
+        return out, more, None
+
+    # Crossref rejects offsets beyond 10,000 (cursor paging is needed past that).
+    return _collect_pages(fetch, per_page, max_total=10_000)
+
+
+def _semantic_scholar_empty(data):
+    return data.get("total") == 0
+
+
+def _validate_semantic_scholar(data):
+    _list_at(data, "Semantic Scholar", "data", empty_ok_when=_semantic_scholar_empty)
 
 
 def search_semantic_scholar(query, per_page=50):
     headers = {}
     key = os.getenv("SEMANTIC_SCHOLAR_API_KEY")
     if key: headers["x-api-key"] = key
-    params = {"query": query, "limit": min(per_page, 100),
+    params = {"query": query, "limit": None,
               "fields": "title,abstract,year,authors,externalIds,url,citationCount,fieldsOfStudy,venue"}
-    data = _get("https://api.semanticscholar.org/graph/v1/paper/search", params, headers=headers)
-    out = []
-    for x in data.get("data", []):
-        ext = x.get("externalIds") or {}
-        out.append({"title": x.get("title") or "", "doi": ext.get("DOI", ""),
-                    "abstract": x.get("abstract") or "", "year": x.get("year"),
-                    "authors": "; ".join(a.get("name", "") for a in x.get("authors", [])[:8]),
-                    "source": "Semantic Scholar", "url": x.get("url", ""),
-                    "venue": x.get("venue", ""), "semantic_scholar_id": x.get("paperId"),
-                    "cited_by_count": x.get("citationCount", 0),
-                    "keywords": x.get("fieldsOfStudy", []) or []})
-    return out
+
+    def fetch(page, size, offset, state):
+        page_params = dict(params, limit=size)
+        if offset:
+            page_params["offset"] = offset
+        with _expect_shape(_validate_semantic_scholar):
+            data = _get("https://api.semanticscholar.org/graph/v1/paper/search", page_params, headers=headers)
+        items = _list_at(data, "Semantic Scholar", "data", empty_ok_when=_semantic_scholar_empty)
+        out = []
+        for x in items:
+            if not isinstance(x, dict):
+                continue
+            ext = x.get("externalIds") or {}
+            row = {"title": x.get("title") or "", "doi": ext.get("DOI", ""),
+                   "abstract": x.get("abstract") or "", "year": x.get("year"),
+                   "authors": "; ".join(a.get("name", "") or "" for a in (x.get("authors") or [])[:8]),
+                   "source": "Semantic Scholar", "url": x.get("url", ""),
+                   "venue": x.get("venue", ""), "semantic_scholar_id": x.get("paperId"),
+                   "cited_by_count": x.get("citationCount", 0),
+                   "keywords": x.get("fieldsOfStudy", []) or []}
+            pmid, pmcid = _clean_pmid(ext.get("PubMed")), _clean_pmcid(ext.get("PubMedCentral"))
+            if pmid: row["pmid"] = pmid
+            if pmcid: row["pmcid"] = pmcid
+            if ext.get("ArXiv"): row["arxiv_id"] = str(ext["ArXiv"])
+            out.append(_normalized(row))
+        return out, "next" in data, None
+
+    # The search endpoint only serves offset + limit below 1,000.
+    return _collect_pages(fetch, per_page, max_total=999)
+
+
+_ATOM = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom",
+         "opensearch": "http://a9.com/-/spec/opensearch/1.1/"}
+_ARXIV_ABS = re.compile(r"^https?://arxiv\.org/abs/", re.I)
+
+
+def _parse_arxiv_feed(xml_text):
+    """Parse an arXiv Atom feed; an error entry or a non-feed document is malformed."""
+    try:
+        root = ET.fromstring(xml_text)
+    except (ET.ParseError, TypeError, ValueError):
+        raise ProviderResponseError("arXiv returned a response that is not valid Atom XML.") from None
+    if root.tag != "{http://www.w3.org/2005/Atom}feed":
+        raise ProviderResponseError("arXiv returned an unexpected response shape.")
+    for entry in root.findall("a:entry", _ATOM):
+        if "/api/errors" in (entry.findtext("a:id", default="", namespaces=_ATOM) or ""):
+            raise ProviderResponseError("arXiv answered with an API error entry.", error_class="provider_error_entry")
+    return root
 
 
 def search_arxiv(query, per_page=50):
     """Search arXiv's public Atom API; no API key required."""
-    params = {"search_query": f'all:{query}', "start": 0, "max_results": min(per_page, 100),
-              "sortBy": "relevance", "sortOrder": "descending"}
-    xml_text = _get_text("https://export.arxiv.org/api/query", params, timeout=45)
-    ns = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
-    root = ET.fromstring(xml_text)
-    out = []
-    for entry in root.findall("a:entry", ns):
-        title = " ".join((entry.findtext("a:title", default="", namespaces=ns)).split())
-        abstract = " ".join((entry.findtext("a:summary", default="", namespaces=ns)).split())
-        ident = entry.findtext("a:id", default="", namespaces=ns)
-        arxiv_id = ident.rsplit("/", 1)[-1]
-        doi_url = entry.findtext("arxiv:doi", default="", namespaces=ns)
-        doi = doi_url.replace("https://doi.org/", "").replace("http://doi.org/", "").strip() if doi_url else ""
-        authors = "; ".join(a.findtext("a:name", default="", namespaces=ns)
-                            for a in entry.findall("a:author", ns)[:8])
-        published = entry.findtext("a:published", default="", namespaces=ns)
-        categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
-        out.append({"title": title, "doi": doi, "arxiv_id": arxiv_id, "abstract": abstract,
-                    "year": int(published[:4]) if published[:4].isdigit() else None,
-                    "authors": authors, "source": "arXiv", "url": ident,
-                    "publication_type": "preprint", "keywords": categories})
-    return out
+    ns = _ATOM
+
+    def fetch(page, size, offset, state):
+        if page:
+            time.sleep(3.0)  # arXiv asks for at least three seconds between calls
+        params = {"search_query": f'all:{query}', "start": offset, "max_results": size,
+                  "sortBy": "relevance", "sortOrder": "descending"}
+        with _expect_shape(_parse_arxiv_feed):
+            xml_text = _get_text("https://export.arxiv.org/api/query", params, timeout=45)
+        root = _parse_arxiv_feed(xml_text)
+        out = []
+        entries = root.findall("a:entry", ns)
+        for entry in entries:
+            title = " ".join((entry.findtext("a:title", default="", namespaces=ns)).split())
+            abstract = " ".join((entry.findtext("a:summary", default="", namespaces=ns)).split())
+            ident = entry.findtext("a:id", default="", namespaces=ns).strip()
+            # Keep old-style identifiers whole (hep-th/9901001v1), not just the last segment.
+            arxiv_id = _ARXIV_ABS.sub("", ident) if _ARXIV_ABS.match(ident) else ident.rsplit("/", 1)[-1]
+            doi = _clean_doi(entry.findtext("arxiv:doi", default="", namespaces=ns))
+            authors = "; ".join(a.findtext("a:name", default="", namespaces=ns)
+                                for a in entry.findall("a:author", ns)[:8])
+            published = entry.findtext("a:published", default="", namespaces=ns)
+            categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
+            out.append(_normalized({"title": title, "doi": doi, "arxiv_id": arxiv_id, "abstract": abstract,
+                        "year": _year(published), "authors": authors, "source": "arXiv", "url": ident,
+                        "publication_type": "preprint", "keywords": categories}))
+        total = root.findtext("opensearch:totalResults", default="", namespaces=ns).strip()
+        more = not total.isdigit() or offset + len(entries) < int(total)
+        return out, more, None
+
+    return _collect_pages(fetch, per_page, max_total=2_000)
+
+
+def _europe_pmc_empty(data):
+    return str(data.get("hitCount", "")) == "0"
+
+
+def _validate_europe_pmc(data):
+    _list_at(data, "Europe PMC", "resultList", "result", empty_ok_when=_europe_pmc_empty)
+
+
+def _europe_pmc_record(x):
+    pmid, pmcid = _clean_pmid(x.get("pmid")), _clean_pmcid(x.get("pmcid"))
+    doi = _clean_doi(x.get("doi"))
+    url = (f"https://europepmc.org/articles/{pmcid}" if pmcid else
+           f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else
+           f"https://doi.org/{doi}" if doi else "")
+    journal = ((x.get("journalInfo") or {}).get("journal") or {}).get("title", "")
+    pub_types = (x.get("pubTypeList") or {}).get("pubType") or []
+    keywords = (x.get("keywordList") or {}).get("keyword") or ([x["keyword"]] if x.get("keyword") else [])
+    row = {"title": x.get("title", ""), "doi": doi, "pmid": pmid, "pmcid": pmcid,
+           "abstract": x.get("abstractText", ""),
+           "year": _year(x.get("firstPublicationDate")) or _year(x.get("pubYear")),
+           "authors": x.get("authorString", ""), "source": "Europe PMC", "url": url,
+           "venue": x.get("journalTitle") or journal,
+           "publication_type": x.get("pubType") or "; ".join(str(t) for t in pub_types if t),
+           "keywords": [str(k) for k in keywords if k]}
+    if x.get("id"): row["europepmc_id"] = str(x["id"])
+    if x.get("source"): row["europepmc_source"] = str(x["source"])
+    return _normalized(row)
 
 
 def search_europe_pmc(query, per_page=50):
     """Search Europe PMC for life-science and interdisciplinary records."""
-    params = {"query": query, "format": "json", "pageSize": min(per_page, 100),
-              "resultType": "core"}
-    data = _get("https://www.ebi.ac.uk/europepmc/webservices/rest/search", params)
-    out = []
-    for x in data.get("resultList", {}).get("result", []):
-        pmid, pmcid = x.get("pmid", ""), x.get("pmcid", "")
-        doi = x.get("doi", "")
-        url = (f"https://europepmc.org/articles/{pmcid}" if pmcid else
-               f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid else
-               f"https://doi.org/{doi}" if doi else "")
-        out.append({"title": x.get("title", ""), "doi": doi, "pmid": pmid, "pmcid": pmcid,
-                    "abstract": x.get("abstractText", ""), "year": int(x["firstPublicationDate"][:4])
-                    if x.get("firstPublicationDate", "")[:4].isdigit() else x.get("pubYear"),
-                    "authors": x.get("authorString", ""), "source": "Europe PMC", "url": url,
-                    "venue": x.get("journalTitle", ""), "publication_type": x.get("pubType", ""),
-                    "keywords": [x.get("keyword", "")] if x.get("keyword") else []})
-    return out
+    params = {"query": query, "format": "json", "pageSize": None, "resultType": "core"}
+    paginate = int(per_page or 1) > PAGE_SIZE
+
+    def fetch(page, size, offset, cursor):
+        page_params = dict(params, pageSize=size)
+        if paginate:
+            page_params["cursorMark"] = cursor or "*"
+        with _expect_shape(_validate_europe_pmc):
+            data = _get("https://www.ebi.ac.uk/europepmc/webservices/rest/search", page_params)
+        items = _list_at(data, "Europe PMC", "resultList", "result", empty_ok_when=_europe_pmc_empty)
+        next_cursor = data.get("nextCursorMark")
+        more = paginate and bool(next_cursor) and next_cursor != (cursor or "*")
+        return [_europe_pmc_record(x) for x in items if isinstance(x, dict)], more, next_cursor
+
+    return _collect_pages(fetch, per_page)
 
 
 PROVIDERS = {
@@ -770,32 +1107,109 @@ PROVIDERS = {
     "Europe PMC": search_europe_pmc,
 }
 
+PROVIDER_HOSTS = {"OpenAlex": "api.openalex.org", "Crossref": "api.crossref.org",
+                  "Semantic Scholar": "api.semanticscholar.org", "arXiv": "export.arxiv.org",
+                  "Europe PMC": "www.ebi.ac.uk"}
+
+
+# ---------------------------------------------------------------------------
+# Status vocabulary (shared with facets/search.py) and failure classification
+# ---------------------------------------------------------------------------
+
+# Fine-grained status -> coarse group. The fine statuses reuse the facet search
+# vocabulary; ``provider_unavailable`` and ``blocked_egress_dns_failed`` are
+# scholarly-transport refinements of the facet code's generic ``error``.
+STATUS_GROUPS = {
+    "success": "success",
+    "zero_results": "success_empty",
+    "blocked_egress_not_configured": "egress_blocked",
+    "blocked_egress_host_not_allowed": "egress_blocked",
+    "blocked_egress_dns_failed": "egress_blocked",
+    "blocked_missing_credential": "credentials_missing",
+    "blocked_provider_refused": "access_refused",
+    "rate_limited": "rate_limited",
+    "provider_paused": "paused",
+    "provider_unavailable": "unavailable",
+    "error": "error",
+}
+SUCCESS_STATUSES = frozenset({"success", "zero_results"})
+
+_ERROR_CLASS_STATUS = {
+    "egress_not_configured": "blocked_egress_not_configured",
+    "proxy_tunnel_refused": "blocked_egress_host_not_allowed",
+    "dns_validation_failed": "blocked_egress_dns_failed",
+    "missing_credential": "blocked_missing_credential",
+    "http_401": "blocked_provider_refused",
+    "http_403": "blocked_provider_refused",
+    "http_429": "rate_limited",
+    "http_5xx": "provider_unavailable",
+    "timeout": "provider_unavailable",
+    "connection_error": "provider_unavailable",
+}
+
+
+def classify_provider_failure(exc, events=()):
+    """Map a provider exception (and its request events) to ``(status, error_class)``.
+
+    No failure ever maps to ``success`` or ``zero_results``.
+    """
+    if type(exc).__name__ == "ProviderPaused":
+        return "provider_paused", "provider_paused"
+    if isinstance(exc, MissingProviderCredential):
+        return "blocked_missing_credential", "missing_credential"
+    error_class = getattr(exc, "error_class", "") or ""
+    if not error_class:
+        failed = [e for e in events if e.get("error_class")]
+        error_class = failed[-1]["error_class"] if failed else ""
+    if not error_class:
+        if isinstance(exc, SecureEgressError):
+            text = str(exc)
+            error_class = "egress_not_configured" if "SYCO_PUBLIC_EGRESS_PROXY" in text else "dns_validation_failed"
+        elif isinstance(exc, ET.ParseError):
+            error_class = "malformed_response"
+        else:
+            error_class = "unexpected_error"
+    return _ERROR_CLASS_STATUS.get(error_class, "error"), error_class
+
 
 def search_all(query, per_provider=50, providers=None, return_diagnostics=False):
-    """Run each configured provider and optionally return per-provider diagnostics."""
+    """Run each configured provider and optionally return per-provider diagnostics.
+
+    A failed provider is reported with a blocked/unavailable/error status, never
+    as ``zero_results``; ``status_group`` gives the coarse category.
+    """
     names = providers or list(PROVIDERS)
     results, errors, diagnostics = [], [], []
     for name in names:
         before = len(results)
         _REQUEST_EVENTS.clear()
         started = time.perf_counter()
-        error = ""
+        error, error_class, failure = "", "", None
         try:
             if name not in PROVIDERS:
                 raise KeyError(f"Unknown provider: {name}")
             rows = PROVIDERS[name](query, per_provider)
             results.extend(rows)
         except Exception as e:
+            failure = e
             error = _redact_text(f"{type(e).__name__}: {e}")
             errors.append(f"{name}: {error}")
         elapsed = round((time.perf_counter()-started)*1000, 1)
         events = [dict(x) for x in _REQUEST_EVENTS]
         statuses = [x.get("http_status") for x in events if x.get("http_status") is not None]
         count = len(results) - before
+        if failure is None:
+            status = "success" if count else "zero_results"
+        else:
+            status, error_class = classify_provider_failure(failure, events)
+        network = [x for x in events if not x.get("cache_hit") and x.get("attempts")]
         diagnostics.append({"provider": name, "query": query,
-            "called": bool(events), "status": "error" if error else ("success" if count else "zero_results"),
+            "called": bool(events), "status": status, "status_group": STATUS_GROUPS.get(status, "error"),
+            "error_class": error_class,
             "records_returned": count, "request_count": len(events),
             "http_statuses": statuses, "cache_hits": sum(bool(x.get("cache_hit")) for x in events),
+            "cache_misses": sum(bool(x.get("cache_enabled")) and not x.get("cache_hit") for x in events),
+            "retries": sum(int(x.get("retries") or 0) for x in network),
             "elapsed_ms": elapsed, "error": error, "requests": events})
         # arXiv explicitly requests considerate pacing between calls.
         if name == "arXiv": time.sleep(3.0)
