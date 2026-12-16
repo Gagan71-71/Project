@@ -240,12 +240,16 @@ PYEOF
 if [ -z "$PROXY" ]; then
   note "Proxy setting: NOT FOUND in the shell or ./.env, so the network checks are skipped."
 else
-  probe() { # $1 url -> "<connect> <http>"
-    curl -sS -o /dev/null --noproxy '' --proxy "$PROXY" --max-time 25 \
-      -w '%{http_connect} %{http_code}' "$1" 2>/dev/null || true
+  probe() { # $1 url -> "<connect> <http>", plus " curl_exit=N" when curl itself failed
+    local out rc
+    out="$(curl -sS -o /dev/null --noproxy '' --proxy "$PROXY" --max-time 60 \
+      -w '%{http_connect} %{http_code}' "$1" 2>/dev/null)"; rc=$?
+    [ "$rc" -ne 0 ] && out="$out curl_exit=$rc"
+    printf '%s' "$out"
   }
   r="$(probe "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=hypertension&format=json&pageSize=1")"
   case "$r" in "200 200") note "Europe PMC through proxy: PASS ($r)";;
+               "200 000"*) note "Europe PMC through proxy: tunnel allowed by Squid, but curl got no HTTP answer ($r; 28 = timed out)";;
                *) note "Europe PMC through proxy: FAIL (connect/http = ${r:-none})";; esac
   r="$(probe "https://api.crossref.org/works?rows=1")"
   case "$r" in "200 200") note "Crossref through proxy: PASS ($r)";;

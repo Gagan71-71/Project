@@ -90,6 +90,22 @@ It backs up the settings file, rejects the edit if `squid -k parse` reports a ne
 error, never prints the proxy value, and confirms that an unlisted site is still
 refused so the allowlist is not opened.
 
+### Run the causal evidence workflow (hypertension and stroke)
+
+```bash
+cd ~/Project
+python scripts/ops/causal_evidence_run.py
+```
+
+It searches Crossref and Europe PMC live (fresh cache) with one query per
+relationship, then, only if `RESEARCH_LLM_ENDPOINT`, `RESEARCH_LLM_API_KEY` and
+`RESEARCH_LLM_MODEL` point at a working public HTTPS model endpoint that Squid
+also allows, extracts and Gatekeeper-reviews quote-validated claims from the
+abstracts. Without a model every relationship abstains and only lexical triage
+sentences are listed, labelled as not evidence. Mediation is reported only from
+quotes that state mediation themselves. The full report is written to
+`outputs/causal_hypertension_stroke.json` (git-ignored).
+
 ## 4. Safe verification
 
 - Run **Provider key check** for OpenAlex/Crossref.
