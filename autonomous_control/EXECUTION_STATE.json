@@ -191,7 +191,7 @@
   },
   "engineering_inventory": {
     "path": "docs/engineering_inventory.json",
-    "baseline_commit": "eb5927a49ca7d374876be23de5c4f826915bbad2",
+    "baseline_commit": "a36af4522b8158f368e19a5438d55ae48f88b486",
     "checked_by": "scripts/ci/check_engineering_docs.py"
   }
 }

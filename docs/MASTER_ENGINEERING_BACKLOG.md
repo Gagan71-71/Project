@@ -1,7 +1,7 @@
 # Master engineering backlog
 
 **Repository:** `Gagan71-71/Project` (Formidable)
-**Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2` (PR #178), 2026-12-16
+**Baseline:** `main` at `a36af4522b8158f368e19a5438d55ae48f88b486` (PR #178), 2026-12-16
 **Source of truth:** `docs/engineering_inventory.json`. The tables below are generated from it by
 `python scripts/ci/check_engineering_docs.py --write`; CI fails if they drift. Edit the inventory, not
 the tables.
@@ -47,19 +47,19 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
 | F-ART | Articles: OpenAlex, Crossref, Semantic Scholar, arXiv, Europe PMC | IMPLEMENTED_UNVERIFIED | main | #180 | Adapters on main; PR #180 adds pagination, Retry-After, shape validation and identifier preservation (84 tests). | Squid on the Mac (N-SQUID). |
-| F-HEALTH | Provider health report and honest status groups | IMPLEMENTED_UNVERIFIED | pr | #180 | provider_health.py and the provider-health CLI; blocked or broken providers never shown as empty success. | No live numbers until egress works. |
-| F-PUBMED | PubMed adapter | DEFERRED | pr | #180 | Not added: Europe PMC already returns MEDLINE records with PMIDs; reasons in docs/PROVIDER_RELIABILITY_AND_SCENARIOS.md. |  |
+| F-HEALTH | Provider health report and honest status groups | IMPLEMENTED_UNVERIFIED | main | #180 | provider_health.py and the provider-health CLI; blocked or broken providers never shown as empty success. | No live numbers until egress works. |
+| F-PUBMED | PubMed adapter | DEFERRED | main | #180 | Not added: Europe PMC already returns MEDLINE records with PMIDs; reasons in docs/PROVIDER_RELIABILITY_AND_SCENARIOS.md. |  |
 | F-DS | Datasets: DataCite and Zenodo metadata search | IMPLEMENTED_UNVERIFIED | main | #166 | facets/datasets.py with offline tests. | Egress (N-SQUID, N-FACET-HOSTS). |
 | F-DS-READ | Safe dataset file readers | IMPLEMENTED_UNVERIFIED | main | #167 | dataset_readers.py, 34 tests. |  |
-| UI-DATASET | Dataset upload panel with profile, provenance and Saved Map link | IMPLEMENTED_UNVERIFIED | pr | #181 | dataset_upload.py and ui_panels/dataset_panel.py; 68 tests plus 2 AppTests. |  |
+| UI-DATASET | Dataset upload panel with profile, provenance and Saved Map link | IMPLEMENTED_UNVERIFIED | main | #181 | dataset_upload.py and ui_panels/dataset_panel.py; 68 tests plus 2 AppTests. |  |
 | F-JNL | Journals: DOAJ, Crossref journals, OpenAlex sources | IMPLEMENTED_UNVERIFIED | main | #166 | facets/journals.py with offline tests. | Egress. |
 | F-PAT-PV | Patents: PatentsView PatentSearch API | BLOCKED_EXTERNAL | main | #166 | Adapter reports provider_paused. | USPTO paused the PatentSearch API on 2026-03-20. |
-| F-PAT-ODP | Patents: USPTO Open Data Portal provider | IMPLEMENTED_UNVERIFIED | pr | #182 | facets/uspto_odp.py; grant vs application rules; legal status never assessed. | USPTO_ODP_API_KEY secret (ID.me-verified USPTO account) and api.uspto.gov on the Squid allowlist. |
-| UI-VISUAL | Visual patent search: safe upload, versioned index, UI panel | IMPLEMENTED_UNVERIFIED | pr | #183 | visual_upload.py, visual_preprocess.py, visual_index.py, build_drawing_index.py; 81 new tests. |  |
+| F-PAT-ODP | Patents: USPTO Open Data Portal provider | IMPLEMENTED_UNVERIFIED | main | #182 | facets/uspto_odp.py; grant vs application rules; legal status never assessed. | USPTO_ODP_API_KEY secret (ID.me-verified USPTO account) and api.uspto.gov on the Squid allowlist. |
+| UI-VISUAL | Visual patent search: safe upload, versioned index, UI panel | IMPLEMENTED_UNVERIFIED | main | #183 | visual_upload.py, visual_preprocess.py, visual_index.py, build_drawing_index.py; 81 new tests. |  |
 | F-VIS-CORPUS | Approved patent drawing corpus | BLOCKED_EXTERNAL | none |  | Only synthetic drawings are committed. | Gagan chooses and approves a drawing source. |
 | F-PRIM | Primary sources: Federal Register, ClinicalTrials.gov, CourtListener | IMPLEMENTED_UNVERIFIED | main | #166 | facets/primary_sources.py with offline tests. | Egress. |
-| F-CLAIM | Claim verification with deterministic atomic checks | IMPLEMENTED_UNVERIFIED | pr | #185 | claim_checks.py and verify_claim_checked; 82 new tests incl. prompt injection. |  |
-| F-CLAIM-LIVE | Local Ollama claim verifier running live | BLOCKED_EXTERNAL | pr | #185 | local_claim_verifier.py talks to loopback only. | Ollama on the Mac with SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL. |
+| F-CLAIM | Claim verification with deterministic atomic checks | IMPLEMENTED_UNVERIFIED | main | #185 | claim_checks.py and verify_claim_checked; 82 new tests incl. prompt injection. |  |
+| F-CLAIM-LIVE | Local Ollama claim verifier running live | BLOCKED_EXTERNAL | main | #185 | local_claim_verifier.py talks to loopback only. | Ollama on the Mac with SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL. |
 
 ### Unified model
 
@@ -68,8 +68,8 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | U-SCHEMA | Unified record with facet extension, identifiers, provenance | IMPLEMENTED_UNVERIFIED | main | #166 | unified_research_item.py and facets/schema.py. |  |
 | U-DEDUP | Identifier-only de-duplication | IMPLEMENTED_UNVERIFIED | main | #166 | facets/search.py::deduplicate. |  |
 | U-RANK | Facet-aware ranking with explanations | PARTIAL | main | #166 | facets/ranking.py; heuristic scores. | Calibration needs human labels (DEFERRED). |
-| U-PRI-IASR | Per-facet PRI contracts and IASR relationships | IMPLEMENTED_UNVERIFIED | pr | #184 | facet_reasoning.py; model output scoped after the call; 49 tests. Closes gap G7. |  |
-| U-REL | Typed relationships from exact identifiers only | PARTIAL | pr | #184 | Builder exists; adapters do not yet fetch references, trial numbers or priority claims. |  |
+| U-PRI-IASR | Per-facet PRI contracts and IASR relationships | IMPLEMENTED_UNVERIFIED | main | #184 | facet_reasoning.py; model output scoped after the call; 49 tests. Closes gap G7. |  |
+| U-REL | Typed relationships from exact identifiers only | PARTIAL | main | #184 | Builder exists; adapters do not yet fetch references, trial numbers or priority claims. |  |
 
 ### Saved Map
 
@@ -86,10 +86,10 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | A-CRED | Credentials from the environment only, never in URLs | IMPLEMENTED_UNVERIFIED | main | #182, #187 | _CREDENTIAL_PROFILES; key-redaction tests. |  |
 | A-LIC | Licence never inferred | PARTIAL | main |  | Facet and dataset records keep licence unknown unless stated. | Per-source terms review not done. |
 | A-RESTRICT | Restricted records kept apart | IMPLEMENTED_UNVERIFIED | main | #171 | Separate expander on the Research Facets page. |  |
-| S-NEG | Egress negative suite and NAT64, multicast and redaction fixes | IMPLEMENTED_UNVERIFIED | pr | #187 | tests/security: 239 passed, 4 xfailed; 13 fail with the fixes reverted. |  |
+| S-NEG | Egress negative suite and NAT64, multicast and redaction fixes | IMPLEMENTED_UNVERIFIED | main | #187 | tests/security: 239 passed, 4 xfailed; 13 fail with the fixes reverted. |  |
 | S-PROXY-PROP | Proxy configuration reaches every entry point | PARTIAL | pr | #187, #145 | app.py and project monitor already load .env; #187 adds api_server.py and mcp_server.py. | cli.py and link audit wait on draft PR #145 (another task). |
-| S-ARCHIVE | Safe archive and untrusted-text utilities | IMPLEMENTED_UNVERIFIED | pr | #187 | safe_archive.py and untrusted_text.py with tests; not yet adopted by callers. |  |
-| S-DEPS | Dependency and action-pin integrity check | IMPLEMENTED_UNVERIFIED | pr | #187 | scripts/ci/check_dependency_integrity.py: 0 dangerous, 1 warning. |  |
+| S-ARCHIVE | Safe archive and untrusted-text utilities | IMPLEMENTED_UNVERIFIED | main | #187 | safe_archive.py and untrusted_text.py with tests; not yet adopted by callers. |  |
+| S-DEPS | Dependency and action-pin integrity check | IMPLEMENTED_UNVERIFIED | main | #187 | scripts/ci/check_dependency_integrity.py: 0 dangerous, 1 warning. |  |
 | S-PIN-CODEX | SHA-pin openai/codex-action in cloud-engineering-agent.yml | NOT_IMPLEMENTED | none |  | Flagged by the integrity check. | Privileged agent workflow; left for the owner of the autonomous workflow. |
 
 ### Network
@@ -105,14 +105,14 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
 | E-PIPE | Prompt intake, pipeline, repair policy, notifications | IMPLEMENTED_UNVERIFIED | main | #146 | autonomous_control on main. | Live cycle needs Claude OAuth (E-CLAUDE-OAUTH). |
-| E-QUEUE | Queue priority, dependencies, branch isolation, timeout, resume, execution ledger | IMPLEMENTED_UNVERIFIED | pr | #186 | cloud_supervisor.py additions with tests. |  |
-| E-TASKSPEC | Validated engineering task specification | IMPLEMENTED_UNVERIFIED | pr | #186 | task_spec.py and schema. |  |
-| E-LEDGER | Hash-verified, replay-protected event ledger | IMPLEMENTED_UNVERIFIED | pr | #186 | event_ledger.py. | Needs a durable CI location (state branch). |
-| E-RCA | Separate triage and RCA contracts with evidence-backed claims | IMPLEMENTED_UNVERIFIED | pr | #186 | rca_contract.py plus schemas. |  |
-| E-JUDGE | Review: Claude, then Ollama, then review_unavailable | IMPLEMENTED_UNVERIFIED | pr | #186 | review_judge.py; review_unavailable never counts as a pass. |  |
+| E-QUEUE | Queue priority, dependencies, branch isolation, timeout, resume, execution ledger | IMPLEMENTED_UNVERIFIED | main | #186 | cloud_supervisor.py additions with tests. |  |
+| E-TASKSPEC | Validated engineering task specification | IMPLEMENTED_UNVERIFIED | main | #186 | task_spec.py and schema. |  |
+| E-LEDGER | Hash-verified, replay-protected event ledger | IMPLEMENTED_UNVERIFIED | main | #186 | event_ledger.py. | Needs a durable CI location (state branch). |
+| E-RCA | Separate triage and RCA contracts with evidence-backed claims | IMPLEMENTED_UNVERIFIED | main | #186 | rca_contract.py plus schemas. |  |
+| E-JUDGE | Review: Claude, then Ollama, then review_unavailable | IMPLEMENTED_UNVERIFIED | main | #186 | review_judge.py; review_unavailable never counts as a pass. |  |
 | E-OLLAMA-REVIEW | Ollama review endpoint reachable from the cloud | NOT_IMPLEMENTED | none |  | The Mac gateway serves only /v1/triage. | Needs a gateway change on the Mac and live verification. |
-| E-NOTIFY | Durable notification outbox, three kinds only | IMPLEMENTED_UNVERIFIED | pr | #186 | notification_outbox.py; delivery recorded only on a confirmed receipt. |  |
-| E-REPAIR-SIM | Repair controller with limits and rollbacks (simulation only) | IMPLEMENTED_UNVERIFIED | pr | #186 | repair_controller.py refuses any mode but simulation. |  |
+| E-NOTIFY | Durable notification outbox, three kinds only | IMPLEMENTED_UNVERIFIED | main | #186 | notification_outbox.py; delivery recorded only on a confirmed receipt. |  |
+| E-REPAIR-SIM | Repair controller with limits and rollbacks (simulation only) | IMPLEMENTED_UNVERIFIED | main | #186 | repair_controller.py refuses any mode but simulation. |  |
 | E-REPAIR-LIVE | Live autonomous repair | DEFERRED | none |  | ENABLE_CLAUDE_REPAIR stays off. | Live acceptance plus Gagan's explicit authorisation. |
 | E-WIRING | Wire the new autonomy modules into workflows | NOT_IMPLEMENTED | none |  | No workflow calls them yet. |  |
 | E-CLAUDE-OAUTH | Claude OAuth live smoke | BLOCKED_EXTERNAL | main |  | Run 49832022480: weekly limit reached. | Limit resets Fri Dec 18, 1 AM Phoenix. |
@@ -122,7 +122,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
-| B-SCENARIO | Provider scenario runner over the five frozen cohorts | IMPLEMENTED_UNVERIFIED | pr | #180 | --offline replays labelled synthetic fixtures; --live records blocked states. | Live run needs egress. |
+| B-SCENARIO | Provider scenario runner over the five frozen cohorts | IMPLEMENTED_UNVERIFIED | main | #180 | --offline replays labelled synthetic fixtures; --live records blocked states. | Live run needs egress. |
 | B-HUMAN | Human-labelled relevance evaluation | DEFERRED | none |  | Deferred by the directive; no labels have been generated. |  |
 
 ### UI and CI
@@ -139,13 +139,13 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
-| OPS-PERF | Latency, cache hit rate and error-rate report | IMPLEMENTED_UNVERIFIED | pr | #180 | scripts/ops/ops_report.py from request events. | No live numbers until egress works. |
+| OPS-PERF | Latency, cache hit rate and error-rate report | IMPLEMENTED_UNVERIFIED | main | #180 | scripts/ops/ops_report.py from request events. | No live numbers until egress works. |
 
 ### Docs
 
 | ID | Item | Status | Where | PRs | Evidence | Blocker |
 |---|---|---|---|---|---|---|
-| DOC-FRESH | Single engineering inventory with a freshness check | IMPLEMENTED_UNVERIFIED | pr | #188 | This inventory, scripts/ci/check_engineering_docs.py and its tests. |  |
+| DOC-FRESH | Single engineering inventory with a freshness check | IMPLEMENTED_UNVERIFIED | main | #188 | This inventory, scripts/ci/check_engineering_docs.py and its tests. |  |
 <!-- inventory:items:end -->
 
 ## Pull requests
@@ -153,15 +153,15 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 <!-- inventory:pull_requests:start -->
 | PR | Branch | State | Owner | Purpose |
 |---|---|---|---|---|
-| #180 | `feature/provider-reliability-health` | open | this work | Provider reliability, health report, scenario runner, ops report |
-| #181 | `feature/dataset-upload-panel` | open | this work | Dataset upload panel |
-| #182 | `feature/uspto-odp-patents` | open | this work | USPTO Open Data Portal patents provider |
-| #183 | `feature/visual-patent-workflow` | open | this work | Visual patent search workflow |
-| #184 | `feature/facet-pri-iasr` | open | this work | Per-facet PRI and IASR |
-| #185 | `feature/claim-checks-local-verifier` | open | this work | Atomic claim checks and loopback Ollama verifier |
-| #186 | `feature/autonomy-gap-closure` | open | this work | Autonomous control gap closure (simulation-only repair) |
-| #187 | `security/egress-hardening-suite` | open | this work | Egress negative suite and hardening |
-| #188 | `docs/engineering-inventory-freshness` | open | this work | Engineering inventory, generated status docs and freshness check |
+| #180 | `feature/provider-reliability-health` | merged | this work | Provider reliability, health report, scenario runner, ops report |
+| #181 | `feature/dataset-upload-panel` | merged | this work | Dataset upload panel |
+| #182 | `feature/uspto-odp-patents` | merged | this work | USPTO Open Data Portal patents provider |
+| #183 | `feature/visual-patent-workflow` | merged | this work | Visual patent search workflow |
+| #184 | `feature/facet-pri-iasr` | merged | this work | Per-facet PRI and IASR |
+| #185 | `feature/claim-checks-local-verifier` | merged | this work | Atomic claim checks and loopback Ollama verifier |
+| #186 | `feature/autonomy-gap-closure` | merged | this work | Autonomous control gap closure (simulation-only repair) |
+| #187 | `security/egress-hardening-suite` | merged | this work | Egress negative suite and hardening |
+| #188 | `docs/engineering-inventory-freshness` | merged | this work | Engineering inventory, generated status docs and freshness check |
 | #179 | `feature/expert-labelled-validation` | open | another task | Expert-labelled validation |
 | #145 | `fix/secure-egress-proxy-propagation` | draft | another task | Proxy propagation to cli and link audit |
 | #125 | `research/rag-ast-real-eval-2026-12-15` | draft | earlier work | RAG-AST experiments |

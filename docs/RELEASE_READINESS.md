@@ -1,6 +1,6 @@
 # Release readiness
 
-**Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2`.
+**Baseline:** `main` at `a36af4522b8158f368e19a5438d55ae48f88b486`.
 
 **Recommendation (2026-12-16): not ready for release. PRs #180 to #187 are ready for review; none has
 been merged or deployed.**
@@ -35,5 +35,5 @@ been merged or deployed.**
 3. Choose and approve a patent drawing corpus. Unblocks: F-VIS-CORPUS.
 4. Run Ollama on the Mac and set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL. Unblocks: F-CLAIM-LIVE.
 5. None: the Claude weekly limit resets Fri Dec 18, 1 AM Phoenix. Unblocks: E-CLAUDE-OAUTH.
-6. Review PRs #180 to #188; decide on closing issue #177 and drafts #125 and #110.
+6. Decide on draft PRs #125 and #110 only if the reconciliation report asks (PRs #180 to #188 merged on 2026-12-16).
 <!-- inventory:human_actions:end -->

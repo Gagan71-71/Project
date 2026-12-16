@@ -1,6 +1,6 @@
 # Known limitations
 
-**Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2`. The table is generated from
+**Baseline:** `main` at `a36af4522b8158f368e19a5438d55ae48f88b486`. The table is generated from
 `docs/engineering_inventory.json`: every item that is not done, with what would remove it.
 
 <!-- inventory:open_items:start -->

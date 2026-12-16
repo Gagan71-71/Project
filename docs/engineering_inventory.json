@@ -4,10 +4,10 @@
   "as_of": "2026-12-16",
   "baseline": {
     "branch": "main",
-    "commit": "eb5927a49ca7d374876be23de5c4f826915bbad2",
-    "short": "eb5927a",
-    "merged_pull_request": 178,
-    "ci": "35 check runs succeeded, 54 skipped, none failed"
+    "commit": "a36af4522b8158f368e19a5438d55ae48f88b486",
+    "short": "a36af45",
+    "merged_pull_request": 187,
+    "ci": "All PR checks green before merge; main push CI re-run after merge"
   },
   "status_labels": {
     "COMPLETE": "Merged to main, tested, and accepted against live or human-labelled evidence where the item needs it.",
@@ -36,7 +36,7 @@
       "area": "Research facets",
       "title": "Provider health report and honest status groups",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         180
       ],
@@ -48,7 +48,7 @@
       "area": "Research facets",
       "title": "PubMed adapter",
       "status": "DEFERRED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         180
       ],
@@ -84,7 +84,7 @@
       "area": "Research facets",
       "title": "Dataset upload panel with profile, provenance and Saved Map link",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         181
       ],
@@ -120,7 +120,7 @@
       "area": "Research facets",
       "title": "Patents: USPTO Open Data Portal provider",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         182
       ],
@@ -132,7 +132,7 @@
       "area": "Research facets",
       "title": "Visual patent search: safe upload, versioned index, UI panel",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         183
       ],
@@ -166,7 +166,7 @@
       "area": "Research facets",
       "title": "Claim verification with deterministic atomic checks",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         185
       ],
@@ -178,7 +178,7 @@
       "area": "Research facets",
       "title": "Local Ollama claim verifier running live",
       "status": "BLOCKED_EXTERNAL",
-      "where": "pr",
+      "where": "main",
       "prs": [
         185
       ],
@@ -226,7 +226,7 @@
       "area": "Unified model",
       "title": "Per-facet PRI contracts and IASR relationships",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         184
       ],
@@ -238,7 +238,7 @@
       "area": "Unified model",
       "title": "Typed relationships from exact identifiers only",
       "status": "PARTIAL",
-      "where": "pr",
+      "where": "main",
       "prs": [
         184
       ],
@@ -319,7 +319,7 @@
       "area": "Access and security",
       "title": "Egress negative suite and NAT64, multicast and redaction fixes",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         187
       ],
@@ -344,7 +344,7 @@
       "area": "Access and security",
       "title": "Safe archive and untrusted-text utilities",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         187
       ],
@@ -356,7 +356,7 @@
       "area": "Access and security",
       "title": "Dependency and action-pin integrity check",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         187
       ],
@@ -425,7 +425,7 @@
       "area": "Autonomous system",
       "title": "Queue priority, dependencies, branch isolation, timeout, resume, execution ledger",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -437,7 +437,7 @@
       "area": "Autonomous system",
       "title": "Validated engineering task specification",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -449,7 +449,7 @@
       "area": "Autonomous system",
       "title": "Hash-verified, replay-protected event ledger",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -461,7 +461,7 @@
       "area": "Autonomous system",
       "title": "Separate triage and RCA contracts with evidence-backed claims",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -473,7 +473,7 @@
       "area": "Autonomous system",
       "title": "Review: Claude, then Ollama, then review_unavailable",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -495,7 +495,7 @@
       "area": "Autonomous system",
       "title": "Durable notification outbox, three kinds only",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -507,7 +507,7 @@
       "area": "Autonomous system",
       "title": "Repair controller with limits and rollbacks (simulation only)",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         186
       ],
@@ -559,7 +559,7 @@
       "area": "Benchmark",
       "title": "Provider scenario runner over the five frozen cohorts",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         180
       ],
@@ -635,7 +635,7 @@
       "area": "Operations",
       "title": "Latency, cache hit rate and error-rate report",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         180
       ],
@@ -647,7 +647,7 @@
       "area": "Docs",
       "title": "Single engineering inventory with a freshness check",
       "status": "IMPLEMENTED_UNVERIFIED",
-      "where": "pr",
+      "where": "main",
       "prs": [
         188
       ],
@@ -659,63 +659,63 @@
     {
       "number": 180,
       "branch": "feature/provider-reliability-health",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Provider reliability, health report, scenario runner, ops report"
     },
     {
       "number": 181,
       "branch": "feature/dataset-upload-panel",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Dataset upload panel"
     },
     {
       "number": 182,
       "branch": "feature/uspto-odp-patents",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "USPTO Open Data Portal patents provider"
     },
     {
       "number": 183,
       "branch": "feature/visual-patent-workflow",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Visual patent search workflow"
     },
     {
       "number": 184,
       "branch": "feature/facet-pri-iasr",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Per-facet PRI and IASR"
     },
     {
       "number": 185,
       "branch": "feature/claim-checks-local-verifier",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Atomic claim checks and loopback Ollama verifier"
     },
     {
       "number": 186,
       "branch": "feature/autonomy-gap-closure",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Autonomous control gap closure (simulation-only repair)"
     },
     {
       "number": 187,
       "branch": "security/egress-hardening-suite",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Egress negative suite and hardening"
     },
     {
       "number": 188,
       "branch": "docs/engineering-inventory-freshness",
-      "state": "open",
+      "state": "merged",
       "owner": "this work",
       "purpose": "Engineering inventory, generated status docs and freshness check"
     },
@@ -803,7 +803,7 @@
     },
     {
       "id": "H-PRS",
-      "action": "Review PRs #180 to #188; decide on closing issue #177 and drafts #125 and #110",
+      "action": "Decide on draft PRs #125 and #110 only if the reconciliation report asks (PRs #180 to #188 merged on 2026-12-16)",
       "unblocks": []
     }
   ]

@@ -1,6 +1,6 @@
 # Implementation status
 
-**As of:** 2026-12-16. **Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2`.
+**As of:** 2026-12-16. **Baseline:** `main` at `a36af4522b8158f368e19a5438d55ae48f88b486`.
 Item IDs and counts come from `docs/engineering_inventory.json`.
 
 ## Summary counts
