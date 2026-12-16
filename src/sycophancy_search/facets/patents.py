@@ -9,6 +9,17 @@ stays ``unknown``: a grant date is not evidence that a patent is in force.
 The PatentSearch API requires a free key (``PATENTSVIEW_API_KEY``) issued by
 PatentsView. Without it the adapter fails closed with ``MissingProviderCredential``
 and the facet search records the provider as BLOCKED, never as zero results.
+
+Paused upstream (checked 2026-12-16): USPTO moved PatentsView to its Open Data
+Portal on 2026-03-20 and paused the PatentSearch API with no relaunch date
+("search, APIs, visualizations, and support services will pause temporarily
+starting March 20", USPTO notice, updated 2026-06-04). By 2026-12-16
+``search.patentsview.org`` no longer resolved: Squid answered CONNECT 503 from
+the Mac. Until USPTO publishes a replacement, the adapter raises
+``ProviderPaused`` without any network call, and the facet search reports
+``provider_paused``, never zero results. Old PatentSearch keys do not carry
+over to the Open Data Portal. Set ``PATENTSVIEW_PAUSED = False`` only when a
+working PatentSearch endpoint is confirmed again.
 """
 from __future__ import annotations
 
@@ -22,6 +33,16 @@ from .schema import (TypedRelationship, classify_access, classify_licence, norma
                      normalize_patent_number, patent_document_status, provenance, stable_record_id)
 
 PATENTSVIEW_ENDPOINT = "https://search.patentsview.org/api/v1/patent/"
+PATENTSVIEW_PAUSED = True
+PATENTSVIEW_PAUSE_NOTE = ("USPTO paused the PatentsView PatentSearch API on 2026-03-20 while PatentsView "
+                          "moves to the USPTO Open Data Portal; no replacement search endpoint has been "
+                          "published, and search.patentsview.org no longer resolves.")
+PATENTSVIEW_PAUSE_SOURCE = ("https://www.uspto.gov/subscription-center/2026/"
+                            "patentsview-migrating-uspto-open-data-portal-march-20")
+
+
+class ProviderPaused(RuntimeError):
+    """The provider's own service is paused upstream; nothing was requested."""
 PATENT_FIELDS = [
     "patent_id", "patent_title", "patent_abstract", "patent_date", "patent_type",
     "patent_num_times_cited_by_us_patents",
@@ -112,6 +133,8 @@ def build_patentsview_query(query: str, *, date_from: str = "", date_to: str = "
 def search_patentsview(query: str, per_page: int = 25, *, date_from: str = "", date_to: str = "",
                        cpc_prefix: str = "") -> list[UnifiedResearchItem]:
     q = build_patentsview_query(query, date_from=date_from, date_to=date_to, cpc_prefix=cpc_prefix)
+    if PATENTSVIEW_PAUSED:
+        raise ProviderPaused(f"{PATENTSVIEW_PAUSE_NOTE} Source: {PATENTSVIEW_PAUSE_SOURCE}")
     params = {"q": json.dumps(q, separators=(",", ":")), "f": json.dumps(PATENT_FIELDS, separators=(",", ":")),
               "o": json.dumps({"size": min(int(per_page), 100)}, separators=(",", ":"))}
     data = _transport._get(PATENTSVIEW_ENDPOINT, params, credential="patentsview", credential_required=True)

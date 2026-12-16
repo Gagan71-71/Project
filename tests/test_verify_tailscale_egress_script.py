@@ -166,7 +166,7 @@ def test_allowed_provider_routes_pass(tmp_path):
 
 FACET_HOSTS = ("api.datacite.org zenodo.org doaj.org search.patentsview.org www.federalregister.gov "
                "clinicaltrials.gov www.courtlistener.com")
-FACET_IDS = ("facet_datacite", "facet_zenodo", "facet_doaj", "facet_patentsview", "facet_federalregister",
+FACET_IDS = ("facet_datacite", "facet_zenodo", "facet_doaj", "facet_federalregister",
              "facet_clinicaltrials", "facet_courtlistener")
 
 
@@ -184,6 +184,16 @@ def test_facet_provider_routes_pass_when_squid_allows_them(tmp_path):
     proc, checks, _ = run(tmp_path, [3128], route_allow="export.arxiv.org www.ebi.ac.uk " + FACET_HOSTS)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert all(checks[cid]["status"] == "PASS" for cid in FACET_IDS)
+
+
+def test_paused_patentsview_is_not_tested_never_pass(tmp_path):
+    for n, allow in enumerate(("", "export.arxiv.org www.ebi.ac.uk " + FACET_HOSTS)):
+        (tmp_path / str(n)).mkdir()
+        proc, checks, _ = run(tmp_path / str(n), [3128], route_allow=allow)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        pv = checks["facet_patentsview"]
+        assert pv["layer"] == "provider_route" and pv["status"] == "NOT_TESTED"
+        assert "paused" in pv["detail"] and "2026-03-20" in pv["detail"]
 
 
 def test_deny_suite_and_host_side_checks_are_unchanged(tmp_path):

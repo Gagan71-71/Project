@@ -20,7 +20,7 @@ reports each of them as blocked, and the egress check records them as refused
 | `api.datacite.org` | Datasets | DataCite REST API | No (may already be allowed; the link checker uses it) |
 | `zenodo.org` | Datasets | Zenodo records API | No |
 | `doaj.org` | Journals | DOAJ search API v4 | No |
-| `search.patentsview.org` | Patents / IP | USPTO PatentSearch API | Yes: `PATENTSVIEW_API_KEY`, free on request from PatentsView |
+| `search.patentsview.org` | Patents / IP | USPTO PatentSearch API (paused upstream since 2026-03-20, see below) | Yes: `PATENTSVIEW_API_KEY`, free on request from PatentsView |
 | `www.federalregister.gov` | Primary sources | Federal Register API | No |
 | `clinicaltrials.gov` | Primary sources | ClinicalTrials.gov API v2 | No |
 | `www.courtlistener.com` | Primary sources | CourtListener REST v4 | Optional: `COURTLISTENER_API_TOKEN` raises rate limits |
@@ -82,3 +82,25 @@ These are public, read-only research APIs reached over HTTPS on port 443.
 Opening them widens which public hosts the runner can reach through the proxy;
 it does not change Tailscale reachability, the open-port policy or the private
 address denials. Each host is exact, so no subdomain is opened with it.
+
+
+## PatentsView paused upstream (2026-12-16)
+
+USPTO moved PatentsView to its Open Data Portal on 2026-03-20 and paused the
+PatentSearch API, with no relaunch date
+([USPTO notice](https://www.uspto.gov/subscription-center/2026/patentsview-migrating-uspto-open-data-portal-march-20),
+updated 2026-06-04). On 2026-12-16 Squid on the Mac answered CONNECT 503 for
+`search.patentsview.org` while the other five facet hosts answered 200, which
+fits a name that no longer resolves.
+
+Until USPTO publishes a replacement search endpoint:
+
+- `facets.patents.search_patentsview` raises `ProviderPaused` without any
+  network call, and the facet search reports `provider_paused`.
+- The egress check records `facet_patentsview` as `NOT_TESTED` (never `PASS`).
+- No new Squid allowlist entry is needed. Old PatentSearch keys do not carry
+  over to the Open Data Portal.
+
+To re-enable once a working endpoint is confirmed, point
+`PATENTSVIEW_ENDPOINT` at it, set `PATENTSVIEW_PAUSED = False`, restore the
+`provider_route facet_patentsview` probe and update the allowlist.
