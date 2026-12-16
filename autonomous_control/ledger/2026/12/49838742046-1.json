@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-16T16:01:45Z",
+  "conclusion": "success",
+  "event_id": "Gagan71-71/Project:49838742046:1",
+  "head_branch": "feature/claim-verification",
+  "head_sha": "b46b11c5b537696b3a948d1003ffb77f74c5214b",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/49838742046",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 49838742046,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
