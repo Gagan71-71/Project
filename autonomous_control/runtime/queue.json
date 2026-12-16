@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 15,
+  "revision": 16,
   "schema_version": 2,
   "tasks": [
     {
@@ -130,6 +130,11 @@
           "at": 1797390293,
           "detail": "failed by run 49706801279: implementation job failed before producing a change set",
           "event": "finished"
+        },
+        {
+          "at": 1797390415,
+          "detail": "b0152c467f703cc1",
+          "event": "notification_delivered"
         }
       ],
       "id": "ENG-887416a2ccb0",
@@ -140,10 +145,10 @@
       "lease": null,
       "max_attempts": 2,
       "notification": {
-        "attempts": 0,
-        "delivered_at": null,
-        "key": null,
-        "status": "none",
+        "attempts": 1,
+        "delivered_at": 1797390415,
+        "key": "b0152c467f703cc1936ddf4f18011db965fca7aea718a97e31fdedec01376a90",
+        "status": "delivered",
         "url": null
       },
       "patch_sha256": null,
