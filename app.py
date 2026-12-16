@@ -17,6 +17,8 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
+from sycophancy_search.claim_verification import verify_claim_checked
+from sycophancy_search.local_claim_verifier import local_verifier_status
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
@@ -603,6 +605,8 @@ elif page=="Research Facets":
             with st.spinner("Searching each provider"):
                 st.session_state["facet_result"] = facet_search.run_facet_search(
                     facet_query, chosen_facets, per_provider=facet_per_provider)
+    from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
+    render_visual_patent_search()
     facet_result = st.session_state.get("facet_result")
     if facet_result:
         st.subheader("Provider status")
@@ -662,6 +666,8 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+    from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
+    render_dataset_upload_panel(STORE.root, st.session_state.active_project)
 
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
@@ -960,6 +966,21 @@ elif page=="Evidence Lab":
             STORE.add_artifact(save_claim_pid,"claim_assessment",assessment.get("claim","Claim assessment"),assessment,
                 source_refs=assessment.get("evidence_ids",[]))
             st.success("Claim assessment saved to the project.")
+    with st.expander("Atomic claim check (deterministic checks, local verifier)"):
+        local_verifier,local_status=local_verifier_status()
+        st.caption("Splits the claim into parts and runs quote, number, population, comparator, causal-language and polarity checks first; their restrictions always win. "
+                   f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL). Without a verifier every part stays Unverified.")
+        if st.button("Run atomic claim check",key="run_checked_claim",disabled=not (claim.strip() and evidence_json.strip())):
+            try:
+                rows=json.loads(evidence_json)
+                if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
+                st.session_state["checked_claim"]=verify_claim_checked(claim,rows,verifier=local_verifier)
+            except Exception as exc: st.error(f"Atomic claim check failed: {type(exc).__name__}: {exc}")
+        checked=st.session_state.get("checked_claim")
+        if checked:
+            st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
+            st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
+            st.json(checked,expanded=False)
 
 elif page=="Scientific Assurance":
     st.title("Scientific Assurance")

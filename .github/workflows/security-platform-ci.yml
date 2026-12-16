@@ -22,6 +22,10 @@ on:
       - "tests/test_v21_quality.py"
       - "tests/test_autonomous_cycle.py"
       - "tests/test_secure_egress.py"
+      - "tests/security/**"
+      - "src/sycophancy_search/safe_archive.py"
+      - "src/sycophancy_search/untrusted_text.py"
+      - "scripts/ci/check_dependency_integrity.py"
       - "tests/test_providers.py"
       - ".github/workflows/security-platform-ci.yml"
 
@@ -67,6 +71,13 @@ jobs:
           python -m playwright install --with-deps chromium
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tesseract-ocr
+
+      - name: Security negative suite and dependency integrity (report-only; fails on dangerous patterns)
+        env:
+          DISABLE_EMBEDDINGS: "1"
+        run: |
+          python -m pytest -q tests/security
+          python scripts/ci/check_dependency_integrity.py
 
       - name: Run full regression suite
         env:
