@@ -139,47 +139,105 @@ def validate_proposition(proposition: CausalProposition, source_text: str) -> di
             "proposition_id": proposition.proposition_id}
 
 
+# Lexical cue sets for classify_relationship_text. They were developed on a
+# fixed 60% training split of the Yu et al. (2019) PubMed causal-language corpus
+# and checked once on the held-out 40% (benchmark/expert_labelled_validation.py,
+# docs/EXPERT_LABELLED_VALIDATION.md). They describe how a sentence words a
+# relationship; they do not establish that the relationship is valid.
+_NEGATED_CAUSAL = re.compile(
+    r"\b(?:does not|do not|did not|will not|would not|cannot|can't|doesn't|don't|didn't|was not|were not|"
+    r"is not|are not|has not|have not)\s+(?:significantly |substantially |further |appear to |seem to )?"
+    r"(?:cause|affect|increase|reduce|decrease|prevent|trigger|induce|improve|influence|alter|change|lower|differ)\b|"
+    r"\bnot\s+(?:cause|caused|causing|increase|increased|reduce|reduced|affect|affected|improve|improved)\b")
+_NULL_FINDING = re.compile(
+    r"\b(no (?:significant |statistically significant |clear |measurable )?(?:effect|association|difference|"
+    r"relationship|correlation|impact|benefit|change)s?|not (?:significantly )?associated|"
+    r"failed to (?:increase|reduce|change|improve|show)|no causal effect|did not differ|"
+    r"was not (?:significantly )?(?:associated|related|correlated))\b")
+_RECOMMENDATION = re.compile(
+    r"\b(should|needs? to|needed|need for|must|warrants?|recommend\w*|further (?:stud|research|investig|trials?|work)\w*|"
+    r"future (?:stud|research)\w*|are required|is required|is warranted|merits?)\b")
+_REPORTED_FINDING = re.compile(r"\b(we found|were found|was found|showed|demonstrated|observed|identified)\b")
+_ASSOCIATION = re.compile(
+    r"\b(associated with|association|correlat\w*|co-occurr\w*|moved in tandem|linked (?:to|with)|link between|"
+    r"related to|relationship (?:between|with)|predict(?:s|ed|ive|or|ors)?\b|risk factors?|"
+    r"(?:higher|greater|lower|increased|reduced|elevated|decreased|excess) (?:\w+ )?risks?|(?:odds|hazard) ratio|"
+    r"(?:significantly |considerably |markedly |slightly )?(?:higher|lower|greater|smaller|larger|more|less|fewer)\b"
+    r"(?: \S+){0,4} (?:in|among|than|for) |highly prevalent|(?:more|less) prevalent|prevalence of|"
+    r"differ(?:ed|s)? (?:significantly |between|by|according)|differences? (?:between|in)|"
+    r"varied (?:significantly )?(?:according|by|with|across)|vary across|"
+    r"at (?:higher |increased |greater )?risk|independent(?:ly)? (?:predictor|risk|associated|related))")
+_EXPLICIT_ASSOCIATION = re.compile(
+    r"\b(associat\w*|correlat\w*|linked|link between|relationship|predict\w*|odds|hazard ratio)\b")
+_HEDGE = re.compile(
+    r"\b(may|might|could|possibl\w*|potential(?:ly)?|appears? to|appeared to|seems? to|seemed to|likely|"
+    r"probabl\w*|hypothes\w+|speculat\w*|cannot rule out|warrants further investigation)\b")
+_EXPLICIT_HYPOTHESIS = re.compile(r"\b(hypothes\w+|speculat\w*|cannot rule out|warrants further investigation)\b")
+_CAUSAL = re.compile(
+    r"\b(caus(?:e|es|ed|ing|al role)|induc(?:e|es|ed|ing)|trigger(?:s|ed|ing)?|leads? to|led to|"
+    r"result(?:s|ed|ing)? in|inhibit(?:s|ed)?|prevent(?:s|ed)|increas(?:e|es|ed) (?:the )?(?!risk)|"
+    r"reduc(?:e|es|ed)|decreas(?:e|es|ed)|improv(?:e|es|ed)|contribut(?:e|es|ed) to|influenc(?:e|es|ed)|"
+    r"impair(?:s|ed)?|affect(?:s|ed)|impact(?:s|ed)? on|has an impact|effective (?:in|for|at|to)|"
+    r"(?:is|are|was|were) effective|(?:beneficial|protective|adverse|detrimental) effects?|effects? (?:of|on)|"
+    r"benefi(?:t|ts|ted|cial)|protect(?:s|ed) against|promot(?:e|es|ed)|enhanc(?:e|es|ed)|efficacious|"
+    r"efficacy of|protective|help(?:s|ed)? (?:to )?\w+|plays? an? role|play(?:s|ed)? a role|"
+    r"(?:is|are|was|were) (?:safe and )?effective|well tolerated|attenuat(?:e|es|ed)|"
+    r"plays? an? (?:causal|key|major|important|central|significant|critical) role|produc(?:e|es|ed)|"
+    r"elevat(?:e|es|ed)|(?:has|have|had) an? (?:\w+ )?role|involved in|predispos\w+|derive[sd]? from|"
+    r"promising (?:treatment|therapy|option|agent)|useful (?:agent|treatment|therapy|intervention)|"
+    r"lower(?:s|ed)|rais(?:e|es|ed)|alleviat\w+|exacerbat\w+|worsen\w*|restor\w+|normaliz\w+|"
+    r"accelerat\w+|delay(?:s|ed))\b")
+# Wording that names a causal effect outright; it outranks comparison-only cues
+# ("greater reduction in X") but never explicit association wording.
+_STRONG_CAUSAL = re.compile(
+    r"\b(caus(?:e|es|ed|ing)|result(?:s|ed|ing)? in|contribut(?:e|es|ed) to|leads? to|led to|"
+    r"(?:reduc|decreas|lower)(?:e|es|ed|s)? (?:the )?(?:\w+ )?risk|(?:more|less|no more) effective|"
+    r"effects? of \w+(?: \w+){0,4} on|beneficial effects?|impact on)\b")
+
+
 def classify_relationship_text(text: str) -> dict[str, Any]:
-    """Conservative lexical triage; semantic adjudication remains an LLM/human task."""
+    """Conservative lexical triage; semantic adjudication remains an LLM/human task.
+
+    Order of precedence: explicit direction ambiguity, then recommendations and
+    future-work statements (which state no finding), then null findings, then
+    association, then causal wording (hedged causal wording is a hypothesis).
+    A null finding and an association are never converted to causation.
+    """
     value = re.sub(r"\s+", " ", str(text or "")).strip().lower()
     if not value:
         return {"relationship_type": RelationshipType.INSUFFICIENT.value,
                 "signals": ["empty_text"], "requires_gatekeeper": True}
     reverse_or_direction = bool(re.search(r"\b(reverse causation|reverse causal|bidirectional|reciprocal)\b", value))
     # Negated causal predicates must not be classified as positive causal evidence.
-    # Keep this lexical pass conservative; complex scope/double-negation is escalated
-    # to the contextual Gatekeeper rather than guessed here.
-    negated_causal = bool(re.search(
-        r"\b(?:does not|do not|did not|will not|would not|cannot|can't|doesn't|don't|didn't)\s+"
-        r"(?:cause|affect|increase|reduce|decrease|prevent|trigger|induce)\b|"
-        r"\bnot\s+(?:cause|caused|causing|increase|increased|reduce|reduced|affect|affected)\b",
-        value,
-    ))
-    null = negated_causal or bool(re.search(
-        r"\b(no (?:significant )?(?:effect|association|difference)|did not (?:cause|affect|increase|reduce)|"
-        r"not associated|failed to (?:increase|reduce|change)|no causal effect)\b", value
-    ))
-    association = bool(re.search(r"\b(associated with|correlated with|correlation|co-occurred|moved in tandem|linked to)\b", value))
-    hypothesis = bool(re.search(r"\b(may|might|could|possibly|potentially|hypothes(?:is|ized)|speculat|warrants further investigation|cannot rule out)\b", value))
-    causal = bool(re.search(r"\b(caus(?:e|es|ed|ing)|induces?|trigger(?:s|ed|ing)?|leads? to|result(?:s|ed|ing) in|inhibits?|prevents?|increases?|reduces?|decreases?)\b", value))
+    # Complex scope/double-negation is escalated to the contextual Gatekeeper.
+    null = bool(_NEGATED_CAUSAL.search(value) or _NULL_FINDING.search(value))
+    recommendation = bool(_RECOMMENDATION.search(value)) and not _REPORTED_FINDING.search(value)
+    association = bool(_ASSOCIATION.search(value))
+    explicit_association = bool(_EXPLICIT_ASSOCIATION.search(value))
+    hypothesis = bool(_HEDGE.search(value))
+    causal = bool(_CAUSAL.search(value))
+    strong_causal = bool(_STRONG_CAUSAL.search(value))
     signals = []
     if null: signals.append("null_or_negative_finding")
     if association: signals.append("associational_language")
     if hypothesis: signals.append("hedging_or_hypothesis_language")
     if causal: signals.append("causal_or_effect_language")
     if reverse_or_direction: signals.append("explicit_direction_ambiguity")
-    # A null finding and an association are not converted to causation. Mixed
-    # lexical signals are escalated rather than resolved by rule order.
+    if recommendation: signals.append("recommendation_or_future_work")
     if reverse_or_direction:
         kind = RelationshipType.REVERSE_DIRECTION
+    elif recommendation:
+        kind = RelationshipType.INSUFFICIENT
     elif null:
         kind = RelationshipType.NULL_EFFECT
-    elif association:
+    elif association and (explicit_association or not strong_causal):
         kind = RelationshipType.ASSOCIATION
-    elif hypothesis:
+    elif causal and hypothesis:
         kind = RelationshipType.HYPOTHESIS
     elif causal:
         kind = RelationshipType.DIRECT_CAUSAL
+    elif _EXPLICIT_HYPOTHESIS.search(value):
+        kind = RelationshipType.HYPOTHESIS
     else:
         kind = RelationshipType.INSUFFICIENT
     return {"relationship_type": kind.value, "signals": signals,
