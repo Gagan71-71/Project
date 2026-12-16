@@ -1,0 +1,169 @@
+name: Project Merge Readiness
+# Decides READY FOR MERGE for a Project engineering PR, deterministically and only for
+# the exact PR head SHA that the independent judge approved. It never checks out or runs
+# PR code, never merges and never deploys. Outcomes:
+#   stale   (new commit on the PR) -> previous approval void; task requeued for re-judging
+#   pending (required CI still running) -> nothing to do yet
+#   ready   -> task succeeded, PR marked ready for review, READY FOR MERGE notification
+#   failed  -> task blocked, HUMAN INTERVENTION REQUIRED notification
+on:
+  workflow_run:
+    workflows: ["Research Workspace CI", "Browser E2E"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: "Engineering task id (ENG-xxxxxxxxxxxx)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: project-merge-readiness
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (startsWith(github.event.workflow_run.head_branch, 'project/task-eng-') &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write        # autonomous-state branch only
+      pull-requests: write   # mark ready for review, comment
+      issues: write          # notification on the intake issue
+      actions: write         # re-dispatch the engineering workflow for re-evaluation
+    env:
+      INPUT_TASK_ID: ${{ inputs.task_id }}
+      RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out trusted main (PR code is never checked out)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Resolve the task
+        id: task
+        run: |
+          set -euo pipefail
+          STATE_FILE="$(python -m autonomous_control.state_sync prepare --dir "$RUNNER_TEMP/autonomous-state" --seed autonomous_control/cloud_task_queue.seed.json)"
+          echo "STATE_FILE=$STATE_FILE" >> "$GITHUB_ENV"
+          if [[ -n "$INPUT_TASK_ID" ]]; then
+            [[ "$INPUT_TASK_ID" =~ ^ENG-[0-9a-f]{12}$ ]] || { echo "::error::invalid task id"; exit 1; }
+            python -m autonomous_control.cloud_supervisor get --state "$STATE_FILE" --task-id "$INPUT_TASK_ID" > "$RUNNER_TEMP/task.json"
+          else
+            [[ "$RUN_BRANCH" =~ ^project/task-eng-[0-9a-f]{12}$ ]] || { echo "::error::unexpected branch"; exit 1; }
+            python -m autonomous_control.cloud_supervisor find-branch --state "$STATE_FILE" --branch "$RUN_BRANCH" > "$RUNNER_TEMP/task.json"
+          fi
+          python3 - "$RUNNER_TEMP/task.json" "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          t = json.load(open(sys.argv[1], encoding="utf-8"))
+          act = bool(t) and t.get("status") in ("awaiting_ci", "succeeded") and bool(t.get("pr_number"))
+          with open(sys.argv[2], "a", encoding="utf-8") as out:
+              out.write(f"act={'true' if act else 'false'}\n")
+              if act:
+                  out.write(f"id={t['id']}\nstatus={t['status']}\npr={int(t['pr_number'])}\nbranch={t['branch']}\n")
+          PY
+      - name: Read the PR and its workflow runs (API only)
+        if: steps.task.outputs.act == 'true'
+        env:
+          PR: ${{ steps.task.outputs.pr }}
+          BRANCH: ${{ steps.task.outputs.branch }}
+          TASK_ID: ${{ steps.task.outputs.id }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f per_page=100 > "$RUNNER_TEMP/runs.json"
+          python -m autonomous_control.engineering_pipeline readiness --task-json "$RUNNER_TEMP/task.json" \
+            --pr-json "$RUNNER_TEMP/pr.json" --runs-json "$RUNNER_TEMP/runs.json" --output "$RUNNER_TEMP/readiness.json"
+      - name: Act on the decision
+        if: steps.task.outputs.act == 'true'
+        env:
+          TASK_ID: ${{ steps.task.outputs.id }}
+          STATUS: ${{ steps.task.outputs.status }}
+          PR: ${{ steps.task.outputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          read -r READY STALE PENDING PR_HEAD PR_STATE < <(python3 - "$RUNNER_TEMP/readiness.json" "$RUNNER_TEMP/pr.json" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1], encoding="utf-8")); pr = json.load(open(sys.argv[2], encoding="utf-8"))
+          print(str(r["ready"]).lower(), str(r["stale"]).lower(), str(r["pending"]).lower(),
+                (pr.get("head") or {}).get("sha", "none"), "merged" if pr.get("merged") else pr.get("state", "unknown"))
+          PY
+          )
+          REASONS="$(python3 -c 'import json,sys; print("; ".join(json.load(open(sys.argv[1]))["reasons"]))' "$RUNNER_TEMP/readiness.json")"
+          echo "### $TASK_ID PR #$PR: ready=$READY stale=$STALE pending=$PENDING ${REASONS:+($REASONS)}" >> "$GITHUB_STEP_SUMMARY"
+          notify_intervention() {
+            python -m autonomous_control.cloud_supervisor get --state "$STATE_FILE" --task-id "$TASK_ID" > "$RUNNER_TEMP/task.json"
+            set +e
+            python -m autonomous_control.engineering_pipeline notify --outcome intervention --task-json "$RUNNER_TEMP/task.json" \
+              --blocker-json "$RUNNER_TEMP/blocker.json" --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+            local rc=$?
+            set -e
+            record_notification "$rc"
+          }
+          record_notification() {
+            local key ok=false
+            key="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["key"])' "$RUNNER_TEMP/notify.json" 2>/dev/null || true)"
+            [[ "$1" == "0" ]] && ok=true
+            [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::notification could not be prepared"; exit 1; }
+            python -m autonomous_control.cloud_supervisor notified --sync --state "$STATE_FILE" --task-id "$TASK_ID" --key "$key" --success "$ok"
+            [[ "$ok" == "true" ]] || { echo "::error::notification delivery failed; the supervisor retries it"; exit 1; }
+          }
+          if [[ "$PR_STATE" != "open" ]]; then
+            echo "PR is $PR_STATE; nothing to evaluate."; exit 0
+          fi
+          if [[ "$STALE" == "true" ]]; then
+            [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            python -m autonomous_control.cloud_supervisor reevaluate --sync --state "$STATE_FILE" --task-id "$TASK_ID" \
+              --head-sha "$PR_HEAD" --error "new commit $PR_HEAD on the PR voids the previous approval"
+            NEW_STATUS="$(python -m autonomous_control.cloud_supervisor get --state "$STATE_FILE" --task-id "$TASK_ID" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')"
+            if [[ "$NEW_STATUS" == "queued" ]]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-engineering-task.yml/dispatches" -f ref=main >/dev/null
+              echo "Previous approval voided; re-evaluation queued." >> "$GITHUB_STEP_SUMMARY"
+            elif [[ "$NEW_STATUS" == "blocked" ]]; then
+              python -m autonomous_control.engineering_pipeline blocker --kind reevaluation_exhausted \
+                --error "PR head changed to $PR_HEAD after the re-evaluation budget was used" \
+                --attempted "re-judged the PR after earlier new commits" --evidence "$RUN_URL" --output "$RUNNER_TEMP/blocker.json"
+              notify_intervention
+            fi
+            exit 0
+          fi
+          if [[ "$PENDING" == "true" ]]; then
+            echo "Required CI has not finished on $PR_HEAD; waiting for its completion event."; exit 0
+          fi
+          if [[ "$READY" == "true" ]]; then
+            if [[ "$STATUS" == "awaiting_ci" ]]; then
+              python -m autonomous_control.cloud_supervisor readiness --sync --state "$STATE_FILE" --task-id "$TASK_ID" \
+                --ready true --head-sha "$PR_HEAD" --error "required CI green and judge approval bound to $PR_HEAD"
+            fi
+            # Ready for the owner's review. This is NOT a merge.
+            gh pr ready "$PR" --repo "$GITHUB_REPOSITORY" || echo "::warning::could not mark the draft ready for review"
+            python -m autonomous_control.cloud_supervisor get --state "$STATE_FILE" --task-id "$TASK_ID" > "$RUNNER_TEMP/task.json"
+            set +e
+            python -m autonomous_control.engineering_pipeline notify --outcome ready --task-json "$RUNNER_TEMP/task.json" \
+              --pr-json "$RUNNER_TEMP/pr.json" --readiness-json "$RUNNER_TEMP/readiness.json" --runs-json "$RUNNER_TEMP/runs.json" \
+              --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+            RC=$?
+            set -e
+            record_notification "$RC"
+            exit 0
+          fi
+          # Not ready, not pending, not stale: CI failed or the verdict no longer applies.
+          python -m autonomous_control.engineering_pipeline blocker --kind ci_failed --error "$REASONS" \
+            --attempted "verified locally, judged, published draft PR #$PR, ran required CI on $PR_HEAD" \
+            --evidence "$RUN_URL" --output "$RUNNER_TEMP/blocker.json"
+          if [[ "$STATUS" == "awaiting_ci" ]]; then
+            python -m autonomous_control.cloud_supervisor readiness --sync --state "$STATE_FILE" --task-id "$TASK_ID" \
+              --ready false --head-sha "$PR_HEAD" --error "$REASONS" --json-file "$RUNNER_TEMP/blocker.json"
+          fi
+          notify_intervention
