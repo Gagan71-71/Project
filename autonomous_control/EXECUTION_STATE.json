@@ -56,7 +56,7 @@
     "GitHub branch protection and required checks",
     "GitHub Actions minutes and artifact storage quota"
   ],
-  "last_updated": "2026-12-14",
+  "last_updated": "2026-12-16",
   "notes": [
     "M1.3 source implementation and contract CI are green; live Mac, tailnet, OIDC and Claude OAuth acceptance remain pending.",
     "No secrets or credential values belong in this file.",
@@ -78,7 +78,8 @@
     "Post-publication QA now labels passing repair PRs for human review and closes/deletes failed repair branches after the one permitted transient retry; branch retained if close is not confirmed.",
     "Mac installer prepared and Bash syntax validated; not executed. No Mac network, gateway, Tailscale ACL, GitHub secrets or variables changed.",
     "Latest final controller CI run 49360344036: 169 tests passed on each of Python 3.11, 3.12 and 3.13; workflow lint run 49360344028 passed.",
-    "Full installed dependency environment is audited; per-source-commit attempt cap and failed publication/QA dispatch rollback are enforced."
+    "Full installed dependency environment is audited; per-source-commit attempt cap and failed publication/QA dispatch rollback are enforced.",
+    "2026-12-16: main is at eb5927a (PR #178). Open PRs #180 to #187 carry provider reliability, dataset upload, USPTO ODP patents, visual patent search, PRI/IASR contracts, claim checks, autonomy gap closure (simulation-only repair) and security hardening. Item status is tracked in docs/engineering_inventory.json. Repair stays disabled; nothing merged or deployed."
   ],
   "release_policy": {
     "branch_pattern": "hotfix/<release-id>",
@@ -187,5 +188,10 @@
       "post_qa_success": "label repair-validation-passed; keep draft for human review",
       "repair_of_repair": "blocked"
     }
+  },
+  "engineering_inventory": {
+    "path": "docs/engineering_inventory.json",
+    "baseline_commit": "eb5927a49ca7d374876be23de5c4f826915bbad2",
+    "checked_by": "scripts/ci/check_engineering_docs.py"
   }
 }

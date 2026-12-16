@@ -2,6 +2,10 @@
 
 This file is normative for the initial control-plane milestones. A green model response is never a substitute for deterministic evidence.
 
+**Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2`. A box is ticked only for evidence on
+`main`. Work that exists only in an open pull request is listed under "Open pull request evidence" and
+stays unticked. Overall item status lives in `docs/engineering_inventory.json`.
+
 ## M0 — baseline and infrastructure inventory
 
 - [x] Application baseline is pinned to exact PR #86 head SHA `cde7516d87973c1d62e4ff37453803484a3bc0c3`.
@@ -62,3 +66,18 @@ M1 is not complete until all required criteria are tested on the exact candidate
 - [ ] No direct feature-to-`main` merge bypasses the release hotfix branch.
 - [ ] Release manifest, integration log, candidate evidence and reconciliation record are retained.
 - [ ] Autonomous agent has no authority to merge to protected `main` or deploy.
+
+## Open pull request evidence (not on `main`, boxes stay unticked)
+
+PR #186 (`feature/autonomy-gap-closure`) implements, with offline tests only:
+
+- [ ] Event ledger: content hash, replay protection per consumer, restart verification (`event_ledger.py`).
+- [ ] Separate triage and RCA contracts with evidence-backed claims (`rca_contract.py`).
+- [ ] Review order Claude, then Ollama, then `review_unavailable`, which never counts as a pass (`review_judge.py`).
+- [ ] Queue priority, dependencies, branch isolation, timeout, checkpoint/resume, hash-chained execution ledger (`cloud_supervisor.py`).
+- [ ] Durable notification outbox limited to PR ready, human intervention and terminal failure (`notification_outbox.py`).
+- [ ] Simulation-only repair controller with the existing limits and six rollback paths (`repair_controller.py`).
+
+None of these is called by a workflow yet, and live repair stays disabled until live acceptance and
+explicit authorisation.
+

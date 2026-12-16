@@ -1,0 +1,40 @@
+name: Engineering docs freshness
+
+# Checks that the status documents match docs/engineering_inventory.json and
+# that the inventory is not stale: a pull request it lists as open must not
+# already be merged into main. Runs on every push to main (a merge changes
+# what the inventory should say even when no doc changed) and on pull
+# requests that touch the documents. Offline: no network calls, no secrets.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - docs/**
+      - autonomous_control/ACCEPTANCE_CRITERIA.md
+      - autonomous_control/EXECUTION_STATE.json
+      - scripts/ci/check_engineering_docs.py
+      - tests/test_engineering_docs_freshness.py
+      - .github/workflows/engineering-docs-freshness.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-docs-freshness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  freshness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check engineering docs against the inventory
+        run: python3 scripts/ci/check_engineering_docs.py

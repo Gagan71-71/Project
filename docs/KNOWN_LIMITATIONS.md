@@ -1,23 +1,42 @@
 # Known limitations
 
-Each limitation says what it affects, why, and what would remove it.
+**Baseline:** `main` at `eb5927a49ca7d374876be23de5c4f826915bbad2`. The table is generated from
+`docs/engineering_inventory.json`: every item that is not done, with what would remove it.
 
-| # | Limitation | Effect | Cause | What removes it |
-|---|---|---|---|---|
-| L1 | No live request leaves the app | Every facet shows a blocked status; articles also fail live | Squid on the Mac is not listening (run 49831803679, `curl_exit=7`) | Start Squid on the Mac (Gagan) |
-| L2 | Facet hosts are not on the Squid allowlist | Even with Squid up, the seven new hosts would be refused | Allowlist predates the facets | Approve and apply `docs/FACET_PROVIDER_EGRESS.md` (PR #172) |
-| L3 | Patents need a key | Patents facet shows `blocked_missing_credential` | PatentSearch API requires `X-Api-Key` | Gagan requests the free key and adds `PATENTSVIEW_API_KEY` as a GitHub secret |
-| L4 | Patent coverage is US only | No EPO, WIPO or other jurisdictions | Only PatentsView was implemented | Add another registry after its terms and access are assessed |
-| L5 | Patent legal status is not shown | The app lists grants and applications but never claims enforceability | Legal status cannot be inferred from bibliographic metadata | A registry that publishes legal status events |
-| L6 | No patent drawing corpus | Visual search works only on a local index someone builds | No licensed bulk drawing source selected | Choose a source with clear reuse terms, then build the index |
-| L7 | Visual similarity is not infringement or novelty analysis | Results are labelled candidates with a legal caveat | Image similarity is not a legal test | By design |
-| L8 | Claim verification needs a verifier model | Without one, every claim part stays Unverified | No model call is wired (zero budget, Claude limit) | Wire a verifier once a model is available; outcomes stay conservative |
-| L9 | Ranking is not calibrated | Relevance and credibility scores are heuristics | No human labels yet | 25-case benchmark with gold labels |
-| L10 | PRI and IASR are paper-shaped | Dataset, journal, patent and primary-source reasoning is generic | Gap G7 | Facet-specific reasoning contracts |
-| L11 | Dataset and patent reuse terms are not assessed per source | Licence shows `unknown` unless the source states one | By policy, unknown stays unknown | Per-source terms review |
-| L12 | Dataset readers are not in the UI yet | Profiles only from code | Wiring not done | Add an upload panel |
-| L13 | Browser E2E cannot run in this container | New browser test verified only in CI | Chromium download blocked here | None needed; CI runs it |
-| L14 | Three autonomous-cycle tests fail as root | Local runs only | Tests refuse a root host identity on purpose | Run as non-root (CI already does) |
-| L15 | Autonomous loop cannot run live until Dec 18 | No live Claude QA cycle | Weekly Claude limit | Wait for reset |
-| L16 | Resolved: #170 merged and conflicted with #166 in `providers._request` | None now | Parallel work | `main` merged into #166 and #171; refusals map to `blocked_egress_host_not_allowed` |
-| L17 | Older open PRs (#118, #145, #125, #110) | #118 is likely superseded by merged #157 | Not owned by this task | Gagan decides whether to close them |
+<!-- inventory:open_items:start -->
+| ID | Item | Status | What removes it |
+|---|---|---|---|
+| F-PUBMED | PubMed adapter | DEFERRED | Not added: Europe PMC already returns MEDLINE records with PMIDs; reasons in docs/PROVIDER_RELIABILITY_AND_SCENARIOS.md. |
+| F-PAT-PV | Patents: PatentsView PatentSearch API | BLOCKED_EXTERNAL | USPTO paused the PatentSearch API on 2026-03-20. |
+| F-VIS-CORPUS | Approved patent drawing corpus | BLOCKED_EXTERNAL | Gagan chooses and approves a drawing source. |
+| F-CLAIM-LIVE | Local Ollama claim verifier running live | BLOCKED_EXTERNAL | Ollama on the Mac with SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL. |
+| U-RANK | Facet-aware ranking with explanations | PARTIAL | Calibration needs human labels (DEFERRED). |
+| U-REL | Typed relationships from exact identifiers only | PARTIAL | Builder exists; adapters do not yet fetch references, trial numbers or priority claims. |
+| A-LIC | Licence never inferred | PARTIAL | Per-source terms review not done. |
+| S-PROXY-PROP | Proxy configuration reaches every entry point | PARTIAL | cli.py and link audit wait on draft PR #145 (another task). |
+| S-PIN-CODEX | SHA-pin openai/codex-action in cloud-engineering-agent.yml | NOT_IMPLEMENTED | Privileged agent workflow; left for the owner of the autonomous workflow. |
+| N-SQUID | Squid egress proxy on the Mac | BLOCKED_EXTERNAL | Gagan starts Squid on the Mac. |
+| N-FACET-HOSTS | Squid allowlist for facet hosts and api.uspto.gov | BLOCKED_EXTERNAL | Gagan approves and applies the allowlist. |
+| E-OLLAMA-REVIEW | Ollama review endpoint reachable from the cloud | NOT_IMPLEMENTED | Needs a gateway change on the Mac and live verification. |
+| E-REPAIR-LIVE | Live autonomous repair | DEFERRED | Live acceptance plus Gagan's explicit authorisation. |
+| E-WIRING | Wire the new autonomy modules into workflows | NOT_IMPLEMENTED | No workflow calls them yet. |
+| E-CLAUDE-OAUTH | Claude OAuth live smoke | BLOCKED_EXTERNAL | Limit resets Fri Dec 18, 1 AM Phoenix. |
+| E-ROOTUID | Three autonomous-cycle tests fail when run as root | FAILING | Environment only; pass in CI (non-root). |
+| B-HUMAN | Human-labelled relevance evaluation | DEFERRED | Deferred by the directive; no labels have been generated. |
+| CI-174 | Issue #174 retrieval ablation incident | BLOCKED_EXTERNAL | N-SQUID. |
+| CI-LIVE-FACET | Manual live-smoke workflow for facet providers | NOT_IMPLEMENTED | Egress. |
+<!-- inventory:open_items:end -->
+
+## Lasting limits by design
+
+- Visual similarity is never evidence of novelty, infringement or patentability.
+- Patent legal status is never inferred (`unknown_not_assessed`); USPTO's application status is passed
+  on as reported.
+- Licences stay `unknown` unless the source states one; user statements are recorded as unverified.
+- A search snippet is never sufficient primary evidence for a claim, and a model can never upgrade a
+  claim part that failed a deterministic check.
+- Relationships between records come only from exact identifiers or stated relations, never from
+  similar titles, keywords or embeddings.
+- The DNS check is not connection pinning; the Squid policy proxy is the primary egress control.
+- Three autonomous-cycle tests fail when run as root, by design; CI runs as non-root.
+- Browser E2E runs only in CI.
