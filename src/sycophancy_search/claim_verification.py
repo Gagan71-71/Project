@@ -22,11 +22,14 @@ Absence of evidence is never contradiction: a claim with nothing to check is
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from numbers import Real
+from typing import Any, Callable, Iterable, Protocol, runtime_checkable
 import hashlib
+import math
 import re
 
-from .evidence_intelligence import EvidenceIntelligence, EvidenceItem
+from . import claim_checks as checks
+from .evidence_intelligence import EvidenceIntelligence, EvidenceItem, retrieve_candidates
 
 OUTCOMES = ("Supported", "Partially supported", "Contradicted", "Unverified", "Insufficient evidence", "Misleading")
 
@@ -170,19 +173,261 @@ def verify_claim(claim: str, evidence: list[dict[str, Any]], *,
     by_id = {str(r.get("evidence_id")): r for r in eligible if r.get("evidence_id") is not None}
     engine = EvidenceIntelligence(verifier=verifier, min_confidence=min_confidence)
     parts = []
+    unavailable = False
     for atom in atoms:
-        assessment = engine.assess_claim(atom.text, eligible, top_k=top_k) if eligible else {
-            "verdict": "insufficient_evidence", "abstention_reasons": ["no_eligible_evidence_supplied"],
-            "support_evidence_ids": [], "contradiction_evidence_ids": [], "relations": []}
+        empty = {"verdict": "insufficient_evidence", "abstention_reasons": ["no_eligible_evidence_supplied"],
+                 "support_evidence_ids": [], "contradiction_evidence_ids": [], "relations": []}
+        try:
+            assessment = engine.assess_claim(atom.text, eligible, top_k=top_k) if eligible and not unavailable \
+                else empty
+        except VerifierUnavailable:
+            unavailable, assessment = True, empty
         outcome, reasons = _atomic_outcome(assessment, by_id, bool(eligible), verifier is not None)
         parts.append({**atom.to_dict(), "outcome": outcome, "reasons": reasons,
                       "engine_verdict": assessment.get("verdict"),
                       "support_evidence_ids": assessment.get("support_evidence_ids", []),
                       "contradiction_evidence_ids": assessment.get("contradiction_evidence_ids", []),
                       "relations": assessment.get("relations", [])})
+    if unavailable:
+        # A verifier that drops out part-way leaves the whole claim unchecked.
+        for part in parts:
+            part["outcome"], part["reasons"] = "Unverified", ["verifier_unavailable"]
     overall, explanation = _overall([p["outcome"] for p in parts])
     return {"claim": " ".join(claim.split()), "outcome": overall, "explanation": explanation,
             "atomic_claims": parts, "excluded_evidence": excluded, "eligible_evidence_count": len(eligible),
             "notes": ["No evidence found is not the same as false; only contradicting evidence makes a part "
                       "Contradicted.",
+                      "Automated outcome; human review is required before relying on it for research or publication."]}
+
+
+# ---------------------------------------------------------------- pluggable verifier
+
+CHECK_POLICY_VERSION = "formidable-claim-checks-v1"
+VERIFIER_RELATIONS = ("supports", "contradicts", "neutral", "insufficient")
+CHECKED_OUTCOME_LABELS = {
+    checks.SUPPORTED: "Supported", checks.PARTIALLY_SUPPORTED: "Partially supported",
+    checks.CONTRADICTED: "Contradicted", checks.CONFLICTING: "Conflicting",
+    checks.INSUFFICIENT: "Insufficient evidence", checks.UNVERIFIED: "Unverified",
+}
+# Flags that stop a verifier's "contradicts" from counting: the evidence is not
+# grounded, not about the same population/comparator, or not trustworthy text.
+_CONTRADICTION_BLOCKING = frozenset({
+    "quote_not_found", "quote_locator_mismatch", "quote_not_relevant_to_claim", "instruction_like_source_text",
+    "snippet_not_sufficient_evidence", "population_mismatch", "comparator_mismatch",
+    "non_human_evidence_for_unqualified_claim",
+})
+_JUDGMENT_KEYS = frozenset({"relation", "confidence", "quote", "rationale", "evidence_ids"})
+
+
+class VerifierUnavailable(RuntimeError):
+    """The verifier could not be reached, timed out or refused the request."""
+
+
+class VerifierOutputError(ValueError):
+    """The verifier answered, but its output fails the judgment schema."""
+
+
+@runtime_checkable
+class ClaimVerifier(Protocol):
+    """A passage-level verifier: ``verifier(claim_part, evidence_item) -> judgment``.
+
+    The judgment is ``{"relation", "confidence", "quote", "rationale"}``; the
+    quote must be copied from the passage. Raise :class:`VerifierUnavailable`
+    when the model cannot be reached. An optional ``describe()`` returns model
+    id, digest and prompt version for the audit record.
+    """
+
+    def __call__(self, claim: str, item: EvidenceItem) -> dict[str, Any]: ...
+
+
+def validate_verifier_judgment(raw: Any) -> dict[str, Any]:
+    """Strictly validate one verifier judgment; raise VerifierOutputError otherwise."""
+    if not isinstance(raw, dict):
+        raise VerifierOutputError("judgment must be an object")
+    extra = set(raw) - _JUDGMENT_KEYS
+    if extra:
+        raise VerifierOutputError(f"judgment has unexpected fields: {sorted(extra)}")
+    relation = raw.get("relation")
+    if relation not in VERIFIER_RELATIONS:
+        raise VerifierOutputError("relation must be one of " + ", ".join(VERIFIER_RELATIONS))
+    confidence = raw.get("confidence")
+    if isinstance(confidence, bool) or not isinstance(confidence, Real) or not math.isfinite(float(confidence)) \
+            or not 0 <= float(confidence) <= 1:
+        raise VerifierOutputError("confidence must be a finite number within [0, 1]")
+    rationale = raw.get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip() or len(rationale) > 1000:
+        raise VerifierOutputError("rationale must be a non-empty string of at most 1000 characters")
+    quote = raw.get("quote", "")
+    if not isinstance(quote, str) or len(quote) > 1000:
+        raise VerifierOutputError("quote must be a string of at most 1000 characters")
+    return {"relation": relation, "confidence": float(confidence), "quote": quote.strip(),
+            "rationale": rationale.strip()}
+
+
+def verifier_metadata(verifier: Any) -> dict[str, Any]:
+    """Model id, digest and prompt version when the verifier reports them."""
+    base = {"verifier": type(verifier).__name__, "model": None, "model_digest": None, "prompt_version": None}
+    describe = getattr(verifier, "describe", None)
+    if callable(describe):
+        try:
+            info = describe()
+        except Exception:  # metadata is best-effort and must not decide anything
+            info = {}
+        if isinstance(info, dict):
+            base.update({k: info[k] for k in info if isinstance(k, str)})
+    return base
+
+
+# ---------------------------------------------------------------- checked pipeline
+
+def _passage_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Row whose ``text`` is the passage a verifier reads (text, else abstract, else full text)."""
+    if isinstance(row.get("text"), str) and row["text"].strip():
+        return row
+    for key in ("abstract", "full_text"):
+        if isinstance(row.get(key), str) and row[key].strip():
+            return {k: v for k, v in row.items() if k != "passage_sha256"} | {"text": row[key]}
+    return row
+
+
+def _restrict(judgment: dict[str, Any], result: dict[str, Any], view: checks.EvidenceView,
+              min_confidence: float) -> tuple[str, list[str]]:
+    """Apply deterministic restrictions to one verifier judgment; they always win."""
+    relation, flags = judgment["relation"], set(result["flags"])
+    if relation in {"neutral", "insufficient"}:
+        return "none", []
+    if judgment["confidence"] < min_confidence:
+        return "none", ["below_min_confidence"]
+    if not judgment["quote"]:
+        return "none", ["verifier_gave_no_quote"]
+    if relation == "contradicts":
+        blocked = sorted(flags & _CONTRADICTION_BLOCKING)
+        return ("none", ["overridden_by_deterministic_check"] + blocked) if blocked else ("contradiction", [])
+    blocked = sorted(flags & checks.BLOCKING)
+    if blocked:
+        return "none", ["overridden_by_deterministic_check"] + blocked
+    capped = sorted(flags & checks.CAPPING)
+    if SOURCE_CLASSES.get(view.source_class) != "eligible_primary":
+        capped.append("secondary_source_only")
+    return ("partial_support", ["capped_by_deterministic_check"] + capped) if capped else ("support", [])
+
+
+def _judge(verifier: Any, atom: AtomicClaim, view: checks.EvidenceView, item: EvidenceItem,
+           min_confidence: float) -> dict[str, Any]:
+    """One verifier call plus deterministic checks; VerifierUnavailable propagates."""
+    try:
+        judgment = validate_verifier_judgment(verifier(atom.text, item))
+    except VerifierUnavailable:
+        raise
+    except (VerifierOutputError, ValueError, TypeError, KeyError) as exc:
+        result = checks.run_checks(atom.text, view)
+        return {"source_id": view.source_id, "verifier_status": "invalid_output",
+                "verifier_error": type(exc).__name__ + ": " + str(exc)[:200], "effect": "none",
+                "restrictions": ["verifier_output_invalid"], "checks": result}
+    result = checks.run_checks(atom.text, view, quote=judgment["quote"] or None)
+    effect, restrictions = _restrict(judgment, result, view, min_confidence)
+    return {"source_id": view.source_id, "verifier_status": "ok", "verifier_relation": judgment["relation"],
+            "verifier_confidence": judgment["confidence"], "verifier_rationale": judgment["rationale"],
+            "effect": effect, "restrictions": restrictions, "checks": result}
+
+
+def _checked_part(atom: AtomicClaim, judgments: list[dict[str, Any]], *, verifier_state: str,
+                  has_sufficient: bool, has_snippets: bool) -> tuple[str, list[str]]:
+    if verifier_state == "not_configured":
+        return checks.UNVERIFIED, ["no_verifier_configured"]
+    if verifier_state == "unavailable":
+        return checks.UNVERIFIED, ["verifier_unavailable"]
+    if not has_sufficient:
+        if has_snippets:
+            return checks.INSUFFICIENT, ["snippet_not_sufficient_evidence"]
+        return checks.UNVERIFIED, ["no_eligible_evidence_supplied"]
+    called = [j for j in judgments if j.get("verifier_status") in {"ok", "invalid_output"}]
+    valid = [j for j in called if j["verifier_status"] == "ok"]
+    if called and not valid:
+        return checks.UNVERIFIED, ["verifier_output_invalid"]
+    outcome, reasons = checks.combine_outcome(valid)
+    if outcome == checks.SUPPORTED and len(valid) < len(called):
+        outcome, reasons = checks.PARTIALLY_SUPPORTED, ["some_verifier_outputs_invalid"]
+    if any(j["effect"] == "none" and "overridden_by_deterministic_check" in j["restrictions"] for j in valid):
+        reasons = reasons + ["verifier_judgment_overridden_by_deterministic_check"]
+    return outcome, reasons
+
+
+def _checked_overall(outcomes: list[str]) -> tuple[str, bool, str]:
+    s = set(outcomes)
+    supported_any = bool({checks.SUPPORTED, checks.PARTIALLY_SUPPORTED} & s)
+    if s == {checks.SUPPORTED}:
+        return checks.SUPPORTED, False, "Every part is supported by unrestricted primary evidence."
+    if checks.CONTRADICTED in s:
+        return checks.CONTRADICTED, supported_any, (
+            "At least one part is contradicted" + (", so the statement as a whole is misleading." if supported_any
+                                                   else " and no part is supported."))
+    if checks.CONFLICTING in s:
+        return checks.CONFLICTING, False, "Eligible evidence both supports and contradicts at least one part."
+    if supported_any:
+        return checks.PARTIALLY_SUPPORTED, False, "Some parts are supported, restricted, or not confirmed."
+    if s == {checks.UNVERIFIED}:
+        return checks.UNVERIFIED, False, "The claim was not checked by a verifier against eligible evidence."
+    return checks.INSUFFICIENT, False, "Evidence was checked but does not take a confident position."
+
+
+def verify_claim_checked(claim: str, evidence: list[dict[str, Any]], *, verifier: ClaimVerifier | None = None,
+                         min_confidence: float = 0.65, top_k: int = 10) -> dict[str, Any]:
+    """Verify a claim with deterministic checks first and an optional verifier second.
+
+    Outcomes: supported, partially_supported, contradicted, conflicting,
+    insufficient_evidence, unverified. Deterministic restrictions always win: a
+    verifier's confidence cannot upgrade a part that failed a check or has no
+    sufficient eligible evidence. A verifier that is unavailable leaves every
+    part ``unverified``; nothing is ever silently supported.
+    """
+    if not 0 <= min_confidence <= 1:
+        raise ValueError("min_confidence must be within [0, 1]")
+    atoms = decompose_claim(claim)
+    eligible, excluded = split_eligible_evidence(evidence)
+    rows = [_passage_row(r) for r in eligible]
+    items = [EvidenceItem.from_dict(r) for r in rows]
+    if len({i.evidence_id for i in items}) != len(items):
+        raise ValueError("Evidence IDs must be unique within a claim verification")
+    views = {i.evidence_id: checks.evidence_view({**r, "evidence_id": i.evidence_id}) for r, i in zip(eligible, items)}
+    by_id = {i.evidence_id: i for i in items}
+    state = "not_configured" if verifier is None else "available"
+    parts = []
+    for atom in atoms:
+        judgments = []
+        for cand in retrieve_candidates(atom.text, items, top_k=top_k):
+            view, item = views[cand["evidence_id"]], by_id[cand["evidence_id"]]
+            if state == "available" and not view.is_snippet:
+                try:
+                    judgments.append(_judge(verifier, atom, view, item, min_confidence))
+                    continue
+                except VerifierUnavailable:
+                    state = "unavailable"
+            judgments.append({"source_id": view.source_id, "effect": "none",
+                              "verifier_status": "not_called_snippet" if view.is_snippet and state == "available"
+                              else "not_called_" + state, "restrictions": [],
+                              "checks": checks.run_checks(atom.text, view)})
+        parts.append((atom, judgments))
+    has_sufficient = any(not v.is_snippet for v in views.values())
+    has_snippets = any(v.is_snippet for v in views.values())
+    out_parts = []
+    for atom, judgments in parts:
+        outcome, reasons = _checked_part(atom, judgments, verifier_state=state, has_sufficient=has_sufficient,
+                                         has_snippets=has_snippets)
+        refs = {e: [j["checks"]["reference"] for j in judgments if j["effect"] in kinds]
+                for e, kinds in (("supporting_evidence", {"support", "partial_support"}),
+                                 ("contradicting_evidence", {"contradiction"}))}
+        out_parts.append({**atom.to_dict(), "outcome": outcome, "outcome_label": CHECKED_OUTCOME_LABELS[outcome],
+                          "reasons": reasons, **refs, "judgments": judgments})
+    overall, misleading, explanation = _checked_overall([p["outcome"] for p in out_parts])
+    return {"claim": " ".join(claim.split()), "outcome": overall, "outcome_label": CHECKED_OUTCOME_LABELS[overall],
+            "misleading": misleading, "explanation": explanation, "atomic_claims": out_parts,
+            "excluded_evidence": excluded,
+            "context_only_evidence": [{"source_id": v.source_id, "reason": "snippet_not_sufficient_evidence"}
+                                      for v in views.values() if v.is_snippet],
+            "eligible_evidence_count": len(items), "check_policy_version": CHECK_POLICY_VERSION,
+            "verifier": {"status": state, **(verifier_metadata(verifier) if verifier is not None else {})},
+            "notes": ["Deterministic checks run first and their restrictions win over any model judgment.",
+                      "No evidence found is not the same as false; only contradicting evidence makes a part "
+                      "contradicted.",
                       "Automated outcome; human review is required before relying on it for research or publication."]}
