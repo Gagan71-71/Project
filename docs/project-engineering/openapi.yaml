@@ -1,0 +1,95 @@
+openapi: 3.1.0
+info:
+  title: Send to Project
+  version: 1.0.0
+  description: >-
+    Explicit, user-triggered submission of one engineering prompt to the Formidable
+    repository (Gagan71-71/Project). Each call creates one GitHub issue whose title starts
+    with "[project-task]" and whose body holds exactly one fenced project-submission JSON
+    block. The repository's Project Prompt Intake workflow validates and queues it.
+servers:
+  - url: https://api.github.com
+paths:
+  /repos/Gagan71-71/Project/issues:
+    post:
+      operationId: sendToProject
+      summary: Send one engineering prompt to Project (creates an intake issue)
+      description: >-
+        Call only when the user explicitly asks to send something to Project. Never include
+        credentials, tokens, passwords, private keys or personal data unrelated to the task.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, body]
+              properties:
+                title:
+                  type: string
+                  maxLength: 140
+                  description: 'Must start with "[project-task] " followed by a short task title.'
+                body:
+                  type: string
+                  maxLength: 60000
+                  description: >-
+                    A one-line note, then exactly one fenced block that starts with
+                    ```project-submission and contains the JSON submission object
+                    (schema project.prompt-submission/v1), then the closing fence.
+      responses:
+        "201":
+          description: Intake issue created. The queue decision follows in GitHub Actions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  number: {type: integer}
+                  html_url: {type: string}
+        "401": {description: Token missing or invalid.}
+        "403": {description: Token lacks Issues write permission on this repository.}
+        "404": {description: Token cannot see the repository.}
+        "422": {description: GitHub rejected the request body.}
+components:
+  schemas:
+    Submission:
+      description: JSON inside the ```project-submission block (validated by autonomous_control/prompt_intake.py).
+      type: object
+      additionalProperties: false
+      required: [schema, submission_id, prompt]
+      properties:
+        schema: {const: project.prompt-submission/v1}
+        submission_id:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$"
+          description: New random id per explicit send (for example chatgpt-20261216-k3f9q2). Reusing an id with different content is rejected.
+        submitted_at:
+          type: string
+          format: date-time
+          description: Optional UTC time. If omitted, GitHub's issue creation time is used. Must be within 24 hours.
+        source: {type: string, enum: [chatgpt-action, manual], default: chatgpt-action}
+        title: {type: string, maxLength: 120}
+        prompt: {type: string, maxLength: 20000}
+        context:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, content]
+            properties:
+              label: {type: string, maxLength: 80}
+              content: {type: string, maxLength: 8000}
+        acceptance_criteria:
+          type: array
+          maxItems: 20
+          items: {type: string, maxLength: 400}
+        base_branch: {const: main}
+        mode: {type: string, enum: [engineering, synthetic_e2e], default: engineering}
+  securitySchemes:
+    githubToken:
+      type: http
+      scheme: bearer
+security:
+  - githubToken: []

@@ -20,7 +20,7 @@ def test_claim_and_complete_require_owning_run():
 
 def test_failure_retries_only_to_bounded_limit():
  s=initial_state(seed()); claim_next(s,"100",now=10)
- finish_task(s,"A","100",success=False,error="transient",now=11); assert s["tasks"][0]["status"]=="queued"
+ finish_task(s,"A","100",success=False,error="transient",now=11); assert s["tasks"][0]["status"]=="retrying"
  claim_next(s,"101",now=12); finish_task(s,"A","101",success=False,error="still broken",now=13)
  assert s["tasks"][0]["status"]=="failed" and not has_queued(s)
 

@@ -11,6 +11,9 @@ TRUSTED_CONTROL_PLANE_WORKFLOWS = {
     "causal-engine-repair-agent.yml",
     "project-mac-runner-bootstrap.yml",
     "cloud-autonomy-supervisor.yml",
+    "project-prompt-intake.yml",
+    "project-engineering-task.yml",
+    "project-merge-readiness.yml",
 }
 
 def workflow_lint() -> int:
@@ -39,6 +42,12 @@ def readiness_audit() -> int:
         "autonomous_control/github_ledger.py",
         "autonomous_control/ollama_gateway.py",
         "autonomous_control/repair_policy.py",
+        ".github/workflows/project-prompt-intake.yml",
+        ".github/workflows/project-engineering-task.yml",
+        ".github/workflows/project-merge-readiness.yml",
+        "autonomous_control/prompt_intake.py",
+        "autonomous_control/judge_policy.py",
+        "autonomous_control/notifications.py",
     ]
     missing = [name for name in required if not (ROOT / name).is_file()]
     if missing:
@@ -55,6 +64,14 @@ def readiness_audit() -> int:
     if "ANTHROPIC_API_KEY" in supervisor or "OPENAI_API_KEY" in supervisor:
         print("Hosted model API credentials are forbidden in this zero-budget supervisor.", file=sys.stderr)
         return 1
+    for name in ("project-prompt-intake.yml", "project-engineering-task.yml", "project-merge-readiness.yml"):
+        text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+        if "self-hosted" in text or "ANTHROPIC_API_KEY" in text or "OPENAI_API_KEY" in text:
+            print(f"{name} must stay on hosted runners without paid model API keys.", file=sys.stderr)
+            return 1
+        if re.search(r"(?i)gh pr merge|/merge\b|pulls/[^ ]*/merge|enable_auto_merge|auto_merge", text):
+            print(f"{name} must never merge.", file=sys.stderr)
+            return 1
     print("Required control-plane components present; cloud runner and repair gates verified.")
     return 0
 
