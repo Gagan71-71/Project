@@ -60,6 +60,37 @@ workflow** (defaults: 100 topics, 100 records per provider per topic).
 | Keep the Mac awake, online in Tailscale and running Squid for the full run (`caffeinate -dimsu` in a terminal). | The full 100-topic run can take hours. |
 | Remove stale `gh-ci-*` machines in the Tailscale admin console if they appear. | Untagged, non-ephemeral keys can leave devices behind after runs. |
 
+## Fetch once, store, then rank (2026-12-16)
+
+Every live shard now writes `candidates.jsonl` next to its report, one line per
+topic as soon as that topic is fetched, and uploads it in the shard artifact.
+A run that stops part way (the proxy drops, a model fails) keeps every topic
+it already fetched.
+
+To re-rank without touching providers, dispatch the workflow with
+`mode=rank_stored` and `stored_run_id=<run ID of an earlier fetch_and_rank run>`.
+The `rank` job:
+
+- refuses a run of another workflow, another branch or another repository, or
+  one that has not finished, and reads only that run's latest attempt;
+- has no tailnet, no Squid, no provider secrets and no `id-token` permission;
+  it only reads artifacts with the repository token;
+- refuses candidates from another topic suite, a query that differs from the
+  frozen suite, conflicting duplicates, mixed retrieval settings or any
+  selected topic that was never fetched;
+- takes `per_provider` and the provider list from the stored fetch, and
+  records `retrieval_source: stored_candidates` with the file's SHA-256 and
+  the fetch run IDs. The merge refuses to mix live and stored shards.
+
+Live and rank-only runs rank the same JSON round-tripped records, so the same
+candidates give the same rankings and blind pool. Runs made before this change
+have no `candidates.jsonl` and cannot be re-ranked.
+
+A provider whose tunnel Squid refuses (CONNECT 403/407, i.e. not on the
+allowlist) now fails after one request instead of four with backoff, and is
+recorded as `ProxyTunnelRefused`. An unreachable proxy and timeouts keep the
+four bounded retries.
+
 ## After the run: human relevance judgments
 
 Download the artifact. In `blind_adjudication_pool.csv`, two reviewers

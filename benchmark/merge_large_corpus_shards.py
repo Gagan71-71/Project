@@ -81,6 +81,8 @@ def merge(shards_dir: Path, out: Path, expected_topics: int,
         "ranking_variants": lambda r: r.get("retrieval_design", {}).get("ranking_variants"),
         "per_provider_requested": lambda r: r.get("per_provider_requested"),
         "pool_per_system": lambda r: r.get("pool_per_system"),
+        # Never mix shards ranked from a live fetch with shards ranked from stored candidates.
+        "retrieval_source": lambda r: r.get("retrieval_source", "live_providers"),
         "models": model_fingerprint,
     }
     mismatches = {name: [str(d) for d, r in shards if get(r) != get(reference)]
@@ -145,7 +147,8 @@ def merge(shards_dir: Path, out: Path, expected_topics: int,
     if suite_ids is not None and missing_ids:
         raise SystemExit(json.dumps({"status": "MERGE_REFUSED", "missing_topic_ids": missing_ids}, indent=2))
     merged = {key: value for key, value in reference.items()
-              if key not in SUM_FIELDS + ("run_id", "topic_ids", "topic_offset", "systems", "runtime_seconds")}
+              if key not in SUM_FIELDS + ("run_id", "topic_ids", "topic_offset", "systems", "runtime_seconds",
+                                          "stored_candidates")}
     merged.update({key: sum(int(r.get(key, 0) or 0) for _, r in shards) for key in SUM_FIELDS})
     merged.update({
         "status": "AWAITING_BLIND_HUMAN_ADJUDICATION" if missing == 0 else "INCOMPLETE_TOPIC_COVERAGE",
@@ -153,7 +156,8 @@ def merge(shards_dir: Path, out: Path, expected_topics: int,
         "systems": systems,
         "shards": [{"run_id": r.get("run_id"), "topic_offset": r.get("topic_offset"),
                     "topic_count": r.get("topic_count"), "runtime_seconds": r.get("runtime_seconds"),
-                    "provider_errors_total": r.get("provider_errors_total")} for _, r in shards],
+                    "provider_errors_total": r.get("provider_errors_total"),
+                    "stored_candidates": r.get("stored_candidates")} for _, r in shards],
         "max_shard_runtime_seconds": max(float(r.get("runtime_seconds", 0) or 0) for _, r in shards),
         "median_shard_runtime_seconds": statistics.median(float(r.get("runtime_seconds", 0) or 0) for _, r in shards),
     })
