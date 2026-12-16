@@ -15,6 +15,7 @@ import functools
 import ipaddress
 import os
 import re
+import threading
 from urllib.parse import urlsplit
 
 ROLE_ENV = "FORMIDABLE_UI_ROLE"
@@ -35,8 +36,23 @@ _SETTING_NAME = re.compile(r"\b(?:SYCO|RESEARCH_LLM|FORMIDABLE|OPENAI|ANTHROPIC|
 _PRIVATE_SUFFIXES = (".local", ".internal", ".lan", ".home", ".ts.net", ".localhost")
 
 
+_SESSION = threading.local()
+
+
+def set_session_role(role: str | None) -> None:
+    """Set the role for the current script run (invitation mode), or clear it with ``None``.
+
+    Streamlit runs each session's script in its own thread, so the value never leaks between
+    signed-in users. A tester principal can only make the view stricter: the deployment-wide
+    ``FORMIDABLE_UI_ROLE=tester`` setting still applies to everyone.
+    """
+    _SESSION.role = TESTER if role == TESTER else (OWNER if role is not None else None)
+
+
 def current_role(env: Mapping[str, str] | None = None) -> str:
     """``tester`` only when configured exactly; anything else (or unset) is ``owner``."""
+    if env is None and getattr(_SESSION, "role", None) == TESTER:
+        return TESTER
     value = str((os.environ if env is None else env).get(ROLE_ENV, "")).strip().lower()
     return TESTER if value == TESTER else OWNER
 
