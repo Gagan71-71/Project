@@ -273,7 +273,9 @@ def test_research_facets_reports_blocked_providers_and_invents_no_results(page, 
     table.first.wait_for(timeout=30_000)
     text = table.first.inner_text()
     assert "blocked_egress_not_configured" in text
-    assert "blocked_missing_credential" in text  # PatentsView without a key
+    # PatentsView is paused upstream (USPTO, 2026-03-20), so it is reported as
+    # paused before any credential or network check.
+    assert "provider_paused" in text
     assert "zero_results" not in text and "success" not in text
     for label in ("Articles", "Datasets", "Journals", "Patents / IP", "Verifiable primary sources"):
         alert(page, "warning", f"{label}: no provider could be searched")
