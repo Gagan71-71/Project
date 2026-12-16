@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 9,
+  "revision": 10,
   "schema_version": 2,
   "tasks": [
     {
@@ -78,7 +78,12 @@
       "context": [],
       "created_at": 1797390176,
       "disposition": null,
-      "evidence": {},
+      "evidence": {
+        "change_summary": "0 file(s): ",
+        "gates": {},
+        "regression_summary": "not run",
+        "run_url": "https://github.com/Gagan71-71/Project/actions/runs/49706661116"
+      },
       "head_sha": null,
       "history": [
         {
@@ -94,6 +99,11 @@
         {
           "at": 1797390197,
           "detail": "base_sha, phase",
+          "event": "updated"
+        },
+        {
+          "at": 1797390234,
+          "detail": "evidence",
           "event": "updated"
         }
       ],
@@ -134,7 +144,7 @@
         "submitted_by": "Gagan71-71"
       },
       "title": "Synthetic end-to-end acceptance test",
-      "updated_at": 1797390197
+      "updated_at": 1797390234
     }
   ]
 }
