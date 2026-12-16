@@ -23,3 +23,7 @@ filelock>=3.16.0
 
 # Required by the default TF-IDF evidence retrieval fallback:
 scikit-learn>=1.4.0
+
+# Optional dataset readers (Parquet and .xlsx) used by sycophancy_search.dataset_readers:
+pyarrow>=14.0.0
+openpyxl>=3.1.0

@@ -17,6 +17,7 @@ evidence = ["PyMuPDF>=1.24.0", "sentence-transformers>=3.0.0", "faiss-cpu>=1.8.0
 browser = ["playwright>=1.45.0"]
 ocr = ["Pillow>=10.0.0", "pytesseract>=0.3.10"]
 test = ["pytest>=8.0.0"]
+datasets = ["pyarrow>=14.0.0", "openpyxl>=3.1.0"]
 
 [project.scripts]
 sycophancy-search = "sycophancy_search.cli:main"
