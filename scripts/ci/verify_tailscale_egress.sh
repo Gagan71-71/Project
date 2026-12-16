@@ -309,7 +309,7 @@ else
 fi
 route_fail="$(jq -r '[.checks[] | select(.layer=="provider_route" and .status=="FAIL") | .id] | join(",")' "$OUT")"
 if [[ -n "$route_fail" ]]; then
-  echo "::warning::Research provider route(s) refused or unreachable through Squid: $route_fail. Not a security failure; the benchmark records these providers as SKIPPED."
+  echo "::warning::Research provider route(s) refused or unreachable through Squid: $route_fail. Not a security failure and not part of the gate; the benchmark records refused scholarly providers as SKIPPED and the facet search reports refused facet providers as blocked."
 fi
 echo "Egress verification: $(jq -c .counts "$OUT") identity_gate=$IDENTITY_GATE"
 if (( fail_count > 0 )); then
