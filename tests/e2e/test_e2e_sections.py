@@ -276,10 +276,13 @@ def test_research_facets_reports_blocked_providers_and_invents_no_results(page, 
     # PatentsView is paused upstream (USPTO, 2026-03-20), so it is reported as
     # paused before any credential or network check.
     assert "provider_paused" in text
+    # Its replacement, the USPTO Open Data Portal, needs USPTO_ODP_API_KEY; the
+    # E2E runner has none, so it is blocked before any request.
+    assert "USPTO Open Data Portal" in text and "blocked_missing_credential" in text
     assert "zero_results" not in text and "success" not in text
     for label in ("Articles", "Datasets", "Journals", "Patents / IP", "Verifiable primary sources"):
         alert(page, "warning", f"{label}: no provider could be searched")
     alert(page, "info", "No results from the providers that could be searched.")
-    provider_hosts = ("datacite", "zenodo", "doaj", "patentsview", "federalregister", "clinicaltrials",
+    provider_hosts = ("datacite", "zenodo", "doaj", "patentsview", "uspto", "federalregister", "clinicaltrials",
                       "courtlistener", "openalex", "crossref")
     assert not any(h in r["url"] for r in diagnostics.request_failures for h in provider_hosts)

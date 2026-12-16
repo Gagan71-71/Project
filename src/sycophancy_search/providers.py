@@ -34,7 +34,7 @@ ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semantics
 # the egress host must list them too before live requests can succeed.
 FACET_PROVIDER_HOSTS = {"api.datacite.org", "zenodo.org", "doaj.org",
                         "search.patentsview.org", "www.federalregister.gov",
-                        "clinicaltrials.gov", "www.courtlistener.com"}
+                        "clinicaltrials.gov", "www.courtlistener.com", "api.uspto.gov"}
 
 
 class ProviderRequestError(RuntimeError):
@@ -390,6 +390,8 @@ _CREDENTIAL_PROFILES = {
                     "origin": "search.patentsview.org", "format": "{}"},
     "courtlistener": {"env": "COURTLISTENER_API_TOKEN", "header": "Authorization",
                       "origin": "www.courtlistener.com", "format": "Token {}"},
+    "uspto_odp": {"env": "USPTO_ODP_API_KEY", "header": "X-API-KEY",
+                  "origin": "api.uspto.gov", "format": "{}"},
 }
 
 
