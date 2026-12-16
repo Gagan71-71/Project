@@ -35,7 +35,10 @@ from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthe
 from sycophancy_search.research_currency import check_paper_currency
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
-from sycophancy_search.ui_role import TESTER, current_role, install_tester_filters, model_status_text
+from sycophancy_search.ui_role import OWNER, TESTER, current_role, install_tester_filters, model_status_text, set_session_role
+from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_PRINCIPAL, ROLES, apply_retention,
+    delete_workspace_data, export_workspace, has_permission)
+from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -47,6 +50,7 @@ div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radi
 </style>""",unsafe_allow_html=True)
 # Tester role (FORMIDABLE_UI_ROLE=tester): message text is scrubbed of gateway addresses,
 # setting names and model names; the wrappers are inert for the owner.
+set_session_role(None)  # cleared each run; invitation mode sets it after sign-in
 install_tester_filters(st)
 UI_ROLE=current_role()
 STORE=WorkspaceStore()
@@ -54,8 +58,85 @@ try:
     STORE.migrate_legacy_research_maps()
 except ValueError as exc:
     st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
-NAV=["New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
+RAW_STORE=STORE  # whole-store operations (backup/restore) stay administrator-only
+
+# Access control: local single-user mode unless FORMIDABLE_ACCESS_DIR is set
+# (docs/TESTER_ACCESS_AND_SECURITY.md). In invitation mode nothing below runs
+# until a valid session exists, and STORE becomes a workspace-scoped view.
+ACCESS=AccessControl.from_env()
+def access_gate(access):
+    token=st.session_state.get("access_session_token")
+    if token:
+        try:
+            return access.accounts.authenticate(token)
+        except AccessError as exc:
+            st.session_state.pop("access_session_token",None)
+            access.audit.record("auth.session_rejected",outcome="failure",detail={"surface":"app","reason":str(exc)})
+            st.warning(exc.public_message)
+    st.title("Research Workspace")
+    st.caption("Access is by invitation only.")
+    sign_in_tab,redeem_tab=st.tabs(["Sign in","Accept an invitation"])
+    with sign_in_tab:
+        with st.form("access_sign_in"):
+            email=st.text_input("Email",key="access_email")
+            passphrase=st.text_input("Passphrase",type="password",key="access_passphrase")
+            submitted=st.form_submit_button("Sign in",type="primary")
+        if submitted:
+            try:
+                access.abuse.check_auth_attempt("app:"+email.strip().casefold())
+                token,principal=access.accounts.login(email,passphrase)
+                access.log("auth.login",principal,detail={"surface":"app"})
+                st.session_state["access_session_token"]=token
+                st.rerun()
+            except AccessError as exc:
+                access.audit.record("auth.login_failed",outcome="failure",detail={"surface":"app","reason":str(exc)})
+                st.error(exc.public_message)
+    with redeem_tab:
+        with st.form("access_redeem"):
+            invite_token=st.text_input("Invitation code",type="password",key="access_invite_token")
+            invite_email=st.text_input("Email the invitation was sent to",key="access_invite_email")
+            new_passphrase=st.text_input("Choose a passphrase (12 characters or more)",type="password",key="access_new_passphrase")
+            confirm_passphrase=st.text_input("Repeat the passphrase",type="password",key="access_confirm_passphrase")
+            redeem=st.form_submit_button("Create account")
+        if redeem:
+            if new_passphrase!=confirm_passphrase:
+                st.error("The passphrases do not match.")
+            else:
+                try:
+                    access.abuse.check_auth_attempt("app:"+invite_email.strip().casefold())
+                    user=access.accounts.redeem_invite(invite_token,invite_email,new_passphrase)
+                    access.audit.record("auth.invite_redeemed",actor=user["id"],role=user["role"],detail={"surface":"app"})
+                    st.success("Account created. Sign in with your email and passphrase.")
+                except AccessError as exc:
+                    access.audit.record("auth.invite_redeemed",outcome="failure",detail={"surface":"app"})
+                    st.error(exc.public_message)
+                except ValueError as exc:
+                    st.error(str(exc))
+    st.stop()
+PRINCIPAL=LOCAL_PRINCIPAL
+if ACCESS is not None:
+    PRINCIPAL=access_gate(ACCESS)
+    STORE=ACCESS.scoped_store(RAW_STORE,PRINCIPAL)
+def can(permission): return has_permission(PRINCIPAL.role,permission)
+if ACCESS is not None:
+    # A signed-in user without the diagnostics permission gets the tester view everywhere.
+    set_session_role(OWNER if can("view.diagnostics") else TESTER)
+    UI_ROLE=current_role()
+def file_uploader(label,*args,**kwargs):
+    """st.file_uploader plus per-role upload limits and audit (no-op in local mode)."""
+    value=st.file_uploader(label,*args,**kwargs)
+    problem=upload_violation(ACCESS,PRINCIPAL,value,st.session_state,label=str(label))
+    if problem:
+        st.error(problem)
+        return [] if kwargs.get("accept_multiple_files") else None
+    return value
+def action_allowed(action,permission="search.run"):
+    problem=action_violation(ACCESS,PRINCIPAL,action,permission=permission)
+    if problem: st.error(problem)
+    return problem is None
+NAV=nav_for(ACCESS,PRINCIPAL.role,["New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"])
 if "page" not in st.session_state: st.session_state.page="New Research"
+if st.session_state.page not in NAV: st.session_state.page=NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
@@ -74,9 +155,22 @@ with st.sidebar:
         selected=st.selectbox("Active project",list(active_names),index=next((i for i,n in enumerate(active_names) if active_names[n]==st.session_state.active_project),0))
         st.session_state.active_project=active_names[selected]
     else: st.caption("Create a project to retain searches and saved research.")
+    if ACCESS is not None and st.session_state.active_project not in {p["id"] for p in projects}:
+        st.session_state.active_project=None  # never carry a project id across workspaces
     st.divider()
-    st.caption("Workspace data is stored locally in the project folder.")
-    if UI_ROLE==TESTER: st.caption("Tester view: engineering diagnostics are hidden.")
+    if ACCESS is None:
+        st.caption("Workspace data is stored locally in the project folder.")
+        if UI_ROLE==TESTER: st.caption("Tester view: engineering diagnostics are hidden.")
+    else:
+        st.caption(f"Signed in as {PRINCIPAL.email} ({PRINCIPAL.role}).")
+        if can("workspace.export"):
+            st.download_button("Export this workspace",export_workspace(RAW_STORE,ACCESS.registry,PRINCIPAL.workspace_id),
+                file_name="workspace-export.zip",mime="application/zip",key="access_workspace_export",
+                on_click=lambda: ACCESS.log("data.export",PRINCIPAL,resource_kind="export",resource_id=PRINCIPAL.workspace_id,detail={"surface":"app"}))
+        if st.button("Sign out",key="access_sign_out"):
+            ACCESS.accounts.revoke_session(PRINCIPAL.session_id,reason="logout")
+            ACCESS.log("auth.logout",PRINCIPAL,detail={"surface":"app"})
+            st.session_state.pop("access_session_token",None); st.rerun()
 
 page=st.session_state.page
 
@@ -116,7 +210,7 @@ if page=="New Research":
         submitted=st.form_submit_button("Search literature",type="primary")
     if submitted and not query.strip():
         st.warning("Enter a research question before searching.")
-    if submitted and query.strip():
+    if submitted and query.strip() and action_allowed("literature_search"):
         with st.spinner("Searching scholarly providers, extracting selected causal claims and ranking retrieved records…"):
             try:
                 causal_client = None
@@ -144,7 +238,7 @@ if page=="New Research":
         x,y,z=st.columns(3); x.metric("Unique papers",len(papers)); y.metric("Direct matches",sum(p.get("relevance_band")=="direct" for p in papers)); z.metric("Adjacent matches",sum(p.get("relevance_band")=="adjacent" for p in papers))
         st.caption(result.get("convergence_note","Results are ordered by the configured relevance policy."))
         causal_status=result.get("capability_status",{})
-        for model_warning in (result.get("model_diagnostics") or {}).get("warnings", []):
+        for model_warning in ((result.get("model_diagnostics") or {}).get("warnings", []) if can("view.diagnostics") else []):
             st.warning(model_warning)
         if causal_status.get("causal_extraction_requested"):
             st.info(
@@ -276,8 +370,8 @@ if page=="New Research":
             gold_template=[{"title":"Paste exact paper title","doi":"10.xxxx/example","label":2,"reviewer_note":"Why directly relevant"},{"title":"Adjacent example","doi":"","label":1,"reviewer_note":"Related but not direct"},{"title":"Irrelevant example","doi":"","label":0,"reviewer_note":"Reason for exclusion"}]
             st.download_button("Download gold-label template",csv_bytes(gold_template),file_name="gold_labels_template.csv",mime="text/csv")
             st.caption("Use one frozen research question and the same time cutoff for every tool. Label 2 = directly relevant, 1 = adjacent, 0 = irrelevant. Have reviewers label results without seeing which tool produced them.")
-            competitor_file=st.file_uploader("Competitor results CSV (title, DOI)",type=["csv"],key="competitor_csv")
-            gold_file=st.file_uploader("Human-labelled gold CSV (title, DOI, label)",type=["csv"],key="gold_csv")
+            competitor_file=file_uploader("Competitor results CSV (title, DOI)",type=["csv"],key="competitor_csv")
+            gold_file=file_uploader("Human-labelled gold CSV (title, DOI, label)",type=["csv"],key="gold_csv")
             if competitor_file and gold_file:
                 try:
                     comp=list(csv.DictReader(io.StringIO(competitor_file.getvalue().decode("utf-8-sig"))))
@@ -293,7 +387,7 @@ if page=="New Research":
     st.divider()
     with st.expander("Paper extraction & evidence workspace", expanded=False):
         st.caption("Upload a paper you are authorised to use. Native text extraction runs first; OCR is only attempted for scanned pages when optional OCR dependencies are installed.")
-        uploaded_pdf = st.file_uploader("Upload research paper PDF", type=["pdf"], key="paper_pdf_upload")
+        uploaded_pdf = file_uploader("Upload research paper PDF", type=["pdf"], key="paper_pdf_upload")
         if uploaded_pdf is not None:
             if st.button("Extract paper text", key="extract_uploaded_paper"):
                 try:
@@ -617,12 +711,12 @@ elif page=="Research Facets":
             st.warning("Enter a research question before searching.")
         elif not chosen_facets:
             st.warning("Choose at least one facet.")
-        else:
+        elif action_allowed("facet_search"):
             with st.spinner("Searching each provider"):
                 st.session_state["facet_result"] = facet_search.run_facet_search(
                     facet_query, chosen_facets, per_provider=facet_per_provider)
     from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
-    render_visual_patent_search()
+    render_visual_patent_search(uploader=file_uploader)
     facet_result = st.session_state.get("facet_result")
     from sycophancy_search.ui_panels.provider_status import render_provider_status
     facet_registry = {f: list(p) for f, p in facet_search.FACET_PROVIDERS.items()}
@@ -685,7 +779,7 @@ elif page=="Research Facets":
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
-    render_dataset_upload_panel(STORE.root, st.session_state.active_project)
+    render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
@@ -715,7 +809,7 @@ elif page=="Access & Evidence":
     with batch_tab:
         st.markdown("#### Map each PDF independently, then consolidate evidence")
         st.caption("This workflow extracts each file separately, records page-level coverage and returns exact candidate passages. It does not claim exhaustive semantic recall or infer scientific contradictions automatically.")
-        batch_pdfs = st.file_uploader("Upload research PDFs", type=["pdf"], accept_multiple_files=True, key="hierarchical_pdfs")
+        batch_pdfs = file_uploader("Upload research PDFs", type=["pdf"], accept_multiple_files=True, key="hierarchical_pdfs")
         batch_query = st.text_area("What should be found across these documents?", key="hierarchical_query", placeholder="Example: every reported change in the CEO's position on Product Y")
         batch_ocr = st.checkbox("Attempt OCR on sparse scanned pages", value=True, key="hierarchical_ocr")
         batch_project = project_picker("Persist collection and evidence in project")
@@ -783,7 +877,7 @@ elif page=="Evidence Lab":
     st.title("Evidence Intelligence Lab")
     st.caption("Extract source-linked study evidence, assess a research claim, and investigate differences between two studies.")
     st.warning("AI outputs are research aids. Verify every quoted passage and interpretation against the original PDF before citing or publishing.")
-    multi_files=st.file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
+    multi_files=file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
     if st.button("Extract study corpus",type="primary",disabled=len(multi_files)<2):
         try:
             import tempfile
@@ -1392,7 +1486,7 @@ elif page=="Systematic Review":
             if status["valid"]: st.success("Protocol complete and saved.")
             else: st.warning("Protocol is incomplete: "+", ".join(status["missing_fields"]))
     with st.expander("2. Import records and deduplicate"):
-        dedup_file=st.file_uploader("Records CSV (title, DOI and metadata columns)",type=["csv"],key="sr_dedup_csv")
+        dedup_file=file_uploader("Records CSV (title, DOI and metadata columns)",type=["csv"],key="sr_dedup_csv")
         if dedup_file and st.button("Deduplicate records",key="sr_dedup_button"):
             try:
                 rows=__import__("pandas").read_csv(dedup_file).fillna("").to_dict(orient="records")
@@ -1405,7 +1499,7 @@ elif page=="Systematic Review":
             st.caption(d["warning"]); st.dataframe(d["duplicates"],use_container_width=True,hide_index=True)
             st.download_button("Download deduplication audit CSV",__import__("pandas").DataFrame(d["duplicates"]).to_csv(index=False),file_name="deduplication-audit.csv",mime="text/csv")
     with st.expander("3. Dual-review screening"):
-        screen_file=st.file_uploader("Screening decisions CSV (record_id, reviewer_a, reviewer_b; optional adjudicator_decision and adjudication_reason)",type=["csv"],key="sr_screen_csv")
+        screen_file=file_uploader("Screening decisions CSV (record_id, reviewer_a, reviewer_b; optional adjudicator_decision and adjudication_reason)",type=["csv"],key="sr_screen_csv")
         if screen_file and st.button("Adjudicate screening records",key="sr_screen_button"):
             try:
                 rows=__import__("pandas").read_csv(screen_file).fillna("").to_dict(orient="records")
@@ -1500,7 +1594,7 @@ elif page=="Projects":
                     except Exception as exc:
                         st.error(f"Evidence bundle export failed: {type(exc).__name__}: {exc}")
 
-                    uploaded_evidence_bundle = st.file_uploader(
+                    uploaded_evidence_bundle = file_uploader(
                         "Import evidence bundle JSON",
                         type=["json"],
                         key="evidence_bundle_upload_"+p["id"],
@@ -1850,23 +1944,103 @@ elif page=="Settings":
         st.caption("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL in your local .env or shell environment. Use an HTTPS OpenAI-compatible /chat/completions endpoint. Credentials are never written into project exports.")
     st.write("Configured model features: project-aware chat, scientific claim/method extraction with quote provenance, and AI-assisted roadmap source placement.")
     st.markdown("#### Local data and recovery")
-    st.code("data/workspace/\n  projects/\n  chats/\n  documents/\n  monitors/")
-    st.download_button("Download complete workspace backup", STORE.create_backup(),
-        file_name="research-workspace-backup.zip", mime="application/zip")
-    backup_upload = st.file_uploader("Restore from a workspace backup ZIP", type=["zip"], key="workspace_restore_upload")
-    overwrite_backup = st.checkbox("Overwrite files with matching paths", value=False)
-    if st.button("Restore workspace backup", disabled=not backup_upload):
-        try:
-            result = STORE.restore_backup(backup_upload.getvalue(), overwrite=overwrite_backup)
-            st.success(f"Restored {result['restored_files']} files; skipped {result['skipped_existing']} existing files.")
-            st.caption("Refresh the app to reload restored project and chat lists.")
-        except Exception as exc:
-            st.error(f"Backup restore failed: {type(exc).__name__}: {exc}")
+    if not can("workspace.backup"):
+        st.caption("Whole-store backup and restore are limited to administrators. Use 'Export this workspace' in the sidebar for your workspace's data.")
+    else:
+        if ACCESS is not None:
+            st.warning("A whole-store backup contains every workspace. Store it as confidential data.")
+        st.code("data/workspace/\n  projects/\n  chats/\n  documents/\n  monitors/")
+        st.download_button("Download complete workspace backup", RAW_STORE.create_backup(),
+            file_name="research-workspace-backup.zip", mime="application/zip")
+        backup_upload = file_uploader("Restore from a workspace backup ZIP", type=["zip"], key="workspace_restore_upload")
+        overwrite_backup = st.checkbox("Overwrite files with matching paths", value=False)
+        if st.button("Restore workspace backup", disabled=not backup_upload):
+            try:
+                result = RAW_STORE.restore_backup(backup_upload.getvalue(), overwrite=overwrite_backup)
+                if ACCESS is not None:
+                    ACCESS.log("admin.change",PRINCIPAL,detail={"action":"workspace_restore","restored_files":result["restored_files"]})
+                st.success(f"Restored {result['restored_files']} files; skipped {result['skipped_existing']} existing files.")
+                st.caption("Refresh the app to reload restored project and chat lists.")
+            except Exception as exc:
+                st.error(f"Backup restore failed: {type(exc).__name__}: {exc}")
     st.markdown("#### Scheduled literature monitoring")
     st.write("A daily 7:00 AM local monitor can refresh each project's five most recent distinct saved queries, compare snapshots, and rebuild citation graphs. It requires the computer to be awake and connected to the internet.")
     st.code("macOS: bash scripts/install_daily_monitor_macos.sh\nWindows PowerShell: .\\scripts\\install_daily_monitor_windows.ps1\nUninstall with the matching uninstall script.")
     st.caption("The monitor reports provider-returned retraction/correction metadata when available. Provider absence or a missing record is not proof of retraction.")
     st.markdown("#### Research integrity")
     st.write("Relevance scores are retrieval-ranking signals, not calibrated probabilities or paper-quality scores. PRI undercoverage is not proof of a field-wide research gap. Licence status is not legal advice.")
+
+elif page=="Access Admin":
+    st.title("Access administration")
+    st.caption(f"Workspace: {PRINCIPAL.workspace_id}. Operators see this workspace; administrators see every workspace.")
+    chain=ACCESS.audit.verify()
+    (st.success if chain["ok"] else st.error)(f"Audit log: {chain['entries']} entries, chain {'intact' if chain['ok'] else 'BROKEN: '+str(chain['problem'])}.")
+    scope=None if PRINCIPAL.role=="administrator" else PRINCIPAL.workspace_id
+    st.markdown("#### Recent audit events")
+    st.dataframe([{"seq":r["seq"],"at":r["at"],"event":r["event"],"outcome":r["outcome"],"actor":r["actor"],"role":r["role"],
+                   "workspace":r["workspace_id"],"resource":(r.get("resource") or {}).get("id")} for r in ACCESS.audit.query(workspace_id=scope,limit=200)][::-1],
+                 use_container_width=True,hide_index=True)
+    st.markdown("#### Sessions")
+    sessions=[x for x in ACCESS.accounts.list_sessions() if scope is None or x["workspace_id"]==scope]
+    st.dataframe([{"session":x["id"],"user":x["user_id"],"workspace":x["workspace_id"],"expires":x["expires_at"],"revoked":x["revoked_at"]} for x in sessions],
+                 use_container_width=True,hide_index=True)
+    active_ids=[x["id"] for x in sessions if not x["revoked_at"]]
+    revoke_id=st.selectbox("Session to revoke",[""]+active_ids,key="access_revoke_session")
+    if st.button("Revoke session",disabled=not revoke_id,key="access_revoke_button"):
+        ACCESS.accounts.revoke_session(revoke_id,reason=f"revoked_by:{PRINCIPAL.user_id}")
+        ACCESS.log("auth.session_revoked",PRINCIPAL,detail={"sessions":[revoke_id],"surface":"app"}); st.success("Session revoked.")
+    if can("admin.invite"):
+        st.markdown("#### Invitations")
+        workspaces={w["name"]:w["id"] for w in ACCESS.accounts.list_workspaces() if w["status"]=="active"}
+        with st.form("access_invite_form"):
+            invite_email=st.text_input("Invitee email")
+            invite_role=st.selectbox("Role",list(ROLES),index=0)
+            invite_ws=st.selectbox("Workspace",list(workspaces))
+            make_invite=st.form_submit_button("Create invitation")
+        if make_invite:
+            try:
+                token,invite=ACCESS.accounts.create_invite(invite_email,invite_role,workspaces[invite_ws],created_by=PRINCIPAL.user_id)
+                ACCESS.log("auth.invite_created",PRINCIPAL,detail={"invite_id":invite["id"],"role":invite_role,"invite_workspace":workspaces[invite_ws],"surface":"app"})
+                st.success(f"Invitation created; it expires {invite['expires_at']}. Copy the code now: it is shown once.")
+                st.code(token)
+            except (ValueError,AccessError) as exc:
+                st.error(getattr(exc,"public_message",None) or str(exc))
+        new_ws=st.text_input("New workspace name",key="access_new_workspace")
+        if st.button("Create workspace",disabled=not new_ws.strip(),key="access_create_workspace"):
+            try:
+                row=ACCESS.accounts.create_workspace(new_ws,created_by=PRINCIPAL.user_id)
+                ACCESS.log("admin.change",PRINCIPAL,detail={"action":"workspace_create","workspace":row["id"]}); st.success("Workspace created.")
+            except ValueError as exc: st.error(str(exc))
+    if can("admin.users"):
+        st.markdown("#### Users")
+        users=ACCESS.accounts.list_users()
+        st.dataframe([{"user":u["id"],"email":u["email"],"role":u["role"],"status":u["status"],"workspaces":", ".join(u["workspaces"])} for u in users],
+                     use_container_width=True,hide_index=True)
+        target=st.selectbox("User",[""]+[u["id"] for u in users],key="access_target_user")
+        a,b,c=st.columns(3)
+        if a.button("Disable user",disabled=not target or target==PRINCIPAL.user_id,key="access_disable_user"):
+            ACCESS.accounts.set_user_status(target,"disabled")
+            ACCESS.log("admin.change",PRINCIPAL,detail={"action":"user_status","user_id":target,"status":"disabled"}); st.success("User disabled and signed out.")
+        if b.button("Enable user",disabled=not target,key="access_enable_user"):
+            ACCESS.accounts.set_user_status(target,"active")
+            ACCESS.log("admin.change",PRINCIPAL,detail={"action":"user_status","user_id":target,"status":"active"}); st.success("User enabled.")
+        new_role=c.selectbox("New role",list(ROLES),key="access_new_role")
+        if st.button("Change role",disabled=not target or target==PRINCIPAL.user_id,key="access_change_role"):
+            ACCESS.accounts.set_user_role(target,new_role)
+            ACCESS.log("admin.change",PRINCIPAL,detail={"action":"user_role","user_id":target,"role":new_role}); st.success("Role changed; the user's sessions were ended.")
+    if can("retention.apply"):
+        st.markdown("#### Retention and deletion")
+        if st.button("Apply retention policy now",key="access_apply_retention"):
+            result=apply_retention(ACCESS.accounts,ACCESS.audit)
+            ACCESS.log("retention.apply",PRINCIPAL,detail=result); st.success(f"Retention applied: {result}")
+    if can("workspace.delete"):
+        all_ws={w["name"]:w["id"] for w in ACCESS.accounts.list_workspaces() if w["status"]=="active"}
+        delete_ws=st.selectbox("Workspace to delete permanently",[""]+list(all_ws),key="access_delete_workspace")
+        confirm=st.text_input("Type the workspace name to confirm",key="access_delete_confirm")
+        if st.button("Delete workspace data",type="primary",disabled=not delete_ws or confirm!=delete_ws,key="access_delete_button"):
+            try:
+                removed=delete_workspace_data(RAW_STORE,ACCESS.registry,all_ws[delete_ws],confirm_name=confirm)
+                ACCESS.log("data.delete",PRINCIPAL,detail={"deleted_workspace":all_ws[delete_ws],**removed}); st.success(f"Deleted: {removed}")
+            except ValueError as exc: st.error(str(exc))
 
 st.sidebar.caption("Build: Research Workspace · Phase 1.4")

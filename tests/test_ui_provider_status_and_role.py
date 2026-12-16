@@ -192,3 +192,23 @@ def test_new_provider_failure_codes_map_to_honest_user_states():
     emitted = set(providers.STATUS_LABELS)
     unmapped = sorted(s for s in emitted if s not in ps._INTERNAL)
     assert not unmapped, unmapped
+
+
+def test_signed_in_tester_gets_tester_view_without_leaking_to_other_threads(monkeypatch):
+    import threading
+    from sycophancy_search import ui_role
+
+    monkeypatch.delenv(ui_role.ROLE_ENV, raising=False)
+    ui_role.set_session_role(ui_role.TESTER)
+    try:
+        assert ui_role.current_role() == ui_role.TESTER
+        seen = []
+        t = threading.Thread(target=lambda: seen.append(ui_role.current_role()))
+        t.start(); t.join()
+        assert seen == [ui_role.OWNER]
+        ui_role.set_session_role(ui_role.OWNER)
+        assert ui_role.current_role() == ui_role.OWNER
+        monkeypatch.setenv(ui_role.ROLE_ENV, "tester")
+        assert ui_role.current_role() == ui_role.TESTER  # deployment setting still wins
+    finally:
+        ui_role.set_session_role(None)

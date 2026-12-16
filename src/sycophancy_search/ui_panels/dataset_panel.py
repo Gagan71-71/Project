@@ -296,8 +296,12 @@ def _render_lineage(project_id: str | None, profile: dict[str, Any], provenance:
             st.error(f"Lineage could not be exported: {exc}")
 
 
-def render_dataset_upload_panel(store_root: Path, project_id: str | None) -> None:
-    """Render the Dataset upload section of the Research Facets page."""
+def render_dataset_upload_panel(store_root: Path, project_id: str | None, uploader=None) -> None:
+    """Render the Dataset upload section of the Research Facets page.
+
+    ``uploader`` lets the app apply per-role upload limits (defaults to ``st.file_uploader``).
+    """
+    uploader = uploader or st.file_uploader
     limits = du.upload_limits_from_env()
     st.divider()
     st.subheader("Dataset upload")
@@ -307,7 +311,7 @@ def render_dataset_upload_panel(store_root: Path, project_id: str | None) -> Non
                "and kept in this session unless you save it.")
     if st.button("Load the synthetic example dataset", key="dataset_upload_use_example"):
         st.session_state[_EXAMPLE_KEY] = True
-    uploaded = st.file_uploader("Dataset file", type=du.UPLOADER_TYPES, key="dataset_upload_file")
+    uploaded = uploader("Dataset file", type=du.UPLOADER_TYPES, key="dataset_upload_file")
     is_example = False
     if uploaded is not None:
         st.session_state.pop(_EXAMPLE_KEY, None)

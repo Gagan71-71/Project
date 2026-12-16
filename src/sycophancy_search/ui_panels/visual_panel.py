@@ -102,10 +102,12 @@ def run_index_item_query(index, label: str, *, top_k: int = 10) -> dict[str, Any
     return result
 
 
-def render_visual_patent_search(st=None) -> None:
+def render_visual_patent_search(st=None, uploader=None) -> None:
+    """``uploader`` lets the app apply per-role upload limits (defaults to ``st.file_uploader``)."""
     if st is None:
         import streamlit as st  # noqa: WPS433
     tester = current_role() == TESTER
+    uploader = uploader or st.file_uploader
     with st.expander("Visual patent search"):
         st.caption("Rank patent drawings in a local, provenance-tagged index by visual similarity to a drawing "
                    "you upload or pick from the index. Nothing is sent to any service.")
@@ -132,7 +134,7 @@ def render_visual_patent_search(st=None) -> None:
         source = st.radio("Query drawing source", QUERY_SOURCES, horizontal=True, key="visual_query_source")
         top_k = st.slider("Candidates to show", 1, 25, 10, key="visual_top_k")
         if source == QUERY_SOURCES[0]:
-            upload = st.file_uploader("Query drawing (PNG, JPEG, TIFF, GIF or single-page PDF)", type=UPLOAD_TYPES,
+            upload = uploader("Query drawing (PNG, JPEG, TIFF, GIF or single-page PDF)", type=UPLOAD_TYPES,
                                       key="visual_query_upload")
             first_frame = st.checkbox("Use only the first frame of animated or multi-page files", value=False,
                                       key="visual_first_frame")
