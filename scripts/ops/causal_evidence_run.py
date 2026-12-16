@@ -86,30 +86,52 @@ def _rx(name: str) -> re.Pattern:
 
 
 def model_status(environ=None) -> dict:
+    """Which claim-extraction backend can run. Names, presence and host only; never a key or token."""
     env = os.environ if environ is None else environ
     present = {k: bool(str(env.get(k, "")).strip()) for k in MODEL_VARS}
-    status = {"variables_present": present, "endpoint_host": None, "configured": False, "reason": ""}
+    status = {"backend": None, "variables_present": present, "endpoint_host": None, "configured": False,
+              "reason": ""}
     endpoint = str(env.get("RESEARCH_LLM_ENDPOINT", "")).strip()
     if endpoint:
         try:
             status["endpoint_host"] = (urlsplit(endpoint).hostname or "").lower() or None
         except ValueError:
             status["endpoint_host"] = None
-    if not all(present.values()):
-        missing = [k for k, v in present.items() if not v]
-        status["reason"] = "missing: " + ", ".join(missing)
+    reasons = []
+    if all(present.values()) and status["endpoint_host"] not in PLACEHOLDER_HOSTS:
+        try:
+            from sycophancy_search.model_orchestration import OpenAICompatibleClient
+            OpenAICompatibleClient()
+            status.update(backend="openai-compatible", configured=True)
+            return status
+        except Exception as exc:  # fixed client message, never the key
+            reasons.append(f"RESEARCH_LLM_*: {type(exc).__name__}: {exc}")
+    elif all(present.values()):
+        reasons.append("RESEARCH_LLM_ENDPOINT is still the .env.example placeholder")
+    else:
+        reasons.append("RESEARCH_LLM_* missing: " + ", ".join(k for k, v in present.items() if not v))
+    from sycophancy_search.claude_code_client import claude_code_status
+    cc = claude_code_status(env)
+    status["claude_code"] = cc
+    if cc["usable"]:
+        status.update(backend="claude-code", configured=True, endpoint_host="api.anthropic.com (via Claude Code)")
         return status
-    if status["endpoint_host"] in PLACEHOLDER_HOSTS:
-        status["reason"] = "RESEARCH_LLM_ENDPOINT is still the .env.example placeholder"
-        return status
-    try:
-        from sycophancy_search.model_orchestration import OpenAICompatibleClient
-        OpenAICompatibleClient()
-    except Exception as exc:  # message is fixed text from the client, never the key
-        status["reason"] = f"{type(exc).__name__}: {exc}"
-        return status
-    status["configured"] = True
+    reasons.append("Claude Code: " + ("'claude' not on PATH" if not cc["binary_found"] else "")
+                   + ("; " if not cc["binary_found"] and not cc["token_present"] else "")
+                   + ("CLAUDE_CODE_OAUTH_TOKEN not set" if not cc["token_present"] else ""))
+    status["reason"] = "; ".join(reasons)
     return status
+
+
+def make_client(model: dict, args):
+    if model.get("backend") == "openai-compatible":
+        from sycophancy_search.model_orchestration import OpenAICompatibleClient
+        return OpenAICompatibleClient(timeout=args.model_timeout)
+    if model.get("backend") == "claude-code":
+        from sycophancy_search.claude_code_client import ClaudeCodeClient
+        return ClaudeCodeClient(timeout=args.model_timeout, max_calls=args.max_model_calls,
+                                cache_path=args.model_cache)
+    return None
 
 
 def paper_id(p: dict) -> str:
@@ -262,8 +284,7 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
     model = model if model is not None else model_status()
     report["model"] = model
     if client is None and model["configured"]:
-        from sycophancy_search.model_orchestration import OpenAICompatibleClient
-        client = OpenAICompatibleClient(timeout=args.model_timeout)
+        client = make_client(model, args)
     if run_search is None:
         from sycophancy_search.engine import run_search
     from sycophancy_search.causal_graph import merge_causal_graphs
@@ -324,6 +345,12 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
                                         "reviewed_claims_incl_null_and_hedged": rel_claims,
                                         "lexical_candidates_not_evidence": lexical_candidates(papers, rel)})
     report["mediation"] = mediation_report(graph, papers, model_ran)
+    usage = client.usage_summary() if hasattr(client, "usage_summary") else None
+    report["model_usage"] = usage
+    if usage and usage.get("limit_reached"):
+        report["handoff"] = {"status": "PAUSED_AT_LIMIT", "reason": usage["limit_reached"],
+                             "resume": "Run the same command again later. Answers already received are kept in "
+                                       f"{args.model_cache} and reused, so finished papers cost nothing again."}
     report["scientific_validity"] = (
         "NOT_INDEPENDENTLY_VALIDATED: abstract-only, model-adjudicated claims; methods, bias and full-text "
         "limitations are unassessed." if model_ran else
@@ -342,8 +369,15 @@ def print_summary(r: dict, out: Path) -> None:
         print("BLOCKED: SYCO_PUBLIC_EGRESS_PROXY is not usable; no request was made.", r.get("proxy_hints"))
         return
     m = r["model"]
-    print(f"Model for claim extraction: {'CONFIGURED' if m['configured'] else 'NOT CONFIGURED'}"
+    print(f"Model for claim extraction: {m['backend'] or 'NOT CONFIGURED'}"
           f" (host={m['endpoint_host']}; {m['reason'] or 'ok'})")
+    u = r.get("model_usage")
+    if u:
+        print(f"Model usage this run: {u['model_calls']} calls of a {u['call_budget']}-call budget "
+              f"({u['budget_used_pct']}%), {u['cache_hits']} answers reused from the cache, "
+              f"tokens in={u['input_tokens']} out={u['output_tokens']}")
+    if r.get("handoff"):
+        print(f"PAUSED: {r['handoff']['reason']}. {r['handoff']['resume']}")
     rt = r["retrieval"]
     print(f"Retrieval (live, fresh cache): {rt['status']}; {rt['unique_papers']} unique papers, "
           f"{rt['with_abstract']} with abstracts, {rt['with_doi']} DOI, {rt['with_pmid']} PMID")
@@ -371,7 +405,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--per-provider", type=int, default=25)
     ap.add_argument("--extract-per-query", type=int, default=6)
-    ap.add_argument("--model-timeout", type=int, default=90)
+    ap.add_argument("--model-timeout", type=int, default=180)
+    ap.add_argument("--max-model-calls", type=int, default=60,
+                    help="Claude Code backend: stop before more than this many model calls in one run")
+    ap.add_argument("--model-cache", default="outputs/causal_model_cache.jsonl",
+                    help="Claude Code backend: saved answers, reused so a later run resumes for free")
     ap.add_argument("--output", default="outputs/causal_hypertension_stroke.json")
     args = ap.parse_args(argv)
     args.per_provider = max(1, min(args.per_provider, 50))

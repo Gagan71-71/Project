@@ -128,3 +128,34 @@ def test_model_status_never_reports_the_key():
     assert "SENTINEL" not in repr(status)
     missing = cer.model_status({})
     assert missing["configured"] is False and "RESEARCH_LLM_API_KEY" in missing["reason"]
+
+
+class LimitedClient(FakeClient):
+    """Answers two model calls, then reports the subscription limit like ClaudeCodeClient."""
+
+    def __init__(self):
+        self.calls, self.limit = 0, None
+
+    def complete_json(self, system, payload):
+        from sycophancy_search.claude_code_client import UsageLimitReached
+        if self.calls >= 2:
+            self.limit = "Claude reported a usage or rate limit"
+            raise UsageLimitReached(self.limit)
+        self.calls += 1
+        return super().complete_json(system, payload)
+
+    def usage_summary(self):
+        return {"backend": "claude-code", "model_calls": self.calls, "cache_hits": 0, "call_budget": 60,
+                "budget_used_pct": 3.3, "input_tokens": 0, "output_tokens": 0, "limit_reached": self.limit}
+
+
+def test_limit_mid_run_pauses_with_a_resume_note_and_keeps_what_finished():
+    args = types.SimpleNamespace(**vars(ARGS), max_model_calls=60, model_cache="outputs/x.jsonl")
+    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
+            patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
+            patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(list(CLAIMS))):
+        report = cer.run(args, client=LimitedClient(), model=CONFIGURED)
+    assert report["retrieval"]["status"] == "PASS"
+    assert report["handoff"]["status"] == "PAUSED_AT_LIMIT"
+    assert "x.jsonl" in report["handoff"]["resume"]
+    assert report["model_usage"]["limit_reached"]

@@ -19,6 +19,12 @@
 #   bash scripts/ops/allow_europe_pmc_in_squid.sh            # diagnose, ask, fix, validate
 #   bash scripts/ops/allow_europe_pmc_in_squid.sh --check-only
 #   bash scripts/ops/allow_europe_pmc_in_squid.sh --yes
+#   bash scripts/ops/allow_europe_pmc_in_squid.sh --host api.anthropic.com
+#
+# --host picks which one host to add. Only two are accepted: www.ebi.ac.uk
+# (Europe PMC, the default) and api.anthropic.com (Claude, for the Claude Code
+# subscription backend of scripts/ops/causal_evidence_run.py). Any other value
+# is refused, so this script can never be used to open Squid more widely.
 #
 # Written for macOS's default bash 3.2 (no associative arrays, no mapfile).
 
@@ -28,14 +34,22 @@ HOST="www.ebi.ac.uk"
 ANCHOR_HOSTS="api.crossref.org .crossref.org crossref.org .api.crossref.org"
 ASSUME_YES=0
 CHECK_ONLY=0
-for arg in "$@"; do
-  case "$arg" in
+while [ $# -gt 0 ]; do
+  case "$1" in
     --yes|-y) ASSUME_YES=1 ;;
     --check-only) CHECK_ONLY=1 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
-    *) echo "Unknown option: $arg" >&2; exit 64 ;;
+    --host) shift; HOST="${1:-}" ;;
+    --host=*) HOST="${1#--host=}" ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 64 ;;
   esac
+  shift
 done
+case "$HOST" in
+  www.ebi.ac.uk) HOST_LABEL="Europe PMC" ;;
+  api.anthropic.com) HOST_LABEL="Claude (api.anthropic.com)" ;;
+  *) echo "Refusing --host '$HOST': only www.ebi.ac.uk or api.anthropic.com can be added." >&2; exit 64 ;;
+esac
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_ROOT" || exit 1
@@ -117,9 +131,13 @@ ACL_DUMP="$(awk '
   END { flush() }' "$CONF")"
 
 host_matches() { # $1 = acl value; true if it covers $HOST
-  case "$1" in
-    "$HOST"|".$HOST"|.ebi.ac.uk|ebi.ac.uk|.ac.uk) return 0 ;;
-  esac
+  [ "$1" = "$HOST" ] && return 0
+  # ".example.org" covers the host and every name under it.
+  local rest="$HOST"
+  while :; do
+    [ "$1" = ".$rest" ] && return 0
+    case "$rest" in *.*) rest="${rest#*.}" ;; *) break ;; esac
+  done
   return 1
 }
 
@@ -168,7 +186,7 @@ else
     WHAT="add the line   $HOST   to the end of $ANCHOR_FILE (the domain list used by acl $ANCHOR_NAME)"
   fi
   echo "Proposed change: $WHAT"
-  echo "This lets Squid connect to Europe PMC only. Every other rule stays as it is."
+  echo "This lets Squid connect to $HOST_LABEL only. Every other rule stays as it is."
   if [ "$ASSUME_YES" -ne 1 ]; then
     printf 'Make this change now? [y/N] '
     read -r answer
@@ -251,6 +269,12 @@ else
   case "$r" in "200 200") note "Europe PMC through proxy: PASS ($r)";;
                "200 000"*) note "Europe PMC through proxy: tunnel allowed by Squid, but curl got no HTTP answer ($r; 28 = timed out)";;
                *) note "Europe PMC through proxy: FAIL (connect/http = ${r:-none})";; esac
+  if [ "$HOST" = "api.anthropic.com" ]; then
+    # No key is sent, so Anthropic answers 401/404; any HTTP answer proves the tunnel.
+    r="$(probe "https://api.anthropic.com/v1/models")"
+    case "$r" in "200 "[1-5]??*) note "Claude (api.anthropic.com) through proxy: PASS, tunnel allowed ($r; 401/404 is expected without a key)";;
+                 *) note "Claude (api.anthropic.com) through proxy: FAIL (connect/http = ${r:-none})";; esac
+  fi
   r="$(probe "https://api.crossref.org/works?rows=1")"
   case "$r" in "200 200") note "Crossref through proxy: PASS ($r)";;
                *) note "Crossref through proxy: FAIL (connect/http = ${r:-none})";; esac
@@ -258,6 +282,15 @@ else
   case "$r" in 403*) note "Unlisted site still refused (example.com): PASS ($r)";;
                ""|"000 000") note "Unlisted site check: could not reach the proxy at all (is Squid running and Tailscale up?)";;
                *) note "Unlisted site still refused (example.com): FAIL, allowlist looks open ($r)";; esac
+fi
+
+if [ "$HOST" = "api.anthropic.com" ]; then
+  cc="$(PYTHONPATH="$REPO_ROOT/src" "$PY" -c 'from sycophancy_search.runtime_config import load_local_env
+load_local_env()
+from sycophancy_search.claude_code_client import claude_code_status as s
+d = s()
+print("PASS" if d["usable"] else "FAIL", "(claude program found=%s, CLAUDE_CODE_OAUTH_TOKEN present=%s)" % (d["binary_found"], d["token_present"]))' 2>&1 | tail -1)"
+  note "Claude Code backend ready: $cc"
 fi
 
 PYTHONPATH="$REPO_ROOT/src" "$PY" -m sycophancy_search.cli egress-check >/tmp/egress-check.$$ 2>&1

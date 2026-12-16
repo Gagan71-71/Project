@@ -106,6 +106,28 @@ sentences are listed, labelled as not evidence. Mediation is reported only from
 quotes that state mediation themselves. The full report is written to
 `outputs/causal_hypertension_stroke.json` (git-ignored).
 
+#### Using a Claude subscription instead of an API key
+
+If no `RESEARCH_LLM_*` endpoint is set, the run uses the Claude Code program
+(`claude -p`) with `CLAUDE_CODE_OAUTH_TOKEN` (made with `claude setup-token`,
+kept in the shell or `.env`, never in Git). The child process gets only the
+token, `PATH`, `HOME` and the Squid proxy; it runs with every tool disabled and
+no `ANTHROPIC_API_KEY`. Squid must allow `api.anthropic.com`:
+
+```bash
+bash scripts/ops/allow_europe_pmc_in_squid.sh --host api.anthropic.com
+python scripts/ops/causal_evidence_run.py
+```
+
+Usage control ("rollover"): a subscription's remaining percentage cannot be
+read from the command line, so each run has a call budget
+(`--max-model-calls`, default 60) and stops cleanly the moment Claude reports a
+usage or rate limit. Every answer is saved in `outputs/causal_model_cache.jsonl`
+(no token is stored), so running the same command again later resumes where it
+stopped and finished papers cost nothing. The report's `model_usage` block shows
+calls, budget used and tokens, and `handoff` says `PAUSED_AT_LIMIT` when a
+limit stopped the run.
+
 ## 4. Safe verification
 
 - Run **Provider key check** for OpenAlex/Crossref.
