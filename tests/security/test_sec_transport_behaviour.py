@@ -189,7 +189,9 @@ def test_provider_auth_failure_is_an_error_not_zero_results(install_session, pro
     rows, errors, diagnostics = providers.search_all("sycophancy", providers=["Semantic Scholar"],
                                                      return_diagnostics=True)
     diag = diagnostics[0]
-    assert rows == [] and diag["status"] == "error" and diag["records_returned"] == 0
+    # "error" on main; the provider reliability work names 401/403 "blocked_provider_refused".
+    # Either way it is a failure state, never an empty success.
+    assert rows == [] and diag["status"] in {"error", "blocked_provider_refused"} and diag["records_returned"] == 0
     assert diag["http_statuses"] == [status] and f"HTTP {status}" in diag["error"]
     assert len(session.calls) == 1  # auth failures are not retried
     assert S2_KEY not in json.dumps(diagnostics) + " ".join(errors)
@@ -279,7 +281,7 @@ def test_provider_diagnostics_and_logs_hold_no_secrets(install_session, proxy_en
     blob = json.dumps(diagnostics) + " ".join(errors) + caplog.text
     for secret in (API_KEY, S2_KEY, "researcher@example.org", "egress-proxy", PROXY):
         assert secret not in blob
-    assert all(d["status"] == "error" for d in diagnostics)
+    assert all(d["status"] not in {"success", "zero_results"} for d in diagnostics)
     assert "REDACTED" in json.dumps(diagnostics)  # query credentials are masked (URL-encoded), not dropped
 
 

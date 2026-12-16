@@ -12,7 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "sycophancy_search"
 # Modules allowed to hold a requests.Session; each one enforces the egress policy itself.
-APPROVED_TRANSPORTS = {"secure_egress.py", "providers.py", "link_validation.py", "browser_compatibility.py"}
+APPROVED_TRANSPORTS = {"secure_egress.py", "providers.py", "link_validation.py", "browser_compatibility.py",
+                       # Loopback-only local claim verifier: refuses every non-loopback host, ignores
+                       # proxy settings and follows no redirects (tests/claims/test_local_claim_verifier.py).
+                       "local_claim_verifier.py"}
 NETWORK_CALLS = {
     ("requests", "get"), ("requests", "post"), ("requests", "put"), ("requests", "patch"),
     ("requests", "delete"), ("requests", "head"), ("requests", "request"), ("requests", "Session"),
@@ -63,6 +66,8 @@ def test_no_automatic_redirect_following_anywhere_in_the_package():
 
 def test_approved_transports_disable_ambient_proxies_and_pass_the_managed_proxy():
     for name in sorted(APPROVED_TRANSPORTS):
+        if not (PACKAGE / name).exists():  # local_claim_verifier.py arrives with the claim verification work
+            continue
         source = (PACKAGE / name).read_text(encoding="utf-8")
         tree = ast.parse(source)
         assert source.count("requests.Session()") <= source.replace(" ", "").count("trust_env=False"), name

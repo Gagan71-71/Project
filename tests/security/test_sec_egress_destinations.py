@@ -221,7 +221,8 @@ def test_dns_failure_is_a_refusal_not_an_empty_result(monkeypatch, proxy_env, fa
     monkeypatch.setattr(providers.time, "sleep", lambda *_: None)
     _, errors, diagnostics = providers.search_all("sycophancy", providers=["OpenAlex"],
                                                   return_diagnostics=True)
-    assert diagnostics[0]["status"] == "error"
+    # "error" on main; the provider reliability work names it "blocked_egress_dns_failed".
+    assert diagnostics[0]["status"] in {"error", "blocked_egress_dns_failed"}
     assert diagnostics[0]["records_returned"] == 0
     assert "DNS" in diagnostics[0]["error"] and errors
 
