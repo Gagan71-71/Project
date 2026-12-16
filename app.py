@@ -662,6 +662,8 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+    from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
+    render_dataset_upload_panel(STORE.root, st.session_state.active_project)
 
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
