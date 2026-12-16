@@ -87,17 +87,34 @@ grep -nE '^[[:space:]]*(acl|http_access)[[:space:]]' "$CONF" | sed 's/^/   /'
 # ------------------------------------------------------ 2. Is Europe PMC allowed?
 step "2. Checking whether $HOST is already in the allowlist"
 # Collect inline dstdomain values and any domain files they point to.
+# Squid lets a directive continue onto the next line with a trailing "\", so
+# join those first. The line number recorded is the LAST physical line of the
+# directive, which is where a new acl line can safely be inserted.
 ACL_DUMP="$(awk '
-  /^[[:space:]]*acl[[:space:]]/ {
-    name=$2; type=$3
-    if (type!="dstdomain") next
-    for (i=4;i<=NF;i++) {
-      v=$i
-      if (v ~ /^-/) continue
-      if (v ~ /^"/) { gsub(/"/,"",v); print name "\tfile\t" v "\t" NR }
-      else            print name "\tvalue\t" v "\t" NR
+  function flush(   n, f, i, v) {
+    if (buf == "") return
+    n = split(buf, f, /[[:space:]]+/)
+    i = 1; if (f[1] == "") i = 2
+    if (f[i] == "acl" && f[i+2] == "dstdomain") {
+      for (j = i+3; j <= n; j++) {
+        v = f[j]
+        if (v == "" || v ~ /^-/) continue
+        if (v ~ /^#/) break
+        if (v ~ /^"/) { gsub(/"/, "", v); print f[i+1] "\tfile\t" v "\t" last }
+        else            print f[i+1] "\tvalue\t" v "\t" last
+      }
     }
-  }' "$CONF")"
+    buf = ""
+  }
+  {
+    line = $0
+    cont = (line ~ /\\[[:space:]]*$/)
+    if (cont) sub(/\\[[:space:]]*$/, "", line)
+    if (buf == "" && line ~ /^[[:space:]]*#/) next
+    buf = buf " " line; last = NR
+    if (!cont) flush()
+  }
+  END { flush() }' "$CONF")"
 
 host_matches() { # $1 = acl value; true if it covers $HOST
   case "$1" in
