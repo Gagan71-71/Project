@@ -32,18 +32,27 @@ Project Engineering Task (.github/workflows/project-engineering-task.yml, ubuntu
    judge     separate Claude session, Read/Write only, structured verdict; deterministic gate
    publish   (approved, or high-risk for the owner) branch project/task-eng-<id>, DRAFT PR,
              dispatch Research Workspace CI + Browser E2E on that branch
-   finalize  record evidence; retry (bounded) / block; HUMAN INTERVENTION notice if blocked
+   finalize  record evidence; retry (bounded) / block; HUMAN INTERVENTION notice if blocked;
+             start merge readiness for a published PR
    ▼
 Project Merge Readiness (.github/workflows/project-merge-readiness.yml, API only)
-   on completion of required CI for project/task-eng-* branches:
+   dispatched by finalize (waits up to 50 min for required CI), or on completion of
+   required CI that a person's push started on a project/task-eng-* branch:
    stale   PR head ≠ judged head → approval void, re-judge (≤2 times, then escalate)
-   pending required CI still running on that head → wait
+   pending required CI still running on that head → keep waiting; past 50 min → escalate
    ready   all required CI green on that exact head + judge approval bound to the patch
            → mark PR ready for review, READY FOR MERGE notice (no merge)
    failed  → HUMAN INTERVENTION notice
    ▲
-Cloud Autonomy Supervisor (every 5 min when GitHub honours the schedule)
-   backstop: dispatch queued engineering work, recover expired leases, retry undelivered notices
+Cloud Autonomy Supervisor (event-driven, no schedule)
+   started when Prompt Intake completes, when finalize or merge readiness could not deliver
+   a notice, or by hand; backstop: dispatch queued engineering work that has no run, retry
+   undelivered notices (READY retries capped at 3). Expired leases are recovered by the next
+   claim; finalize runs even when earlier jobs fail or the run is cancelled.
+
+Runs started with the workflow token (every engineering run, and CI dispatched on a task
+branch) send no workflow_run event, which is why the workflows above dispatch each other
+directly instead of relying on completion events.
 ```
 
 Failure RCA for any of these workflows continues to come from the existing

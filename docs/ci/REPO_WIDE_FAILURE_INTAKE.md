@@ -119,7 +119,7 @@ repair agent.
 | causal-engine-failure-responder.yml | Causal Engine Failure Responder | workflow_run, dispatch | n/a | Self: recorded on a health issue, never re-triaged | No | No |
 | causal-engine-repair-agent.yml | Causal Engine Repair Agent | dispatch | No | Yes | No | No |
 | claude-oauth-smoke.yml | Claude subscription OAuth smoke | dispatch | No | Yes | No | No |
-| cloud-autonomy-supervisor.yml | Cloud Autonomy Supervisor | schedule, dispatch | No | Yes | No | No |
+| cloud-autonomy-supervisor.yml | Cloud Autonomy Supervisor | workflow_run (Project Prompt Intake), dispatch | No | Yes | No | No |
 | cloud-engineering-agent.yml | Cloud Engineering Agent | dispatch | No | Yes | No | No |
 | large-corpus-retrieval-ablation.yml | Large-corpus real retrieval model ablation | push, dispatch | No | Yes | No | No |
 | mac-runner-smoke.yml | Mac Runner Smoke Test | push (own file), dispatch | No | Yes | No | No |
