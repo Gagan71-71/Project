@@ -179,3 +179,15 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
 def score_paper(paper, query, expansion_terms=None):
     q = query + (" " + " ".join(expansion_terms) if expansion_terms else "")
     return score_papers([paper], q)[0]
+
+
+def score_research_items(items, query, semantic_scores=None, rerank_scores=None):
+    """Rank normalized cross-facet items through the existing ranking pipeline.
+
+    The legacy scholarly scorer remains the single implementation; this adapter
+    preserves facet/type/provenance fields and does not claim calibrated parity
+    across facets until a cross-facet judged benchmark is available.
+    """
+    from .unified_research_item import ranking_records
+    return score_papers(ranking_records(items), query,
+                        semantic_scores=semantic_scores, rerank_scores=rerank_scores)

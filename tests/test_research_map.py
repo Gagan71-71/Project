@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sycophancy_search.research_map.models import ResearchMap
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
+from sycophancy_search.unified_research_item import UnifiedResearchItem
 
 class TestResearchMap(unittest.TestCase):
     def setUp(self):
@@ -35,6 +36,29 @@ class TestResearchMap(unittest.TestCase):
         a=self.svc.add_direction(self.m.id,self.m.root_node_id,"A")
         self.assertIn(a.id,self.svc.to_mermaid(self.m.id))
 
+
+    def test_research_item_map_persists_facet_and_provenance(self):
+        item = UnifiedResearchItem.from_native(
+            {"title":"Patent on a dosing mechanism","patent_number":"US1234567",
+             "assignee":"Example Corp","source_url":"https://example.org/patent",
+             "provenance":{"provider":"fixture","record":"fixture-1"}},
+            facet="patents_ip", provider="fixture")
+        mapped = self.svc.create_from_research_item(item)
+        loaded = self.store.get(mapped.id)
+        root = loaded.nodes[loaded.root_node_id]
+        self.assertEqual(root.node_type, "research_item")
+        self.assertEqual(root.metadata["facet"], "patents_ip")
+        self.assertEqual(root.paper["identifiers"]["patent_number"], "US1234567")
+        self.assertEqual(root.paper["provenance"]["record"], "fixture-1")
+
+    def test_attach_cross_facet_item_preserves_relationship(self):
+        item = UnifiedResearchItem.from_native(
+            {"title":"Court docket","docket_id":"1:24-cv-1"}, facet="primary_sources")
+        node = self.svc.attach_research_item(self.m.id, self.m.root_node_id, item,
+                                             relation="corroborates")
+        loaded = self.store.get(self.m.id)
+        self.assertEqual(loaded.nodes[node.id].metadata["facet"], "primary_sources")
+        self.assertEqual(loaded.edges[-1].relation, "corroborates")
 
     def test_concurrent_mutations_do_not_lose_research_map_nodes(self):
         root=self.m.root_node_id
