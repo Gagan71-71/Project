@@ -20,7 +20,7 @@ reports each of them as blocked, and the egress check records them as refused
 | `api.datacite.org` | Datasets | DataCite REST API | No (may already be allowed; the link checker uses it) |
 | `zenodo.org` | Datasets | Zenodo records API | No |
 | `doaj.org` | Journals | DOAJ search API v4 | No |
-| `api.uspto.gov` | Patents / IP | USPTO Open Data Portal API, which replaces the PatentSearch API that USPTO paused on 2026-03-20 (see below); route only, no adapter yet | Yes: an ODP key from a USPTO.gov account with ID.me verification |
+| `api.uspto.gov` | Patents / IP | USPTO Open Data Portal API (patent file wrapper search, `facets/uspto_odp.py`), which replaces the PatentSearch API that USPTO paused on 2026-03-20 (see below) | Yes: `USPTO_ODP_API_KEY`, an ODP key from a USPTO.gov account with ID.me verification |
 | `www.federalregister.gov` | Primary sources | Federal Register API | No |
 | `clinicaltrials.gov` | Primary sources | ClinicalTrials.gov API v2 | No |
 | `www.courtlistener.com` | Primary sources | CourtListener REST v4 | Optional: `COURTLISTENER_API_TOKEN` raises rate limits |
@@ -101,11 +101,24 @@ Until USPTO publishes a replacement search endpoint:
 - The egress check records `facet_patentsview` as `NOT_TESTED` (never `PASS`).
 - The Squid allowlist swaps `search.patentsview.org` for `api.uspto.gov`, the
   host of USPTO's Open Data Portal API, and the egress check probes that route
-  as `facet_uspto_odp`. No adapter calls it yet: the portal's search needs a
-  free key (sent as `X-API-KEY`) from a USPTO.gov account with ID.me
-  verification, its query fields are documented only inside the portal, and it
-  covers application file-wrapper data rather than PatentsView's granted-patent
-  tables. Old PatentSearch keys do not carry over.
+  as `facet_uspto_odp`. Old PatentSearch keys do not carry over.
+
+## USPTO Open Data Portal adapter (added 2026-12-16)
+
+`src/sycophancy_search/facets/uspto_odp.py` now searches
+`GET https://api.uspto.gov/api/v1/patent/applications/search` through the same
+fixed-host transport. Its key comes from `USPTO_ODP_API_KEY` and is attached
+only by the transport, as the `X-API-KEY` header, and only to `api.uspto.gov`
+(credential profile `uspto_odp`). `api.uspto.gov` is in `FACET_PROVIDER_HOSTS`.
+The patents facet tries ODP first and keeps PatentsView listed as
+`provider_paused`. Details, what was verified and the owner's steps are in
+[PATENT_DATA_SOURCES.md](PATENT_DATA_SOURCES.md).
+
+Allowlist change for this adapter: **none beyond the table above.** The line
+`api.uspto.gov` is already in the written change; it is still not applied
+(the Squid allowlist lives on the owner's Mac). Until it is applied, the facet
+reports ODP as `blocked_egress_host_not_allowed` (with a key) or
+`blocked_missing_credential` (without one), never as zero results.
 
 To re-enable once a working endpoint is confirmed, point
 `PATENTSVIEW_ENDPOINT` at it, set `PATENTSVIEW_PAUSED = False`, restore the

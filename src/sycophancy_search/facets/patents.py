@@ -20,6 +20,11 @@ the Mac. Until USPTO publishes a replacement, the adapter raises
 ``provider_paused``, never zero results. Old PatentSearch keys do not carry
 over to the Open Data Portal. Set ``PATENTSVIEW_PAUSED = False`` only when a
 working PatentSearch endpoint is confirmed again.
+
+The patents facet now searches USPTO's Open Data Portal through
+``facets.uspto_odp`` (``USPTO_ODP_API_KEY``) and keeps this adapter registered,
+so PatentsView keeps showing as ``provider_paused`` instead of disappearing.
+See docs/PATENT_DATA_SOURCES.md.
 """
 from __future__ import annotations
 
@@ -35,8 +40,8 @@ from .schema import (TypedRelationship, classify_access, classify_licence, norma
 PATENTSVIEW_ENDPOINT = "https://search.patentsview.org/api/v1/patent/"
 PATENTSVIEW_PAUSED = True
 PATENTSVIEW_PAUSE_NOTE = ("USPTO paused the PatentsView PatentSearch API on 2026-03-20 while PatentsView "
-                          "moves to the USPTO Open Data Portal; no replacement search endpoint has been "
-                          "published, and search.patentsview.org no longer resolves.")
+                          "moves to the USPTO Open Data Portal, and search.patentsview.org no longer "
+                          "resolves. The patents facet searches the USPTO Open Data Portal instead.")
 PATENTSVIEW_PAUSE_SOURCE = ("https://www.uspto.gov/subscription-center/2026/"
                             "patentsview-migrating-uspto-open-data-portal-march-20")
 

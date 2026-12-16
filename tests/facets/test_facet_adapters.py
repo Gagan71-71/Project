@@ -102,7 +102,8 @@ def test_patentsview_paused_shows_as_provider_paused_in_facet_search():
     from sycophancy_search.facets.search import run_facet_search
     rec = Recorder(load("patentsview.json"))
     with patch.object(providers, "_get", rec):
-        out = run_facet_search("sensor", ["patents_ip"])
+        # The facet also searches the USPTO Open Data Portal first (tests/facets/test_uspto_odp.py).
+        out = run_facet_search("sensor", ["patents_ip"], providers={"patents_ip": ["USPTO PatentsView"]})
     diag = out["provider_diagnostics"][0]
     assert diag["provider"] == "USPTO PatentsView" and diag["status"] == "provider_paused"
     assert diag["records_returned"] == 0 and diag["request_count"] == 0 and rec.calls == []
