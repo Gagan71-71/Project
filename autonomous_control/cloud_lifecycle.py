@@ -13,6 +13,13 @@ reviewer is reachable, the task waits for a human rather than passing).
 The worker, check runner, review backends and PR publisher are injected, so the
 same code runs under the deterministic simulation test and, later, from a
 workflow step. Nothing here merges, deploys or marks a PR ready.
+
+Publication is idempotent and honest: an optional ``find_existing_pr`` lookup by
+the task's deterministic branch reuses a PR that a crashed run already opened
+(no second branch or PR on replay), a publisher error ends the attempt (never a
+PR-ready notice), and the published result is bound to the task id, the exact
+base SHA and the exact PR head SHA (``artifact_binding``). ``settle_after_ci``
+refuses a binding that no longer matches the evaluated head.
 """
 from __future__ import annotations
 
@@ -20,7 +27,7 @@ import hashlib
 from typing import Any, Callable, Iterable
 
 from . import cloud_supervisor as queue
-from . import judge_policy, notification_outbox, review_judge, task_spec
+from . import artifact_binding, judge_policy, notification_outbox, review_judge, task_spec
 
 ENG = frozenset({queue.ENGINEERING_KIND})
 RUN_ORDER = ("diff_check", "static_checks", "focused_tests", "regression_tests", "security_audit", "package_build")
@@ -72,7 +79,8 @@ def run_engineering_once(state: dict[str, Any], run_id: str, *, now: int, worker
                          run_check: Callable[[str, dict[str, Any]], dict[str, Any]],
                          review_backends: Iterable[tuple[str, Any]],
                          publish_draft_pr: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
-                         outbox: dict[str, Any], lease_seconds: int = queue.ENGINEERING_LEASE_SECONDS) -> dict:
+                         outbox: dict[str, Any], lease_seconds: int = queue.ENGINEERING_LEASE_SECONDS,
+                         find_existing_pr: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None) -> dict:
     claimed = queue.claim_next(state, run_id, now=now, kinds=ENG, lease_seconds=lease_seconds)
     if not claimed:
         return {"status": "idle"}
@@ -161,13 +169,34 @@ def run_engineering_once(state: dict[str, Any], run_id: str, *, now: int, worker
         return _end_attempt(state, task, run_id, outbox, now, f"review: {decision['decision']}")
     checkpoint("judge")
 
-    pr = publish_draft_pr(task, patch)
+    pr = find_existing_pr(task) if find_existing_pr else None      # replay: reuse, never a second PR
+    if pr is not None and (pr.get("branch") != task["branch"] or pr.get("patch_sha256") != patch["patch_sha256"]):
+        return _block(state, task, run_id, outbox, now, kind="branch_collision",
+                      what=f"Branch {task['branch']} already carries a different change.",
+                      why="An existing PR on the task branch does not hold this task's patch.",
+                      need="Close the stale PR or delete the branch, then re-run the task.")
+    if pr is None:
+        try:
+            pr = publish_draft_pr(task, patch)
+        except WorkerInterrupted:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a failed publication is a failed attempt, never "ready"
+            return _end_attempt(state, task, run_id, outbox, now,
+                                f"PR publication failed: {type(exc).__name__}: {str(exc)[:200]}")
     if not isinstance(pr, dict) or pr.get("draft") is not True:
         return _block(state, task, run_id, outbox, now, kind="not_draft",
                       what="The published PR was not a draft.", why="Only draft PRs may be opened automatically.",
                       need="Convert the PR to a draft or close it.")
+    if not (isinstance(pr.get("number"), int) and isinstance(pr.get("url"), str)
+            and judge_policy.SHA40.fullmatch(str(pr.get("head_sha")))):
+        return _end_attempt(state, task, run_id, outbox, now,
+                            "PR publication returned no verifiable PR (number, URL and exact head SHA)")
+    binding = artifact_binding.bind(task["id"], task["base_sha"], pr["head_sha"],
+                                    {"change.patch": patch["diff"].encode("utf-8"),
+                                     **{name: log for name, log in logs.items()}})
     queue.update_task(state, task["id"], run_id, {"pr_number": pr["number"], "pr_url": pr["url"],
-                                                   "head_sha": pr["head_sha"]}, now=now)
+                                                   "head_sha": pr["head_sha"],
+                                                   "evidence": {"binding": binding}}, now=now)
     checkpoint("publish", None)
     queue.finish_task(state, task["id"], run_id, success=True, outcome="published", now=now)
     return {"status": "awaiting_ci", "task_id": task["id"], "pr": pr, "decision": decision["decision"],
@@ -181,6 +210,13 @@ def settle_after_ci(state: dict[str, Any], task_id: str, *, pr: dict[str, Any], 
     readiness = judge_policy.evaluate_merge_readiness(task, pr, runs, required_workflows)
     if readiness.get("pending") or readiness.get("stale"):
         return readiness
+    binding = (task.get("evidence") or {}).get("binding")
+    if binding is not None and readiness.get("ready"):
+        problems = artifact_binding.verify(binding, task_id=task["id"], base_sha=task.get("base_sha"),
+                                           commit_sha=readiness["head_sha"])
+        if problems:
+            readiness = dict(readiness, ready=False, binding_refused=True,
+                             reasons=["artifact binding refused: " + "; ".join(problems)])
     queue.complete_readiness(state, task_id, ready=readiness["ready"], reason="; ".join(readiness["reasons"]),
                              head_sha=readiness["head_sha"], now=now)
     task = queue._find(state, task_id)
@@ -200,8 +236,10 @@ def settle_after_ci(state: dict[str, Any], task_id: str, *, pr: dict[str, Any], 
                        "PR is a draft; nothing was merged or deployed"],
             "merge_recommendation": "human_review_recommended"}, anchor=readiness["head_sha"], now=now)
     else:
+        what = (f"Evidence is not bound to the evaluated commit {readiness['head_sha'][:12]}; quarantined"
+                if readiness.get("binding_refused") else f"Required CI did not pass on {readiness['head_sha'][:12]}")
         _notify(outbox, "human_intervention", task, {
-            "what": f"Required CI did not pass on {readiness['head_sha'][:12]}",
+            "what": what,
             "why": "; ".join(readiness["reasons"])[:1500], "exact_need": "Read the CI result and decide.",
             "can_continue": True, "after": "Other queued tasks continue."}, anchor=f"ci:{readiness['head_sha']}",
             now=now)

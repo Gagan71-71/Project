@@ -7,12 +7,15 @@ and judge run in their own workflow steps; tests run in a job without credential
     intake      validate an issue event and enqueue it (durable, idempotent)
     bundle      write the agent's task brief (prompt is untrusted data)
     synthetic   deterministic documentation-only change for end-to-end demos
-    guard       stage, fingerprint and policy-check the change set
+    guard       stage, fingerprint and policy-check the change set (and the task's scope/budget)
     manifest    record evidence (gate status + log digests) for the judge
-    judge-gate  validate the judge verdict against evidence and policy
+    judge-gate  validate the judge verdict against evidence and policy, then apply the
+                review chain (Claude -> Ollama -> review_unavailable) and the authoritative
+                deterministic gates of ``review_judge`` (stricter only)
     readiness   decide READY / NOT READY / STALE for the exact PR head
     blocker     build a structured human-intervention record
-    notify      deliver one deduplicated final notification
+    notify      deliver one deduplicated final notification (optionally through the
+                durable ``notification_outbox``: written first, delivered only when confirmed)
     recover-notifications  re-deliver final notifications that failed earlier
 """
 from __future__ import annotations
@@ -101,6 +104,11 @@ def cmd_bundle(a: argparse.Namespace) -> int:
         "## Acceptance criteria (all must hold)\n"
         + "".join(f"{i}. {c}\n" for i, c in enumerate(task.get("acceptance_criteria", []), 1))
     )
+    if task.get("allowed_paths"):
+        budget = task.get("resource_budget") or {}
+        brief += ("\n## Scope (enforced by the change-set guard)\n\n"
+                  "Change only files under: " + ", ".join(f"`{p}`" for p in task["allowed_paths"]) + ".\n"
+                  + (f"At most {budget['max_changed_files']} changed files.\n" if budget.get("max_changed_files") else ""))
     if previous:
         brief += ("\n## The previous attempt failed verification (untrusted log excerpt)\n\n"
                   f"```\n{str(previous)[:6000]}\n```\nFix the cause; do not weaken tests.\n")
@@ -176,6 +184,18 @@ def guard_patch(repo: Path, out: Path) -> dict[str, Any]:
 
 def cmd_guard(a: argparse.Namespace) -> int:
     result = guard_patch(a.repo_dir, a.out_dir)
+    if a.task_json:
+        # Task-spec wiring: the task's own allowed paths and resource budget (task_spec),
+        # on top of the global protected-path policy. Problems only ever add up.
+        from . import task_spec
+        scope = task_spec.check_changed_files(_read(a.task_json), result["changed_files"],
+                                              patch_bytes=result["patch_bytes"])
+        extra = [p for p in scope if p not in result["problems"]
+                 and not (p.startswith("path outside") and judge_policy.is_protected(p.rsplit(": ", 1)[-1]))]
+        if extra:
+            result["problems"] = result["problems"] + extra
+            result["ok"] = False
+            _write(a.out_dir / "patch-metadata.json", result)
     print(json.dumps({k: result[k] for k in ("ok", "problems", "patch_sha256", "diff_check")}))
     if a.github_output:
         with open(a.github_output, "a", encoding="utf-8") as fh:
@@ -210,6 +230,61 @@ def cmd_manifest(a: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------- judge gate
+
+def apply_review_chain(result: dict[str, Any], *, task: dict[str, Any], meta: dict[str, Any],
+                       manifest: dict[str, dict[str, Any]], out_dir: Path, judge_file: Path,
+                       claude_outcome: str | None) -> dict[str, Any]:
+    """Wire ``review_judge`` into the existing gate. It can only make the result stricter.
+
+    The Claude judge's file is the first backend; the Ollama reviewer is not
+    reachable from GitHub-hosted runners (it runs on the Mac and has no review
+    route), so it is recorded as ``unavailable``. With no valid review the chain
+    ends as ``review_unavailable``, which is never a pass. The authoritative
+    deterministic gates (security, protected paths, merge/deploy, tests, evidence
+    integrity, with retained logs re-hashed) block whatever the review says.
+    """
+    from . import review_judge
+
+    def claude(_request: dict[str, Any]) -> Any:
+        if claude_outcome == "credential_invalid":
+            raise review_judge.BackendAuthFailed("Claude subscription credential was refused")
+        if claude_outcome in ("credential_missing", "agent_error") or not judge_file.is_file():
+            raise review_judge.BackendUnavailable(f"Claude judge produced no verdict ({claude_outcome or 'no file'})")
+        return _read(judge_file)
+
+    chain: dict[str, Any] = {"merge_authorized": False, "deploy_authorized": False}
+    try:
+        request = review_judge.build_request(
+            task_id=task["id"], source_sha=task["base_sha"], patch_sha256=meta["patch_sha256"],
+            acceptance_criteria=task["acceptance_criteria"], manifest=manifest,
+            changed_files=meta["changed_files"], risk=task.get("risk", "medium"))
+        outcome = review_judge.run_review(request, [("claude", claude), ("ollama", None)])
+        logs = {}
+        for entry in manifest.values():
+            name = entry.get("log")
+            if isinstance(name, str) and name not in ("missing", "") and "/" not in name \
+                    and (out_dir / name).is_file():
+                logs[name] = (out_dir / name).read_bytes()
+        gates = review_judge.gates_from_manifest(manifest, {"problems": meta.get("problems") or []},
+                                                 required_checks=task.get("required_checks", ()), logs=logs)
+        decision = review_judge.final_decision(gates, outcome)
+        chain.update({"status": outcome["status"], "reviewer": outcome["reviewer"],
+                      "attempts": outcome["attempts"], "request_sha256": outcome["request_sha256"],
+                      "gates": gates, "decision": decision["decision"],
+                      "authoritative_failures": decision["authoritative_failures"]})
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        chain.update({"status": "error", "decision": "blocked", "authoritative_failures": [str(exc)[:300]]})
+    result = dict(result)
+    result["review_chain"] = chain
+    if chain["decision"] == "blocked" and result.get("accepted_verdict") in ("ready_for_merge",
+                                                                             "human_intervention_required"):
+        result["policy_overrides"] = list(result.get("policy_overrides") or []) + [
+            "authoritative deterministic gates failed: " + "; ".join(chain["authoritative_failures"])[:500]]
+        result["accepted_verdict"], result["approved"] = "insufficient_evidence", False
+    elif chain["decision"] == "review_unavailable":
+        result["approved"] = False  # never a pass; the verdict is already insufficient_evidence
+    return result
+
 def cmd_judge_gate(a: argparse.Namespace) -> int:
     task = _read(a.task_json)
     meta = _read(a.out_dir / "patch-metadata.json")
@@ -229,6 +304,8 @@ def cmd_judge_gate(a: argparse.Namespace) -> int:
                   "task_id": task["id"], "base_sha": task.get("base_sha"),
                   "patch_sha256": meta.get("patch_sha256")}
     result["judge_unavailable"] = not judge_file.is_file()
+    result = apply_review_chain(result, task=task, meta=meta, manifest=manifest, out_dir=a.out_dir,
+                                judge_file=judge_file, claude_outcome=a.claude_outcome)
     _write(a.out_dir / "judge-result.json", result)
     print(json.dumps({k: result[k] for k in ("judge_verdict", "accepted_verdict", "approved")}))
     if a.github_output:
@@ -374,10 +451,83 @@ def cmd_notify(a: argparse.Namespace) -> int:
         return 0
     if not token:
         raise SystemExit("GITHUB_TOKEN is required to deliver notifications")
+    outbox_item = None
+    if a.outbox:
+        # Write first: the transition is durably in the outbox before any delivery attempt.
+        outbox_item = _outbox_enqueue(a, task, key, targets)
     result = notifications.deliver(notifications.GitHubComments(a.repository, token), targets, body, key)
+    if outbox_item and outbox_item.get("dedup_key"):
+        result["outbox"] = _outbox_record(a, outbox_item["dedup_key"], result)
+    elif outbox_item:
+        result["outbox"] = outbox_item
     _write(a.output, result)
     print(json.dumps({k: result[k] for k in ("key", "ok", "delivered", "already", "failed")}))
     return 0 if result["ok"] else 3
+
+
+def outbox_notification(task: dict[str, Any], *, outcome: str, blocker: dict[str, Any] | None = None,
+                        pr: dict[str, Any] | None = None, readiness: dict[str, Any] | None = None,
+                        runs: list[dict[str, Any]] | None = None) -> tuple[str, dict[str, Any]]:
+    """The outbox kind and payload for the same transition the pipeline notifies about."""
+    if outcome == "ready":
+        pr, readiness = pr or {}, readiness or {}
+        evidence, judge = task.get("evidence") or {}, task.get("judge") or {}
+        gates = evidence.get("gates") or {}
+        ci = sorted({f"CI {r.get('name')}: {r.get('conclusion')}" for r in runs or []
+                     if r.get("head_sha") == readiness.get("head_sha") and r.get("name")})
+        return "pr_ready", {
+            "pr_url": pr.get("html_url") or "", "objective": task.get("objective") or task.get("title") or "",
+            "summary": str(evidence.get("change_summary") or task.get("title") or "")[:1200],
+            "source_sha": readiness.get("head_sha") or "",
+            "tests": [f"{g}: {s}" for g, s in sorted(gates.items())] + ci or ["see the run evidence"],
+            "security": f"patch guard {gates.get('E-patch_guard', 'not recorded')}; protected paths enforced by the guard",
+            "rca": "not applicable: feature task, no failure to analyse",
+            "limits": [f"judge {judge.get('accepted_verdict')} (confidence {judge.get('confidence')}); "
+                       f"review chain {(judge.get('review_chain') or {}).get('status', 'not recorded')}",
+                       "PR is a draft for human review; nothing was merged or deployed"],
+            "merge_recommendation": "human_review_recommended"}
+    blocker = blocker or {}
+    return "human_intervention", {
+        "what": str(blocker.get("what") or "A task needs the owner."),
+        "why": str(blocker.get("why_unsafe") or blocker.get("error") or "see the task record"),
+        "exact_need": str(blocker.get("minimum_action") or "Read the task evidence and decide."),
+        "can_continue": bool(blocker.get("other_work_continues", True)),
+        "after": "Re-run or resubmit the task; it restarts from its durable queue record."}
+
+
+def _outbox_enqueue(a: argparse.Namespace, task: dict[str, Any], key: str, targets: list[Any]) -> dict[str, Any]:
+    from . import notification_outbox
+    try:
+        if a.outcome == "ready":
+            runs = _read(a.runs_json) if a.runs_json else []
+            runs = runs.get("workflow_runs", []) if isinstance(runs, dict) else runs
+            kind, payload = outbox_notification(task, outcome="ready", pr=_read(a.pr_json),
+                                                readiness=_read(a.readiness_json), runs=runs)
+        else:
+            kind, payload = outbox_notification(task, outcome="intervention", blocker=_read(a.blocker_json))
+        numbers = [t for t in targets if isinstance(t, int)]
+        return notification_outbox.update_file(
+            a.outbox, lambda ob: notification_outbox.enqueue(
+                ob, kind, task_id=task["id"], payload=payload, targets=numbers, anchor=key,
+                now=int(datetime.now(timezone.utc).timestamp()), delivery_key=key),
+            sync=a.sync_outbox, message=f"autonomy: outbox {kind} for {task['id']}")
+    except (notification_outbox.OutboxError, ValueError, OSError) as exc:
+        # The outbox never blocks the notice itself; the refusal is reported in the output.
+        return {"error": f"outbox refused the notification: {str(exc)[:300]}"}
+
+
+def _outbox_record(a: argparse.Namespace, dedup: str, delivery: dict[str, Any]) -> dict[str, Any]:
+    from . import notification_outbox
+    error = None if delivery.get("ok") else "; ".join(
+        f"#{f['target']}: {f['error']}" for f in delivery.get("failed") or []) or "no target confirmed delivery"
+    try:
+        return notification_outbox.update_file(
+            a.outbox, lambda ob: notification_outbox.record_delivery(
+                ob, dedup, notification_outbox.receipt_from_delivery(delivery),
+                now=int(datetime.now(timezone.utc).timestamp()), error=error),
+            sync=a.sync_outbox, message="autonomy: outbox delivery result")
+    except (notification_outbox.OutboxError, ValueError, OSError) as exc:
+        return {"error": f"outbox could not record the delivery: {str(exc)[:300]}"}
 
 
 # --------------------------------------------------------------------------- recovery
@@ -464,6 +614,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("guard")
     s.add_argument("--repo-dir", type=Path, required=True)
     s.add_argument("--out-dir", type=Path, required=True)
+    s.add_argument("--task-json", type=Path, help="also enforce the task's allowed paths and budget")
     s.add_argument("--github-output")
     s.set_defaults(func=cmd_guard)
 
@@ -475,6 +626,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("judge-gate")
     s.add_argument("--task-json", type=Path, required=True)
     s.add_argument("--out-dir", type=Path, required=True)
+    s.add_argument("--claude-outcome", choices=("", "ok", "credential_invalid", "credential_missing", "agent_error"),
+                   help="the judge step's classified outcome (claude-outcome)")
     s.add_argument("--github-output")
     s.set_defaults(func=cmd_judge_gate)
 
@@ -509,6 +662,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", ""))
     s.add_argument("--output", type=Path, required=True)
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--outbox", type=Path, help="durable notification outbox file (written before delivery)")
+    s.add_argument("--sync-outbox", action="store_true", help="commit the outbox on the autonomous-state branch")
     s.set_defaults(func=cmd_notify)
 
     s = sub.add_parser("recover-notifications")

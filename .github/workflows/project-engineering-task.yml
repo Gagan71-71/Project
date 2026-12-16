@@ -213,7 +213,7 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONPATH="$WORK_DIR/trusted" python3 -m autonomous_control.engineering_pipeline guard \
-            --repo-dir . --out-dir "$WORK_DIR" --github-output "$GITHUB_OUTPUT"
+            --repo-dir . --out-dir "$WORK_DIR" --task-json "$RUNNER_TEMP/task/task.json" --github-output "$GITHUB_OUTPUT"
       - name: Upload the change and agent evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -402,12 +402,15 @@ jobs:
           [[ "$(git diff --cached --binary | sha256sum | cut -d' ' -f1)" == "$PATCH_SHA" ]] || { echo "::error::staged patch changed during judging"; exit 1; }
           git diff --quiet || { echo "::error::judge modified the working tree"; exit 1; }
           [[ -z "$(git ls-files --others --exclude-standard)" ]] || { echo "::error::judge created repository files"; exit 1; }
-      - name: Deterministic verdict gate
+      - name: Deterministic verdict gate (review chain and authoritative gates, stricter only)
         id: gate
+        env:
+          JUDGE_AGENT: ${{ steps.judge_outcome.outputs.agent }}
         run: |
           set -euo pipefail
           PYTHONPATH="$WORK_DIR/trusted" python3 -m autonomous_control.engineering_pipeline judge-gate \
-            --task-json "$RUNNER_TEMP/task/task.json" --out-dir "$WORK_DIR" --github-output "$GITHUB_OUTPUT"
+            --task-json "$RUNNER_TEMP/task/task.json" --out-dir "$WORK_DIR" --github-output "$GITHUB_OUTPUT" \
+            --claude-outcome "$JUDGE_AGENT"
           echo "result_sha=$(sha256sum "$WORK_DIR/judge-result.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Upload judge evidence
         if: always()
@@ -675,7 +678,8 @@ jobs:
           set +e
           python -m autonomous_control.engineering_pipeline notify --outcome intervention \
             --task-json "$RUNNER_TEMP/task.json" --blocker-json "$RUNNER_TEMP/blocker.json" \
-            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json" \
+            --outbox "$(dirname "$STATE_FILE")/notification_outbox.json" --sync-outbox
           STATUS=$?
           set -e
           KEY="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["key"])' "$RUNNER_TEMP/notify.json" 2>/dev/null || true)"

@@ -29,8 +29,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Iterable
+import hashlib
 import math
 import re
+
+from . import claim_scope_checks as scope
 
 SUPPORTED = "supported"
 PARTIALLY_SUPPORTED = "partially_supported"
@@ -44,12 +47,12 @@ BLOCKING = frozenset({
     "quote_not_found", "quote_locator_mismatch", "quote_not_relevant_to_claim", "numeric_mismatch",
     "confidence_interval_mismatch", "population_mismatch", "comparator_mismatch", "polarity_reversal",
     "instruction_like_source_text", "snippet_not_sufficient_evidence",
-})
+}) | scope.BLOCKING
 CAPPING = frozenset({
     "numeric_not_found", "causal_overstatement", "population_scope_differs",
     "non_human_evidence_for_unqualified_claim", "comparator_not_found", "abstract_only_evidence",
     "secondary_source_only",
-})
+}) | scope.CAPPING
 
 SNIPPET_SCOPES = frozenset({"snippet", "search_snippet", "abstract_snippet"})
 ABSTRACT_SCOPES = frozenset({"abstract", "abstract_only"})
@@ -556,7 +559,29 @@ def evidence_reference(view: EvidenceView, quote: str | None, located: dict[str,
                         "char_start": located.get("char_start"), "char_end": located.get("char_end"),
                         "offset_basis": "supplied_" + ("full_text" if view.scope == "full_text" else "text")},
             "quote": quote, "quote_verified": bool(located.get("verified")),
-            "quote_match": located.get("method")}
+            "quote_match": located.get("method"), "provenance": evidence_provenance(view)}
+
+
+_RETRIEVAL_KEYS = ("retrieval_method", "retrieval_version", "retrieved_at", "source_version", "index_version",
+                   "extraction_method", "ingestion_version")
+
+
+def evidence_provenance(view: EvidenceView) -> dict[str, Any]:
+    """Digests and retrieval/version fields that tie a quote to the exact text it was checked against."""
+    raw = view.raw
+    passage_digest = hashlib.sha256(view.text.encode("utf-8")).hexdigest() if view.text else None
+    retrieval = {k: raw.get(k) for k in _RETRIEVAL_KEYS
+                 if isinstance(raw.get(k), (str, int, float)) and not isinstance(raw.get(k), bool)}
+    nested = raw.get("retrieval")
+    if isinstance(nested, dict):
+        for k in ("method", "version", "retrieved_at", "mode", "rank"):
+            if isinstance(nested.get(k), (str, int, float)) and not isinstance(nested.get(k), bool):
+                retrieval.setdefault("retrieval_" + k if not k.startswith("retrieved") else k, nested[k])
+    doc = raw.get("document_sha256") or raw.get("file_sha256") or raw.get("source_sha256")
+    return {"document_sha256": doc if isinstance(doc, str) and doc else None,
+            "checked_text_sha256": passage_digest,
+            "page_text_sha256": raw.get("page_text_sha256") if isinstance(raw.get("page_text_sha256"), str) else None,
+            "retrieval": retrieval or None}
 
 
 def check_quote(view: EvidenceView, quote: str, claim: str) -> tuple[dict[str, Any], list[str]]:
@@ -602,7 +627,10 @@ def run_checks(claim: str, view: EvidenceView, quote: str | None = None) -> dict
     comparator = check_comparator(claim, segment)
     causal = check_causal_language(claim, view.text, view.study_design)
     pol = check_polarity(claim, segment) if segment else {"reversal": None, "flags": []}
-    for result in (numbers, population, comparator, causal, pol):
+    pico = view.raw.get("pico") if isinstance(view.raw.get("pico"), dict) else None
+    scoped = scope.run_scope_checks(claim, segment, claim_causal=causal["claim_causal"], structured=pico) \
+        if segment else {"flags": []}
+    for result in (numbers, population, comparator, causal, pol, scoped):
         flags.update(result["flags"])
     if instruction_like(view.text):
         flags.add("instruction_like_source_text")
@@ -615,7 +643,8 @@ def run_checks(claim: str, view: EvidenceView, quote: str | None = None) -> dict
             "flags": sorted(flags), "blocking": sorted(flags & BLOCKING), "capping": sorted(flags & CAPPING),
             "numbers": numbers, "population": {"flags": population["flags"], "details": population["details"]},
             "comparator": comparator, "causal": causal,
-            "polarity": {"reversal": pol.get("reversal")}}
+            "polarity": {"reversal": pol.get("reversal")},
+            "scope": {k: v for k, v in scoped.items() if k != "flags"}}
 
 
 def combine_outcome(judgments: Iterable[dict[str, Any]]) -> tuple[str, list[str]]:

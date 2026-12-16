@@ -298,12 +298,14 @@ def test_repair_diagnosis_requires_exact_immutable_ledger_record():
 def test_automatic_ledger_event_uses_trusted_repository_identity():
     text = LEDGER_WF.read_text(encoding="utf-8")
     assert "REPOSITORY: ${{ github.repository }}" in text
-    assert '"full_name": os.environ["REPOSITORY"]' in text
+    # The payload is built by autonomous_control.completion_event with the trusted repository.
+    assert '--workflow-file "$RUNNER_TEMP/workflow.json" --repository "$REPOSITORY"' in text
 
 
 def test_automatic_ledger_workflow_concurrency_is_per_run_attempt():
     text = LEDGER_WF.read_text(encoding="utf-8")
-    assert "group: autonomous-event-ledger-${{ github.event.workflow_run.id || inputs.run_id }}-${{ github.event.workflow_run.run_attempt || '1' }}" in text
+    assert ("group: autonomous-event-ledger-${{ github.event.workflow_run.id || inputs.run_id }}-"
+            "${{ github.event.workflow_run.run_attempt || inputs.run_attempt || 'latest' }}") in text
     assert "cancel-in-progress: false" in text
 
 
@@ -432,4 +434,6 @@ def test_ledger_workflow_takes_identity_from_the_workflow_definition():
     assert 'WORKFLOW_ID="$(jq -r \'.workflow_id\' "$RUNNER_TEMP/run.json")"' in text
     assert '[[ "$WORKFLOW_ID" =~ ^[0-9]{1,20}$ ]]' in text
     assert 'gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_ID"' in text
-    assert '"workflow": {key: workflow.get(key) for key in ("id", "name", "path")}' in text
+    assert "python -m autonomous_control.completion_event build" in text
+    source = (ROOT / "autonomous_control/completion_event.py").read_text(encoding="utf-8")
+    assert '"workflow": {key: workflow.get(key) for key in ("id", "name", "path")}' in source

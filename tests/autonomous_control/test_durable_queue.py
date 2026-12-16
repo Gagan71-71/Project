@@ -138,8 +138,10 @@ def test_priority_orders_claims_and_equal_priority_stays_first_in_first_out():
 def test_branch_isolation_prevents_two_running_tasks_on_one_branch(monkeypatch):
     monkeypatch.setattr(q, "MAX_RUNNING_ENGINEERING", 5)
     s = fresh()
-    a = add_spec(s, "branch-spec-01")["task_id"]
-    b = add_spec(s, "branch-spec-02")["task_id"]
+    # Disjoint path scopes, so only the branch rule is exercised (overlapping scopes are
+    # serialised too: test_acceptance_simulations.py::test_cl09_overlapping_paths_are_serialised).
+    a = add_spec(s, "branch-spec-01", allowed_paths=["src/"])["task_id"]
+    b = add_spec(s, "branch-spec-02", allowed_paths=["docs/"])["task_id"]
     q._find(s, b)["branch"] = q._find(s, a)["branch"]
     assert q.claim_next(s, "1", now=100, kinds=ENG)["id"] == a
     assert q.claim_next(s, "2", now=101, kinds=ENG) is None
