@@ -1,0 +1,80 @@
+name: Expert-labelled validation
+
+# Scores Formidable against public datasets of real papers that already carry
+# expert labels (SciFact, Yu 2019 causal language, TREC-COVID). Runs on a
+# GitHub-hosted runner with direct internet, so no Mac, Squid or secrets.
+# Measurement only: low scores do not fail the job; tampered downloads do.
+
+on:
+  pull_request:
+    paths:
+      - "benchmark/expert_labelled_validation.py"
+      - "tests/test_expert_labelled_validation.py"
+      - ".github/workflows/expert-labelled-validation.yml"
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: "Comma-separated: yu2019, scifact, trec_covid"
+        default: "yu2019,scifact,trec_covid"
+        required: false
+      models:
+        description: "Also run model-based systems (MiniLM, ms-marco, open NLI)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expert-labelled-validation-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Score on expert-labelled datasets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install package and CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "sentence-transformers>=3.0.0" "numpy>=1.26.0"
+      - name: Unit tests
+        run: python -m pytest -q tests/test_expert_labelled_validation.py
+      - name: Cache datasets
+        uses: actions/cache@v4
+        with:
+          path: .cache/expert_datasets
+          key: expert-datasets-v1
+      - name: Run validation
+        env:
+          DATASETS: ${{ github.event.inputs.datasets || 'yu2019,scifact,trec_covid' }}
+          MODELS: ${{ github.event_name == 'pull_request' && 'true' || github.event.inputs.models }}
+        run: |
+          set -o pipefail
+          extra=""
+          if [ "${MODELS}" = "true" ]; then extra="--models"; fi
+          python benchmark/expert_labelled_validation.py --datasets "${DATASETS}" ${extra} \
+            --out outputs/expert_labelled_validation | tee outputs_summary.md
+          cat outputs/expert_labelled_validation/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Print report
+        if: always()
+        run: cat outputs/expert_labelled_validation/report.json || true
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expert-labelled-validation-${{ github.run_id }}
+          path: outputs/expert_labelled_validation/
+          if-no-files-found: warn
