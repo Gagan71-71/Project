@@ -1,6 +1,6 @@
 # End-to-end acceptance plan
 
-**Baseline:** `main` at `a36af4522b8158f368e19a5438d55ae48f88b486`. Item status lives in
+**Baseline:** `main` at `f859ddec1cd74f00074f256026993081d9c4a0ae`. Item status lives in
 `docs/engineering_inventory.json`.
 
 Acceptance means a real request through the real path, judged against evidence a person can check.
