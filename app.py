@@ -603,6 +603,8 @@ elif page=="Research Facets":
             with st.spinner("Searching each provider"):
                 st.session_state["facet_result"] = facet_search.run_facet_search(
                     facet_query, chosen_facets, per_provider=facet_per_provider)
+    from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
+    render_visual_patent_search()
     facet_result = st.session_state.get("facet_result")
     if facet_result:
         st.subheader("Provider status")
