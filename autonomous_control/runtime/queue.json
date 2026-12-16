@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 14,
+  "revision": 15,
   "schema_version": 2,
   "tasks": [
     {
@@ -77,7 +77,7 @@
       "classification": "synthetic_e2e",
       "context": [],
       "created_at": 1797390176,
-      "disposition": null,
+      "disposition": "failed",
       "evidence": {
         "change_summary": "0 file(s): ",
         "gates": {},
@@ -125,6 +125,11 @@
           "at": 1797390292,
           "detail": "evidence",
           "event": "updated"
+        },
+        {
+          "at": 1797390293,
+          "detail": "failed by run 49706801279: implementation job failed before producing a change set",
+          "event": "finished"
         }
       ],
       "id": "ENG-887416a2ccb0",
@@ -132,10 +137,7 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": "implementation job failed before producing a change set",
-      "lease": {
-        "expires_at": 1797397455,
-        "run_id": "49706801279"
-      },
+      "lease": null,
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -145,14 +147,14 @@
         "url": null
       },
       "patch_sha256": null,
-      "phase": "implementing",
+      "phase": "failed",
       "pr_number": null,
       "pr_url": null,
       "prompt": "Append one line to the synthetic log.",
       "reevaluations": 0,
       "repository": "Gagan71-71/Project",
       "risk": "low",
-      "status": "running",
+      "status": "failed",
       "submission": {
         "content_sha256": "f8946cdc8f1637673ca1d5b5460ebc4d367071e47ef3d620c79c85e1040e58e3",
         "issue_number": 148,
@@ -164,7 +166,7 @@
         "submitted_by": "Gagan71-71"
       },
       "title": "Synthetic end-to-end acceptance test",
-      "updated_at": 1797390292
+      "updated_at": 1797390293
     }
   ]
 }
