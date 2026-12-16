@@ -2,30 +2,33 @@
 
 **Baseline:** `main` at `f859ddec1cd74f00074f256026993081d9c4a0ae`.
 
-**Recommendation (2026-12-16): not ready for release. PRs #180 to #187 are ready for review; none has
-been merged or deployed.**
+**Recommendation (2026-12-16): not ready for external release. The roadmap PRs (#180 to #188,
+#192 to #197) and the older #110, #125 and #145 are merged on green CI; nothing has been deployed.**
 
 ## Why not release
 
-1. No live provider has returned data through the app's transport: Squid on the Mac is not listening
-   and the facet hosts are not allowlisted.
+1. Live provider coverage is partial: Squid now passes the Tailscale checks and Crossref returns data
+   through it, but Europe PMC answered HTTP 503 in the last live smoke and the other facet hosts
+   (including api.uspto.gov and eutils.ncbi.nlm.nih.gov) are not yet on the allowlist.
 2. The patents facet has no working live provider: PatentsView is paused and the USPTO Open Data
    Portal needs a key.
 3. The autonomous loop has not run live (Claude weekly limit; no cloud-reachable Ollama review), and
    autonomous repair stays disabled.
+4. Tester access controls (#197) are offline-tested only; hosting, MFA, tester terms and retention
+   are open decisions for the owner.
 
 ## Gate checklist
 
 | Gate | State |
 |---|---|
 | Offline regression on 3.11, 3.12, 3.13 | PASS on `main`; each open PR runs it in CI |
-| Security regression | PASS on `main`; #187 adds the negative egress suite |
+| Security regression | PASS on `main`, including the negative egress suite from #187 |
 | Browser E2E (Chromium, WebKit) | PASS on `main` (issue #177 fixed by #176) |
-| Live provider smoke | NOT_TESTED (egress) |
+| Live provider smoke | PARTIAL: Crossref passes through Squid; Europe PMC returned HTTP 503 (issue #191) |
 | Application path, live | NOT_TESTED |
 | Human-labelled evaluation | DEFERRED |
 | Secrets audit | PASS: no credential values in code, fixtures, logs or docs |
-| Merge or deploy authorisation | Not given; nothing has been merged or deployed |
+| Merge or deploy authorisation | Merge on green CI authorised by the owner on 2026-12-16; deploy not authorised |
 
 ## Human actions, in order
 
