@@ -58,6 +58,25 @@ def _canonical_items_sha(items: list[dict[str, Any]]) -> str:
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
+def corpus_digest(items: list[dict[str, Any]]) -> str:
+    """Digest of the corpus inputs only: each drawing's file hash and its provenance, order-independent.
+
+    Unlike ``items_sha256`` it does not depend on the features, so two builds of the same corpus
+    with different extractor versions share it.
+    """
+    rows = sorted((str(it.get("patent_number", "")), str(it.get("figure_id", "")), str(it.get("sha256", "")),
+                   str(it.get("source_url", "")), str(it.get("licence", ""))) for it in items)
+    return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def config_digest(manifest: dict[str, Any]) -> str:
+    """Digest of everything that decides a score: schema, extractor version, preprocessing and weights."""
+    config = {k: manifest.get(k) for k in ("schema_version", "feature_extractor_version", "preprocessing",
+                                          "score_weights")}
+    return hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=True).encode("ascii")).hexdigest()
+
+
 def _created_at(explicit: str | None = None) -> str:
     if explicit:
         return explicit
@@ -99,11 +118,14 @@ class DrawingIndex:
 def make_manifest(items: list[dict[str, Any]], *, corpus: dict[str, str], created_at: str | None = None,
                   limits: IndexLimits | None = None) -> dict[str, Any]:
     limits = limits or IndexLimits()
-    return {"schema_version": INDEX_SCHEMA_VERSION, "feature_extractor_version": EXTRACTOR_VERSION,
-            "preprocessing": dict(PARAMETERS), "score_weights": dict(WEIGHTS), "created_at": _created_at(created_at),
-            "item_count": len(items), "items_sha256": _canonical_items_sha(items), "corpus": dict(corpus),
-            "limits": {"max_items": limits.max_items,
-                       "estimated_memory_bytes": limits.estimate_memory(len(items))}}
+    manifest = {"schema_version": INDEX_SCHEMA_VERSION, "feature_extractor_version": EXTRACTOR_VERSION,
+                "preprocessing": dict(PARAMETERS), "score_weights": dict(WEIGHTS), "created_at": _created_at(created_at),
+                "item_count": len(items), "items_sha256": _canonical_items_sha(items),
+                "corpus_sha256": corpus_digest(items), "corpus": dict(corpus),
+                "limits": {"max_items": limits.max_items,
+                           "estimated_memory_bytes": limits.estimate_memory(len(items))}}
+    manifest["config_sha256"] = config_digest(manifest)
+    return manifest
 
 
 def make_item(data: bytes, *, patent_number: str, figure_id: str, source_url: str, licence: str,
@@ -164,6 +186,11 @@ def load_index(path: str | Path, limits: IndexLimits | None = None) -> DrawingIn
         if key in seen:
             raise VisualInputError(f"Item {n}: duplicate patent number and figure id {key}.")
         seen.add(key)
+    # Indexes built before these digests existed lack them; when present they must agree.
+    if "corpus_sha256" in manifest and manifest["corpus_sha256"] != corpus_digest(items):
+        raise VisualInputError("Drawing index corpus digest does not match its items; it was altered or damaged.")
+    if "config_sha256" in manifest and manifest["config_sha256"] != config_digest(manifest):
+        raise VisualInputError("Drawing index configuration digest does not match; it was altered or damaged.")
     return DrawingIndex(manifest, items)
 
 
@@ -282,8 +309,39 @@ def build_index_from_directory(drawings_dir: str | Path, manifest_path: str | Pa
             rejected.append({"row": str(n), "file": row["file"], "reason": str(exc)})
     items.sort(key=lambda it: (it["patent_number"], it["figure_id"]))
     corpus = {"name": corpus_name.strip(), "description": corpus_description.strip(), "approved_by": approved_by.strip(),
-              "manifest_file": Path(manifest_path).name}
+              "manifest_file": Path(manifest_path).name,
+              "manifest_file_sha256": hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest()}
     return DrawingIndex(make_manifest(items, corpus=corpus, created_at=created_at, limits=limits), items), rejected
+
+
+def verify_rebuild(index: DrawingIndex, drawings_dir: str | Path, manifest_path: str | Path, *,
+                   upload_limits: UploadLimits | None = None) -> dict[str, Any]:
+    """Rebuild from the same inputs and compare digests; nothing is written.
+
+    Reports ``reproducible`` only when the items, corpus inputs, configuration and corpus manifest
+    file all match. ``created_at`` is reused from the index, so it never causes a difference.
+    """
+    corpus = index.manifest.get("corpus", {})
+    rebuilt, rejected = build_index_from_directory(
+        drawings_dir, manifest_path, corpus_name=corpus.get("name", ""), approved_by=corpus.get("approved_by", ""),
+        corpus_description=corpus.get("description", ""), created_at=index.manifest.get("created_at"),
+        limits=IndexLimits(max_items=max(IndexLimits().max_items, len(index.items))), upload_limits=upload_limits,
+        skip_invalid=True)
+    checks = {
+        "items_sha256": (index.manifest.get("items_sha256"), rebuilt.manifest["items_sha256"]),
+        "corpus_sha256": (index.manifest.get("corpus_sha256", corpus_digest(index.items)),
+                          rebuilt.manifest["corpus_sha256"]),
+        "config_sha256": (index.manifest.get("config_sha256", config_digest(index.manifest)),
+                          rebuilt.manifest["config_sha256"]),
+        "corpus_manifest_file_sha256": (corpus.get("manifest_file_sha256"),
+                                        rebuilt.manifest["corpus"]["manifest_file_sha256"]),
+        "item_count": (index.manifest.get("item_count"), rebuilt.manifest["item_count"]),
+    }
+    differences = [name for name, (old, new) in checks.items() if old != new and old is not None]
+    unrecorded = [name for name, (old, _) in checks.items() if old is None]
+    return {"reproducible": not differences and not rejected, "differences": differences,
+            "not_recorded_in_index": unrecorded, "rejected_rows": rejected,
+            "rebuilt": {k: v for k, (_, v) in checks.items()}}
 
 
 def summarise_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -291,4 +349,5 @@ def summarise_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     return {"items": manifest.get("item_count", 0), "corpus": corpus.get("name", ""),
             "approved_by": corpus.get("approved_by", ""), "created_at": manifest.get("created_at", ""),
             "feature_extractor_version": manifest.get("feature_extractor_version", ""),
-            "schema_version": manifest.get("schema_version", "")}
+            "schema_version": manifest.get("schema_version", ""),
+            "corpus_sha256": manifest.get("corpus_sha256", ""), "config_sha256": manifest.get("config_sha256", "")}

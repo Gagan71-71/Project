@@ -35,6 +35,7 @@ from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthe
 from sycophancy_search.research_currency import check_paper_currency
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
+from sycophancy_search.ui_role import TESTER, current_role, install_tester_filters, model_status_text
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -44,6 +45,10 @@ st.markdown("""<style>
 div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radius:10px}
 .small-muted{opacity:.68;font-size:.88rem}
 </style>""",unsafe_allow_html=True)
+# Tester role (FORMIDABLE_UI_ROLE=tester): message text is scrubbed of gateway addresses,
+# setting names and model names; the wrappers are inert for the owner.
+install_tester_filters(st)
+UI_ROLE=current_role()
 STORE=WorkspaceStore()
 try:
     STORE.migrate_legacy_research_maps()
@@ -71,6 +76,7 @@ with st.sidebar:
     else: st.caption("Create a project to retain searches and saved research.")
     st.divider()
     st.caption("Workspace data is stored locally in the project folder.")
+    if UI_ROLE==TESTER: st.caption("Tester view: engineering diagnostics are hidden.")
 
 page=st.session_state.page
 
@@ -592,6 +598,16 @@ elif page=="Research Facets":
     from sycophancy_search.facets.saved_map import import_items_to_map, result_row
     facet_labels = {"articles": "Articles", "datasets": "Datasets", "journals": "Journals",
                     "patents_ip": "Patents / IP", "primary_sources": "Verifiable primary sources"}
+    with st.expander("Guided example investigation", expanded=False):
+        st.markdown("1. **Ask a question.** For example: *Does a 12-week fasting programme change fasting glucose in adults?*\n"
+                    "2. **Search the facets.** Each provider reports its own status; a blocked provider is shown as blocked, never as zero results.\n"
+                    "3. **Bring your own data.** Under *Dataset upload*, upload a CSV or Parquet file, or load the bundled synthetic example.\n"
+                    "4. **Validate it.** Infer a schema or paste one; the report lists failing columns and row numbers, never cell values.\n"
+                    "5. **Link and cite.** Enter the exact DOI of the publication the data supplements (a *confirmed* link), then create a research note that cites the dataset where it is used.")
+        if st.button("Use the example question", key="facet_example_question"):
+            st.session_state["facet_query"] = "fasting programme fasting glucose adults"
+            st.rerun()
+        st.caption("The example dataset is synthetic and for learning the workflow only; it is not evidence.")
     facet_query = st.text_input("Research question or keywords", key="facet_query")
     chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
                                    format_func=lambda f: facet_labels[f], key="facet_choice")
@@ -608,13 +624,14 @@ elif page=="Research Facets":
     from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
     render_visual_patent_search()
     facet_result = st.session_state.get("facet_result")
+    from sycophancy_search.ui_panels.provider_status import render_provider_status
+    facet_registry = {f: list(p) for f, p in facet_search.FACET_PROVIDERS.items()}
+    if not facet_result:
+        st.info("No search yet. Enter a research question and press Search facets; every provider will then report "
+                "whether it was searched, found nothing, or could not be reached.")
     if facet_result:
-        st.subheader("Provider status")
-        status_rows = facet_result["provider_diagnostics"]
-        st.table([{"facet": facet_labels.get(d["facet"], d["facet"]), "provider": d["provider"],
-                   "status": d["status"], "meaning": d.get("status_label", ""),
-                   "records": d["records_returned"], "error": d["error"]}
-                  for d in status_rows])
+        render_provider_status(st, facet_result["provider_diagnostics"], role=UI_ROLE, facet_labels=facet_labels,
+                               registry=facet_registry, selected_facets=facet_result.get("facets"))
         for f, state in facet_result["facet_status"].items():
             if state == "unavailable":
                 st.warning(f"{facet_labels.get(f, f)}: no provider could be searched. See the status table for why.")
@@ -969,8 +986,10 @@ elif page=="Evidence Lab":
             st.success("Claim assessment saved to the project.")
     with st.expander("Atomic claim check (deterministic checks, local verifier)"):
         local_verifier,local_status=local_verifier_status()
+        verifier_note = (f"Local verifier: {'available' if local_status['status']=='configured' else 'not available'}." if UI_ROLE==TESTER else
+                         f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL).")
         st.caption("Splits the claim into parts and runs quote, number, population, comparator, causal-language and polarity checks first; their restrictions always win. "
-                   f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL). Without a verifier every part stays Unverified.")
+                   f"{verifier_note} Without a verifier every part stays Unverified.")
         if st.button("Run atomic claim check",key="run_checked_claim",disabled=not (claim.strip() and evidence_json.strip())):
             try:
                 rows=json.loads(evidence_json)
@@ -1826,8 +1845,9 @@ elif page=="Settings":
     st.markdown("#### AI model connection")
     import os
     model_ready=all(os.getenv(k) for k in ("RESEARCH_LLM_ENDPOINT","RESEARCH_LLM_API_KEY","RESEARCH_LLM_MODEL"))
-    st.write("Model status:", "Configured" if model_ready else "Not configured")
-    st.caption("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL in your local .env or shell environment. Use an HTTPS OpenAI-compatible /chat/completions endpoint. Credentials are never written into project exports.")
+    st.write(model_status_text(model_ready, role=UI_ROLE))
+    if UI_ROLE!=TESTER:
+        st.caption("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL in your local .env or shell environment. Use an HTTPS OpenAI-compatible /chat/completions endpoint. Credentials are never written into project exports.")
     st.write("Configured model features: project-aware chat, scientific claim/method extraction with quote provenance, and AI-assisted roadmap source placement.")
     st.markdown("#### Local data and recovery")
     st.code("data/workspace/\n  projects/\n  chats/\n  documents/\n  monitors/")
