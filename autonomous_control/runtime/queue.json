@@ -1,6 +1,6 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 7,
+  "revision": 8,
   "schema_version": 2,
   "tasks": [
     {
@@ -68,7 +68,7 @@
         "Required CI workflows pass on the exact PR head SHA.",
         "No secrets, credentials or unrelated personal data are added."
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -85,6 +85,11 @@
           "at": 1797390176,
           "detail": "issue #148",
           "event": "enqueued"
+        },
+        {
+          "at": 1797390195,
+          "detail": "run 49706661116, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-887416a2ccb0",
@@ -92,7 +97,10 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797397395,
+        "run_id": "49706661116"
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -102,14 +110,14 @@
         "url": null
       },
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "prompt": "Append one line to the synthetic log.",
       "reevaluations": 0,
       "repository": "Gagan71-71/Project",
       "risk": "low",
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "f8946cdc8f1637673ca1d5b5460ebc4d367071e47ef3d620c79c85e1040e58e3",
         "issue_number": 148,
@@ -121,7 +129,7 @@
         "submitted_by": "Gagan71-71"
       },
       "title": "Synthetic end-to-end acceptance test",
-      "updated_at": null
+      "updated_at": 1797390195
     }
   ]
 }
