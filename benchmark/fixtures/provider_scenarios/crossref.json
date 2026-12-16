@@ -1,0 +1,628 @@
+{
+  "generated_by": "benchmark/fixtures/provider_scenarios/build_fixtures.py",
+  "host": "api.crossref.org",
+  "notice": "SYNTHETIC offline replay fixture: invented records in each provider's documented response shape. Not live provider output, not evidence, not a benchmark result.",
+  "provider": "Crossref",
+  "scenarios": {
+    "P01": {
+      "query": "GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+      "responses": [
+        {
+          "body": {
+            "message": {
+              "items": [
+                {
+                  "DOI": "10.5555/synthetic.p01.w01",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w01",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "1A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "1B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2021
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 1: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w02",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w02",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 2 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "2A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "2B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 2: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w03",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w03",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "3A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "3B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2023
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 3: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w05",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w05",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "5A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "5B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2025
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 5: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w06",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w06",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 6 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "6A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "6B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2020
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 6: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w07",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w07",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "7A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "7B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2021
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 7: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w08",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w08",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 8 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "8A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "8B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 8: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p01.w10",
+                  "URL": "https://doi.org/10.5555/synthetic.p01.w10",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 10 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "10A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "10B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2024
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P01 work 10: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes"
+                  ],
+                  "type": "journal-article"
+                }
+              ],
+              "total-results": 10
+            },
+            "status": "ok"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "high_volume_common"
+    },
+    "P02": {
+      "query": "Fabry disease migalastat renal cardiac outcomes",
+      "responses": [
+        {
+          "body": {
+            "message": {
+              "items": [
+                {
+                  "DOI": "10.5555/synthetic.p02.w01",
+                  "URL": "https://doi.org/10.5555/synthetic.p02.w01",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "1A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "1B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2021
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P02 work 1: Fabry disease migalastat renal cardiac outcomes"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p02.w02",
+                  "URL": "https://doi.org/10.5555/synthetic.p02.w02",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 2 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "2A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "2B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P02 work 2: Fabry disease migalastat renal cardiac outcomes"
+                  ],
+                  "type": "journal-article"
+                }
+              ],
+              "total-results": 2
+            },
+            "status": "ok"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "rare_long_tail"
+    },
+    "P03": {
+      "query": "CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+      "responses": [
+        {
+          "body": {
+            "message": {
+              "items": [
+                {
+                  "DOI": "10.5555/synthetic.p03.w01",
+                  "URL": "https://doi.org/10.5555/synthetic.p03.w01",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "1A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "1B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2021
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P03 work 1: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p03.w02",
+                  "URL": "https://doi.org/10.5555/synthetic.p03.w02",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 2 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "2A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "2B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P03 work 2: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p03.w03",
+                  "URL": "https://doi.org/10.5555/synthetic.p03.w03",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "3A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "3B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2023
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P03 work 3: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025"
+                  ],
+                  "type": "journal-article"
+                }
+              ],
+              "total-results": 4
+            },
+            "status": "ok"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "recent_temporal"
+    },
+    "P04": {
+      "query": "SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+      "responses": [
+        {
+          "body": {
+            "message": {
+              "items": [
+                {
+                  "DOI": "10.5555/synthetic.p04.w01",
+                  "URL": "https://doi.org/10.5555/synthetic.p04.w01",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "1A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "1B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2021
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P04 work 1: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p04.w02",
+                  "URL": "https://doi.org/10.5555/synthetic.p04.w02",
+                  "_synthetic": true,
+                  "abstract": "<jats:p>Synthetic placeholder abstract 2 for offline replay; not a real study.</jats:p>",
+                  "author": [
+                    {
+                      "family": "2A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "2B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2022
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P04 work 2: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p04.w03",
+                  "URL": "https://doi.org/10.5555/synthetic.p04.w03",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "3A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "3B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2023
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P04 work 3: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial"
+                  ],
+                  "type": "journal-article"
+                },
+                {
+                  "DOI": "10.5555/synthetic.p04.w05",
+                  "URL": "https://doi.org/10.5555/synthetic.p04.w05",
+                  "_synthetic": true,
+                  "author": [
+                    {
+                      "family": "5A",
+                      "given": "Synthetic Author"
+                    },
+                    {
+                      "family": "5B",
+                      "given": "Synthetic Author"
+                    }
+                  ],
+                  "container-title": [
+                    "Synthetic Journal of Offline Fixtures"
+                  ],
+                  "published": {
+                    "date-parts": [
+                      [
+                        2025
+                      ]
+                    ]
+                  },
+                  "title": [
+                    "[SYNTHETIC FIXTURE] P04 work 5: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial"
+                  ],
+                  "type": "journal-article"
+                }
+              ],
+              "total-results": 5
+            },
+            "status": "ok"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "mechanistic_causal"
+    },
+    "P05": {
+      "query": "vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+      "responses": [
+        {
+          "body": {
+            "message": "Service Unavailable"
+          },
+          "headers": {},
+          "injected": true,
+          "status": 503
+        },
+        {
+          "body": {
+            "message": "Service Unavailable"
+          },
+          "headers": {},
+          "injected": true,
+          "status": 503
+        },
+        {
+          "body": {
+            "message": "Service Unavailable"
+          },
+          "headers": {},
+          "injected": true,
+          "status": 503
+        },
+        {
+          "body": {
+            "message": "Service Unavailable"
+          },
+          "headers": {},
+          "injected": true,
+          "status": 503
+        }
+      ],
+      "role": "contradictory_negative"
+    }
+  },
+  "schema": "provider-scenario-replay/1",
+  "synthetic": true
+}
