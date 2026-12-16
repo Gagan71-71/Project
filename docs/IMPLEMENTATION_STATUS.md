@@ -1,6 +1,6 @@
 # Implementation status
 
-**As of:** 2026-12-16. **Baseline:** `main` at `f859ddec1cd74f00074f256026993081d9c4a0ae`.
+**As of:** 2026-12-16. **Baseline:** `main` at `b35ffe1edf3bd3573c8eac4d01fdb480ea9020b0`.
 Item IDs and counts come from `docs/engineering_inventory.json`.
 
 ## Summary counts
@@ -8,14 +8,14 @@ Item IDs and counts come from `docs/engineering_inventory.json`.
 <!-- inventory:counts:start -->
 | Status | Count | Items |
 |---|---|---|
-| COMPLETE | 7 | SM-JSON, S-PIN-CODEX, N-443, N-SQUID, CI-177, CI-174, CI-MATRIX |
+| COMPLETE | 8 | SM-JSON, S-PIN-CODEX, N-443, N-SQUID, CI-177, CI-174, CI-MATRIX, B-EXPERT |
 | IMPLEMENTED_UNVERIFIED | 39 | F-ART, F-HEALTH, F-PUBMED, F-DS, F-DS-READ, UI-DATASET, F-JNL, F-PAT-ODP, UI-VISUAL, F-PRIM, F-CLAIM, U-SCHEMA, U-DEDUP, U-PRI-IASR, U-REL, SM-IMPORT, A-TRANSPORT, A-CRED, A-LIC, A-RESTRICT, S-NEG, S-PROXY-PROP, S-ARCHIVE, S-DEPS, E-PIPE, E-QUEUE, E-TASKSPEC, E-LEDGER, E-RCA, E-JUDGE, E-NOTIFY, E-REPAIR-SIM, E-WIRING, B-SCENARIO, UI-FACETS, CI-LIVE-FACET, OPS-PERF, DOC-FRESH, ACCESS |
 | PARTIAL | 1 | U-RANK |
 | NOT_IMPLEMENTED | 0 |  |
 | FAILING | 1 | E-ROOTUID |
 | BLOCKED_EXTERNAL | 6 | F-PAT-PV, F-VIS-CORPUS, F-CLAIM-LIVE, N-FACET-HOSTS, E-OLLAMA-REVIEW, E-CLAUDE-OAUTH |
 | DEFERRED | 2 | E-REPAIR-LIVE, B-HUMAN |
-| Total | 56 | |
+| Total | 57 | |
 <!-- inventory:counts:end -->
 
 Most IMPLEMENTED_UNVERIFIED items share one blocker: no live request can leave through Squid yet.

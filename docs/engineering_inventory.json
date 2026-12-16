@@ -4,9 +4,9 @@
   "as_of": "2026-12-16",
   "baseline": {
     "branch": "main",
-    "commit": "f859ddec1cd74f00074f256026993081d9c4a0ae",
-    "short": "f859dde",
-    "merged_pull_request": 197,
+    "commit": "b35ffe1edf3bd3573c8eac4d01fdb480ea9020b0",
+    "short": "b35ffe1",
+    "merged_pull_request": 200,
     "ci": "All PR checks green before merge; main push CI re-run after merge"
   },
   "status_labels": {
@@ -682,6 +682,18 @@
       ],
       "evidence": "access_control package, invitation mode in app/API/MCP, scripts/access_admin.py, docs/TESTER_ACCESS_AND_SECURITY.md; offline tests only.",
       "blocker": "Hosting, MFA, tester terms and retention are decisions for the owner"
+    },
+    {
+      "id": "B-EXPERT",
+      "area": "Benchmark",
+      "title": "Validation on public expert-labelled datasets (SciFact, Yu 2019, TREC-COVID)",
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [
+        179
+      ],
+      "evidence": "Scoring job passed on PR #179 (run 49918364955); results and limits in docs/EXPERT_LABELLED_VALIDATION.md. Public dataset labels only; does not replace B-HUMAN.",
+      "blocker": ""
     }
   ],
   "pull_requests": [
@@ -751,7 +763,7 @@
     {
       "number": 179,
       "branch": "feature/expert-labelled-validation",
-      "state": "open",
+      "state": "merged",
       "owner": "another task",
       "purpose": "Expert-labelled validation"
     },
@@ -831,6 +843,13 @@
       "state": "merged",
       "owner": "this work",
       "purpose": "Tester invitations, roles, workspace isolation, limits, audit and retention"
+    },
+    {
+      "number": 200,
+      "branch": "docs/inventory-roadmap-complete",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Inventory baseline after the roadmap merges"
     }
   ],
   "human_actions": [

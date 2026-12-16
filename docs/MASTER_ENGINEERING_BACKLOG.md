@@ -1,7 +1,7 @@
 # Master engineering backlog
 
 **Repository:** `Gagan71-71/Project` (Formidable)
-**Baseline:** `main` at `f859ddec1cd74f00074f256026993081d9c4a0ae` (PR #178), 2026-12-16
+**Baseline:** `main` at `b35ffe1edf3bd3573c8eac4d01fdb480ea9020b0` (PR #178), 2026-12-16
 **Source of truth:** `docs/engineering_inventory.json`. The tables below are generated from it by
 `python scripts/ci/check_engineering_docs.py --write`; CI fails if they drift. Edit the inventory, not
 the tables.
@@ -124,6 +124,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 |---|---|---|---|---|---|---|
 | B-SCENARIO | Provider scenario runner over the five frozen cohorts | IMPLEMENTED_UNVERIFIED | main | #180 | --offline replays labelled synthetic fixtures; --live records blocked states. | Live run needs egress. |
 | B-HUMAN | Human-labelled relevance evaluation | DEFERRED | none |  | Deferred by the directive; no labels have been generated. |  |
+| B-EXPERT | Validation on public expert-labelled datasets (SciFact, Yu 2019, TREC-COVID) | COMPLETE | main | #179 | Scoring job passed on PR #179 (run 49918364955); results and limits in docs/EXPERT_LABELLED_VALIDATION.md. Public dataset labels only; does not replace B-HUMAN. |  |
 
 ### UI and CI
 
@@ -168,7 +169,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | #186 | `feature/autonomy-gap-closure` | merged | this work | Autonomous control gap closure (simulation-only repair) |
 | #187 | `security/egress-hardening-suite` | merged | this work | Egress negative suite and hardening |
 | #188 | `docs/engineering-inventory-freshness` | merged | this work | Engineering inventory, generated status docs and freshness check |
-| #179 | `feature/expert-labelled-validation` | open | another task | Expert-labelled validation |
+| #179 | `feature/expert-labelled-validation` | merged | another task | Expert-labelled validation |
 | #145 | `fix/secure-egress-proxy-propagation` | merged | another task | Proxy propagation to cli and link audit |
 | #125 | `research/rag-ast-real-eval-2026-12-15` | merged | earlier work | RAG-AST experiments |
 | #110 | `codex/shared-agent-workflow-20261214` | merged | earlier work | Codex shared agent workflow |
@@ -180,6 +181,7 @@ Autonomous repair: stays disabled until live acceptance and Gagan's explicit aut
 | #195 | `feature/scholarly-provider-acceptance` | merged | this work | PubMed adapter, provider contracts, failure statuses, identity resolution, live acceptance harness |
 | #196 | `feature/dataset-patent-workflow-completion` | merged | this work | Dataset validation/lineage/terms, visual patent search UI, drawing-index evaluation harness |
 | #197 | `feature/tester-access-controls` | merged | this work | Tester invitations, roles, workspace isolation, limits, audit and retention |
+| #200 | `docs/inventory-roadmap-complete` | merged | this work | Inventory baseline after the roadmap merges |
 <!-- inventory:pull_requests:end -->
 
 **Shared files across the open PRs.** `app.py` gets small hooks from #181 (end of the Research Facets
