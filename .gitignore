@@ -66,3 +66,4 @@ data/research_maps/
 data/pdf_cache/
 # Created by full-suite runs (tests/test_api*), never committed
 tests/tmp_api_workspace/
+live-provider-smoke.json

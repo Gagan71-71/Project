@@ -1,0 +1,4 @@
+# Windows launcher must keep CRLF; shell launchers must keep LF.
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf

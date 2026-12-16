@@ -179,9 +179,22 @@ def canonicalize_public_https_url(url: str) -> str:
     host = _normalize_host_or_ip(parts.hostname)
     validate_public_host(host, 443)
     return _canonical_https_url(parts, host)
+
+
+PUBLIC_EGRESS_PROXY_ENV = "SYCO_PUBLIC_EGRESS_PROXY"
+
+
 def configured_public_egress_proxy() -> str:
     """Return a syntactically safe operator-configured proxy or fail closed."""
-    raw_proxy = os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "")
+    return validate_public_egress_proxy_value(os.getenv(PUBLIC_EGRESS_PROXY_ENV, ""))
+
+
+def validate_public_egress_proxy_value(raw_proxy: str | None) -> str:
+    """Validate a proxy value against the secure-egress contract or fail closed.
+
+    Error messages are fixed strings and never include the value.
+    """
+    raw_proxy = "" if raw_proxy is None else str(raw_proxy)
     proxy = raw_proxy.strip()
     if not proxy:
         raise SecureEgressError("Outbound network checks are blocked until SYCO_PUBLIC_EGRESS_PROXY is configured.")
