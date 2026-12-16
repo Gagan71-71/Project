@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-16T19:53:28Z",
+  "conclusion": "success",
+  "event_id": "Gagan71-71/Project:49883746421:1",
+  "head_branch": "feature/dataset-upload-panel",
+  "head_sha": "4a540423c2b2881c6a2f4e7bd0d6b9ac2bd0d23d",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/49883746421",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 49883746421,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
