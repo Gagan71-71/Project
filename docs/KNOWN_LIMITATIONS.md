@@ -19,5 +19,5 @@ Each limitation says what it affects, why, and what would remove it.
 | L13 | Browser E2E cannot run in this container | New browser test verified only in CI | Chromium download blocked here | None needed; CI runs it |
 | L14 | Three autonomous-cycle tests fail as root | Local runs only | Tests refuse a root host identity on purpose | Run as non-root (CI already does) |
 | L15 | Autonomous loop cannot run live until Dec 18 | No live Claude QA cycle | Weekly Claude limit | Wait for reset |
-| L16 | PR #170 and PR #166 both edit `providers._request` | Second to merge needs a small rebase | Parallel work | Rebase whichever lands second; map `ProxyTunnelRefused` to a facet status after #170 |
+| L16 | Resolved: #170 merged and conflicted with #166 in `providers._request` | None now | Parallel work | `main` merged into #166 and #171; refusals map to `blocked_egress_host_not_allowed` |
 | L17 | Older open PRs (#118, #145, #125, #110) | #118 is likely superseded by merged #157 | Not owned by this task | Gagan decides whether to close them |

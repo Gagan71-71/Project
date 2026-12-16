@@ -117,13 +117,14 @@ M6 egress: Squid running on the Mac + facet hosts allowlisted (#172 written chan
 
 | PR | Branch | Head SHA | What it adds |
 |---|---|---|---|
-| #166 | feature/research-facets-core | 4cfacf2 | Dataset, journal, patent and primary-source adapters, ranking, de-duplication, credential headers |
+| #166 | feature/research-facets-core | 4a3f7b5 | Dataset, journal, patent and primary-source adapters, ranking, de-duplication, credential headers |
 | #167 | feature/dataset-safe-readers | 747b180 | Safe dataset file readers |
 | #168 | feature/visual-patent-similarity | f68a873 | Visual similarity over a local drawing index |
 | #169 | feature/claim-verification | b46b11c | Atomic claim verification |
-| #171 | feature/facet-search-ui (stacked on #166) | 6e3b2d8 | Research Facets page and Saved Map import |
+| #171 | feature/facet-search-ui (stacked on #166) | 338cb9d | Research Facets page and Saved Map import |
 | #172 | ci/facet-provider-egress-routes | 3af85ca | Egress route checks for facet hosts and the written Squid change |
 
 **Merge order:** #166 first, then #171 (stacked on it). #167, #168, #169 and #172 are independent.
-**Known conflict:** #170 (benchmark/fetch-once-store-rank) edits the same `def _request(...)` line in
-`providers.py` as #166. Whichever merges second needs a one-line rebase.
+**Conflict resolved:** #170 merged to `main` (2b45fdc) and edited the same `def _request(...)` line as #166.
+I merged `main` into #166 and #171 (no rebase), kept both changes, and mapped a Squid tunnel refusal to
+the facet status `blocked_egress_host_not_allowed`.

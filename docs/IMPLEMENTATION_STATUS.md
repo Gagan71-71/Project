@@ -20,11 +20,11 @@ Most IMPLEMENTED_UNVERIFIED items share the same blocker: no live request can le
 
 | PR | Head SHA | New tests | Local full suite | CI |
 |---|---|---|---|---|
-| #166 | 4cfacf2274bccfc715d307ae9f8c7a4c86b2fd4c | 53 in `tests/facets/` | 3628 passed, 33 skipped | 33 checks succeeded, 1 skipped (branch report) |
+| #166 | 4a3f7b57184c9b3ee6d88bdb8d45511eb9373584 | 54 in `tests/facets/` | 3683 passed, 33 skipped (after merging `main` with #170) | 33 checks succeeded at 4cfacf2; re-running after the merge |
 | #167 | 747b180cb4258cd6424c9a0dfd3ddb2f8de0521f | 34 in `tests/datasets/` | 3609 passed, 33 skipped | 30 succeeded, 1 skipped |
 | #168 | f68a873d0ceb9307e638352bd092082b83491fa8 | 13 in `tests/visual/` | 3588 passed, 33 skipped | 30 succeeded, 1 skipped |
 | #169 | b46b11c5b537696b3a948d1003ffb77f74c5214b | 9 in `tests/claims/` | 3584 passed, 33 skipped | see PR |
-| #171 | 6e3b2d877d90d47fc896ef50a98110e66528695e | 4 + navigation + 1 browser E2E | 3632 passed, 34 skipped | see PR |
+| #171 | 338cb9d8add0b94d93cb6df9ae6db551c85eb070 | 4 + navigation + 1 browser E2E | 3687 passed, 34 skipped | see PR |
 | #172 | 3af85ca920b91a259d9f1fc700d4b6a31b9ef83f | 2 in `test_verify_tailscale_egress_script.py` (21 pass) | n/a (script and docs) | see PR |
 
 Local runs exclude `tests/test_autonomous_cycle.py`, which has 3 failures only because the container

@@ -24,7 +24,8 @@ Streamlit app.py  ──►  facets.search.run_facet_search(query, facets, limit
                           ├─ deduplicate by normalised identifier only (DOI, patent number, …)
                           └─ rank_items → {item, relevance, credibility, rank, why_retrieved}
                      ◄── results + per-provider status:
-                          ok | blocked_egress_not_configured | blocked_missing_credential |
+                          success | zero_results | blocked_egress_not_configured |
+                          blocked_egress_host_not_allowed | blocked_missing_credential |
                           rate_limited | blocked_provider_refused | error
 ```
 

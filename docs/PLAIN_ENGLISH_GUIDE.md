@@ -27,8 +27,10 @@ find into a Research Map.
 
 | Status | What it means | What to do |
 |---|---|---|
-| ok | The source answered. | Nothing. |
+| success | The source answered with results. | Nothing. |
+| zero_results | The source answered but found nothing. | Try other words. |
 | blocked_egress_not_configured | The app is not allowed out to the internet yet. | The Squid proxy on the Mac needs to be running and set up. |
+| blocked_egress_host_not_allowed | The proxy is running but this source's website isn't on its allowlist. | Approve the allowlist change in `docs/FACET_PROVIDER_EGRESS.md`. |
 | blocked_missing_credential | This source needs a key that isn't set. | Add the key as a GitHub secret (PatentsView needs one). |
 | rate_limited | The source asked us to slow down. | Try again later. |
 | blocked_provider_refused | The source refused the request. | Check the key or the source's terms. |
