@@ -10,6 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 ROOT=Path(__file__).parent
 sys.path.insert(0,str(ROOT/'src'))
+try:  # same local, git-ignored .env as app.py (SYCO_PUBLIC_EGRESS_PROXY, model keys);
+    from dotenv import load_dotenv  # exported variables still take precedence
+    load_dotenv(ROOT/'.env')
+except ImportError:
+    pass
 from sycophancy_search.engine import run_search
 from sycophancy_search.workspace_store import WorkspaceStore
 from sycophancy_search.roadmap import MODES, build_roadmap
