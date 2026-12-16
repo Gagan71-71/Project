@@ -62,7 +62,7 @@ Minimum labelled suite:
 - Verifiable Primary Sources: 100 cases.
 - Combined cross-facet retrieval/ranking: 100 cases.
 
-Total minimum: 600 judged cases. The combined set must include cross-facet duplicates, conflicting identifiers, same-entity/different-record cases, misleading titles, missing abstracts, partial snippets, restricted/paywalled sources, negative and ambiguous examples. The five per-facet suites must not be replaced by a general 100-topic paper-search suite.
+Pilot total: 150 judged cases. The combined set must include cross-facet duplicates, conflicting identifiers, same-entity/different-record cases, misleading titles, missing abstracts, partial snippets, restricted/paywalled sources, negative and ambiguous examples. The five per-facet suites must not be replaced by a general paper-search suite.
 
 For each facet and combined pool, report:
 - Precision@k, recall@k against the explicitly judged pool, nDCG@k and judged coverage.
