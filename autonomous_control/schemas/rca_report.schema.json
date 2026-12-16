@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "project.rca-report/v1",
+  "title": "Evidence-grounded RCA report",
+  "description": "Structural contract; autonomous_control/rca_contract.py additionally enforces evidence existence, claim backing, confidence rules and plan ordering.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "alternatives",
+    "claims",
+    "confidence",
+    "event_id",
+    "event_record_sha256",
+    "evidence",
+    "mechanism",
+    "observed_facts",
+    "primary_hypothesis",
+    "recommended_action",
+    "schema",
+    "source_sha",
+    "triage_ref",
+    "verification_plan"
+  ],
+  "properties": {
+    "schema": {
+      "const": "project.rca-report/v1"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "event_record_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "triage_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "triage_sha256"
+      ],
+      "properties": {
+        "classification": {
+          "enum": [
+            "product_code_defect",
+            "test_defect",
+            "dependency_environment",
+            "infrastructure_transient",
+            "configuration_permission",
+            "timeout",
+            "cancelled",
+            "security_failure",
+            "flaky_test",
+            "unclassified"
+          ]
+        },
+        "triage_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "observed_facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_ids",
+          "fact"
+        ],
+        "properties": {
+          "fact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:LOG|EVID)-[A-Z0-9_-]{1,32}$"
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "primary_hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_ids",
+        "statement"
+      ],
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:LOG|EVID)-[A-Z0-9_-]{1,32}$"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "mechanism": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "alternatives": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_ids",
+          "hypothesis",
+          "reason",
+          "status"
+        ],
+        "properties": {
+          "hypothesis": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "status": {
+            "enum": [
+              "rejected",
+              "open"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:LOG|EVID)-[A-Z0-9_-]{1,32}$"
+            }
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contradicting",
+        "missing",
+        "supporting"
+      ],
+      "properties": {
+        "supporting": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:LOG|EVID)-[A-Z0-9_-]{1,32}$"
+          },
+          "minItems": 1
+        },
+        "contradicting": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:LOG|EVID)-[A-Z0-9_-]{1,32}$"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "description",
+              "how_to_obtain"
+            ],
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "how_to_obtain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            }
+          }
+        }
+      }
+    },
+    "confidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "rationale"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "insufficient",
+            "low",
+            "moderate",
+            "high"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "verification_plan": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_observation",
+          "order",
+          "step"
+        ],
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "step": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "expected_observation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "recommended_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "rationale"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "no_action",
+            "rerun",
+            "escalate_to_human",
+            "repair_candidate",
+            "fix_configuration",
+            "update_dependency",
+            "quarantine_flaky_test"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_id",
+          "target",
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "inspected_file",
+              "ran_command"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
