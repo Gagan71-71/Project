@@ -1,6 +1,6 @@
 # Release readiness
 
-**Baseline:** `main` at `f859ddec1cd74f00074f256026993081d9c4a0ae`.
+**Baseline:** `main` at `b35ffe1edf3bd3573c8eac4d01fdb480ea9020b0`.
 
 **Recommendation (2026-12-16): not ready for external release. The roadmap PRs (#180 to #188,
 #192 to #197) and the older #110, #125 and #145 are merged on green CI; nothing has been deployed.**
