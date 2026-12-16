@@ -3,7 +3,8 @@ name: Project Merge Readiness
 # the exact PR head SHA that the independent judge approved. It never checks out or runs
 # PR code, never merges and never deploys. Outcomes:
 #   stale   (new commit on the PR) -> previous approval void; task requeued for re-judging
-#   pending (required CI still running) -> nothing to do yet
+#   pending (required CI still running) -> when dispatched after publication, wait for it
+#           (bounded, up to 50 minutes, then escalate); on a CI completion event, wait for the next
 #   ready   -> task succeeded, PR marked ready for review, READY FOR MERGE notification
 #   failed  -> task blocked, HUMAN INTERVENTION REQUIRED notification
 on:
@@ -19,8 +20,9 @@ on:
 
 permissions: {}
 
+# One evaluation per task at a time; a waiting evaluation must not hold up other tasks.
 concurrency:
-  group: project-merge-readiness
+  group: project-merge-readiness-${{ inputs.task_id || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -30,13 +32,15 @@ jobs:
       (startsWith(github.event.workflow_run.head_branch, 'project/task-eng-') &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 60
     permissions:
       contents: write        # autonomous-state branch only
       pull-requests: write   # mark ready for review, comment
       issues: write          # notification on the intake issue
       actions: write         # re-dispatch the engineering workflow for re-evaluation
     env:
+      EVENT_NAME: ${{ github.event_name }}
+      CI_WAIT_SECONDS: "3000"
       INPUT_TASK_ID: ${{ inputs.task_id }}
       RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
       GH_TOKEN: ${{ github.token }}
@@ -80,10 +84,22 @@ jobs:
           TASK_ID: ${{ steps.task.outputs.id }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
-          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f per_page=100 > "$RUNNER_TEMP/runs.json"
-          python -m autonomous_control.engineering_pipeline readiness --task-json "$RUNNER_TEMP/task.json" \
-            --pr-json "$RUNNER_TEMP/pr.json" --runs-json "$RUNNER_TEMP/runs.json" --output "$RUNNER_TEMP/readiness.json"
+          # Required CI on the PR is dispatched with the workflow token, and such runs send no
+          # completion event. So a dispatched evaluation waits for it here, bounded by CI_WAIT_SECONDS.
+          DEADLINE=$(( $(date +%s) + CI_WAIT_SECONDS ))
+          while :; do
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f per_page=100 > "$RUNNER_TEMP/runs.json"
+            python -m autonomous_control.engineering_pipeline readiness --task-json "$RUNNER_TEMP/task.json" \
+              --pr-json "$RUNNER_TEMP/pr.json" --runs-json "$RUNNER_TEMP/runs.json" --output "$RUNNER_TEMP/readiness.json"
+            PENDING="$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["pending"]).lower())' "$RUNNER_TEMP/readiness.json")"
+            [[ "$PENDING" == "true" && "$EVENT_NAME" == "workflow_dispatch" ]] || break
+            if (( $(date +%s) >= DEADLINE )); then
+              echo "WAITED_OUT=true" >> "$GITHUB_ENV"
+              break
+            fi
+            sleep 60
+          done
       - name: Act on the decision
         if: steps.task.outputs.act == 'true'
         env:
@@ -117,7 +133,11 @@ jobs:
             [[ "$1" == "0" ]] && ok=true
             [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::notification could not be prepared"; exit 1; }
             python -m autonomous_control.cloud_supervisor notified --sync --state "$STATE_FILE" --task-id "$TASK_ID" --key "$key" --success "$ok"
-            [[ "$ok" == "true" ]] || { echo "::error::notification delivery failed; the supervisor retries it"; exit 1; }
+            if [[ "$ok" != "true" ]]; then
+              # The supervisor backstop retries undelivered notices (bounded); no schedule runs it.
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-autonomy-supervisor.yml/dispatches" -f ref=main >/dev/null || true
+              echo "::error::notification delivery failed; the supervisor retries it"; exit 1
+            fi
           }
           if [[ "$PR_STATE" != "open" ]]; then
             echo "PR is $PR_STATE; nothing to evaluate."; exit 0
@@ -138,8 +158,11 @@ jobs:
             fi
             exit 0
           fi
-          if [[ "$PENDING" == "true" ]]; then
+          if [[ "$PENDING" == "true" && "${WAITED_OUT:-false}" != "true" ]]; then
             echo "Required CI has not finished on $PR_HEAD; waiting for its completion event."; exit 0
+          fi
+          if [[ "$PENDING" == "true" ]]; then
+            REASONS="required CI did not finish within $((CI_WAIT_SECONDS / 60)) minutes: $REASONS"
           fi
           if [[ "$READY" == "true" ]]; then
             if [[ "$STATUS" == "awaiting_ci" ]]; then

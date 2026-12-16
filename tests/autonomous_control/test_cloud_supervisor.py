@@ -57,7 +57,9 @@ def test_seed_rejects_arbitrary_execution_kind():
 
 def test_supervisor_workflow_is_cloud_hosted_and_never_enables_repairs():
     workflow=(ROOT/".github/workflows/cloud-autonomy-supervisor.yml").read_text()
-    assert 'cron: "*/5 * * * *"' in workflow
+    # Event-driven: no schedule; intake completion and manual dispatch start it.
+    assert "schedule:" not in workflow and "cron:" not in workflow
+    assert 'workflows: ["Project Prompt Intake"]' in workflow and "workflow_dispatch:" in workflow
     assert "runs-on: ubuntu-24.04" in workflow
     assert "self-hosted" not in workflow
     assert "contents: write" in workflow and "actions: write" in workflow

@@ -252,18 +252,31 @@ def test_recovery_finds_undelivered_final_notifications(tmp_path):
     for i, status in enumerate(["blocked", "failed", "succeeded", "awaiting_ci"]):
         t = q._base_task(f"ENG-00000000000{i}", q.ENGINEERING_KIND, "t", status, 2)
         t.update({"submission": {"issue_number": 5 + i}, "notification": {}, "head_sha": "a" * 40,
-                  "last_error": "boom", "blocker": None})
+                  "last_error": "boom", "blocker": None, "evidence": {"run_url": f"https://run/{i}"}})
         s["tasks"].append(t)
     pending = ep.pending_notifications(s)
     assert [x["task"]["id"] for x in pending["intervention"]] == ["ENG-000000000000", "ENG-000000000001"]
     assert [x["task_id"] for x in pending["ready"]] == ["ENG-000000000002"]
     blocked = pending["intervention"][0]
+    assert blocked["blocker"]["evidence"] == ["https://run/0"]  # rebuilt notices link the run
     q.record_notification(s, blocked["task"]["id"], key=blocked["key"], status="delivered")
     assert [x["task"]["id"] for x in ep.pending_notifications(s)["intervention"]] == ["ENG-000000000001"]
     state = tmp_path / "s.json"; q.save(state, s)
     assert cli("recover-notifications", "--state", state, "--output", tmp_path / "r.json", "--dry-run") == 0
     report = json.loads((tmp_path / "r.json").read_text())
     assert report["ready_tasks"] == ["ENG-000000000002"] and len(report["intervention"]) == 1
+
+
+def test_ready_notice_retries_are_capped():
+    s = q.initial_state({"schema_version": 1, "queue_id": "t", "tasks": []})
+    t = q._base_task("ENG-000000000009", q.ENGINEERING_KIND, "t", "succeeded", 2)
+    t.update({"submission": {"issue_number": 9}, "notification": {}, "head_sha": "c" * 40})
+    s["tasks"].append(t)
+    key = ep.pending_notifications(s)["ready"][0]["key"]
+    for _ in range(ep.MAX_READY_ATTEMPTS):
+        assert [x["task_id"] for x in ep.pending_notifications(s)["ready"]] == ["ENG-000000000009"]
+        q.record_notification(s, "ENG-000000000009", key=key, status="failed")
+    assert ep.pending_notifications(s)["ready"] == []
 
 
 def test_ready_notification_refuses_a_head_that_was_not_judged(tmp_path):
