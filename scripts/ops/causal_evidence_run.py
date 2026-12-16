@@ -114,11 +114,11 @@ def model_status(environ=None) -> dict:
     cc = claude_code_status(env)
     status["claude_code"] = cc
     if cc["usable"]:
-        status.update(backend="claude-code", configured=True, endpoint_host="api.anthropic.com (via Claude Code)")
+        status.update(backend="claude-code", configured=True, endpoint_host="api.anthropic.com (via Claude Code)",
+                      credential=cc["credential_source"])
         return status
-    reasons.append("Claude Code: " + ("'claude' not on PATH" if not cc["binary_found"] else "")
-                   + ("; " if not cc["binary_found"] and not cc["token_present"] else "")
-                   + ("CLAUDE_CODE_OAUTH_TOKEN not set" if not cc["token_present"] else ""))
+    from sycophancy_search.claude_code_client import describe_status
+    reasons.append("Claude Code: " + describe_status(cc))
     status["reason"] = "; ".join(reasons)
     return status
 
@@ -376,6 +376,10 @@ def print_summary(r: dict, out: Path) -> None:
         print(f"Model usage this run: {u['model_calls']} calls of a {u['call_budget']}-call budget "
               f"({u['budget_used_pct']}%), {u['cache_hits']} answers reused from the cache, "
               f"tokens in={u['input_tokens']} out={u['output_tokens']}")
+        if u.get("credential_source"):
+            print(f"Claude credential used: {u['credential_source']}")
+        if u.get("auth_error"):
+            print(f"STOPPED, sign-in problem: {u['auth_error']}")
     if r.get("handoff"):
         print(f"PAUSED: {r['handoff']['reason']}. {r['handoff']['resume']}")
     rt = r["retrieval"]

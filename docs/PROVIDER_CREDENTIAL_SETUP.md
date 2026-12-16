@@ -110,7 +110,11 @@ quotes that state mediation themselves. The full report is written to
 
 If no `RESEARCH_LLM_*` endpoint is set, the run uses the Claude Code program
 (`claude -p`) with `CLAUDE_CODE_OAUTH_TOKEN` (made with `claude setup-token`,
-kept in the shell or `.env`, never in Git). The child process gets only the
+kept in the shell or `.env`, never in Git). Without that variable it uses the
+subscription login Claude Code already saved on the computer, when
+`claude auth status` reports one (an API-key login is not used). If that saved
+login stops working through Squid, make a long-lived token with
+`claude setup-token` and save it as `CLAUDE_CODE_OAUTH_TOKEN`. The child process gets only the
 token, `PATH`, `HOME` and the Squid proxy; it runs with every tool disabled and
 no `ANTHROPIC_API_KEY`. Squid must allow `api.anthropic.com`:
 

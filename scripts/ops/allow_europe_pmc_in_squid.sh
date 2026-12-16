@@ -287,9 +287,9 @@ fi
 if [ "$HOST" = "api.anthropic.com" ]; then
   cc="$(PYTHONPATH="$REPO_ROOT/src" "$PY" -c 'from sycophancy_search.runtime_config import load_local_env
 load_local_env()
-from sycophancy_search.claude_code_client import claude_code_status as s
-d = s()
-print("PASS" if d["usable"] else "FAIL", "(claude program found=%s, CLAUDE_CODE_OAUTH_TOKEN present=%s)" % (d["binary_found"], d["token_present"]))' 2>&1 | tail -1)"
+from sycophancy_search.claude_code_client import claude_code_status, describe_status
+d = claude_code_status()
+print("PASS" if d["usable"] else "FAIL", "(" + describe_status(d) + ")")' 2>&1 | tail -1)"
   note "Claude Code backend ready: $cc"
 fi
 

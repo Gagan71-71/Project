@@ -21,6 +21,10 @@ PROXY = "http://proxy.example.test:3128"
 
 FAKE = r"""#!/usr/bin/env python3
 import json, os, sys
+if sys.argv[1:3] == ["auth", "status"]:
+    path = os.environ.get("HOME") + "/login"
+    print(open(path).read() if os.path.exists(path) else json.dumps({"loggedIn": False, "authMethod": "none"}))
+    sys.exit(0)
 log = os.environ.get("HOME") + "/calls.jsonl"
 mode = open(os.environ.get("HOME") + "/mode").read().strip()
 stdin = sys.stdin.read()
@@ -130,4 +134,44 @@ def test_refuses_without_token_or_valid_proxy(fake):
     with pytest.raises(RuntimeError):
         ClaudeCodeClient(environ={**env, "SYCO_PUBLIC_EGRESS_PROXY": ""})
     status = claude_code_status(env)
-    assert status == {"backend": "claude-code", "binary_found": True, "token_present": True, "usable": True}
+    assert status["usable"] and status["token_present"] and status["credential_source"] == "token"
+    assert TOKEN not in json.dumps(status)
+
+
+def test_saved_subscription_login_is_used_when_no_token_is_set(fake):
+    make, calls, env, _ = fake
+    home = Path(env["HOME"])
+    env.pop("CLAUDE_CODE_OAUTH_TOKEN")
+    env["MY_CLAUDE_TOKEN_NAME"] = "secret-value"
+    status = claude_code_status(env)
+    assert not status["usable"] and status["similar_variable_names"] == ["ANTHROPIC_API_KEY", "MY_CLAUDE_TOKEN_NAME"]
+    assert "secret-value" not in json.dumps(status)
+    with pytest.raises(ClaudeCodeError):
+        make()
+    (home / "login").write_text(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "email": "x@y.z"}))
+    status = claude_code_status(env)
+    assert status["usable"] and status["credential_source"] == "claude-login"
+    assert "x@y.z" not in json.dumps(status)
+    client = make()
+    assert client.complete_json("s", {"a": 1}) == {"answer": 42}
+    child = calls()[0]["env"]
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in child and "ANTHROPIC_API_KEY" not in child
+    assert "MY_CLAUDE_TOKEN_NAME" not in child and child["HTTPS_PROXY"] == PROXY
+
+
+def test_api_key_login_is_not_treated_as_a_subscription(fake):
+    _, _, env, _ = fake
+    env.pop("CLAUDE_CODE_OAUTH_TOKEN")
+    (Path(env["HOME"]) / "login").write_text(json.dumps({"loggedIn": True, "authMethod": "api_key"}))
+    assert not claude_code_status(env)["usable"]
+
+
+def test_auth_failure_stops_further_calls(fake):
+    make, calls, _, _ = fake
+    client = make("auth")
+    with pytest.raises(ClaudeCodeAuthError):
+        client.complete_json("s", {"a": 1})
+    n = len(calls())
+    with pytest.raises(ClaudeCodeAuthError):
+        client.complete_json("s", {"a": 2})
+    assert len(calls()) == n and client.usage_summary()["auth_error"]

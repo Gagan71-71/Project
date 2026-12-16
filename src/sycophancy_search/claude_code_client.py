@@ -11,7 +11,9 @@ Safety properties:
 - The child gets a minimal environment: no ``ANTHROPIC_API_KEY`` (so usage stays on the
   subscription), telemetry, error reporting and auto-update off, run from an empty temporary
   directory so no project instructions or files are loaded, every tool disallowed, one turn.
-- The token is passed only through the child's environment and never logged or returned.
+- Credentials: ``CLAUDE_CODE_OAUTH_TOKEN`` when set (passed only through the child's environment,
+  never logged or returned); otherwise the Claude Code login already saved on this computer
+  (``claude auth status`` must report a subscription login, not an API key).
 - Usage is counted per call. A call budget stops spending before it is exceeded, and once
   Claude Code reports a usage or rate limit, no further call is made in this process
   (:class:`UsageLimitReached`). An optional on-disk response cache lets the next run resume
@@ -52,13 +54,78 @@ class ClaudeCodeAuthError(ClaudeCodeError):
     """Claude Code refused the credentials."""
 
 
-def claude_code_status(environ: dict | None = None) -> dict[str, Any]:
-    """Presence-only status: never returns the token."""
+_PASS_THROUGH = ("USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
+_NAME_HINT_RX = re.compile(r"^(?=.*(?:CLAUDE|ANTHROPIC))(?=.*(?:TOKEN|KEY|OAUTH|AUTH)).*", re.IGNORECASE)
+
+
+def _base_env(env: dict) -> dict[str, str]:
+    base = {"PATH": env.get("PATH", "/usr/bin:/bin"), "HOME": env.get("HOME", ""),
+            "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1", "DISABLE_AUTOUPDATER": "1",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+    for key in _PASS_THROUGH:
+        if env.get(key):
+            base[key] = env[key]
+    return base
+
+
+def saved_login(binary: str, environ: dict | None = None, timeout: int = 20) -> dict[str, Any]:
+    """Ask ``claude auth status`` whether this computer has a saved login.
+
+    Keeps only ``loggedIn`` and ``authMethod``; account names and e-mail are dropped. Makes no model
+    call. Older Claude Code versions without ``auth status`` report ``supported: False``.
+    """
+    env = dict(os.environ if environ is None else environ)
+    try:
+        proc = subprocess.run([binary, "auth", "status", "--json"], capture_output=True, text=True,
+                              timeout=timeout, env=_base_env(env), check=False, stdin=subprocess.DEVNULL)
+        data = json.loads(proc.stdout or "{}")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {"supported": False, "logged_in": False, "auth_method": None, "subscription": False}
+    if not isinstance(data, dict) or "loggedIn" not in data:
+        return {"supported": False, "logged_in": False, "auth_method": None, "subscription": False}
+    method = str(data.get("authMethod") or "none")
+    logged_in = bool(data.get("loggedIn"))
+    api_key = bool(re.search(r"api[_ ]?key|apikey|console", method, re.IGNORECASE))
+    return {"supported": True, "logged_in": logged_in, "auth_method": method,
+            "subscription": logged_in and not api_key}
+
+
+def claude_code_status(environ: dict | None = None, *, check_login: bool = True) -> dict[str, Any]:
+    """Presence-only status: never returns the token or account details.
+
+    ``similar_variable_names`` lists the NAMES (never values) of environment variables that mention
+    Claude or Anthropic and a token or key, so a token saved under another name can be spotted.
+    """
     env = os.environ if environ is None else environ
     binary = shutil.which("claude", path=env.get("PATH"))
-    return {"backend": "claude-code", "binary_found": bool(binary),
-            "token_present": bool(str(env.get(TOKEN_ENV, "")).strip()),
-            "usable": bool(binary) and bool(str(env.get(TOKEN_ENV, "")).strip())}
+    token = bool(str(env.get(TOKEN_ENV, "")).strip())
+    login = saved_login(binary, env) if binary and not token and check_login else None
+    source = "token" if token else ("claude-login" if login and login["subscription"] else None)
+    return {"backend": "claude-code", "binary_found": bool(binary), "token_present": token,
+            "saved_login": login, "credential_source": source,
+            "similar_variable_names": sorted(k for k in env if _NAME_HINT_RX.search(k) and k != TOKEN_ENV),
+            "usable": bool(binary) and source is not None}
+
+
+def describe_status(cc: dict[str, Any]) -> str:
+    """One plain line for people; names only, no values."""
+    if cc["usable"]:
+        if cc["credential_source"] == "token":
+            return "ready (CLAUDE_CODE_OAUTH_TOKEN)"
+        return f"ready (saved Claude Code login, method={(cc.get('saved_login') or {}).get('auth_method')})"
+    if not cc["binary_found"]:
+        return "'claude' is not installed or not on PATH"
+    parts = ["CLAUDE_CODE_OAUTH_TOKEN not set"]
+    login = cc.get("saved_login")
+    if login is None or not login.get("supported"):
+        parts.append("could not read a saved Claude Code login (older Claude Code?)")
+    elif not login["logged_in"]:
+        parts.append("Claude Code is not logged in on this computer")
+    else:
+        parts.append(f"Claude Code is logged in with method={login['auth_method']}, which is not a subscription login")
+    if cc.get("similar_variable_names"):
+        parts.append("similar variable names found: " + ", ".join(cc["similar_variable_names"]))
+    return "; ".join(parts)
 
 
 def _json_object(text: str) -> dict[str, Any]:
@@ -91,7 +158,12 @@ class ClaudeCodeClient:
             raise ClaudeCodeError("Claude Code ('claude') is not installed or not on PATH.")
         token = str(env.get(TOKEN_ENV, "")).strip()
         if not token:
-            raise ClaudeCodeError(f"{TOKEN_ENV} is not set.")
+            login = saved_login(self.binary, env)
+            if not login["subscription"]:
+                raise ClaudeCodeError(f"{TOKEN_ENV} is not set and no saved Claude Code subscription login "
+                                      "was found.")
+        self.credential_source = "token" if token else "claude-login"
+        self.auth_error: str | None = None
         proxy = configured_public_egress_proxy() if environ is None else _proxy_from(env)
         self.model = (model or env.get("RESEARCH_CLAUDE_MODEL") or "").strip() or None
         self.timeout = int(timeout)
@@ -111,21 +183,18 @@ class ClaudeCodeClient:
                 except (ValueError, KeyError, TypeError):
                     continue
         self._env = {
-            "PATH": env.get("PATH", "/usr/bin:/bin"), "HOME": env.get("HOME", ""),
-            TOKEN_ENV: token,
+            **_base_env(env),
             "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy, "https_proxy": proxy, "http_proxy": proxy,
             "NO_PROXY": "", "no_proxy": "",
-            "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1", "DISABLE_AUTOUPDATER": "1",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         }
-        for key in ("LANG", "LC_ALL", "TMPDIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"):
-            if env.get(key):
-                self._env[key] = env[key]
+        if token:
+            self._env[TOKEN_ENV] = token
 
     def usage_summary(self) -> dict[str, Any]:
         return {"backend": "claude-code", "model_calls": self.calls, "cache_hits": self.cache_hits,
                 "call_budget": self.max_calls, "budget_used_pct": round(100 * self.calls / self.max_calls, 1)
-                if self.max_calls else None, **self.usage, "limit_reached": self.limit_reached}
+                if self.max_calls else None, **self.usage, "limit_reached": self.limit_reached,
+                "credential_source": self.credential_source, "auth_error": self.auth_error}
 
     def _key(self, system: str, payload: dict) -> str:
         blob = json.dumps({"model": self.model, "system": system, "payload": payload}, sort_keys=True,
@@ -153,6 +222,8 @@ class ClaudeCodeClient:
             return dict(self._cache[key])
         if self.limit_reached:
             raise UsageLimitReached(self.limit_reached)
+        if self.auth_error:
+            raise ClaudeCodeAuthError(self.auth_error)
         if self.calls >= self.max_calls:
             self.limit_reached = f"call budget of {self.max_calls} reached"
             raise UsageLimitReached(self.limit_reached)
@@ -192,7 +263,10 @@ class ClaudeCodeClient:
             self.limit_reached = "Claude reported a usage or rate limit"
             raise UsageLimitReached(self.limit_reached)
         if _AUTH_RX.search(diagnostic) and failed:
-            raise ClaudeCodeAuthError("Claude Code rejected the subscription token")
+            self.auth_error = ("Claude Code rejected the credentials" if self.credential_source == "token" else
+                               "Claude Code's saved login did not work here (it may need a refresh that "
+                               "Squid blocks); use a CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`")
+            raise ClaudeCodeAuthError(self.auth_error)
         if failed:
             raise ClaudeCodeError(f"Claude Code failed (exit {proc.returncode})")
         result = _json_object(text)
