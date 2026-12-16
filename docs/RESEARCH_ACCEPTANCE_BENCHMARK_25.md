@@ -31,6 +31,16 @@ Use five fixed, pre-registered searches to expose corpus and ranking sensitivity
 4. **Mechanistic/causal:** intervention/exposure → biological mechanism → clinical outcome.
 5. **Contradictory/negative:** a proposition with known null, negative, conflicting or replication evidence.
 
+Pilot query strings (freeze these verbatim for the first run):
+
+1. `GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes`
+2. `Fabry disease migalastat renal cardiac outcomes`
+3. `CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025`
+4. `SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial`
+5. `vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis`
+
+These are retrieval probes, not assumed causal conclusions. Reviewers must judge each record against the exact question and preserve population, intervention, comparator, outcome and study-design differences.
+
 Freeze exact query strings, filters, date window and retrieval timestamp in the run manifest. For each cohort report raw results/provider, unique DOI/PMID count, duplicates, missing DOI/abstract rate, year distribution, provider share, top-10 overlap/Jaccard, nDCG@5/@10, precision/recall, coverage, access/licence-state distribution, causal-support and contradiction counts. Compare provider-only pools and the deduplicated merged pool. Report rank movement and metric variance across the five cohorts; do not average away a failed long-tail cohort.
 
 ## Provider and source acceptance
