@@ -402,6 +402,10 @@ def model_assisted_iasr_items(client: OpenAICompatibleClient, question: str,
     result["record_scope"] = "multi_facet"
     result["record_count"] = len(rows)
     result["warning"] += " Cross-facet scores are exploratory and are not calibrated to a common scale."
+    facet_items = _facet_typed_items(items)
+    if facet_items is not None:
+        from .facet_reasoning import apply_to_iasr
+        result = apply_to_iasr(result, facet_items, rows)
     return result
 
 
@@ -414,4 +418,20 @@ def model_assisted_pri_items(client: OpenAICompatibleClient, question: str,
     result["record_scope"] = "multi_facet"
     result["record_count"] = len(rows)
     result["warning"] += " Corpus-gap claims are limited to this retrieved multi-facet corpus."
+    facet_items = _facet_typed_items(items)
+    if facet_items is not None:
+        from .facet_reasoning import apply_to_pri
+        result = apply_to_pri(result, facet_items, rows)
     return result
+
+
+def _facet_typed_items(items: list[Any]) -> list[Any] | None:
+    """Return the items when every one is facet-typed (UnifiedResearchItem); else None.
+
+    Facet-specific PRI/IASR grounding is added only for facet-typed corpora, so
+    plain paper dictionaries keep the existing paper-shaped output unchanged.
+    """
+    from .unified_research_item import FACETS
+    typed = [item for item in items
+             if hasattr(item, "to_model_record") and getattr(item, "facet", None) in FACETS]
+    return typed if items and len(typed) == len(items) else None

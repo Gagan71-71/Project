@@ -1,0 +1,14 @@
+{"hits":{"total":2,"hits":[
+ {"id":1000001,"doi":"10.5281/zenodo.1000001","created":"2024-01-01T00:00:00Z","updated":"2024-02-01T00:00:00Z",
+  "links":{"self_html":"https://zenodo.org/records/1000001"},
+  "metadata":{"title":"Synthetic trial outcomes table","description":"Outcomes table for tests.",
+   "creators":[{"name":"Tester, Sam","orcid":"0000-0000-0000-0002"}],
+   "publication_date":"2024-01-01","license":{"id":"cc-by-4.0"},"access_right":"open","version":"1.0",
+   "resource_type":{"type":"dataset"},"keywords":["outcomes"],
+   "related_identifiers":[{"identifier":"10.1000/example.article.1","relation":"isSupplementTo","scheme":"doi"}]},
+  "files":[{"key":"outcomes.csv","size":2048,"checksum":"md5:abc","links":{"self":"https://zenodo.org/api/records/1000001/files/outcomes.csv/content"}}]},
+ {"id":1000002,"doi":"10.5281/zenodo.1000002","links":{"self_html":"https://zenodo.org/records/1000002"},
+  "metadata":{"title":"Embargoed interview transcripts","access_right":"embargoed","embargo_date":"2027-01-01",
+   "publication_date":"2024-06-01","resource_type":{"type":"dataset"}},
+  "files":[{"key":"transcripts.zip","size":999,"links":{"self":"https://zenodo.org/api/records/1000002/files/transcripts.zip/content"}}]}
+]}}

@@ -1,0 +1,75 @@
+{
+  "generated_by": "benchmark/fixtures/provider_scenarios/build_fixtures.py",
+  "host": "export.arxiv.org",
+  "notice": "SYNTHETIC offline replay fixture: invented records in each provider's documented response shape. Not live provider output, not evidence, not a benchmark result.",
+  "provider": "arXiv",
+  "scenarios": {
+    "P01": {
+      "query": "GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+      "responses": [
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><!-- SYNTHETIC offline replay fixture; not arXiv output --><opensearch:totalResults>2</opensearch:totalResults><entry><id>http://arxiv.org/abs/9999.01006v1</id><title>[SYNTHETIC FIXTURE] P01 work 6: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</title><summary>Synthetic placeholder abstract 6 for offline replay; not a real study.</summary><published>2020-01-01T00:00:00Z</published><author><name>Synthetic Author 6A</name></author><author><name>Synthetic Author 6B</name></author><arxiv:doi>10.5555/synthetic.p01.w06</arxiv:doi><category term=\"q-bio.QM\"/></entry><entry><id>http://arxiv.org/abs/9999.01007v1</id><title>[SYNTHETIC FIXTURE] P01 work 7: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes</title><summary></summary><published>2021-01-01T00:00:00Z</published><author><name>Synthetic Author 7A</name></author><author><name>Synthetic Author 7B</name></author><arxiv:doi>10.5555/synthetic.p01.w07</arxiv:doi><category term=\"q-bio.QM\"/></entry></feed>",
+          "headers": {
+            "Content-Type": "application/atom+xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "high_volume_common"
+    },
+    "P02": {
+      "query": "Fabry disease migalastat renal cardiac outcomes",
+      "responses": [
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><!-- SYNTHETIC offline replay fixture; not arXiv output --><opensearch:totalResults>0</opensearch:totalResults></feed>",
+          "headers": {
+            "Content-Type": "application/atom+xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "rare_long_tail"
+    },
+    "P03": {
+      "query": "CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+      "responses": [
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><!-- SYNTHETIC offline replay fixture; not arXiv output --><opensearch:totalResults>1</opensearch:totalResults><entry><id>http://arxiv.org/abs/9999.03006v1</id><title>[SYNTHETIC FIXTURE] P03 work 6: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025</title><summary>Synthetic placeholder abstract 6 for offline replay; not a real study.</summary><published>2020-01-01T00:00:00Z</published><author><name>Synthetic Author 6A</name></author><author><name>Synthetic Author 6B</name></author><arxiv:doi>10.5555/synthetic.p03.w06</arxiv:doi><category term=\"q-bio.QM\"/></entry></feed>",
+          "headers": {
+            "Content-Type": "application/atom+xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "recent_temporal"
+    },
+    "P04": {
+      "query": "SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+      "responses": [
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><!-- SYNTHETIC offline replay fixture; not arXiv output --><opensearch:totalResults>1</opensearch:totalResults><entry><id>http://arxiv.org/abs/9999.04006v1</id><title>[SYNTHETIC FIXTURE] P04 work 6: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial</title><summary>Synthetic placeholder abstract 6 for offline replay; not a real study.</summary><published>2020-01-01T00:00:00Z</published><author><name>Synthetic Author 6A</name></author><author><name>Synthetic Author 6B</name></author><arxiv:doi>10.5555/synthetic.p04.w06</arxiv:doi><category term=\"q-bio.QM\"/></entry></feed>",
+          "headers": {
+            "Content-Type": "application/atom+xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "mechanistic_causal"
+    },
+    "P05": {
+      "query": "vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+      "responses": [
+        {
+          "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:arxiv=\"http://arxiv.org/schemas/atom\" xmlns:opensearch=\"http://a9.com/-/spec/opensearch/1.1/\"><!-- SYNTHETIC offline replay fixture; not arXiv output --><opensearch:totalResults>0</opensearch:totalResults></feed>",
+          "headers": {
+            "Content-Type": "application/atom+xml"
+          },
+          "status": 200
+        }
+      ],
+      "role": "contradictory_negative"
+    }
+  },
+  "schema": "provider-scenario-replay/1",
+  "synthetic": true
+}

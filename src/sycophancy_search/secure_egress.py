@@ -74,6 +74,28 @@ def _normalize_dns_hostname(hostname: str) -> str:
 def _reject_ipv4_mapped_ipv6(address) -> None:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
         raise SecureEgressError("IPv4-mapped IPv6 destinations are not permitted for outbound requests.")
+    _reject_translated_or_multicast(address)
+
+
+# IPv6 forms that embed or translate to an IPv4 destination. Python's is_global
+# treats some of them (NAT64 64:ff9b::/96, IPv4-compatible ::/96) as global on
+# 3.13, so 64:ff9b::a9fe:a9fe would reach 169.254.169.254 through a NAT64 gateway.
+_IPV4_TRANSLATING_NETWORKS = (
+    ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("::/96"),
+)
+
+
+def _reject_translated_or_multicast(address) -> None:
+    """Reject multicast and IPv6 forms that translate to IPv4 (version-independent)."""
+    if address.is_multicast:
+        raise SecureEgressError("Multicast destinations are not permitted for outbound requests.")
+    if not isinstance(address, ipaddress.IPv6Address):
+        return
+    if any(address in network for network in _IPV4_TRANSLATING_NETWORKS):
+        raise SecureEgressError("IPv6 destinations that translate to IPv4 are not permitted for outbound requests.")
+    embedded = [address.sixtofour] + list(address.teredo or ())
+    if any(item is not None and not item.is_global for item in embedded):
+        raise SecureEgressError("Outbound destination must resolve only to public IP addresses.")
 
 
 def _normalize_host_or_ip(hostname: str) -> str:
@@ -242,6 +264,15 @@ def _read_bounded_response(response, max_response_bytes: int, size_error: str):
         response.close()
         raise
 
+def _redacted_transport_error(exc: requests.RequestException) -> requests.RequestException:
+    """Same exception class, without the proxy host/port urllib3 puts in its message."""
+    message = f"Outbound request failed ({type(exc).__name__}); details redacted."
+    try:
+        return type(exc)(message)
+    except Exception:
+        return requests.RequestException(message)
+
+
 def model_post(url: str, *, headers: dict, json: dict, timeout: int):
     """POST through the managed proxy, with ambient proxies and redirects disabled."""
     proxy = configured_public_egress_proxy()
@@ -249,8 +280,11 @@ def model_post(url: str, *, headers: dict, json: dict, timeout: int):
     session = requests.Session()
     session.trust_env = False
     try:
-        response = session.post(url, headers=headers, json=json, timeout=timeout,
-                                proxies={"https": proxy}, allow_redirects=False, stream=True)
+        try:
+            response = session.post(url, headers=headers, json=json, timeout=timeout,
+                                    proxies={"https": proxy}, allow_redirects=False, stream=True)
+        except requests.RequestException as exc:
+            raise _redacted_transport_error(exc) from None
         if 300 <= response.status_code < 400:
             response.close()
             raise SecureEgressError("Model endpoint redirects are blocked to prevent credential forwarding.")
@@ -281,8 +315,11 @@ def managed_get(url: str, *, allowed_hosts: set[str], headers: dict | None = Non
     request_url = _canonical_https_url(parts, host)
     session=requests.Session(); session.trust_env=False
     try:
-        response=session.get(request_url,headers=headers,params=params,timeout=timeout,stream=True,
-                             allow_redirects=False,proxies={"https":proxy})
+        try:
+            response=session.get(request_url,headers=headers,params=params,timeout=timeout,stream=True,
+                                 allow_redirects=False,proxies={"https":proxy})
+        except requests.RequestException as exc:
+            raise _redacted_transport_error(exc) from None
         if 300<=response.status_code<400 and not allow_redirect_response:
             response.close()
             raise SecureEgressError("Outbound redirects are blocked; each destination must be checked explicitly.")

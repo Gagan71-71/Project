@@ -15,7 +15,7 @@ MODELS = {"embeddings": {"minilm": {"model": "m", "status": "loaded", "revision"
 
 
 def _shard(root, name, topics, models=MODELS, suite="abc", offset=0,
-           status="AWAITING_BLIND_HUMAN_ADJUDICATION"):
+           status="AWAITING_BLIND_HUMAN_ADJUDICATION", extra=None):
     d = root / name / "20261211T000000Z"
     d.mkdir(parents=True)
     report = {
@@ -29,6 +29,7 @@ def _shard(root, name, topics, models=MODELS, suite="abc", offset=0,
         "systems": {"bm25_strict": {"topics_ranked": len(topics), "mean_ranking_latency_seconds": 2.0,
                                     "median_ranking_latency_seconds": 2.0, "mean_top10_jaccard_vs_bm25": 1.0}},
     }
+    report.update(extra or {})
     (d / "report.json").write_text(json.dumps(report))
     with (d / "blind_adjudication_pool.csv").open("w", newline="", encoding="utf-8-sig") as h:
         w = csv.DictWriter(h, fieldnames=["topic_id", "blind_paper_id"])
@@ -60,6 +61,7 @@ def test_missing_topics_are_reported_not_filled(tmp_path):
     {"models": {"embeddings": {"minilm": {"model": "m", "status": "loaded", "revision": "OTHER"}},
                 "rerankers": MODELS["rerankers"]}},
     {"suite": "different"},
+    {"extra": {"retrieval_source": "stored_candidates"}},
 ])
 def test_merge_refuses_inconsistent_shards(tmp_path, kwargs):
     _shard(tmp_path / "in", "s1", ["T001"])
@@ -97,3 +99,15 @@ def test_merge_refuses_insufficient_provider_coverage(tmp_path):
     _shard(tmp_path / "in", "s1", ["T001"], status="INSUFFICIENT_PROVIDER_COVERAGE")
     with pytest.raises(SystemExit, match="MERGE_REFUSED"):
         mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=1)
+
+
+def test_stored_candidate_shards_merge_and_keep_per_shard_provenance(tmp_path):
+    for name, topic in (("s1", "T001"), ("s2", "T002")):
+        _shard(tmp_path / "in", name, [topic], extra={
+            "retrieval_source": "stored_candidates",
+            "stored_candidates": {"file_sha256": name * 32, "fetch_run_ids": ["F1"]}})
+    merged = mod.merge(tmp_path / "in", tmp_path / "out", expected_topics=2)
+    assert merged["status"] == "AWAITING_BLIND_HUMAN_ADJUDICATION"
+    assert merged["retrieval_source"] == "stored_candidates"
+    assert "stored_candidates" not in merged
+    assert sorted(s["stored_candidates"]["file_sha256"] for s in merged["shards"]) == ["s1" * 32, "s2" * 32]

@@ -17,6 +17,8 @@ from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
+from sycophancy_search.claim_verification import verify_claim_checked
+from sycophancy_search.local_claim_verifier import local_verifier_status
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
@@ -47,7 +49,7 @@ try:
     STORE.migrate_legacy_research_maps()
 except ValueError as exc:
     st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
-NAV=["New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
+NAV=["New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
 if "page" not in st.session_state: st.session_state.page="New Research"
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
@@ -583,6 +585,90 @@ if page=="New Research":
                                     "reviewer_note": correction_note})
                                 st.success("Reviewer correction recorded with an immutable prior revision.")
 
+elif page=="Research Facets":
+    st.title("Research facets")
+    st.caption("Search datasets, articles, journals, patents and primary sources together. Every provider reports its own status; a blocked or failed provider is never shown as zero results.")
+    from sycophancy_search.facets import search as facet_search
+    from sycophancy_search.facets.saved_map import import_items_to_map, result_row
+    facet_labels = {"articles": "Articles", "datasets": "Datasets", "journals": "Journals",
+                    "patents_ip": "Patents / IP", "primary_sources": "Verifiable primary sources"}
+    facet_query = st.text_input("Research question or keywords", key="facet_query")
+    chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
+                                   format_func=lambda f: facet_labels[f], key="facet_choice")
+    facet_per_provider = st.slider("Results per provider", 5, 50, 10, key="facet_per_provider")
+    if st.button("Search facets", type="primary", key="facet_search_submit"):
+        if not facet_query.strip():
+            st.warning("Enter a research question before searching.")
+        elif not chosen_facets:
+            st.warning("Choose at least one facet.")
+        else:
+            with st.spinner("Searching each provider"):
+                st.session_state["facet_result"] = facet_search.run_facet_search(
+                    facet_query, chosen_facets, per_provider=facet_per_provider)
+    from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
+    render_visual_patent_search()
+    facet_result = st.session_state.get("facet_result")
+    if facet_result:
+        st.subheader("Provider status")
+        status_rows = facet_result["provider_diagnostics"]
+        st.table([{"facet": facet_labels.get(d["facet"], d["facet"]), "provider": d["provider"],
+                   "status": d["status"], "records": d["records_returned"], "error": d["error"]}
+                  for d in status_rows])
+        for f, state in facet_result["facet_status"].items():
+            if state == "unavailable":
+                st.warning(f"{facet_labels.get(f, f)}: no provider could be searched. See the status table for why.")
+            elif state == "partially_available":
+                st.info(f"{facet_labels.get(f, f)}: some providers could not be searched, so results may be incomplete.")
+        main_results = facet_result["results"]
+        st.subheader(f"Results ({len(main_results)})")
+        if facet_result["duplicates_merged"]:
+            st.caption(f"{len(facet_result['duplicates_merged'])} duplicate record(s) merged on an exact identifier.")
+        if not main_results:
+            st.info("No results from the providers that could be searched.")
+        selected_items = []
+        for ranked in main_results:
+            row = result_row(ranked)
+            with st.container(border=True):
+                left, right = st.columns([5, 1])
+                with left:
+                    st.markdown(f"**{row['rank']}. {row['title']}**")
+                    st.caption(f"{facet_labels.get(row['facet'], row['facet'])} · {row['provider']} · {row['record_type']} · "
+                               f"access: {row['access']} · licence: {row['licence']} · verification: {row['verification']}")
+                    st.caption(f"Identifiers: {row['identifiers']}")
+                    st.caption(row["why"])
+                with right:
+                    if st.checkbox("Add to map", key="facet_pick_" + row["record_id"]):
+                        selected_items.append(ranked["item"])
+        if facet_result["restricted_results"]:
+            with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
+                st.caption("These records are listed for completeness. Their full text is not openly available, and nothing here bypasses access controls.")
+                for ranked in facet_result["restricted_results"]:
+                    row = result_row(ranked)
+                    st.write(f"• {row['title']} · {row['provider']} · {row['access']}")
+        st.subheader("Add selected results to a Saved Map")
+        pid = st.session_state.active_project
+        if not pid:
+            st.info("Create or choose a project in the sidebar to save results to a map.")
+        else:
+            facet_map_store = ResearchMapStore(STORE.root/"research_maps"/pid)
+            facet_map_service = ResearchMapService(facet_map_store)
+            facet_maps = facet_map_store.list_maps()
+            facet_map_labels = {f"{x['title']} · {x['id'][-6:]}": x["id"] for x in facet_maps}
+            facet_destination = st.selectbox("Destination", ["Create a new map"] + list(facet_map_labels),
+                                             key="facet_map_destination")
+            if st.button(f"Add {len(selected_items)} selected to map", key="facet_import_submit",
+                         disabled=not selected_items):
+                try:
+                    report = import_items_to_map(facet_map_service, facet_map_store, selected_items,
+                        map_id=None if facet_destination == "Create a new map" else facet_map_labels[facet_destination])
+                    st.session_state["active_research_map_id"] = report["map_id"]
+                    st.success(f"Added {report['added']} record(s) to the map"
+                               + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
+                except Exception as exc:
+                    st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+    from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
+    render_dataset_upload_panel(STORE.root, st.session_state.active_project)
+
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
     st.caption("Resolve lawful full-text locations, distinguish metadata from full-text access, and analyse large PDF collections with page-level coverage.")
@@ -880,6 +966,21 @@ elif page=="Evidence Lab":
             STORE.add_artifact(save_claim_pid,"claim_assessment",assessment.get("claim","Claim assessment"),assessment,
                 source_refs=assessment.get("evidence_ids",[]))
             st.success("Claim assessment saved to the project.")
+    with st.expander("Atomic claim check (deterministic checks, local verifier)"):
+        local_verifier,local_status=local_verifier_status()
+        st.caption("Splits the claim into parts and runs quote, number, population, comparator, causal-language and polarity checks first; their restrictions always win. "
+                   f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL). Without a verifier every part stays Unverified.")
+        if st.button("Run atomic claim check",key="run_checked_claim",disabled=not (claim.strip() and evidence_json.strip())):
+            try:
+                rows=json.loads(evidence_json)
+                if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
+                st.session_state["checked_claim"]=verify_claim_checked(claim,rows,verifier=local_verifier)
+            except Exception as exc: st.error(f"Atomic claim check failed: {type(exc).__name__}: {exc}")
+        checked=st.session_state.get("checked_claim")
+        if checked:
+            st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
+            st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
+            st.json(checked,expanded=False)
 
 elif page=="Scientific Assurance":
     st.title("Scientific Assurance")

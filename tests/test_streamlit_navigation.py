@@ -1,4 +1,4 @@
-"""Offline Streamlit app smoke across all nine user-visible sections."""
+"""Offline Streamlit app smoke across all ten user-visible sections."""
 import shutil
 from pathlib import Path
 
@@ -18,7 +18,7 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     monkeypatch.setenv("DISABLE_EMBEDDINGS","1")
     app=AppTest.from_file(str(app_copy)).run(timeout=30)
     assert not app.exception
-    sections=("New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review",
+    sections=("New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review",
               "Projects","Chats","Research Map","Settings")
     for section in sections:
         app.button(key="nav_"+section).click().run(timeout=30)

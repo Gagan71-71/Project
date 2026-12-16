@@ -13,6 +13,8 @@
 #
 # Usage: verify_tailscale_egress.sh <mac-tailscale-ip> <proxy-port> <out.json>
 # Env:   SYCO_PUBLIC_EGRESS_PROXY (required)
+#        GATEWAY_URL (optional) gateway triage URL used to attribute an open 443;
+#        by default it is derived from the Mac peer's MagicDNS name.
 set -uo pipefail
 
 MAC_IP="${1:?mac tailscale ip}"
@@ -100,6 +102,10 @@ if command -v tailscale >/dev/null; then
   record tailscale runner_online "runner node online in tailnet" "$([[ $online == true ]] && echo PASS || echo FAIL)" ""
 
   peers="$(jq -r '(.Peer // {}) | length' <<<"$ts_json")"
+  # The Mac's MagicDNS name as the tailnet control plane reports it for the
+  # peer at MAC_IP. Tailscale Serve presents a certificate for exactly this
+  # name, so it is the identity an open 443 must prove. Never printed.
+  mac_dns="$(jq -r --arg ip "$MAC_IP" '[(.Peer // {})[] | select((.TailscaleIPs // []) | index($ip)) | .DNSName][0] // "" | rtrimstr(".")' <<<"$ts_json" 2>/dev/null || true)"
   record tailscale visible_peer_count "peer count reported (names withheld: public logs)" PASS "peers=$peers"
 
   # --until-direct=false: a pong relayed through DERP is real reachability;
@@ -115,15 +121,44 @@ else
   record tailscale cli_present "tailscale CLI installed" FAIL "tailscale not found"
 fi
 
-# Least privilege: the ACL should expose only the proxy port to tag:ci.
+# Least privilege: tag:ci may reach Squid (3128) and, by design since
+# 2026-12-15, the Tailscale Serve HTTPS edge of the Ollama gateway on 443
+# (project-mac-runner-bootstrap.yml; required by ollama-gateway-live-acceptance.yml).
+# 443 is still probed. An open 443 is accepted only when verify_gateway_edge.py
+# proves it is that authenticated gateway edge (TLS identity for the gateway's
+# MagicDNS name, /health service signature, 401 without a token, 404 for an
+# unknown path). Any other reachable port fails, including the gateway's own
+# loopback port (8766) and raw Ollama (11434), which must never be on the tailnet.
+LEAST_PRIV_PORTS=(22 80 443 445 548 3129 5000 5900 7000 8080 8766 11434)
 open_extra=()
-for port in 22 80 443 445 548 5900 3129 8080; do
-  tcp_open "$MAC_IP" "$port" && open_extra+=("$port")
+gateway_edge_status=""
+gateway_edge_detail=""
+for port in "${LEAST_PRIV_PORTS[@]}"; do
+  tcp_open "$MAC_IP" "$port" || continue
+  if [[ "$port" == 443 ]]; then
+    edge_url="${GATEWAY_URL:-}"
+    [[ -z "$edge_url" && -n "${mac_dns:-}" ]] && edge_url="https://$mac_dns/v1/triage"
+    edge_json="$(GATEWAY_URL="$edge_url" python3 "$(dirname "$0")/verify_gateway_edge.py" "$MAC_IP" 443 2>/dev/null)"
+    gateway_edge_status="$(jq -r '.status // "FAIL"' <<<"$edge_json" 2>/dev/null || echo FAIL)"
+    gateway_edge_detail="$(jq -r '.detail // "verifier produced no result"' <<<"$edge_json" 2>/dev/null || echo "verifier produced no result")"
+    [[ "$gateway_edge_status" == PASS ]] && continue
+  fi
+  open_extra+=("$port")
 done
-if (( ${#open_extra[@]} == 0 )); then
-  record tailscale acl_least_privilege "only proxy port reachable on the Mac" PASS "probed 22,80,443,445,548,5900,3129,8080: all closed (ACL or no listener; not proof of ACL scope)"
+probed="$(IFS=,; echo "${LEAST_PRIV_PORTS[*]}")"
+if [[ -n "$gateway_edge_status" ]]; then
+  record tailscale gateway_https_edge "open 443 is the authenticated gateway Serve edge" "$gateway_edge_status" "$gateway_edge_detail"
 else
-  record tailscale acl_least_privilege "only proxy port reachable on the Mac" FAIL "unexpectedly reachable: ${open_extra[*]}"
+  record tailscale gateway_https_edge "open 443 is the authenticated gateway Serve edge" NOT_TESTED "443 closed to this runner; nothing to attribute"
+fi
+if (( ${#open_extra[@]} == 0 )); then
+  if [[ "$gateway_edge_status" == PASS ]]; then
+    record tailscale acl_least_privilege "only Squid and the verified gateway edge reachable on the Mac" PASS "probed $probed: 443 open and attributed to the gateway edge; all others closed (ACL or no listener)"
+  else
+    record tailscale acl_least_privilege "only Squid and the verified gateway edge reachable on the Mac" PASS "probed $probed: all closed (ACL or no listener; not proof of ACL scope)"
+  fi
+else
+  record tailscale acl_least_privilege "only Squid and the verified gateway edge reachable on the Mac" FAIL "unexpectedly reachable: ${open_extra[*]}"
 fi
 
 # ---------------------------------------------------------------- Squid reachability
@@ -159,6 +194,54 @@ if [[ -n "$PROXY" ]]; then
   allowed huggingface_api "https://huggingface.co/api/models/sentence-transformers/all-MiniLM-L6-v2"
   # Large-file path: follows the redirect to HF's download CDN, fetches 1 byte.
   allowed huggingface_lfs "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/model.safetensors" -L --range 0-0
+
+  # ------------------------------------------------------------ provider routes
+  # arXiv and Europe PMC joined the benchmark provider list (PR #153) after the
+  # Squid allowlist was set up. Their route is recorded here so a provider the
+  # proxy refuses is reported explicitly instead of surfacing later as a vague
+  # provider error. Not part of the security gate: a refused research provider
+  # weakens coverage, not isolation, and the benchmark records it as SKIPPED.
+  provider_route() { # id url [consequence of a refusal]
+    local id="$1" url="$2"
+    local consequence="${3:-benchmark will record this provider as SKIPPED}"
+    read -r c h rc se < <(probe 2 "$url")
+    if [[ "$c" == "200" && "$h" =~ ^[23] ]]; then
+      record provider_route "$id" "proxy allows the research provider" PASS "connect=$c http=$h"
+    elif [[ "$c" == "200" ]]; then
+      record provider_route "$id" "proxy allows the research provider" PROVIDER_UNAVAILABLE "connect=$c http=$h (proxy allowed; provider-side status)"
+    elif [[ "$c" == "403" ]]; then
+      record provider_route "$id" "proxy allows the research provider" FAIL "connect=403 squid_error=$se: not on the Squid allowlist; $consequence"
+    else
+      record provider_route "$id" "proxy allows the research provider" FAIL "connect=$c http=$h curl_exit=$rc"
+    fi
+  }
+  provider_route arxiv     "https://export.arxiv.org/api/query?search_query=all:retrieval&max_results=1"
+  provider_route europepmc "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=retrieval&format=json&pageSize=1"
+
+  # Research-facet providers (datasets, journals, patents, primary sources).
+  # Same rule: a refusal is a coverage gap, reported so the facet search's
+  # "blocked" status has a named cause. No key is sent; a provider that wants
+  # one (PatentsView) answers 401/403 itself, which is recorded as
+  # PROVIDER_UNAVAILABLE because the proxy did allow the route.
+  facet_refused="facet search will report this provider as blocked"
+  provider_route facet_datacite        "https://api.datacite.org/dois?query=retrieval&page%5Bsize%5D=1" "$facet_refused"
+  provider_route facet_zenodo          "https://zenodo.org/api/records?q=retrieval&size=1" "$facet_refused"
+  provider_route facet_doaj            "https://doaj.org/api/search/journals/retrieval?pageSize=1" "$facet_refused"
+  # PatentsView: USPTO paused the PatentSearch API on 2026-03-20 (move to the
+  # Open Data Portal) and search.patentsview.org no longer resolves, so there is
+  # no route to prove. Recorded as NOT_TESTED, never PASS, until USPTO
+  # publishes a replacement endpoint.
+  record provider_route facet_patentsview "proxy allows the research provider" NOT_TESTED \
+    "provider paused upstream: USPTO paused the PatentSearch API on 2026-03-20; search.patentsview.org no longer resolves"
+  # USPTO's official route to its patent data is now the Open Data Portal API,
+  # searched by facets/uspto_odp.py (key: USPTO_ODP_API_KEY, header X-API-KEY;
+  # see docs/PATENT_DATA_SOURCES.md). No key is sent here: it answers 401/403
+  # itself, which is recorded as PROVIDER_UNAVAILABLE: the proxy allowed the
+  # route; the provider wants a key.
+  provider_route facet_uspto_odp       "https://api.uspto.gov/api/v1/patent/applications/search?q=sensor&limit=1" "$facet_refused"
+  provider_route facet_federalregister "https://www.federalregister.gov/api/v1/documents.json?per_page=1" "$facet_refused"
+  provider_route facet_clinicaltrials  "https://clinicaltrials.gov/api/v2/studies?pageSize=1" "$facet_refused"
+  provider_route facet_courtlistener   "https://www.courtlistener.com/api/rest/v4/search/?q=retrieval" "$facet_refused"
 
   # ------------------------------------------------------------ denied
   denied() { # id expectation url [curl args]
@@ -219,12 +302,16 @@ fi
 # reachability and allow/deny check is always blocking.
 IDENTITY_GATE="${IDENTITY_GATE:-enforce}"
 if [[ "$IDENTITY_GATE" == warn ]]; then
-  fail_count="$(jq '[.checks[] | select(.status=="FAIL" and .id!="runner_identity_tag")] | length' "$OUT")"
+  fail_count="$(jq '[.checks[] | select(.status=="FAIL" and .layer!="provider_route" and .id!="runner_identity_tag")] | length' "$OUT")"
   if [[ -s "$RESULTS.identity" ]]; then
     echo "::warning::Runner joined the tailnet without tag:ci. Configure the GitHub OIDC federated identity for tag:ci and keep TAILNET_IDENTITY_GATE=enforce."
   fi
 else
-  fail_count="$(jq '[.checks[] | select(.status=="FAIL")] | length' "$OUT")"
+  fail_count="$(jq '[.checks[] | select(.status=="FAIL" and .layer!="provider_route")] | length' "$OUT")"
+fi
+route_fail="$(jq -r '[.checks[] | select(.layer=="provider_route" and .status=="FAIL") | .id] | join(",")' "$OUT")"
+if [[ -n "$route_fail" ]]; then
+  echo "::warning::Research provider route(s) refused or unreachable through Squid: $route_fail. Not a security failure and not part of the gate; the benchmark records refused scholarly providers as SKIPPED and the facet search reports refused facet providers as blocked."
 fi
 echo "Egress verification: $(jq -c .counts "$OUT") identity_gate=$IDENTITY_GATE"
 if (( fail_count > 0 )); then

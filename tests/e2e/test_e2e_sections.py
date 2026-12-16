@@ -258,3 +258,31 @@ def test_settings_reports_offline_model_status_and_produces_a_valid_backup(page,
     project_id = load_projects(server.workspace)[0]["id"]
     assert f"projects/{project_id}.json" in names
     assert page.get_by_role("button", name="Restore workspace backup").is_disabled()
+
+
+def test_research_facets_reports_blocked_providers_and_invents_no_results(page, server, diagnostics):
+    """Offline, every provider must show why it was not searched; nothing is shown as zero results."""
+    open_app(page, server.base_url)
+    go(page, "Research Facets")
+    click(page, "Search facets")
+    alert(page, "warning", "Enter a research question before searching.")
+    enter_text(page, "Research question or keywords", "continuous glucose monitoring")
+    click(page, "Search facets", timeout_ms=120_000)
+    assert_no_app_exception(page)
+    table = page.get_by_test_id("stTable")
+    table.first.wait_for(timeout=30_000)
+    text = table.first.inner_text()
+    assert "blocked_egress_not_configured" in text
+    # PatentsView is paused upstream (USPTO, 2026-03-20), so it is reported as
+    # paused before any credential or network check.
+    assert "provider_paused" in text
+    # Its replacement, the USPTO Open Data Portal, needs USPTO_ODP_API_KEY; the
+    # E2E runner has none, so it is blocked before any request.
+    assert "USPTO Open Data Portal" in text and "blocked_missing_credential" in text
+    assert "zero_results" not in text and "success" not in text
+    for label in ("Articles", "Datasets", "Journals", "Patents / IP", "Verifiable primary sources"):
+        alert(page, "warning", f"{label}: no provider could be searched")
+    alert(page, "info", "No results from the providers that could be searched.")
+    provider_hosts = ("datacite", "zenodo", "doaj", "patentsview", "uspto", "federalregister", "clinicaltrials",
+                      "courtlistener", "openalex", "crossref")
+    assert not any(h in r["url"] for r in diagnostics.request_failures for h in provider_hosts)

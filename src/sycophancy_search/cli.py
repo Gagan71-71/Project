@@ -16,6 +16,7 @@ def main():
     v = sub.add_parser("verify-evidence-bundle", help="Validate an evidence bundle's integrity (exit 1 if invalid)"); v.add_argument("path")
     sub.add_parser("egress-check", help="Report whether SYCO_PUBLIC_EGRESS_PROXY is present and valid (never prints its value; exit 2 if not usable)")
     e = sub.add_parser("export-evidence", help="Export a workspace project's evidence as an integrity-checked bundle"); e.add_argument("--workspace", default="data/workspace"); e.add_argument("--project", required=True); e.add_argument("--output", required=True)
+    h = sub.add_parser("provider-health", help="Provider health report from saved diagnostics, or a live probe with --query"); h.add_argument("--input", default=None, help="JSON with provider diagnostics (engine result, scenario report or list)"); h.add_argument("--query", default=None, help="Run a live search_all probe through the secure transport"); h.add_argument("--per-provider", type=int, default=5); h.add_argument("--output", default=None)
     a = p.parse_args(); ks = tuple(int(x) for x in getattr(a, "k", "10,20,50").split(","))
     if a.cmd == "egress-check":
         status = proxy_configuration_status()
@@ -52,6 +53,9 @@ def main():
         digest = write_evidence_bundle(a.output, bundle)
         print(json.dumps({"output": a.output, "record_count": bundle["record_count"],
                           "duplicates_collapsed": bundle["duplicates_collapsed"], "content_sha256": digest}, indent=2))
+    elif a.cmd == "provider-health":
+        from .provider_health import provider_health_cli
+        raise SystemExit(provider_health_cli(a.input, a.query, a.per_provider, a.output))
     else:
         result = compare(a.ours, a.baseline, a.gold, ks, gold_manifest_path=a.gold_manifest)
         from pathlib import Path; Path(a.output).parent.mkdir(parents=True, exist_ok=True); Path(a.output).write_text(json.dumps(result, indent=2))

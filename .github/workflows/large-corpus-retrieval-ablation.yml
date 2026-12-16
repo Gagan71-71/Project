@@ -11,13 +11,26 @@ name: Large-corpus real retrieval model ablation
 # 48864215563), so 100 topics exceed GitHub's 6-hour job limit. Topics are
 # split into disjoint shards; every topic is still retrieved once and shared by
 # all rankers, then shards are merged with consistency checks.
+#
+# Fetch once, store, then rank: every live shard stores the provider results it
+# fetched (candidates.jsonl) in its artifact. mode=rank_stored re-ranks a
+# finished run's stored candidates with no Tailscale, no Squid and no provider
+# calls, so ranking changes do not repeat hours of rate-limited retrieval.
 
 on:
   workflow_dispatch:
     inputs:
+      topic_suite:
+        description: "Frozen suite: the five biomedical pilot cohorts (docs/RESEARCH_ACCEPTANCE_BENCHMARK_25.md) or the legacy 100-topic suite"
+        type: choice
+        options:
+          - research_acceptance_pilot_v1
+          - topic_suite_100_v1
+        default: research_acceptance_pilot_v1
+        required: true
       topic_limit:
-        description: "Topics to run, from the start of the frozen suite (1-100)"
-        default: "100"
+        description: "Pilot topics to run, from the start of the frozen suite (1-25)"
+        default: "25"
         required: true
       per_provider:
         description: "Records per provider per topic (10-200)"
@@ -27,6 +40,18 @@ on:
         description: "Parallel shards (1-10); ~20 topics per shard fits the time limit"
         default: "5"
         required: true
+      mode:
+        description: "fetch_and_rank fetches from providers through Squid and stores the results; rank_stored re-ranks a finished run's stored results offline"
+        type: choice
+        options:
+          - fetch_and_rank
+          - rank_stored
+        default: fetch_and_rank
+        required: true
+      stored_run_id:
+        description: "rank_stored only: the run ID of an earlier fetch_and_rank run of this workflow on main"
+        default: ""
+        required: false
   # Trusted branch only (push requires write access; no pull_request trigger,
   # so secrets are never exposed to fork/untrusted code). A push runs a short
   # 5-topic end-to-end check; the full study runs via manual dispatch.
@@ -36,14 +61,20 @@ on:
     paths:
       - .github/workflows/large-corpus-retrieval-ablation.yml
       - scripts/ci/verify_tailscale_egress.sh
+      - scripts/ci/verify_gateway_edge.py
+      - tests/test_verify_gateway_edge.py
+      - tests/test_verify_tailscale_egress_script.py
       - scripts/ci/tailscale_oidc_preflight.py
       - benchmark/run_large_corpus_retrieval_ablation.py
       - benchmark/merge_large_corpus_shards.py
       - benchmark/score_large_corpus_adjudication.py
       - benchmark/topic_suite/topic_suite_100_v1.csv
+      - benchmark/topic_suite/research_acceptance_pilot_v1.csv
       - tests/test_large_corpus_retrieval_ablation.py
       - tests/test_large_corpus_adjudication_scoring.py
       - tests/test_large_corpus_shard_merge.py
+      - tests/test_large_corpus_stored_candidates.py
+      - tests/test_provider_proxy_refusal.py
       - src/sycophancy_search/providers.py
       - src/sycophancy_search/ranker.py
       - tests/test_semantic_scholar_rate_limit.py
@@ -89,10 +120,17 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       limit: ${{ steps.plan.outputs.limit }}
       per_provider: ${{ steps.plan.outputs.per_provider }}
+      topic_suite: ${{ steps.plan.outputs.topic_suite }}
+      mode: ${{ steps.plan.outputs.mode }}
+      stored_run_id: ${{ steps.stored.outputs.run_id }}
+      stored_run_attempt: ${{ steps.stored.outputs.run_attempt }}
     steps:
       # All Tailscale OIDC jobs downstream of this plan must present the exact
       # subject bound in Tailscale: refs/heads/main. Reject other manual refs
@@ -113,14 +151,28 @@ jobs:
           IN_LIMIT: ${{ github.event.inputs.topic_limit }}
           IN_PER_PROVIDER: ${{ github.event.inputs.per_provider }}
           IN_SHARDS: ${{ github.event.inputs.shards }}
+          IN_SUITE: ${{ github.event.inputs.topic_suite }}
+          IN_MODE: ${{ github.event.inputs.mode }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"
+            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"; suite="$IN_SUITE"
+            mode="${IN_MODE:-fetch_and_rank}"
           else
-            limit=5; per=10; shards=1
+            # A push runs the five pre-registered biomedical cohorts end to end.
+            limit=5; per=10; shards=1; suite=research_acceptance_pilot_v1; mode=fetch_and_rank
           fi
-          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le 100 ]] || { echo "::error::topic_limit must be 1-100"; exit 1; }
+          case "$mode" in
+            fetch_and_rank|rank_stored) ;;
+            *) echo "::error::Unknown mode"; exit 1 ;;
+          esac
+          case "$suite" in
+            research_acceptance_pilot_v1) suite_size=5 ;;
+            topic_suite_100_v1) suite_size=100 ;;
+            *) echo "::error::Unknown topic suite"; exit 1 ;;
+          esac
+          max=$(( suite_size < 25 ? suite_size : 25 ))
+          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le "$max" ]] || { echo "::error::topic_limit must be 1-$max for $suite (25-case pilot cap)"; exit 1; }
           [[ "$per" =~ ^[0-9]+$ && "$per" -ge 10 && "$per" -le 200 ]] || { echo "::error::per_provider must be 10-200"; exit 1; }
           [[ "$shards" =~ ^[0-9]+$ && "$shards" -ge 1 && "$shards" -le 10 ]] || { echo "::error::shards must be 1-10"; exit 1; }
           if (( shards > limit )); then shards=$limit; fi
@@ -140,8 +192,37 @@ jobs:
             echo "matrix=$matrix"
             echo "limit=$limit"
             echo "per_provider=$per"
+            echo "topic_suite=benchmark/topic_suite/$suite.csv"
+            echo "mode=$mode"
           } >> "$GITHUB_OUTPUT"
-          echo "Plan: event=$GITHUB_EVENT_NAME topics=$limit per_provider=$per shards=$matrix"
+          echo "Plan: event=$GITHUB_EVENT_NAME mode=$mode suite=$suite topics=$limit per_provider=$per shards=$matrix"
+
+      # rank_stored may only read candidates that this workflow fetched from
+      # main through the security gate: never another workflow's or branch's.
+      - name: Validate the stored fetch to rank
+        id: stored
+        if: steps.plan.outputs.mode == 'rank_stored'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_STORED: ${{ github.event.inputs.stored_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$IN_STORED" =~ ^[0-9]{1,20}$ ]] || { echo "::error::stored_run_id must be the numeric run ID of an earlier fetch_and_rank run"; exit 1; }
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$IN_STORED")"
+          path="$(jq -r '.path' <<<"$run_json")"
+          branch="$(jq -r '.head_branch' <<<"$run_json")"
+          repo="$(jq -r '.head_repository.full_name' <<<"$run_json")"
+          status="$(jq -r '.status' <<<"$run_json")"
+          attempt="$(jq -r '.run_attempt' <<<"$run_json")"
+          [[ "$path" == ".github/workflows/large-corpus-retrieval-ablation.yml" ]] || { echo "::error::Run $IN_STORED is not a run of this workflow"; exit 1; }
+          [[ "$branch" == "main" && "$repo" == "$GITHUB_REPOSITORY" ]] || { echo "::error::Run $IN_STORED did not run from main of this repository"; exit 1; }
+          [[ "$status" == "completed" ]] || { echo "::error::Run $IN_STORED has not finished"; exit 1; }
+          [[ "$attempt" =~ ^[0-9]+$ ]] || { echo "::error::Run $IN_STORED has no attempt number"; exit 1; }
+          {
+            echo "run_id=$IN_STORED"
+            echo "run_attempt=$attempt"
+          } >> "$GITHUB_OUTPUT"
+          echo "Ranking stored candidates from run $IN_STORED attempt $attempt"
 
   prepare-models:
     # Downloads every model once, through Squid, after the security gate, and
@@ -241,6 +322,7 @@ jobs:
 
   shard:
     needs: [plan, prepare-models]
+    if: needs.plan.outputs.mode == 'fetch_and_rank'
     permissions:
       contents: read
       id-token: write
@@ -285,7 +367,7 @@ jobs:
 
       - name: Run benchmark unit tests
         timeout-minutes: 10
-        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py tests/test_semantic_scholar_preflight.py
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_stored_candidates.py tests/test_provider_proxy_refusal.py tests/test_large_corpus_adjudication_scoring.py tests/test_large_corpus_shard_merge.py tests/test_semantic_scholar_rate_limit.py tests/test_ranker_model_cache_policy.py tests/test_engine_model_cache_wiring.py tests/test_tailscale_oidc_preflight.py tests/test_semantic_scholar_preflight.py tests/test_verify_gateway_edge.py tests/test_verify_tailscale_egress_script.py
 
       - name: Restore Hugging Face model cache (exact)
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
@@ -379,9 +461,11 @@ jobs:
           OFFSET: ${{ matrix.offset }}
           LIMIT: ${{ matrix.limit }}
           PER_PROVIDER: ${{ needs.plan.outputs.per_provider }}
+          TOPIC_SUITE: ${{ needs.plan.outputs.topic_suite }}
         run: |
           set -euo pipefail
           python benchmark/run_large_corpus_retrieval_ablation.py \
+            --topic-suite "$TOPIC_SUITE" \
             --topic-offset "$OFFSET" \
             --limit "$LIMIT" \
             --per-provider "$PER_PROVIDER" \
@@ -397,11 +481,116 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  rank:
+    # Offline re-ranking of a finished run's stored candidates. No tailnet,
+    # no Squid, no provider secrets and no provider traffic: only the
+    # repository token, to read the earlier run's artifacts.
+    needs: [plan, prepare-models]
+    if: needs.plan.outputs.mode == 'rank_stored'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      # No provider rate limit applies when ranking stored results.
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TOKENIZERS_PARALLELISM: "false"
+      PYTHONUNBUFFERED: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU PyTorch
+        timeout-minutes: 20
+        run: |
+          python -m pip install --retries 5 --timeout 60 --upgrade pip
+          python -m pip install --retries 5 --timeout 60 --index-url https://download.pytorch.org/whl/cpu torch
+
+      - name: Install application, semantic model dependencies and pytest
+        timeout-minutes: 20
+        run: python -m pip install --retries 5 --timeout 60 -e ".[semantic]" pytest
+
+      - name: Run stored-candidate unit tests
+        timeout-minutes: 10
+        run: python -m pytest -q tests/test_large_corpus_retrieval_ablation.py tests/test_large_corpus_stored_candidates.py tests/test_large_corpus_shard_merge.py
+
+      - name: Restore Hugging Face model cache (exact)
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ env.HF_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Download the stored fetch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          run-id: ${{ needs.plan.outputs.stored_run_id }}
+          github-token: ${{ github.token }}
+          pattern: shard-*-${{ needs.plan.outputs.stored_run_id }}-${{ needs.plan.outputs.stored_run_attempt }}
+          path: stored
+
+      - name: Collect stored candidates
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_DIR"
+          mapfile -d '' files < <(find stored -type f -name candidates.jsonl -print0 | sort -z)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::The stored run has no candidates.jsonl. Only runs made after fetch-once-store-rank was added store their candidates."
+            exit 1
+          fi
+          cat "${files[@]}" > stored-candidates.jsonl
+          echo "Stored candidate files: ${#files[@]}; records: $(wc -l < stored-candidates.jsonl)"
+
+      - name: Rank stored candidates (shard)
+        timeout-minutes: 300
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          OFFSET: ${{ matrix.offset }}
+          LIMIT: ${{ matrix.limit }}
+          TOPIC_SUITE: ${{ needs.plan.outputs.topic_suite }}
+        run: |
+          set -euo pipefail
+          python benchmark/run_large_corpus_retrieval_ablation.py \
+            --topic-suite "$TOPIC_SUITE" \
+            --topic-offset "$OFFSET" \
+            --limit "$LIMIT" \
+            --per-provider 10 \
+            --pool-per-system 20 \
+            --from-candidates stored-candidates.jsonl \
+            --out "$RESULTS_DIR" 2>&1 | tee "$RESULTS_DIR/benchmark-console.log"
+
+      - name: Upload shard results and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shard-${{ matrix.index }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RESULTS_DIR }}/
+          if-no-files-found: warn
+          retention-days: 30
+
   merge:
-    needs: [plan, shard]
+    needs: [plan, shard, rank]
     # Never run aggregation when model preparation or any shard failed/skipped.
     # This prevents a secondary "no shard report" failure from masking the root cause.
-    if: always() && needs.plan.result == 'success' && needs.shard.result == 'success'
+    # Exactly one of shard (fetch_and_rank) or rank (rank_stored) runs.
+    if: >-
+      always() && needs.plan.result == 'success' &&
+      ((needs.plan.outputs.mode == 'fetch_and_rank' && needs.shard.result == 'success') ||
+       (needs.plan.outputs.mode == 'rank_stored' && needs.rank.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -419,10 +608,11 @@ jobs:
       - name: Merge shards
         env:
           EXPECTED: ${{ needs.plan.outputs.limit }}
+          TOPIC_SUITE: ${{ needs.plan.outputs.topic_suite }}
         run: |
           set -euo pipefail
           mkdir -p merged
-          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" --topic-suite benchmark/topic_suite/topic_suite_100_v1.csv | tee merged/merge-console.log
+          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" --topic-suite "$TOPIC_SUITE" | tee merged/merge-console.log
           {
             echo "### Merged benchmark"
             jq -r '"- status: \(.status)\n- topics: \(.topic_count) (missing: \(.missing_topic_count); with candidates: \(.topics_with_candidates))\n- raw provider records: \(.raw_provider_candidate_records); unique: \(.unique_topic_candidate_records)\n- blind pool: \(.blind_pooled_candidate_count)\n- provider errors: \(.provider_errors_total)\n- slowest shard s: \(.max_shard_runtime_seconds)"' merged/report.json

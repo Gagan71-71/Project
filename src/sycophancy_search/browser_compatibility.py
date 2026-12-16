@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 import requests
-from .secure_egress import configured_public_egress_proxy
+from .secure_egress import configured_public_egress_proxy, _reject_ipv4_mapped_ipv6
 from .link_validation import redact_url
 
 UA = "IndependentResearchWorkspace-LinkAudit/1.0 (+research citation validation)"
@@ -46,6 +46,10 @@ def validate_host(host: str, allow_hosts: set[str]) -> None:
         raise ValueError("DNS returned no addresses")
     for answer in answers:
         ip = ipaddress.ip_address(answer[4][0])
+        try:  # mapped, NAT64/IPv4-compatible and multicast answers
+            _reject_ipv4_mapped_ipv6(ip)
+        except RuntimeError:
+            raise ValueError(f"Non-public destination rejected: {ip}") from None
         if not ip.is_global:
             raise ValueError(f"Non-public destination rejected: {ip}")
 
@@ -91,7 +95,7 @@ def _http_check(url: str, allow_hosts: set[str], timeout: float, max_redirects: 
                     "content_type": ctype, "declared_content_length": length,
                     "sample_bytes": len(sample), "redirects": history,
                     "elapsed_ms": round((time.monotonic()-started)*1000)}
-        return {"http_status": None, "http_state": "redirect_limit_exceeded", "final_url": current,
+        return {"http_status": None, "http_state": "redirect_limit_exceeded", "final_url": redact_url(current),
                 "redirects": history, "elapsed_ms": round((time.monotonic()-started)*1000)}
     except (requests.RequestException, ValueError, RuntimeError) as exc:
         return {"http_status": None, "http_state": "unknown_or_rejected", "error": type(exc).__name__,
