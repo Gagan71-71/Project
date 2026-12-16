@@ -31,7 +31,7 @@ import zipfile
 from urllib.parse import urlsplit
 
 from .dataset_provenance import build_dataset_provenance_manifest
-from .dataset_readers import DatasetReadError, ReadLimits, read_dataset
+from .dataset_readers import DatasetReadError, ReadLimits, read_dataset_table, wide_encoding_bom
 from .facets.saved_map import import_items_to_map
 from .facets.schema import TypedRelationship, normalize_doi, stable_record_id
 from .unified_research_item import UnifiedResearchItem
@@ -249,6 +249,9 @@ def detect_upload_format(data: bytes, file_name: str) -> str:
         detected = "parquet"
     elif head.startswith(b"\x80") and len(head) > 1 and head[1] in range(2, 6):
         raise RefusedFileTypeError("The content looks like a Python pickle, which can run code; it is not accepted.")
+    elif wide_encoding_bom(head):
+        raise RefusedFileTypeError(f"The content is {wide_encoding_bom(head)} text, which is binary here (it contains "
+                                   "NUL bytes); save it as UTF-8 and upload it again.")
     elif b"\x00" in data[:8192]:
         raise RefusedFileTypeError("The content is binary (contains NUL bytes); text datasets must be UTF-8 or Windows-1252.")
     else:
@@ -296,6 +299,15 @@ def _bounded(value: Any, limit: int) -> Any:
 def process_upload(data: bytes, file_name: str, *, limits: UploadLimits | None = None,
                    uploaded_at: str | None = None) -> dict[str, Any]:
     """Validate and profile uploaded bytes. Raises a :class:`DatasetUploadError` subclass when refused."""
+    return process_upload_table(data, file_name, limits=limits, uploaded_at=uploaded_at)["profile"]
+
+
+def process_upload_table(data: bytes, file_name: str, *, limits: UploadLimits | None = None,
+                         uploaded_at: str | None = None) -> dict[str, Any]:
+    """Like :func:`process_upload`, also returning the bounded rows for schema validation.
+
+    Returns ``{"profile", "columns", "rows", "parse_issues"}``.
+    """
     limits = limits or upload_limits_from_env()
     if not isinstance(data, (bytes, bytearray)):
         raise MalformedDatasetError("Upload content must be bytes.")
@@ -312,9 +324,10 @@ def process_upload(data: bytes, file_name: str, *, limits: UploadLimits | None =
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
         try:
-            read = read_dataset(target, declared_format=fmt, limits=read_limits)
+            table = read_dataset_table(target, declared_format=fmt, limits=read_limits)
         except DatasetReadError as exc:
             raise _reader_error(exc) from None
+    read = table["profile"]
     if read["sha256"] != digest:
         raise MalformedDatasetError("The file changed while it was being read.")
     rows = read["row_count_read"]
@@ -327,7 +340,7 @@ def process_upload(data: bytes, file_name: str, *, limits: UploadLimits | None =
     if read["truncated"]:
         warnings.append("Missing-value counts and types describe the rows that were read, not the whole file.")
     preview = [{k: _bounded(v, limits.preview_cell_chars) for k, v in row.items()} for row in read["preview"]]
-    return {
+    profile = {
         "record_type": "dataset_upload_profile",
         "file_name": safe_name,
         "detected_format": fmt,
@@ -345,6 +358,8 @@ def process_upload(data: bytes, file_name: str, *, limits: UploadLimits | None =
         "warnings": warnings,
         "safety": {**read["safety"], "contents_executed": False, "content_type_checked": True},
     }
+    return {"profile": profile, "columns": table["columns"], "rows": table["rows"],
+            "parse_issues": table["parse_issues"]}
 
 
 # ---------------------------------------------------------------------------
@@ -447,7 +462,8 @@ def link_dataset_to_publication(sha256: str, identifier: Any) -> dict[str, Any]:
         relation="dataset_supplements_article", source_record_id=dataset_record_id(sha256),
         target_record_id=f"{parsed['identifier_type']}:{parsed['identifier']}", origin="user_asserted",
         verification="user_asserted_unverified",
-        evidence={**parsed, "match_rule": "exact_identifier", "title_similarity_used": False})
+        evidence={**parsed, "match_rule": "exact_identifier", "title_similarity_used": False,
+                  "link_label": "confirmed", "link_basis": "explicit_identifier_stated_by_user"})
     return rel.to_dict()
 
 

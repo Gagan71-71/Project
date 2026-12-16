@@ -99,7 +99,7 @@ _RESTORE_BACKUP_RE = re.compile(r"\.workspace-restore-backup-[0-9a-f]{32}\Z")
 _RESTORE_JOURNAL_LIMIT = 16 * 1024 * 1024
 # Top-level workspace directories a backup may restore into (and therefore the
 # only roots a recovery journal entry may name).
-_RESTORE_ALLOWED_ROOTS = frozenset({"projects", "chats", "documents", "monitors", "research_maps"})
+_RESTORE_ALLOWED_ROOTS = frozenset({"projects", "chats", "documents", "monitors", "research_maps", "datasets"})
 
 
 # Restore journal format (schema 2): an append-only JSON-lines file.
