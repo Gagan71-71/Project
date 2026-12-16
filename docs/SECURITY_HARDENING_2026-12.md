@@ -117,9 +117,10 @@ python scripts/ci/check_dependency_integrity.py --json --no-fail --min-severity 
 * **Warning:** `--trusted-host`, `--extra-index-url`, VCS refs not pinned to a 40-hex SHA, direct URL requirements without `#sha256=`, and actions pinned to a tag or branch.
 * **Info:** first-party `actions/*` or `github/*` actions on a major tag, and requirements with no version specifier.
 
-Current repository: 0 dangerous findings. There is 1 warning,
-`openai/codex-action@v1` in `cloud-engineering-agent.yml`, a third-party action
-on a moving tag that should be SHA-pinned by the workflow owner. There are 15
+Current repository: 0 dangerous findings and 0 warnings. The former warning,
+`openai/codex-action@v1` in `cloud-engineering-agent.yml`, is now pinned to the
+commit of its `v1` tag (`7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1`,
+2026-12-16). There are 15
 info findings, first-party actions on `@v4`/`@v5` in `ast-rag-lightgbm-500.yml`,
 `cloud-engineering-agent.yml` and `research-workspace-ci.yml`. Workflows were
 not edited.

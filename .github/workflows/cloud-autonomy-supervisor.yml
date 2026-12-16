@@ -155,3 +155,11 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-merge-readiness.yml/dispatches" -f ref=main -f "inputs[task_id]=$TASK" >/dev/null
           done
           [[ "$RC" == "0" ]] || echo "::warning::some notifications are still undelivered; the next run retries them"
+          # Durable outbox (notification_outbox): retry due items with backoff; same hidden marker
+          # as the original notice, so a retry never posts twice. Dead items stay recorded.
+          OUTBOX_FILE="$(dirname "$STATE_FILE")/notification_outbox.json"
+          if [[ -f "$OUTBOX_FILE" ]]; then
+            python -m autonomous_control.notification_outbox dispatch --outbox "$OUTBOX_FILE" \
+              --repository "$GITHUB_REPOSITORY" --sync || echo "::warning::some outbox notifications are still undelivered"
+            python -m autonomous_control.notification_outbox summary --outbox "$OUTBOX_FILE" >> "$GITHUB_STEP_SUMMARY"
+          fi

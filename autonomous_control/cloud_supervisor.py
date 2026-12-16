@@ -28,6 +28,14 @@ Durable-queue extensions (additive; tasks without the new fields behave as befor
 * ``checkpoint``/``resume_point`` let a worker resume after an interruption (lease
   expiry) instead of starting over; a failed attempt clears its checkpoints;
 * ``execution_ledger`` is an append-only, hash-chained record of every transition.
+
+Acceptance extensions (additive, opt-in):
+* backlog reconciliation: a new submission whose content was already delivered
+  (a ``succeeded`` task) is a duplicate of that task, not new work;
+* path collision: two tasks whose ``allowed_paths`` overlap never run at once;
+* capability routing (``capability_routing``): with ``capabilities`` given, a
+  claim skips tasks this worker cannot run (e.g. local-model work with the Mac
+  offline); they stay queued with a ``held_reason`` and are not charged.
 """
 from __future__ import annotations
 
@@ -39,7 +47,7 @@ import time
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import task_spec
+from . import capability_routing, task_spec
 
 SCHEMA_VERSION = 2
 FIXED_KINDS = frozenset({"contract_ci", "workflow_lint", "readiness_audit"})
@@ -155,8 +163,13 @@ def initial_state(seed: dict[str, Any]) -> dict[str, Any]:
         status = raw.get("status", "queued")
         if status not in {"queued", "blocked", "disabled"}:
             raise ValueError("invalid initial status")
-        tasks.append(_base_task(task_id, kind, raw.get("title", task_id), status,
-                                raw.get("max_attempts", 2), raw.get("blocked_reason")))
+        task = _base_task(task_id, kind, raw.get("title", task_id), status,
+                          raw.get("max_attempts", 2), raw.get("blocked_reason"))
+        for field in ("requires", "fallback"):
+            if field in raw:
+                task[field] = raw[field]
+        capability_routing.requirements(task), capability_routing.fallback(task)   # validate
+        tasks.append(task)
     return {"schema_version": SCHEMA_VERSION, "queue_id": str(seed.get("queue_id", "project-cloud")),
             "revision": 0, "tasks": tasks}
 
@@ -259,8 +272,24 @@ def _priority_order(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(tasks, key=lambda t: rank.get(t.get("priority", task_spec.DEFAULT_PRIORITY), 2))
 
 
+def _paths_overlap(a: Iterable[str], b: Iterable[str]) -> bool:
+    for x in a:
+        for y in b:
+            if x == y or (x.endswith("/") and y.startswith(x)) or (y.endswith("/") and x.startswith(y)):
+                return True
+    return False
+
+
+def _hold(state: dict[str, Any], task: dict[str, Any], now: int, reason: str) -> None:
+    if task.get("held_reason") != reason:          # record each distinct hold once, not every poll
+        task["held_reason"] = reason
+        _record(state, task, now, "held", reason)
+        state["revision"] += 1
+
+
 def claim_next(state: dict[str, Any], run_id: str, *, now: int | None = None,
-               lease_seconds: int = 1800, kinds: Iterable[str] = FIXED_KINDS):
+               lease_seconds: int = 1800, kinds: Iterable[str] = FIXED_KINDS,
+               capabilities: Iterable[str] | None = None):
     validate_state(state)
     if not run_id or not str(run_id).isdigit():
         raise ValueError("run_id must contain digits only")
@@ -271,9 +300,17 @@ def claim_next(state: dict[str, Any], run_id: str, *, now: int | None = None,
     recover_expired_leases(state, now)
     running_eng = sum(1 for t in state["tasks"] if t["kind"] == ENGINEERING_KIND and t["status"] == "running")
     busy_branches = {t.get("branch") for t in state["tasks"] if t["status"] == "running" and t.get("branch")}
+    busy_paths = [t.get("allowed_paths") or [] for t in state["tasks"] if t["status"] == "running"]
     for task in _priority_order(state["tasks"]):
         if task["status"] not in RUNNABLE or task["kind"] not in kinds:
             continue
+        if capabilities is not None:
+            decision = capability_routing.route(task, capabilities)
+            if decision["decision"] == "hold":
+                _hold(state, task, now, decision["reason"])
+                continue
+        if task.get("allowed_paths") and any(_paths_overlap(task["allowed_paths"], p) for p in busy_paths):
+            continue  # path isolation: never two running tasks over the same files
         deps, detail = _dependency_status(state, task)
         if deps == "dead":
             _block_for_dependency(state, task, now, detail)
@@ -298,6 +335,7 @@ def claim_next(state: dict[str, Any], run_id: str, *, now: int | None = None,
             lease["timeout_at"] = now + runtime
             lease["expires_at"] = min(lease["expires_at"], lease["timeout_at"])
         task["lease"] = lease
+        task.pop("held_reason", None)
         if task["kind"] == ENGINEERING_KIND and task.get("phase") != "reevaluate":
             task["phase"] = "planning"
         _record(state, task, now, "claimed", f"run {run_id}, attempt {task['attempts']}")
@@ -379,6 +417,16 @@ def enqueue(state: dict[str, Any], submission: dict[str, Any], *, now: int | Non
             _record(state, task, now, "duplicate_submission", f"issue #{issue} repeats this request")
             state["revision"] += 1
             return {"task_id": task["id"], "created": False, "duplicate": True, "reason": "same content"}
+    for task in state["tasks"]:
+        # Backlog reconciliation: work that was already delivered is not queued again.
+        # Failed or cancelled work may be resubmitted; delivered work may not.
+        if (task["kind"] == ENGINEERING_KIND and task["status"] == "succeeded"
+                and task.get("submission", {}).get("content_sha256") == digest):
+            _record(state, task, now, "duplicate_submission",
+                    f"issue #{issue} repeats work already delivered in PR #{task.get('pr_number')}")
+            state["revision"] += 1
+            return {"task_id": task["id"], "created": False, "duplicate": True,
+                    "reason": f"already delivered (PR #{task.get('pr_number')})"}
     active = sum(1 for t in state["tasks"] if t["kind"] == ENGINEERING_KIND and t["status"] not in TERMINAL)
     if active >= MAX_ACTIVE_ENGINEERING:
         raise ValueError("engineering queue is full")
@@ -600,10 +648,17 @@ def record_notification(state: dict[str, Any], task_id: str, *, key: str, status
     return True
 
 
-def has_queued(state: dict[str, Any], kinds: Iterable[str] = FIXED_KINDS) -> bool:
+def has_queued(state: dict[str, Any], kinds: Iterable[str] = FIXED_KINDS,
+               capabilities: Iterable[str] | None = None) -> bool:
+    """True if a runnable task exists; with ``capabilities``, only one this worker can run.
+
+    Held tasks (e.g. Mac work while the Mac is offline) do not count, so a
+    supervisor never re-dispatches itself forever for work it cannot do.
+    """
     validate_state(state)
     kinds = frozenset(kinds)
     return any(x["status"] in RUNNABLE and x["kind"] in kinds and x["attempts"] < x["max_attempts"]
+               and (capabilities is None or capability_routing.route(x, capabilities)["decision"] != "hold")
                for x in state["tasks"])
 
 
