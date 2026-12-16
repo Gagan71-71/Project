@@ -63,12 +63,24 @@ else
   read -r _
   claude setup-token
   echo
-  printf 'Paste the token here and press Enter (typing is hidden): '
-  read -rs TOKEN_INPUT
+  # Terminals often wrap the long token onto two lines, so read every pasted line
+  # until an empty line and join them.
+  echo "Paste the whole token (both lines if it wrapped), then press Enter once more"
+  printf 'on an empty line to finish. Typing is hidden: '
+  TOKEN_INPUT=""
+  while IFS= read -rs line; do
+    line="$(printf '%s' "$line" | tr -d '[:space:]')"
+    [ -z "$line" ] && [ -n "$TOKEN_INPUT" ] && break
+    TOKEN_INPUT="$TOKEN_INPUT$line"
+  done
   echo
-  TOKEN_INPUT="$(printf '%s' "$TOKEN_INPUT" | tr -d '[:space:]')"
   case "$TOKEN_INPUT" in
-    sk-ant-oat*) ;;
+    sk-ant-oat*)
+      if [ ${#TOKEN_INPUT} -lt 90 ]; then
+        echo "STOP: that token looks cut short (only part of it was pasted). Nothing was saved."
+        echo "Run again with --new-token and paste both lines."
+        unset TOKEN_INPUT; exit 3
+      fi ;;
     *) echo "STOP: that didn't look like a Claude token (it should start with sk-ant-oat). Nothing was saved."
        unset TOKEN_INPUT; exit 3 ;;
   esac
@@ -89,7 +101,7 @@ PYEOF
   unset TOKEN_INPUT
   if [ $rc -ne 0 ]; then echo "STOP: could not save the token to .env."; exit 1; fi
   echo "Token saved to $REPO_ROOT/.env (git-ignored, only you can read it)."
-  echo "Tip: press Cmd+K to clear the token from this Terminal window."
+  echo "Press Cmd+K now to clear the token from this Terminal window. Never paste it into a chat."
 fi
 
 echo
