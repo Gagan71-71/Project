@@ -185,3 +185,12 @@ def test_redact_removes_tokens_and_url_credentials():
                  + "A" * 40)
     assert "sk-ant-oat01" not in out and "user:pw" not in out and "xyz" not in out and "A" * 40 not in out
     assert "proxy.test:3128" in out
+
+
+@pytest.mark.parametrize("message", ["Claude AI usage limit reached|1765900000",
+                                     "You've hit your limit · resets 3am (America/Phoenix)",
+                                     "You've hit your session limit", "API Error: 429 rate_limit_error"])
+def test_limit_messages_pause_instead_of_looking_like_a_sign_in_error(message):
+    from sycophancy_search.claude_code_client import _AUTH_RX, _LIMIT_RX
+    assert _LIMIT_RX.search(message)
+    assert not _AUTH_RX.search(message) or _LIMIT_RX.search(message)

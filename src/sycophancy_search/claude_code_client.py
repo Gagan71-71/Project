@@ -37,6 +37,7 @@ TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 DISALLOWED_TOOLS = ("Bash,Edit,MultiEdit,Write,Read,Glob,Grep,LS,WebFetch,WebSearch,NotebookEdit,"
                     "NotebookRead,Task,TodoWrite")
 _LIMIT_RX = re.compile(r"usage limit|rate limit|limit reached|limit will reset|out of (?:extra )?usage|"
+                       r"hit your (?:\w+ )?limit|limit\W+resets?|session limit|weekly limit|"
                        r"\b429\b|overloaded", re.IGNORECASE)
 _AUTH_RX = re.compile(r"invalid api key|authentication|unauthori[sz]ed|oauth token|please run /login|"
                       r"not logged in|\b401\b", re.IGNORECASE)
