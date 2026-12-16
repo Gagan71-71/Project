@@ -132,6 +132,10 @@ def run_facet_search(query: str, facets: Iterable[str] | None = None, *, per_pro
                     status = "success" if count else "zero_results"
                 except Exception as exc:  # each provider fails independently
                     status = _status_for(exc)
+                    if status == "error" and any(
+                            e.get("error") == "ProxyTunnelRefused" for e in _transport._REQUEST_EVENTS):
+                        # Squid answered CONNECT with 403/407: the host is not on the egress allowlist.
+                        status = "blocked_egress_host_not_allowed"
                     error = _transport._redact_text(f"{type(exc).__name__}: {exc}")
             events = [dict(x) for x in _transport._REQUEST_EVENTS]
             diagnostics.append({"facet": facet, "provider": name, "status": status, "records_returned": count,

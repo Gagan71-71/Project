@@ -88,3 +88,19 @@ def test_ranking_explains_and_is_deterministic():
 def test_invalid_doi_is_not_used_as_identity():
     kept, merges = deduplicate([item("A", doi="10.1/x", provider="A"), item("B", doi="10.1/x", provider="B")])
     assert len(kept) == 2 and merges == []
+
+
+def test_squid_refusing_the_tunnel_is_reported_as_host_not_allowed():
+    from sycophancy_search import providers as transport
+
+    def refused(q, n):
+        transport._REQUEST_EVENTS.append({"host": "api.datacite.org", "error": "ProxyTunnelRefused"})
+        raise ProviderRequestError("Provider request failed (ProxyError); details redacted.")
+
+    def broken(q, n):
+        transport._REQUEST_EVENTS.append({"host": "zenodo.org", "error": "ConnectionError"})
+        raise ProviderRequestError("Provider request failed (ConnectionError); details redacted.")
+
+    out = run_facet_search("glucose", ["datasets"], registry={"datasets": {"refused": refused, "broken": broken}})
+    status = {d["provider"]: d["status"] for d in out["provider_diagnostics"]}
+    assert status == {"refused": "blocked_egress_host_not_allowed", "broken": "error"}

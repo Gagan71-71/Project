@@ -447,6 +447,33 @@ def _validated_provider_headers(headers):
     return result
 
 
+_PROXY_REFUSAL = re.compile(r"Tunnel connection failed:\s*40[37]\b")
+
+
+def _proxy_refused_tunnel(exc: BaseException) -> bool:
+    """True when the egress proxy answered the CONNECT with 403 or 407.
+
+    Walks the exception chain and arguments (Requests wraps urllib3's
+    ProxyError, which wraps the OSError carrying the proxy's status line).
+    """
+    if not isinstance(exc, requests.exceptions.ProxyError):
+        return False
+    seen, stack = set(), [exc]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        if _PROXY_REFUSAL.search(str(item)):
+            return True
+        if isinstance(item, BaseException):
+            stack.extend(arg for arg in item.args if isinstance(arg, BaseException))
+            for linked in (item.__cause__, item.__context__):
+                if linked is not None:
+                    stack.append(linked)
+    return False
+
+
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True,
              credential=None, credential_required=False):
     # Header policy is enforced before any cache lookup, DNS check or socket.
@@ -570,8 +597,12 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             return payload
         except (requests.Timeout, requests.ConnectionError) as exc:
             last = exc
-            if attempt == 3:
-                event["error"] = f"{type(exc).__name__}"
+            # The egress proxy refusing the tunnel (403/407) is a policy answer,
+            # not a transient fault: retrying only adds back-off delay to every
+            # topic (arXiv when it is not on the Squid allowlist).
+            refused = _proxy_refused_tunnel(exc)
+            if attempt == 3 or refused:
+                event["error"] = "ProxyTunnelRefused" if refused else f"{type(exc).__name__}"
                 event["elapsed_ms"] = round((time.perf_counter()-started)*1000, 1)
                 _REQUEST_EVENTS.append(event)
                 raise ProviderRequestError(f"Provider request failed ({type(exc).__name__}); details redacted.") from None

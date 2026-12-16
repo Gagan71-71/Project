@@ -346,6 +346,81 @@ def top10_jaccard(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> float:
     return len(left & right) / max(1, len(left | right))
 
 
+CANDIDATES_FILE = "candidates.jsonl"
+CANDIDATE_SCHEMA = "stored_topic_candidates_v1"
+
+
+
+def candidate_record(topic: dict[str, str], retrieval: dict[str, Any], *, run_id: str,
+                     suite_sha256: str, per_provider: int, providers: list[str]) -> dict[str, Any]:
+    """One topic's provider results, exactly as every ranker will see them.
+
+    The record is round-tripped through JSON, so a live run ranks the same
+    bytes that a later rank-only run loads: fetch once, store, then rank.
+    """
+    record = {
+        "schema": CANDIDATE_SCHEMA,
+        "fetch_run_id": run_id,
+        "topic_id": topic["topic_id"],
+        "query": topic["query"],
+        "topic_suite_sha256": suite_sha256,
+        "per_provider": per_provider,
+        "providers": list(providers),
+        "papers": retrieval.get("papers", []),
+        "errors": retrieval.get("errors", []),
+        "retrieval_counts": retrieval.get("retrieval_counts", {}),
+        "provider_summary": retrieval.get("provider_summary", []),
+        "capability_status": retrieval.get("capability_status", {}),
+    }
+    return json.loads(json.dumps(record, default=str, sort_keys=True))
+
+
+def load_stored_candidates(path: Path, topics: list[dict[str, str]],
+                           suite_sha256: str) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """Load stored candidates for exactly the selected topics, or refuse.
+
+    Refuses a file from another topic suite, a record whose query differs from
+    the frozen suite, conflicting duplicates, mixed retrieval settings and any
+    selected topic that was never fetched, so a rank-only run cannot silently
+    rank a different or partial candidate pool.
+    """
+    raw = path.read_bytes()
+    records: dict[str, dict[str, Any]] = {}
+    for number, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if not isinstance(record, dict) or record.get("schema") != CANDIDATE_SCHEMA:
+            raise SystemExit(f"{path}:{number}: not a {CANDIDATE_SCHEMA} record")
+        if record.get("topic_suite_sha256") != suite_sha256:
+            raise SystemExit(f"{path}:{number}: candidates were fetched for a different topic suite")
+        topic_id = str(record.get("topic_id", ""))
+        if topic_id in records and records[topic_id] != record:
+            raise SystemExit(f"{path}:{number}: conflicting stored candidates for {topic_id}")
+        records[topic_id] = record
+    settings = {(r.get("per_provider"), tuple(r.get("providers") or ())) for r in records.values()}
+    if len(settings) > 1:
+        raise SystemExit(f"{path}: stored candidates mix retrieval settings {sorted(settings)}")
+    selected: dict[str, dict[str, Any]] = {}
+    for topic in topics:
+        record = records.get(topic["topic_id"])
+        if record is None:
+            raise SystemExit(f"{path}: no stored candidates for {topic['topic_id']}; fetch it first")
+        if record.get("query") != topic["query"]:
+            raise SystemExit(f"{path}: stored query for {topic['topic_id']} differs from the frozen suite")
+        if not isinstance(record.get("papers"), list):
+            raise SystemExit(f"{path}: stored papers for {topic['topic_id']} are not a list")
+        selected[topic["topic_id"]] = record
+    per_provider, providers = next(iter(settings)) if settings else (None, ())
+    meta = {
+        "file_sha256": hashlib.sha256(raw).hexdigest(),
+        "fetch_run_ids": sorted({str(r.get("fetch_run_id")) for r in selected.values()}),
+        "per_provider": per_provider,
+        "providers": list(providers),
+    }
+    return selected, meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=100)
@@ -358,6 +433,8 @@ def main() -> None:
                         help="Frozen topic-suite CSV (topic_suite_100_v1.csv or research_acceptance_pilot_v1.csv)")
     parser.add_argument("--pool-per-system", type=int, default=20)
     parser.add_argument("--top-k", type=int, default=50)
+    parser.add_argument("--from-candidates", type=Path, default=None,
+                        help="Rank stored candidates.jsonl from an earlier fetch; no provider traffic")
     args = parser.parse_args()
     if not 1 <= args.limit <= 100:
         raise SystemExit("--limit must be between 1 and 100")
@@ -371,10 +448,21 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
     topics = read_topics(args.limit, args.topic_offset, args.topic_suite)
+    suite_sha256 = hashlib.sha256(Path(args.topic_suite).read_bytes()).hexdigest()
+    stored: dict[str, dict[str, Any]] | None = None
+    stored_meta: dict[str, Any] = {}
+    if args.from_candidates is not None:
+        stored, stored_meta = load_stored_candidates(args.from_candidates, topics, suite_sha256)
+        # The stored fetch defines the retrieval settings of this ranking run.
+        args.per_provider = int(stored_meta["per_provider"])
+        args.providers = list(stored_meta["providers"])
+        if args.per_provider < 10 or not args.providers:
+            raise SystemExit("Stored candidates must come from a fetch of at least 10 records/provider")
     try:
         # Fail before model downloads or 300 futile provider calls if the operator
         # has not configured the repository's required public egress proxy.
-        egress_proxy_url = configured_public_egress_proxy()
+        # A rank-only run makes no provider calls, so it needs no proxy.
+        egress_proxy_url = None if stored is not None else configured_public_egress_proxy()
     except SecureEgressError as exc:
         report = {
             "experiment": "paired_real_corpus_retrieval_ablation_v1",
@@ -427,22 +515,30 @@ def main() -> None:
         topics_attempted += 1
         topic_started = time.perf_counter()
         print(f"[{topic_index}/{len(topics)}] {topic['topic_id']} {query}", flush=True)
-        retrieval = run_search(
-            query=query,
-            iterations=1,
-            per_provider=args.per_provider,
-            use_citations=False,
-            providers=args.providers,
-            output_dir=None,
-            max_queries_per_iteration=1,
-            use_embeddings=False,
-            use_reranker=False,
-            use_llm_verifier=False,
-            verify_records=False,
-            exact_query_only=True,
-            use_research_dimensions=False,
-            top_k=args.top_k,
-        )
+        if stored is not None:
+            retrieval = stored[topic["topic_id"]]
+        else:
+            retrieval = candidate_record(topic, run_search(
+                query=query,
+                iterations=1,
+                per_provider=args.per_provider,
+                use_citations=False,
+                providers=args.providers,
+                output_dir=None,
+                max_queries_per_iteration=1,
+                use_embeddings=False,
+                use_reranker=False,
+                use_llm_verifier=False,
+                verify_records=False,
+                exact_query_only=True,
+                use_research_dimensions=False,
+                top_k=args.top_k,
+            ), run_id=run_id, suite_sha256=suite_sha256, per_provider=args.per_provider,
+                providers=args.providers)
+            # Stored as soon as it is fetched, so a later ranking failure or a
+            # lost proxy never costs the provider calls already made.
+            with (out / CANDIDATES_FILE).open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(retrieval, sort_keys=True) + "\n")
         papers = retrieval.get("papers", [])
         raw_candidate_total += int(retrieval.get("retrieval_counts", {}).get("provider_records_before_merge", 0))
         unique_candidate_total += len(papers)
@@ -637,9 +733,19 @@ def main() -> None:
         "topics_attempted": topics_attempted,
         "proxy_unreachable_before_topic": proxy_unreachable_topic,
         "provider_errors_total": provider_error_total,
-        "egress_preflight": {"configured": True, "proxy_value_exposed": False},
+        "egress_preflight": ({"configured": True, "proxy_value_exposed": False} if stored is None
+                             else {"configured": None, "skipped": "rank-only run from stored candidates"}),
         "providers": args.providers,
-        "network_policy": "Provider traffic uses the existing allowlisted egress guard and requires SYCO_PUBLIC_EGRESS_PROXY; no direct-network bypass is permitted.",
+        "retrieval_source": "live_providers" if stored is None else "stored_candidates",
+        "stored_candidates": ({"file": CANDIDATES_FILE,
+                               "sha256": hashlib.sha256((out / CANDIDATES_FILE).read_bytes()).hexdigest()
+                               if (out / CANDIDATES_FILE).exists() else None}
+                              if stored is None else
+                              {"file_sha256": stored_meta["file_sha256"],
+                               "fetch_run_ids": stored_meta["fetch_run_ids"]}),
+        "network_policy": ("Provider traffic uses the existing allowlisted egress guard and requires SYCO_PUBLIC_EGRESS_PROXY; no direct-network bypass is permitted."
+                           if stored is None else
+                           "No provider traffic: candidates were loaded from a stored fetch made through the egress guard."),
         "embedding_models_requested": {key: spec["model"] for key, spec in EMBEDDING_SPECS.items()},
         "reranker_models_requested": RERANKER_SPECS,
         "per_provider_requested": args.per_provider,
@@ -659,7 +765,7 @@ def main() -> None:
         "platform": platform.platform(),
         "retrieval_design": {
             "frozen_topic_suite": Path(args.topic_suite).name,
-            "frozen_topic_suite_sha256": hashlib.sha256(Path(args.topic_suite).read_bytes()).hexdigest(),
+            "frozen_topic_suite_sha256": suite_sha256,
             "same_candidate_pool_for_all_rankers": True,
             "candidate_pool": "One exact-query retrieval per topic, shared by every ranking variant.",
             "retrieval": " + ".join(args.providers) + "; citation expansion and query expansion disabled for paired comparison.",
@@ -680,6 +786,7 @@ def main() -> None:
             "rankings": "rankings.csv",
             "blind_adjudication_pool": "blind_adjudication_pool.csv",
             "topic_manifest": "topic_manifest.csv",
+            **({"stored_candidates": CANDIDATES_FILE} if stored is None else {}),
         },
     }
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
