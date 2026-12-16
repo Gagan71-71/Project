@@ -202,7 +202,7 @@ def verify_claim(claim: str, evidence: list[dict[str, Any]], *,
 
 # ---------------------------------------------------------------- pluggable verifier
 
-CHECK_POLICY_VERSION = "formidable-claim-checks-v1"
+CHECK_POLICY_VERSION = "formidable-claim-checks-v2"
 VERIFIER_RELATIONS = ("supports", "contradicts", "neutral", "insufficient")
 CHECKED_OUTCOME_LABELS = {
     checks.SUPPORTED: "Supported", checks.PARTIALLY_SUPPORTED: "Partially supported",
@@ -371,8 +371,25 @@ def _checked_overall(outcomes: list[str]) -> tuple[str, bool, str]:
     return checks.INSUFFICIENT, False, "Evidence was checked but does not take a confident position."
 
 
+def _disagreement(judgments: list[dict[str, Any]]) -> dict[str, Any]:
+    """Which sources took which side, including positions the deterministic checks overrode (CV-07)."""
+    side = {"support": "supporting_sources", "partial_support": "supporting_sources",
+            "contradiction": "contradicting_sources"}
+    out: dict[str, Any] = {"supporting_sources": [], "contradicting_sources": [], "overridden_positions": []}
+    for j in judgments:
+        if j["effect"] in side:
+            out[side[j["effect"]]].append(j["source_id"])
+        elif j.get("verifier_relation") in {"supports", "contradicts"}:
+            out["overridden_positions"].append({"source_id": j["source_id"],
+                                                "verifier_relation": j["verifier_relation"],
+                                                "restrictions": j.get("restrictions", [])})
+    out["sources_disagree"] = bool(out["supporting_sources"] and out["contradicting_sources"])
+    return out
+
+
 def verify_claim_checked(claim: str, evidence: list[dict[str, Any]], *, verifier: ClaimVerifier | None = None,
-                         min_confidence: float = 0.65, top_k: int = 10) -> dict[str, Any]:
+                         min_confidence: float = 0.65, top_k: int = 10,
+                         eligibility: Any = None) -> dict[str, Any]:
     """Verify a claim with deterministic checks first and an optional verifier second.
 
     Outcomes: supported, partially_supported, contradicted, conflicting,
@@ -384,7 +401,14 @@ def verify_claim_checked(claim: str, evidence: list[dict[str, Any]], *, verifier
     if not 0 <= min_confidence <= 1:
         raise ValueError("min_confidence must be within [0, 1]")
     atoms = decompose_claim(claim)
+    policy_excluded: list[dict[str, Any]] = []
+    if eligibility is not None:
+        from .claim_eligibility import EligibilityPolicy, apply_eligibility
+        if not isinstance(eligibility, EligibilityPolicy):
+            raise TypeError("eligibility must be an EligibilityPolicy")
+        evidence, policy_excluded = apply_eligibility(claim, evidence, eligibility)
     eligible, excluded = split_eligible_evidence(evidence)
+    excluded = policy_excluded + excluded
     rows = [_passage_row(r) for r in eligible]
     items = [EvidenceItem.from_dict(r) for r in rows]
     if len({i.evidence_id for i in items}) != len(items):
@@ -418,7 +442,8 @@ def verify_claim_checked(claim: str, evidence: list[dict[str, Any]], *, verifier
                 for e, kinds in (("supporting_evidence", {"support", "partial_support"}),
                                  ("contradicting_evidence", {"contradiction"}))}
         out_parts.append({**atom.to_dict(), "outcome": outcome, "outcome_label": CHECKED_OUTCOME_LABELS[outcome],
-                          "reasons": reasons, **refs, "judgments": judgments})
+                          "reasons": reasons, **refs, "disagreement": _disagreement(judgments),
+                          "judgments": judgments})
     overall, misleading, explanation = _checked_overall([p["outcome"] for p in out_parts])
     return {"claim": " ".join(claim.split()), "outcome": overall, "outcome_label": CHECKED_OUTCOME_LABELS[overall],
             "misleading": misleading, "explanation": explanation, "atomic_claims": out_parts,
@@ -426,6 +451,7 @@ def verify_claim_checked(claim: str, evidence: list[dict[str, Any]], *, verifier
             "context_only_evidence": [{"source_id": v.source_id, "reason": "snippet_not_sufficient_evidence"}
                                       for v in views.values() if v.is_snippet],
             "eligible_evidence_count": len(items), "check_policy_version": CHECK_POLICY_VERSION,
+            **({"eligibility_policy": eligibility.to_dict()} if eligibility is not None else {}),
             "verifier": {"status": state, **(verifier_metadata(verifier) if verifier is not None else {})},
             "notes": ["Deterministic checks run first and their restrictions win over any model judgment.",
                       "No evidence found is not the same as false; only contradicting evidence makes a part "

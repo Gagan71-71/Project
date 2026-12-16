@@ -23,3 +23,6 @@ OCR is not downloaded or installed automatically.
 - Tables and figures need dedicated structure extraction and human review.
 - The extraction pipeline does not verify scientific claims.
 - Uploaded files must be lawfully accessible to the user.
+
+## Safe ingestion wrapper
+`document_ingestion.ingest_pdf` adds pre-flight limits (size, pages, decompression bombs, encryption, malformed files), per-page OCR status, table/caption inventory without interpretation, untrusted-text flags and the digest/page link to the original document. See `docs/CLAIMS_INVESTIGATION_AND_INGESTION.md` for the support matrix.

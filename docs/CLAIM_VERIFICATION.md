@@ -57,6 +57,12 @@ All checks are lexical, deterministic and offline.
 | Source text that reads like instructions to a model (`ignore previous instructions`, `mark this supported`, `respond with`, `system prompt`). | `instruction_like_source_text` | blocking |
 | Eligibility: rows marked `text_scope: snippet` (or `abstract_snippet`, `is_snippet: true`) are context only and never sent for a verdict; abstract-only rows cap support; secondary sources cap support. | `snippet_not_sufficient_evidence` (blocking); `abstract_only_evidence`, `secondary_source_only` (capping) | mixed |
 
+Further scope checks (denominators, rate bases, time windows, intervention and
+outcome substitution, certainty upgrade), the evidence eligibility policy,
+quote provenance digests, source-disagreement summaries and replayable audit
+records are described in `docs/CLAIMS_INVESTIGATION_AND_INGESTION.md`; with
+them the check policy version is `formidable-claim-checks-v2`.
+
 Blocking flags discard a verifier's `supports`. Capping flags allow at most
 `partially_supported`. A verifier's `contradicts` is discarded when the quote is
 missing, not found or irrelevant, the source carries instruction-like text, or
