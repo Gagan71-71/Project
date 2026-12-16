@@ -1,0 +1,6 @@
+﻿topic_id,query,domain,role
+P01,GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes,biomedical,high_volume_common
+P02,Fabry disease migalastat renal cardiac outcomes,biomedical,rare_long_tail
+P03,CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025,biomedical,recent_temporal
+P04,SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial,biomedical,mechanistic_causal
+P05,vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis,biomedical,contradictory_negative

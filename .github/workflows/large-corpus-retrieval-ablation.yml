@@ -15,6 +15,14 @@ name: Large-corpus real retrieval model ablation
 on:
   workflow_dispatch:
     inputs:
+      topic_suite:
+        description: "Frozen suite: the five biomedical pilot cohorts (docs/RESEARCH_ACCEPTANCE_BENCHMARK_25.md) or the legacy 100-topic suite"
+        type: choice
+        options:
+          - research_acceptance_pilot_v1
+          - topic_suite_100_v1
+        default: research_acceptance_pilot_v1
+        required: true
       topic_limit:
         description: "Pilot topics to run, from the start of the frozen suite (1-25)"
         default: "25"
@@ -44,6 +52,7 @@ on:
       - benchmark/merge_large_corpus_shards.py
       - benchmark/score_large_corpus_adjudication.py
       - benchmark/topic_suite/topic_suite_100_v1.csv
+      - benchmark/topic_suite/research_acceptance_pilot_v1.csv
       - tests/test_large_corpus_retrieval_ablation.py
       - tests/test_large_corpus_adjudication_scoring.py
       - tests/test_large_corpus_shard_merge.py
@@ -96,6 +105,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       limit: ${{ steps.plan.outputs.limit }}
       per_provider: ${{ steps.plan.outputs.per_provider }}
+      topic_suite: ${{ steps.plan.outputs.topic_suite }}
     steps:
       # All Tailscale OIDC jobs downstream of this plan must present the exact
       # subject bound in Tailscale: refs/heads/main. Reject other manual refs
@@ -116,14 +126,22 @@ jobs:
           IN_LIMIT: ${{ github.event.inputs.topic_limit }}
           IN_PER_PROVIDER: ${{ github.event.inputs.per_provider }}
           IN_SHARDS: ${{ github.event.inputs.shards }}
+          IN_SUITE: ${{ github.event.inputs.topic_suite }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"
+            limit="$IN_LIMIT"; per="$IN_PER_PROVIDER"; shards="$IN_SHARDS"; suite="$IN_SUITE"
           else
-            limit=5; per=10; shards=1
+            # A push runs the five pre-registered biomedical cohorts end to end.
+            limit=5; per=10; shards=1; suite=research_acceptance_pilot_v1
           fi
-          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le 25 ]] || { echo "::error::topic_limit must be 1-25 for the pilot"; exit 1; }
+          case "$suite" in
+            research_acceptance_pilot_v1) suite_size=5 ;;
+            topic_suite_100_v1) suite_size=100 ;;
+            *) echo "::error::Unknown topic suite"; exit 1 ;;
+          esac
+          max=$(( suite_size < 25 ? suite_size : 25 ))
+          [[ "$limit" =~ ^[0-9]+$ && "$limit" -ge 1 && "$limit" -le "$max" ]] || { echo "::error::topic_limit must be 1-$max for $suite (25-case pilot cap)"; exit 1; }
           [[ "$per" =~ ^[0-9]+$ && "$per" -ge 10 && "$per" -le 200 ]] || { echo "::error::per_provider must be 10-200"; exit 1; }
           [[ "$shards" =~ ^[0-9]+$ && "$shards" -ge 1 && "$shards" -le 10 ]] || { echo "::error::shards must be 1-10"; exit 1; }
           if (( shards > limit )); then shards=$limit; fi
@@ -143,8 +161,9 @@ jobs:
             echo "matrix=$matrix"
             echo "limit=$limit"
             echo "per_provider=$per"
+            echo "topic_suite=benchmark/topic_suite/$suite.csv"
           } >> "$GITHUB_OUTPUT"
-          echo "Plan: event=$GITHUB_EVENT_NAME topics=$limit per_provider=$per shards=$matrix"
+          echo "Plan: event=$GITHUB_EVENT_NAME suite=$suite topics=$limit per_provider=$per shards=$matrix"
 
   prepare-models:
     # Downloads every model once, through Squid, after the security gate, and
@@ -382,9 +401,11 @@ jobs:
           OFFSET: ${{ matrix.offset }}
           LIMIT: ${{ matrix.limit }}
           PER_PROVIDER: ${{ needs.plan.outputs.per_provider }}
+          TOPIC_SUITE: ${{ needs.plan.outputs.topic_suite }}
         run: |
           set -euo pipefail
           python benchmark/run_large_corpus_retrieval_ablation.py \
+            --topic-suite "$TOPIC_SUITE" \
             --topic-offset "$OFFSET" \
             --limit "$LIMIT" \
             --per-provider "$PER_PROVIDER" \
@@ -422,10 +443,11 @@ jobs:
       - name: Merge shards
         env:
           EXPECTED: ${{ needs.plan.outputs.limit }}
+          TOPIC_SUITE: ${{ needs.plan.outputs.topic_suite }}
         run: |
           set -euo pipefail
           mkdir -p merged
-          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" --topic-suite benchmark/topic_suite/topic_suite_100_v1.csv | tee merged/merge-console.log
+          python3 benchmark/merge_large_corpus_shards.py shards merged --expected-topics "$EXPECTED" --topic-suite "$TOPIC_SUITE" | tee merged/merge-console.log
           {
             echo "### Merged benchmark"
             jq -r '"- status: \(.status)\n- topics: \(.topic_count) (missing: \(.missing_topic_count); with candidates: \(.topics_with_candidates))\n- raw provider records: \(.raw_provider_candidate_records); unique: \(.unique_topic_candidate_records)\n- blind pool: \(.blind_pooled_candidate_count)\n- provider errors: \(.provider_errors_total)\n- slowest shard s: \(.max_shard_runtime_seconds)"' merged/report.json
