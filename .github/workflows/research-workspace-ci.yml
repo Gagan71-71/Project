@@ -82,6 +82,11 @@ jobs:
           python -m pip install --timeout 60 --retries 5 --upgrade pip
           python -m pip install --timeout 60 --retries 5 -e ".[app,test,pdf,ocr,browser]" -r requirements.txt
           if ! command -v tesseract >/dev/null 2>&1; then
+            # Only Ubuntu packages are needed; the runner's Microsoft feed has returned 403
+            # ("no longer signed") and failed apt metadata refresh, so disable it first.
+            for source in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+              if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+            done
             sudo apt-get update
             sudo apt-get install -y tesseract-ocr
           fi
@@ -156,7 +161,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[app,test,pdf,browser]" -r requirements.txt
       - name: Install Chromium
-        run: python -m playwright install --with-deps chromium
+        run: |
+          # Only Ubuntu packages are needed; the runner's Microsoft feed has returned 403
+          # ("no longer signed") and failed apt metadata refresh, so disable it first.
+          for source in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
+          python -m playwright install --with-deps chromium
       - name: Run researcher workflow browser smoke
         env:
           DISABLE_EMBEDDINGS: "1"
