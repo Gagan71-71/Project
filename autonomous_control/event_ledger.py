@@ -148,8 +148,13 @@ def assert_exact_source(record: dict[str, Any], source_sha: Any) -> str:
     return source_sha
 
 
-def bind_diagnosis(record: dict[str, Any], diagnosis: dict[str, Any]) -> dict[str, Any]:
-    """Check that a triage/RCA/diagnosis refers to exactly this immutable record."""
+def bind_diagnosis(record: dict[str, Any], diagnosis: dict[str, Any], *,
+                   extra_evidence_ids: Iterable[str] = ()) -> dict[str, Any]:
+    """Check that a triage/RCA/diagnosis refers to exactly this immutable record.
+
+    ``extra_evidence_ids`` are evidence records produced after the event (file
+    inspections, command runs) that the caller holds and has validated itself.
+    """
     if not isinstance(diagnosis, dict):
         raise EventLedgerError("diagnosis must be an object")
     if diagnosis.get("event_id") != record["event_id"]:
@@ -157,7 +162,7 @@ def bind_diagnosis(record: dict[str, Any], diagnosis: dict[str, Any]) -> dict[st
     assert_exact_source(record, diagnosis.get("source_sha"))
     if diagnosis.get("event_record_sha256") != record["event_sha256"]:
         raise EventLedgerError("diagnosis is not bound to the immutable event record hash")
-    known = {e["evidence_id"] for e in record["evidence"]}
+    known = {e["evidence_id"] for e in record["evidence"]} | set(extra_evidence_ids)
     cited = set(re.findall(r"\b(?:LOG|EVID)-[A-Z0-9_-]{1,32}\b", json.dumps(diagnosis)))
     unknown = cited - known
     if unknown:
