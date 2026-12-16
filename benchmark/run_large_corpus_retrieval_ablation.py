@@ -34,7 +34,7 @@ from sycophancy_search.secure_egress import configured_public_egress_proxy, Secu
 from sycophancy_search.model_diagnostics import sanitize_text
 
 TOPIC_FILE = ROOT / "benchmark/topic_suite/topic_suite_100_v1.csv"
-PROVIDERS = ["OpenAlex", "Crossref", "Semantic Scholar"]
+PROVIDERS = ["OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC"]
 EMBEDDING_SPECS = {
     "minilm": {
         "model": "sentence-transformers/all-MiniLM-L6-v2",
