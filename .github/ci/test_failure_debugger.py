@@ -275,6 +275,32 @@ def test_failure_fingerprint_is_stable_across_timestamps_and_line_numbers():
     assert len(first) == 64
 
 
+def test_failure_fingerprint_ignores_elapsed_time():
+    # Seen live on Dec 15: seven runs of one failing test got seven fingerprints
+    # because pytest's summary line carries the run's duration.
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    line = "FAILED test_benchmark.py::test_empty - AssertionError: assert nan == 0.0\n"
+    first = fd.failure_fingerprint(result, {
+        "unit-regression": "2026-12-15T18:04:00.5657764Z " + line
+        + "2026-12-15T18:04:00.5664925Z 1 failed, 14 passed, 2 warnings in 1.43s\n"
+    })
+    second = fd.failure_fingerprint(result, {
+        "unit-regression": "2026-12-15T18:02:50.0032335Z " + line
+        + "2026-12-15T18:02:50.0038623Z 1 failed, 14 passed, 2 warnings in 1.05s\n"
+    })
+    assert first == second
+    slow_a = fd.failure_fingerprint(result, {"unit-regression": line + "1 failed in 65.20s (0:01:05)\n"})
+    slow_b = fd.failure_fingerprint(result, {"unit-regression": line + "1 failed in 66.01s (0:01:06)\n"})
+    assert slow_a == slow_b
+
+
+def test_failure_fingerprint_still_counts_failures():
+    result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
+    one = fd.failure_fingerprint(result, {"t": "FAILED test_a.py::test_a\n1 failed, 14 passed in 1.43s"})
+    two = fd.failure_fingerprint(result, {"t": "FAILED test_a.py::test_a\n2 failed, 13 passed in 1.43s"})
+    assert one != two
+
+
 def test_failure_fingerprint_changes_for_distinct_root_error():
     result = fd.classify([job()], {"Focused tests": PRODUCT_LOG})
     one = fd.failure_fingerprint(result, {"Focused tests": "FAILED tests/test_x.py::test_x\nAssertionError"})
