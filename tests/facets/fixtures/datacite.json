@@ -1,0 +1,23 @@
+{"data":[
+ {"id":"10.5061/dryad.test001","type":"dois","attributes":{
+   "doi":"10.5061/DRYAD.TEST001",
+   "titles":[{"title":"Synthetic glucose monitoring dataset for adapter tests"}],
+   "creators":[{"name":"Example, Alex","nameType":"Personal","affiliation":["Example University"],"nameIdentifiers":[{"nameIdentifier":"https://orcid.org/0000-0000-0000-0001","nameIdentifierScheme":"ORCID"}]}],
+   "publisher":"Dryad","publicationYear":2024,
+   "types":{"resourceTypeGeneral":"Dataset"},
+   "descriptions":[{"description":"<p>Continuous glucose readings from a synthetic cohort.</p>","descriptionType":"Abstract"}],
+   "rightsList":[{"rights":"Creative Commons Zero v1.0 Universal","rightsUri":"https://creativecommons.org/publicdomain/zero/1.0/legalcode","rightsIdentifier":"cc0-1.0"}],
+   "url":"https://datadryad.org/stash/dataset/doi:10.5061/dryad.test001",
+   "version":"2","formats":["text/csv"],"sizes":["1.2 MB"],
+   "subjects":[{"subject":"Diabetes"}],
+   "dates":[{"date":"2024-03-01","dateType":"Issued"}],
+   "relatedIdentifiers":[{"relatedIdentifier":"10.1000/example.article.1","relatedIdentifierType":"DOI","relationType":"IsSupplementTo"}],
+   "registered":"2024-03-02T00:00:00Z","updated":"2024-05-01T00:00:00Z"}},
+ {"id":"10.1234/restricted.2","type":"dois","attributes":{
+   "doi":"10.1234/restricted.2","titles":[{"title":"Restricted registry extract"}],
+   "creators":[],"publisher":{"name":"Example Repository"},"publicationYear":2023,
+   "types":{"resourceTypeGeneral":"Dataset"},"descriptions":[],
+   "rightsList":[{"rights":"Restricted Access","rightsUri":"info:eu-repo/semantics/restrictedAccess"}],
+   "url":"https://repo.example.org/r/2"}},
+ {"id":"10.1234/notitle","type":"dois","attributes":{"doi":"10.1234/notitle","titles":[]}}
+]}
