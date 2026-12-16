@@ -173,3 +173,60 @@ and set Subject to exactly
 `repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/fix/formidable-real-corpus-release-gates-2026-12-12`.
 Leave everything else unchanged: issuer GitHub, scope Auth Keys Write only,
 tag `tag:ci`, same client ID and audience. No wildcard is needed or allowed.
+
+## TCP 443 on the Mac and the least-privilege check (2026-12-16)
+
+**What failed.** Large-corpus run #70 (49717472508) and #69 (49615756832), and
+infrastructure smoke 49718833165, failed only `tailscale/acl_least_privilege`
+with `unexpectedly reachable: 443`. The same check passed on 2026-12-14
+(run 49345253215, shards 1 and 2).
+
+**Root cause (observed).** `project-mac-runner-bootstrap.yml` runs
+`tailscale serve --bg --https=443 http://127.0.0.1:8766`, publishing the Ollama
+gateway on the tailnet. Its first successful run was 2026-12-15 02:42 UTC.
+`ollama-gateway-live-acceptance.yml` joins as the same `tag:ci` identity and
+reaches the gateway at `<mac-ip>:443` (run 49574954669: `/health` 200, version
+1.3.3, unauthenticated triage 401). So 443 is open to `tag:ci` by design: the
+Tailscale ACL grants it so the gateway workflows can work. The egress check
+predates the gateway and still assumed `tag:ci` could reach only Squid.
+
+**Correction.** 443 stays in the probe. `scripts/ci/verify_gateway_edge.py`
+connects directly to `<mac-ip>:443` (never through Squid) with SNI set to the
+Mac's MagicDNS name, as the tailnet control plane reports it for that IP, and
+accepts the open port only when all of these hold:
+
+| Check | Requirement |
+|---|---|
+| `tls_identity` | certificate chains to a public CA and is valid for the Mac's `*.ts.net` name (what Tailscale Serve presents) |
+| `health` | `GET /health` → 200 with `service: ollama-gateway` |
+| `auth_required` | `POST /v1/triage` without a token → 401 |
+| `no_catch_all` | `GET` of an unknown path → 404 |
+
+Anything else on 443 fails the gate. The closed-port probe also now covers the
+gateway's loopback port 8766, raw Ollama 11434 and the macOS AirPlay receiver
+ports 5000 and 7000; any of them reachable from the tailnet fails the gate.
+
+**Threat analysis.** A compromised benchmark job holding `tag:ci` can open a
+TLS connection to the gateway. It cannot use it: the gateway requires a bearer
+token compared in constant time, the benchmark jobs are never given
+`OLLAMA_GATEWAY_TOKEN`, and the gateway exposes only `/health` and
+`/v1/triage`. The residual exposure is the unauthenticated `/health` response
+(service name and version) and the gateway's request parsing before
+authentication. The check makes the gate fail if the gateway ever stops
+enforcing authentication or if a different service appears on 443.
+
+**Stronger fix (owner action, Tailscale admin).** Give the two uses separate
+identities so each runner reaches only what it needs: for example `tag:ci-egress`
+→ Mac `:3128` only (benchmark and smoke workflows) and `tag:ci-gateway` → Mac
+`:443` only (gateway acceptance, triage, repair workflows). That needs a
+policy-file change and a trust-credential tag change, which only the tailnet
+admin can make. Once done, a benchmark runner should see 443 closed and this
+check reports `gateway_https_edge` as NOT_TESTED.
+
+**Research provider routes.** arXiv and Europe PMC joined the benchmark's
+provider list in PR #153. The egress check now records whether Squid allows
+`export.arxiv.org` and `www.ebi.ac.uk` (`provider_route` layer). A refusal is a
+coverage gap, not an isolation failure, so it warns instead of blocking; the
+benchmark records the provider as SKIPPED.
+
+**Rollback.** Revert the commit; no Mac, Squid or Tailscale setting was changed.

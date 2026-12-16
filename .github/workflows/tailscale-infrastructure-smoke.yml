@@ -8,6 +8,7 @@ on:
     paths:
       - .github/workflows/tailscale-infrastructure-smoke.yml
       - scripts/ci/verify_tailscale_egress.sh
+      - scripts/ci/verify_gateway_edge.py
       - scripts/ci/tailscale_oidc_preflight.py
 
 permissions:
