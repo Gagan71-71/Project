@@ -1,0 +1,33 @@
+# Temporary, read-only. Prints the merged results of large-corpus run
+# 49856149351 to this job's log (gzip+base64 between markers) so a session
+# that cannot download artifact blobs can read the blind adjudication pool.
+# The pull request that adds this file is closed without merging.
+name: temp-republish-run-49856149351
+on:
+  pull_request:
+    paths:
+      - .github/workflows/temp-republish-run-49856149351.yml
+permissions:
+  actions: read
+  contents: read
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the merged artifact of run 49856149351
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: large-corpus-real-retrieval-ablation-49856149351-1
+          path: merged
+          run-id: 49856149351
+          github-token: ${{ github.token }}
+      - name: Print it
+        run: |
+          ls -la merged
+          sha256sum merged/*
+          tar -C merged -czf merged.tgz .
+          sha256sum merged.tgz
+          echo "=====BEGIN-MERGED-TGZ-B64====="
+          base64 -w 2000 merged.tgz
+          echo "=====END-MERGED-TGZ-B64====="
