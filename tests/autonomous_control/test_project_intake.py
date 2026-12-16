@@ -116,7 +116,7 @@ def test_missing_submitted_at_uses_githubs_issue_timestamp():
     "github_pat_" + "A1b2C3d4E5" * 6,
     "sk-ant-oat01-" + "x9Y8" * 10,
     "AKIA" + "ABCDEFGHIJKLMNOP",
-    "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
     "password = Sup3rSecretValue1234",
 ])
 def test_credentials_are_rejected_and_never_echoed(secret):
