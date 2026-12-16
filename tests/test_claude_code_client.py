@@ -194,3 +194,11 @@ def test_limit_messages_pause_instead_of_looking_like_a_sign_in_error(message):
     from sycophancy_search.claude_code_client import _AUTH_RX, _LIMIT_RX
     assert _LIMIT_RX.search(message)
     assert not _AUTH_RX.search(message) or _LIMIT_RX.search(message)
+
+
+def test_token_runs_use_a_fresh_config_dir_so_a_saved_login_cannot_override_it(fake):
+    make, calls, env, _ = fake
+    make().complete_json("s", {"a": 1})
+    child = calls()[0]["env"]
+    assert child["CLAUDE_CONFIG_DIR"].endswith("claude-config")
+    assert not child["CLAUDE_CONFIG_DIR"].startswith(env["HOME"])

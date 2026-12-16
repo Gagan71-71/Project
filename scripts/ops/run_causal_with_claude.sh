@@ -18,6 +18,7 @@
 # Usage (from the repository root):
 #   bash scripts/ops/run_causal_with_claude.sh            # extra options go to causal_evidence_run.py
 #   bash scripts/ops/run_causal_with_claude.sh --new-token   # replace a token that stopped working
+#   bash scripts/ops/run_causal_with_claude.sh --check      # one tiny test call; shows why Claude refuses
 #   bash scripts/ops/run_causal_with_claude.sh --from-clipboard  # save the token you already copied
 #     (macOS: reads the clipboard with pbpaste, joins wrapped lines, never prints it)
 #
@@ -30,12 +31,14 @@ if command -v python >/dev/null 2>&1; then PY=python; else PY=python3; fi
 
 NEW_TOKEN=0
 FROM_CLIPBOARD=0
+CHECK=0
 PASS_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --new-token) NEW_TOKEN=1 ;;
     --from-clipboard) FROM_CLIPBOARD=1; NEW_TOKEN=1 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    --check) CHECK=1 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) PASS_ARGS+=("$arg") ;;
   esac
 done
@@ -113,6 +116,57 @@ PYEOF
   if [ $rc -ne 0 ]; then echo "STOP: could not save the token to .env."; exit 1; fi
   echo "Token saved to $REPO_ROOT/.env (git-ignored, only you can read it)."
   echo "Press Cmd+K now to clear the token from this Terminal window. Never paste it into a chat."
+fi
+
+if [ "$CHECK" -eq 1 ]; then
+  echo
+  echo "== 3. One tiny test call to Claude (the token itself is never shown)"
+  PYTHONPATH="$REPO_ROOT/src" "$PY" - <<'PYEOF'
+import os
+import subprocess
+import tempfile
+
+from sycophancy_search.runtime_config import load_local_env
+
+load_local_env()
+from sycophancy_search.claude_code_client import _LIMIT_RX, _base_env, redact  # noqa: E402
+from sycophancy_search.secure_egress import configured_public_egress_proxy  # noqa: E402
+
+token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
+odd = any(c in token for c in " '\"")
+prefix_ok = token.startswith("sk-ant-oat01-")
+print(f"Token: length={len(token)} (a whole one is usually about 108), "
+      f"starts like a Claude token={prefix_ok}, contains spaces or quotes={odd}")
+
+
+def attempt(label, proxy):
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**_base_env(os.environ), "CLAUDE_CODE_OAUTH_TOKEN": token,
+               "CLAUDE_CONFIG_DIR": os.path.join(tmp, "cfg"), "NO_PROXY": "", "no_proxy": ""}
+        if proxy:
+            env.update(HTTPS_PROXY=proxy, HTTP_PROXY=proxy, https_proxy=proxy, http_proxy=proxy)
+        try:
+            p = subprocess.run(["claude", "-p", "Reply with the single word ok", "--max-turns", "1"],
+                               capture_output=True, text=True, timeout=120, env=env, cwd=tmp,
+                               stdin=subprocess.DEVNULL, check=False)
+            out = redact((p.stdout or "") + " " + (p.stderr or ""), 300)
+        except subprocess.TimeoutExpired:
+            out = "timed out after 120s"
+    if p.returncode == 0 and "ok" in out.lower():
+        verdict = "WORKS"
+    elif _LIMIT_RX.search(out):
+        verdict = "TOKEN OK, usage limit reached for now"
+    elif "401" in out or "invalid" in out.lower():
+        verdict = "TOKEN REFUSED"
+    else:
+        verdict = "OTHER ERROR"
+    print(f"{label}: {verdict} | {out}")
+
+
+attempt("Through Squid (how the evidence run calls Claude)", configured_public_egress_proxy())
+attempt("Direct, without Squid (comparison only)", None)
+PYEOF
+  exit 0
 fi
 
 echo

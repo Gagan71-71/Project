@@ -254,8 +254,13 @@ class ClaudeCodeClient:
             for flag in ("--system-prompt", "--append-system-prompt"):
                 self.calls += 1
                 try:
+                    env = dict(self._env)
+                    if self.credential_source == "token":
+                        # A fresh config dir means no saved login or settings on this computer can
+                        # take precedence over the token (Claude Code keeps its login per config dir).
+                        env["CLAUDE_CONFIG_DIR"] = os.path.join(workdir, "claude-config")
                     proc = subprocess.run(self._command(flag, system_text), input=prompt, capture_output=True,
-                                          text=True, timeout=self.timeout, cwd=workdir, env=self._env, check=False)
+                                          text=True, timeout=self.timeout, cwd=workdir, env=env, check=False)
                 except subprocess.TimeoutExpired:
                     raise ClaudeCodeError(f"Claude Code timed out after {self.timeout}s") from None
                 err = (proc.stderr or "")[-2000:]
