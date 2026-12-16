@@ -193,7 +193,13 @@ def test_history_passes_when_nothing_listed_open_was_merged(git_repo):
 
 def test_history_flags_an_open_pr_that_was_merged_after_the_baseline(git_repo):
     root, _ = git_repo
-    number = next(p["number"] for p in _inventory(root)["pull_requests"] if p["state"] == "open")
+    # Build the case here: the live inventory may list no open PR.
+    inv = _inventory(root)
+    inv["pull_requests"].append({"number": 99998, "branch": "x/y", "state": "open",
+                                 "owner": "test", "purpose": "test"})
+    _save(root, inv)
+    _git(root, "commit", "-qam", "list a PR as open")
+    number = 99998
     _git(root, "commit", "-q", "--allow-empty", "-m", f"Merge pull request #{number} from x/y")
     errors, _ = ced.check(root)
     assert any(f"PR #{number}" in e and "merged after the baseline" in e for e in errors)
