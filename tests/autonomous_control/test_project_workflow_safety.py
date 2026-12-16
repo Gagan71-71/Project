@@ -110,6 +110,16 @@ def test_work_dir_is_outside_the_checkout_and_artifact_safe():
         assert 'echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"' in first, name
 
 
+def test_every_failure_path_escalates_on_the_last_attempt():
+    # A task that runs out of attempts must end blocked with one notice, never "failed"
+    # silently. Each failure branch of the finalize decision therefore escalates on last_try.
+    decide = jobs("project-engineering-task.yml")["finalize"]
+    branch = decide.split('elif env["IMPLEMENT"] != "success" or not meta:', 1)[1].split("elif ", 1)[0]
+    assert 'outcome = "blocked" if last_try else "retry"' in branch
+    assert 'kind = "repeated_failure" if last_try else ""' in branch
+    assert decide.count('"blocked" if last_try else "retry"') >= 4
+
+
 def test_agent_and_judge_tool_scopes():
     t = text("project-engineering-task.yml")
     agent = '--allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"'

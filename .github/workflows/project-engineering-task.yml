@@ -606,6 +606,9 @@ jobs:
               kind = "claude_credential_missing" if "credential_missing" in (env["AGENT"], env.get("JUDGE_AGENT")) else "claude_credential_invalid"
               outcome, error = "blocked", f"Claude subscription OAuth unavailable ({kind})"
           elif env["IMPLEMENT"] != "success" or not meta:
+              # The last attempt escalates (blocked + one notice) instead of failing silently.
+              outcome = "blocked" if last_try else "retry"
+              kind = "repeated_failure" if last_try else ""
               error = "implementation job failed before producing a change set"
           elif env["GUARD_OK"] != "true":
               problems = "; ".join(meta.get("problems", []))
