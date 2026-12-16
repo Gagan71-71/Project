@@ -17,6 +17,17 @@ Invariants enforced here:
 Engineering lifecycle: queued -> running -> (retrying -> running)* -> awaiting_ci
 -> succeeded (READY FOR MERGE) | blocked (HUMAN INTERVENTION) | failed | cancelled.
 A new PR commit after judging sends the task back to queued (phase ``reevaluate``).
+
+Durable-queue extensions (additive; tasks without the new fields behave as before):
+* every engineering task carries a ``task_spec`` contract (priority, dependencies,
+  allowed paths, required checks, resource budget);
+* claiming honours priority, waits for dependencies (a failed dependency blocks the
+  dependent), and never runs two tasks on one branch;
+* ``resource_budget.max_runtime_seconds`` is a hard task timeout: ``heartbeat`` may
+  renew a lease only up to it, and an expired lease past it is recorded as a timeout;
+* ``checkpoint``/``resume_point`` let a worker resume after an interruption (lease
+  expiry) instead of starting over; a failed attempt clears its checkpoints;
+* ``execution_ledger`` is an append-only, hash-chained record of every transition.
 """
 from __future__ import annotations
 
@@ -26,6 +37,8 @@ import re
 import time
 from pathlib import Path
 from typing import Any, Iterable
+
+from . import task_spec
 
 SCHEMA_VERSION = 2
 FIXED_KINDS = frozenset({"contract_ci", "workflow_lint", "readiness_audit"})
@@ -44,6 +57,10 @@ MAX_RUNNING_ENGINEERING = 1
 MAX_HISTORY = 100
 MAX_REEVALUATIONS = 2
 ENGINEERING_LEASE_SECONDS = 2 * 3600
+MAX_EXECUTION_LEDGER = 500
+PIPELINE_STEPS = ("bundle", "implement", "guard", "static_checks", "focused_tests", "regression_tests",
+                  "security_audit", "judge", "publish")
+DEPENDENCY_DEAD = frozenset({"failed", "cancelled", "disabled"})
 
 
 def _now(now: int | None) -> int:
@@ -57,6 +74,53 @@ def _history(task: dict[str, Any], now: int, event: str, detail: str | None = No
     history = task.setdefault("history", [])
     history.append(entry)
     del history[:-MAX_HISTORY]
+
+
+def _ledger_hash(entry: dict[str, Any]) -> str:
+    body = {k: v for k, v in entry.items() if k != "hash"}
+    return __import__("hashlib").sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
+                                                   separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _ledger(state: dict[str, Any], task: dict[str, Any], now: int, event: str,
+            detail: str | None = None) -> dict[str, Any]:
+    """Append one hash-chained execution ledger entry (bounded; the chain base is kept)."""
+    entries = state.setdefault("execution_ledger", [])
+    prev = entries[-1]["hash"] if entries else state.get("execution_ledger_base", "0" * 64)
+    lease = task.get("lease") if isinstance(task.get("lease"), dict) else {}
+    entry = {"seq": int(state.get("execution_ledger_seq", 0)) + 1, "at": now, "task_id": task["id"],
+             "event": event, "status": task.get("status"), "attempt": task.get("attempts", 0),
+             "run_id": lease.get("run_id"), "detail": None if detail is None else str(detail)[:300],
+             "prev": prev}
+    entry["hash"] = _ledger_hash(entry)
+    entries.append(entry)
+    state["execution_ledger_seq"] = entry["seq"]
+    if len(entries) > MAX_EXECUTION_LEDGER:
+        dropped = entries[: len(entries) - MAX_EXECUTION_LEDGER]
+        state["execution_ledger_base"] = dropped[-1]["hash"]
+        del entries[: len(dropped)]
+    return entry
+
+
+def _record(state: dict[str, Any], task: dict[str, Any], now: int, event: str,
+            detail: str | None = None) -> None:
+    _history(task, now, event, detail)
+    _ledger(state, task, now, event, detail)
+
+
+def verify_execution_ledger(state: dict[str, Any]) -> list[str]:
+    """Return integrity problems in the execution ledger (empty list = intact)."""
+    problems, prev = [], state.get("execution_ledger_base", "0" * 64)
+    last_seq = None
+    for entry in state.get("execution_ledger", []):
+        if entry.get("prev") != prev:
+            problems.append(f"entry {entry.get('seq')} does not chain to its predecessor")
+        if entry.get("hash") != _ledger_hash(entry):
+            problems.append(f"entry {entry.get('seq')} content hash mismatch")
+        if last_seq is not None and entry.get("seq") != last_seq + 1:
+            problems.append(f"entry {entry.get('seq')} breaks the sequence")
+        prev, last_seq = entry.get("hash"), entry.get("seq")
+    return problems
 
 
 def _bounded_json(value: Any, limit: int) -> Any:
@@ -122,6 +186,11 @@ def validate_state(state: dict[str, Any]) -> None:
             raise ValueError("running task without a lease")
         if task.get("phase") is not None and task["phase"] not in PHASES:
             raise ValueError("invalid task phase")
+        if task.get("priority", task_spec.DEFAULT_PRIORITY) not in task_spec.PRIORITIES:
+            raise ValueError("invalid task priority")
+        deps = task.get("dependencies", [])
+        if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
+            raise ValueError("invalid task dependencies")
 
 
 def _find(state: dict[str, Any], task_id: str) -> dict[str, Any]:
@@ -143,15 +212,49 @@ def recover_expired_leases(state: dict[str, Any], now: int) -> list[str]:
         lease = task.get("lease")
         if task["status"] == "running" and isinstance(lease, dict) and lease.get("expires_at", 0) <= now:
             exhausted = task["attempts"] >= task["max_attempts"]
+            timed_out = isinstance(lease.get("timeout_at"), int) and lease["timeout_at"] <= now
             task["status"] = "failed" if exhausted else "retrying"
-            task["lease"], task["last_error"], task["updated_at"] = None, "worker lease expired", now
+            task["lease"], task["updated_at"] = None, now
+            task["last_error"] = ("task timeout exceeded (resource_budget.max_runtime_seconds)"
+                                  if timed_out else "worker lease expired")
             if task["kind"] == ENGINEERING_KIND:
                 task["phase"] = "failed" if exhausted else "queued"
                 if exhausted:
                     task["disposition"] = "failed"
-            _history(task, now, "lease_expired", f"previous run {lease.get('run_id')}")
+            _record(state, task, now, "task_timeout" if timed_out else "lease_expired",
+                    f"previous run {lease.get('run_id')}")
             recovered.append(task["id"])
     return recovered
+
+
+def _dependency_status(state: dict[str, Any], task: dict[str, Any]) -> tuple[str, str]:
+    """('ready'|'waiting'|'dead', detail) for a task's dependencies."""
+    by_id = {t["id"]: t for t in state["tasks"]}
+    waiting = []
+    for dep in task.get("dependencies") or []:
+        other = by_id.get(dep)
+        if other is None:
+            return "dead", f"dependency {dep} is not in the queue"
+        if other["status"] in DEPENDENCY_DEAD:
+            return "dead", f"dependency {dep} ended {other['status']}"
+        if other["status"] != "succeeded":
+            waiting.append(dep)
+    return ("waiting", ", ".join(waiting)) if waiting else ("ready", "")
+
+
+def _block_for_dependency(state: dict[str, Any], task: dict[str, Any], now: int, detail: str) -> None:
+    task["status"], task["updated_at"] = "blocked", now
+    task["blocked_reason"] = detail[:500]
+    if task["kind"] == ENGINEERING_KIND:
+        task["phase"], task["disposition"] = "human_intervention", "human_intervention_required"
+    _record(state, task, now, "dependency_blocked", detail)
+    state["revision"] += 1
+
+
+def _priority_order(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Stable: higher priority first; equal priority keeps queue (first-in) order."""
+    rank = task_spec.PRIORITY_RANK
+    return sorted(tasks, key=lambda t: rank.get(t.get("priority", task_spec.DEFAULT_PRIORITY), 2))
 
 
 def claim_next(state: dict[str, Any], run_id: str, *, now: int | None = None,
@@ -165,23 +268,37 @@ def claim_next(state: dict[str, Any], run_id: str, *, now: int | None = None,
         raise ValueError("unsupported kinds filter")
     recover_expired_leases(state, now)
     running_eng = sum(1 for t in state["tasks"] if t["kind"] == ENGINEERING_KIND and t["status"] == "running")
-    for task in state["tasks"]:
+    busy_branches = {t.get("branch") for t in state["tasks"] if t["status"] == "running" and t.get("branch")}
+    for task in _priority_order(state["tasks"]):
         if task["status"] not in RUNNABLE or task["kind"] not in kinds:
             continue
+        deps, detail = _dependency_status(state, task)
+        if deps == "dead":
+            _block_for_dependency(state, task, now, detail)
+            continue
+        if deps == "waiting":
+            continue
+        if task.get("branch") and task["branch"] in busy_branches:
+            continue  # branch isolation: one running task per branch
         if task["attempts"] >= task["max_attempts"]:
             task["status"], task["last_error"], task["updated_at"] = "failed", "maximum attempts exhausted", now
             if task["kind"] == ENGINEERING_KIND:
                 task["phase"], task["disposition"] = "failed", "failed"
-            _history(task, now, "failed", "maximum attempts exhausted")
+            _record(state, task, now, "failed", "maximum attempts exhausted")
             continue
         if task["kind"] == ENGINEERING_KIND and running_eng >= MAX_RUNNING_ENGINEERING:
             return None
         task["attempts"] += 1
         task["status"], task["updated_at"] = "running", now
-        task["lease"] = {"run_id": str(run_id), "expires_at": now + lease_seconds}
+        lease = {"run_id": str(run_id), "expires_at": now + lease_seconds}
+        runtime = (task.get("resource_budget") or {}).get("max_runtime_seconds")
+        if isinstance(runtime, int) and runtime > 0:
+            lease["timeout_at"] = now + runtime
+            lease["expires_at"] = min(lease["expires_at"], lease["timeout_at"])
+        task["lease"] = lease
         if task["kind"] == ENGINEERING_KIND and task.get("phase") != "reevaluate":
             task["phase"] = "planning"
-        _history(task, now, "claimed", f"run {run_id}, attempt {task['attempts']}")
+        _record(state, task, now, "claimed", f"run {run_id}, attempt {task['attempts']}")
         state["revision"] += 1
         return {k: task[k] for k in ("id", "kind", "title", "attempts", "max_attempts")}
     return None
@@ -211,6 +328,8 @@ def finish_task(state: dict[str, Any], task_id: str, run_id: str, *, success: bo
         outcome = "retrying" if task["attempts"] < task["max_attempts"] else "failed"
     status = {"published": "awaiting_ci"}.get(outcome, outcome)
     task["status"] = status
+    if status in {"retrying", "failed"} and task.get("checkpoints"):
+        task["checkpoints"] = []  # a failed attempt restarts; only an interruption resumes
     task["lease"], task["updated_at"] = None, now
     task["last_error"] = None if status in {"succeeded", "awaiting_ci"} else str(error or "task failed")[:1000]
     if status == "blocked":
@@ -224,14 +343,20 @@ def finish_task(state: dict[str, Any], task_id: str, run_id: str, *, success: bo
             task["disposition"] = "failed"
         elif status == "blocked":
             task["disposition"] = "human_intervention_required"
-    _history(task, now, "finished", f"{status} by run {run_id}" + (f": {error}" if error else ""))
+    _record(state, task, now, "finished", f"{status} by run {run_id}" + (f": {error}" if error else ""))
     state["revision"] += 1
 
 
 def enqueue(state: dict[str, Any], submission: dict[str, Any], *, now: int | None = None,
             classification: dict[str, str] | None = None,
-            acceptance_criteria: list[str] | None = None) -> dict[str, Any]:
-    """Add a validated submission. Idempotent by key; deduplicated by content hash."""
+            acceptance_criteria: list[str] | None = None,
+            spec: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Add a validated submission. Idempotent by key; deduplicated by content hash.
+
+    ``spec`` is an explicit ``task_spec`` contract; without one a conservative spec
+    is derived from the submission. Dependencies must already be in the queue
+    (which also rules out cycles).
+    """
     validate_state(state)
     now = _now(now)
     key, digest = submission.get("idempotency_key"), submission.get("content_sha256")
@@ -249,14 +374,28 @@ def enqueue(state: dict[str, Any], submission: dict[str, Any], *, now: int | Non
     for task in state["tasks"]:
         if (task["kind"] == ENGINEERING_KIND and task["status"] not in TERMINAL
                 and task.get("submission", {}).get("content_sha256") == digest):
-            _history(task, now, "duplicate_submission", f"issue #{issue} repeats this request")
+            _record(state, task, now, "duplicate_submission", f"issue #{issue} repeats this request")
             state["revision"] += 1
             return {"task_id": task["id"], "created": False, "duplicate": True, "reason": "same content"}
     active = sum(1 for t in state["tasks"] if t["kind"] == ENGINEERING_KIND and t["status"] not in TERMINAL)
     if active >= MAX_ACTIVE_ENGINEERING:
         raise ValueError("engineering queue is full")
     cls = classification or {"classification": "code_change", "risk": "medium"}
-    task = _base_task(task_id, ENGINEERING_KIND, submission["title"], "queued", 2)
+    criteria = list(acceptance_criteria or submission["acceptance_criteria"])
+    if spec is None:
+        spec = task_spec.spec_from_submission(submission, acceptance_criteria=criteria, classification=cls)
+    else:
+        spec = task_spec.validate_spec(spec)
+    known = {t["id"] for t in state["tasks"]}
+    repository = submission["intake"]["repository"]
+    dependencies = []
+    for dep in spec["dependencies"]:
+        dep_id = dep if task_spec.TASK_ID_RE.fullmatch(dep) else task_spec.task_id_for(repository, dep)
+        if dep_id not in known:
+            raise ValueError(f"dependency {dep} is not in the queue")
+        dependencies.append(dep_id)
+    task = _base_task(task_id, ENGINEERING_KIND, submission["title"], "queued",
+                      spec["resource_budget"]["max_attempts"])
     task.update({
         "created_at": now,
         "idempotency_key": key,
@@ -267,7 +406,7 @@ def enqueue(state: dict[str, Any], submission: dict[str, Any], *, now: int | Non
             "submitted_by": submission["intake"]["submitted_by"]},
         "prompt": submission["prompt"],
         "context": submission["context"],
-        "acceptance_criteria": list(acceptance_criteria or submission["acceptance_criteria"]),
+        "acceptance_criteria": criteria,
         "classification": cls["classification"],
         "risk": cls["risk"],
         "repository": submission["intake"]["repository"],
@@ -277,9 +416,14 @@ def enqueue(state: dict[str, Any], submission: dict[str, Any], *, now: int | Non
         "evidence": {}, "judge": {}, "blocker": None, "disposition": None,
         "notification": {"status": "none", "key": None, "attempts": 0, "delivered_at": None, "url": None},
         "reevaluations": 0,
+        "task_spec": {k: v for k, v in spec.items() if k != "state"},
+        "objective": spec["objective"], "scope": spec["scope"], "requirements": spec["requirements"],
+        "priority": spec["priority"], "dependencies": dependencies,
+        "allowed_paths": spec["allowed_paths"], "required_checks": spec["required_checks"],
+        "resource_budget": spec["resource_budget"], "checkpoints": [],
     })
     _bounded_json(task, 60_000)
-    _history(task, now, "enqueued", f"issue #{issue}")
+    _record(state, task, now, "enqueued", f"issue #{issue}")
     state["tasks"].append(task)
     state["revision"] += 1
     return {"task_id": task_id, "created": True, "duplicate": False, "reason": None}
@@ -306,8 +450,59 @@ def update_task(state: dict[str, Any], task_id: str, run_id: str, fields: dict[s
         else:
             task[name] = _bounded_json(value, 2_000)
     task["updated_at"] = now
-    _history(task, now, "updated", ", ".join(sorted(fields)))
+    _record(state, task, now, "updated", ", ".join(sorted(fields)))
     state["revision"] += 1
+
+
+def heartbeat(state: dict[str, Any], task_id: str, run_id: str, *, extend_seconds: int = 1800,
+              now: int | None = None) -> int:
+    """Renew the caller's lease, never past the task's hard timeout. Returns expires_at."""
+    validate_state(state)
+    now = _now(now)
+    task = _find(state, task_id)
+    _owned(task, run_id)
+    lease = task["lease"]
+    if lease["expires_at"] <= now:
+        raise ValueError("lease already expired; the task will be recovered, not renewed")
+    timeout_at = lease.get("timeout_at")
+    if isinstance(timeout_at, int) and timeout_at <= now:
+        raise ValueError("task timeout reached; the lease cannot be renewed")
+    expires = now + max(60, int(extend_seconds))
+    if isinstance(timeout_at, int):
+        expires = min(expires, timeout_at)
+    lease["expires_at"] = max(lease["expires_at"], expires)
+    task["updated_at"] = now
+    _ledger(state, task, now, "heartbeat", f"lease until {lease['expires_at']}")
+    state["revision"] += 1
+    return lease["expires_at"]
+
+
+def checkpoint(state: dict[str, Any], task_id: str, run_id: str, step: str, *,
+               digest: str | None = None, now: int | None = None) -> None:
+    """Record a completed pipeline step so an interrupted run can resume after it."""
+    validate_state(state)
+    now = _now(now)
+    task = _find(state, task_id)
+    _owned(task, run_id)
+    if step not in PIPELINE_STEPS:
+        raise ValueError("unknown pipeline step")
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("checkpoint digest must be a SHA-256 hex digest")
+    points = task.setdefault("checkpoints", [])
+    if points and PIPELINE_STEPS.index(step) < PIPELINE_STEPS.index(points[-1]["step"]):
+        raise ValueError("checkpoints must follow the pipeline order")
+    points.append({"step": step, "at": now, "attempt": task["attempts"], "digest": digest})
+    task["updated_at"] = now
+    _record(state, task, now, "checkpoint", step)
+    state["revision"] += 1
+
+
+def resume_point(task: dict[str, Any]) -> dict[str, Any]:
+    """Completed steps (with their digests) and the next step to run."""
+    done = [p["step"] for p in task.get("checkpoints") or []]
+    remaining = [s for s in PIPELINE_STEPS if s not in done]
+    return {"completed": done, "next_step": remaining[0] if remaining else None,
+            "digests": {p["step"]: p.get("digest") for p in task.get("checkpoints") or []}}
 
 
 def cancel_task(state: dict[str, Any], task_id: str, reason: str, *, now: int | None = None) -> bool:
@@ -321,7 +516,7 @@ def cancel_task(state: dict[str, Any], task_id: str, reason: str, *, now: int | 
     task["last_error"] = str(reason)[:500]
     if task["kind"] == ENGINEERING_KIND:
         task["phase"], task["disposition"] = "cancelled", "cancelled"
-    _history(task, now, "cancelled", reason)
+    _record(state, task, now, "cancelled", reason)
     state["revision"] += 1
     return True
 
@@ -345,7 +540,7 @@ def complete_readiness(state: dict[str, Any], task_id: str, *, ready: bool, reas
         if blocker:
             task["blocker"] = _bounded_json(blocker, 8000)
     task["updated_at"] = now
-    _history(task, now, "readiness", f"{'ready' if ready else 'blocked'} at {head_sha}: {reason}")
+    _record(state, task, now, "readiness", f"{'ready' if ready else 'blocked'} at {head_sha}: {reason}")
     state["revision"] += 1
 
 
@@ -373,13 +568,13 @@ def request_reevaluation(state: dict[str, Any], task_id: str, reason: str, *,
         task["status"], task["phase"] = "blocked", "human_intervention"
         task["disposition"] = "human_intervention_required"
         task["blocked_reason"] = "re-evaluation budget exhausted after new PR commits"
-        _history(task, now, "reevaluation_exhausted", reason)
+        _record(state, task, now, "reevaluation_exhausted", reason)
     else:
         task["reevaluations"] = task.get("reevaluations", 0) + 1
         task["status"], task["phase"], task["disposition"] = "queued", "reevaluate", None
         task["blocker"], task["blocked_reason"] = None, None
         task["max_attempts"] = min(3, max(task["max_attempts"], task["attempts"] + 1))
-        _history(task, now, "reevaluation_requested", reason)
+        _record(state, task, now, "reevaluation_requested", reason)
     task["updated_at"] = now
     state["revision"] += 1
     return True
@@ -397,7 +592,7 @@ def record_notification(state: dict[str, Any], task_id: str, *, key: str, status
         return False
     note.update({"key": key, "status": status, "attempts": int(note.get("attempts") or 0) + 1,
                  "url": url, "delivered_at": now if status == "delivered" else note.get("delivered_at")})
-    _history(task, now, "notification_" + status, key[:16])
+    _record(state, task, now, "notification_" + status, key[:16])
     state["revision"] += 1
     return True
 
@@ -442,7 +637,7 @@ def main(argv: list[str] | None = None):
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("init", "claim", "finish", "has-queued", "enqueue", "update",
                                       "cancel", "readiness", "reevaluate", "notified", "get",
-                                      "find-branch"))
+                                      "find-branch", "heartbeat", "checkpoint", "verify-ledger"))
     p.add_argument("--state", required=True, type=Path)
     p.add_argument("--seed", type=Path)
     p.add_argument("--run-id")
@@ -459,6 +654,8 @@ def main(argv: list[str] | None = None):
     p.add_argument("--ready", choices=("true", "false"))
     p.add_argument("--key")
     p.add_argument("--url")
+    p.add_argument("--step", help="pipeline step for checkpoint")
+    p.add_argument("--digest", help="optional SHA-256 bound to a checkpoint")
     p.add_argument("--sync", action="store_true",
                    help="fetch, apply, commit and push against the autonomous-state worktree, retrying")
     a = p.parse_args(argv)
@@ -475,8 +672,12 @@ def main(argv: list[str] | None = None):
         save(a.state, state)
         print(json.dumps({"initialized": True, "task_count": len(state["tasks"])}))
         return 0
-    if a.action in {"has-queued", "get", "find-branch"}:
+    if a.action in {"has-queued", "get", "find-branch", "verify-ledger"}:
         state = load(a.state)
+        if a.action == "verify-ledger":
+            problems = verify_execution_ledger(state)
+            print(json.dumps({"intact": not problems, "problems": problems}))
+            return 0 if not problems else 1
         if a.action == "has-queued":
             print("true" if has_queued(state, _kinds(a.kinds, FIXED_KINDS)) else "false")
         elif a.action == "get":
@@ -502,7 +703,13 @@ def main(argv: list[str] | None = None):
         if a.action == "enqueue":
             payload = read_json()
             return enqueue(state, payload["submission"], classification=payload.get("classification"),
-                           acceptance_criteria=payload.get("acceptance_criteria"))
+                           acceptance_criteria=payload.get("acceptance_criteria"), spec=payload.get("spec"))
+        if a.action == "heartbeat":
+            return {"expires_at": heartbeat(state, a.task_id or "", a.run_id or "",
+                                            extend_seconds=a.lease_seconds or 1800)}
+        if a.action == "checkpoint":
+            checkpoint(state, a.task_id or "", a.run_id or "", a.step or "", digest=a.digest)
+            return {"checkpoint": a.step, "task_id": a.task_id}
         if a.action == "update":
             update_task(state, a.task_id or "", a.run_id or "", read_json())
             return {"updated": a.task_id}
