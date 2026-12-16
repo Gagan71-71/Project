@@ -452,7 +452,7 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
     merged_total = sum(x.get("provider_records_before_merge", 0) for x in retrieval_diagnostics)
     unique_total = merged_unique_total
     provider_summary=[]
-    for name in (providers or ["OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC"]):
+    for name in (providers or ["OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC", "PubMed"]):
         rows=[x for x in provider_diagnostics if x.get("provider")==name]
         provider_summary.append({"provider":name,"calls":len(rows),
             "records_returned":sum(x.get("records_returned",0) for x in rows),

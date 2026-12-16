@@ -98,11 +98,13 @@ def test_provider_refusal_is_access_refused(transport, status):
 
 # --- Timeouts and connection failures ---------------------------------------
 
-def test_timeout_is_passed_to_the_session_and_retried_to_unavailable(transport):
+def test_timeout_is_passed_to_the_session_and_retried_to_timeout_status(transport):
     transport.script += [requests.Timeout("read timed out") for _ in range(4)]
     _, _, diag = _run()
     assert all(call["timeout"] == 25 for call in transport.calls)
-    assert diag["status"] == "provider_unavailable" and diag["error_class"] == "timeout"
+    # A timeout has its own status, distinct from a 5xx / connection failure (RS-03).
+    assert diag["status"] == "provider_timeout" and diag["error_class"] == "timeout"
+    assert diag["status_group"] == "timeout"
     assert diag["requests"][0]["retry_reasons"] == ["timeout"] * 3
 
 
@@ -131,14 +133,15 @@ def test_proxy_tunnel_refusal_is_egress_blocked(transport):
 def test_malformed_json_is_an_error_and_is_not_cached(transport):
     transport.script += [R(raw=b"{not json")]
     rows, _, diag = _run()
-    assert rows == [] and diag["status"] == "error" and diag["error_class"] == "malformed_response"
+    assert rows == [] and diag["status"] == "provider_malformed_response"
+    assert diag["error_class"] == "malformed_response" and diag["status_group"] == "malformed_response"
     assert transport.cache_puts == []
 
 
 def test_unexpected_shape_is_not_reported_as_zero_results(transport):
     transport.script += [R({"meta": {"count": 3}})]  # no "results" list
     _, _, diag = _run()
-    assert diag["status"] == "error" and diag["error_class"] == "malformed_response"
+    assert diag["status"] == "provider_malformed_response" and diag["error_class"] == "malformed_response"
     assert transport.cache_puts == []
 
 

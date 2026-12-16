@@ -1,0 +1,108 @@
+{
+  "schema": "scholarly-identity-cases/1",
+  "synthetic": true,
+  "notice": "SYNTHETIC identity-resolution fixtures. DOIs use the 10.5555 test prefix or a preprint-server prefix with invented suffixes; PMIDs are beyond the real PubMed range; arXiv ids use the impossible month 9999. Not real records.",
+  "doi_variants": [
+    ["10.5555/Synthetic.ABC-1", "10.5555/synthetic.abc-1"],
+    ["doi:10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["DOI: 10.5555/SYNTHETIC.abc-1", "10.5555/synthetic.abc-1"],
+    ["doi 10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["info:doi/10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["https://doi.org/10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["http://dx.doi.org/10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["https://www.doi.org/10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["doi.org/10.5555/synthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["https://doi.org/10.5555%2Fsynthetic.abc-1", "10.5555/synthetic.abc-1"],
+    ["  https://doi.org/doi:10.5555/synthetic.abc-1.  ", "10.5555/synthetic.abc-1"],
+    ["(10.5555/synthetic.abc-1)", null],
+    ["10.5555", null],
+    ["not a doi", null],
+    ["", null]
+  ],
+  "pmid_variants": [
+    ["990000123", "990000123"],
+    ["PMID: 990000123", "990000123"],
+    ["pmid:990000123", "990000123"],
+    ["https://pubmed.ncbi.nlm.nih.gov/990000123/", "990000123"],
+    ["https://www.ncbi.nlm.nih.gov/pubmed/990000123", "990000123"],
+    ["000123", "123"],
+    ["PMC990000123", null],
+    ["1234567890", null],
+    ["", null]
+  ],
+  "pmcid_variants": [
+    ["PMC9900001", "PMC9900001", null],
+    ["pmc9900001", "PMC9900001", null],
+    ["9900001", "PMC9900001", null],
+    ["PMCID: PMC9900001", "PMC9900001", null],
+    ["PMC9900001.2", "PMC9900001", ".2"],
+    ["https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9900001/", "PMC9900001", null],
+    ["https://pmc.ncbi.nlm.nih.gov/articles/PMC9900001/", "PMC9900001", null],
+    ["https://europepmc.org/article/PMC/PMC9900001", "PMC9900001", null],
+    ["https://europepmc.org/articles/PMC9900001", "PMC9900001", null],
+    ["PMID9900001", null, null],
+    ["", null, null]
+  ],
+  "arxiv_variants": [
+    ["9999.00001", "9999.00001", null],
+    ["9999.00001v2", "9999.00001", "v2"],
+    ["arXiv:9999.00001v2", "9999.00001", "v2"],
+    ["ARXIV: 9999.00001", "9999.00001", null],
+    ["https://arxiv.org/abs/9999.00001v3", "9999.00001", "v3"],
+    ["http://arxiv.org/pdf/9999.00001v1.pdf", "9999.00001", "v1"],
+    ["https://export.arxiv.org/abs/9999.0001", "9999.0001", null],
+    ["hep-th/9999001v2", "hep-th/9999001", "v2"],
+    ["arXiv:math.GT/9999001", "math.gt/9999001", null],
+    ["10.48550/arXiv.9999.00001", "9999.00001", null],
+    ["https://doi.org/10.48550/ARXIV.9999.00001", "9999.00001", null],
+    ["10.5555/synthetic.abc-1", null, null],
+    ["9999.001", null, null],
+    ["", null, null]
+  ],
+  "record_sets": {
+    "same_work_from_three_providers": {
+      "records": [
+        {"source": "OpenAlex", "title": "[SYNTHETIC] Same work", "doi": "https://doi.org/10.5555/SYN.SAME", "pmid": "990000001", "publication_type": "article"},
+        {"source": "Crossref", "title": "[SYNTHETIC] Same work", "doi": "10.5555/syn.same", "publication_type": "journal-article"},
+        {"source": "PubMed", "title": "[SYNTHETIC] Same work", "doi": "", "pmid": "PMID: 990000001", "publication_type": "Journal Article"}
+      ],
+      "expected": {"clusters": 1, "kinds": ["published"], "relations": []}
+    },
+    "preprint_and_published_stay_distinct": {
+      "records": [
+        {"source": "arXiv", "title": "[SYNTHETIC] Preprint", "arxiv_id": "9999.00007v1", "doi": "10.5555/syn.journal7", "publication_type": "preprint"},
+        {"source": "Crossref", "title": "[SYNTHETIC] Journal version", "doi": "10.5555/SYN.JOURNAL7", "publication_type": "journal-article"},
+        {"source": "Europe PMC", "title": "[SYNTHETIC] bioRxiv preprint", "doi": "10.1101/9999.01.01.000007", "europepmc_source": "PPR", "publication_type": "preprint"}
+      ],
+      "expected": {"clusters": 3, "kinds": ["preprint", "published", "preprint"], "relations": [["C0001", "C0002", "preprint_of"]]}
+    },
+    "versions_stay_distinct": {
+      "records": [
+        {"source": "arXiv", "title": "[SYNTHETIC] v1", "arxiv_id": "9999.00008v1"},
+        {"source": "arXiv", "title": "[SYNTHETIC] v2", "arxiv_id": "9999.00008v2"},
+        {"source": "Semantic Scholar", "title": "[SYNTHETIC] v2 again", "arxiv_id": "9999.00008v2", "publication_type": "preprint"}
+      ],
+      "expected": {"clusters": 2, "kinds": ["preprint", "preprint"], "relations": [["C0001", "C0002", "version_of"]]}
+    },
+    "correction_and_retraction_notices_stay_distinct": {
+      "records": [
+        {"source": "Crossref", "title": "[SYNTHETIC] Original article", "doi": "10.5555/syn.orig9", "publication_type": "journal-article"},
+        {"source": "Crossref", "title": "Correction to: [SYNTHETIC] Original article", "doi": "10.5555/syn.corr9", "publication_type": "journal-article", "crossref_update_to": [{"DOI": "10.5555/SYN.ORIG9", "type": "correction"}]},
+        {"source": "Crossref", "title": "Retraction notice to [SYNTHETIC] Original article", "doi": "10.5555/syn.retr9", "publication_type": "journal-article", "crossref_update_to": [{"DOI": "10.5555/syn.orig9", "type": "retraction"}]},
+        {"source": "PubMed", "title": "[SYNTHETIC] Original article", "pmid": "990000009", "doi": "10.5555/syn.orig9", "publication_type": "Journal Article; Retracted Publication", "pubmed_relations": [{"relation": "RetractionIn", "pmid": "990000010"}]},
+        {"source": "PubMed", "title": "[SYNTHETIC] Retraction", "pmid": "990000010", "doi": "10.5555/syn.retr9", "publication_type": "Retraction of Publication", "pubmed_relations": [{"relation": "RetractionOf", "pmid": "990000009"}]},
+        {"source": "Europe PMC", "title": "Expression of concern: [SYNTHETIC] Original article", "doi": "10.5555/syn.eoc9", "publication_type": "Expression of Concern"}
+      ],
+      "expected": {"clusters": 4, "kinds": ["published", "correction", "retraction", "expression_of_concern"],
+                   "relations": [["C0002", "C0001", "corrects"], ["C0003", "C0001", "retracts"], ["C0001", "C0003", "retracted_by"]]}
+    },
+    "pmc_versions_stay_distinct": {
+      "records": [
+        {"source": "Europe PMC", "title": "[SYNTHETIC] PMC v1", "pmcid": "PMC9900011.1"},
+        {"source": "Europe PMC", "title": "[SYNTHETIC] PMC v2", "pmcid": "PMC9900011.2"},
+        {"source": "OpenAlex", "title": "[SYNTHETIC] PMC unversioned", "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9900011"}
+      ],
+      "expected": {"clusters": 3, "kinds": ["published", "published", "published"]}
+    }
+  }
+}
