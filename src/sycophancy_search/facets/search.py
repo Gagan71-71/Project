@@ -141,7 +141,11 @@ def run_facet_search(query: str, facets: Iterable[str] | None = None, *, per_pro
                         # Scholarly providers use the shared transport classification, so
                         # a timeout, malformed answer or rejected key has its own status
                         # here exactly as in the article search.
-                        status, _ = _transport.classify_provider_failure(exc, _transport._REQUEST_EVENTS)
+                        shared, error_class = _transport.classify_provider_failure(exc, _transport._REQUEST_EVENTS)
+                        # Keep the facet's own reading when the shared classifier has no
+                        # specific evidence (an untyped error), so nothing gets vaguer.
+                        if error_class != "unexpected_error":
+                            status = shared
                     if status == "error" and any(
                             e.get("error") == "ProxyTunnelRefused" for e in _transport._REQUEST_EVENTS):
                         # Squid answered CONNECT with 403/407: the host is not on the egress allowlist.

@@ -62,6 +62,7 @@ class ReadLimits:
     max_xlsx_uncompressed: int = 200 * 1024 * 1024
     max_xlsx_ratio: float = 100.0
     max_xlsx_members: int = 2_000
+    max_parquet_uncompressed: int = 200 * 1024 * 1024
 
 
 @dataclass
@@ -73,6 +74,8 @@ class _Table:
     total_rows_seen: int = 0
     encoding: str = ""
     sheets: list[str] = field(default_factory=list)
+    # 1-based data-row numbers with a structural problem (ragged rows, invalid JSON lines).
+    parse_issues: list[dict[str, Any]] = field(default_factory=list)
 
 
 def detect_format(path: Path, declared_format: str | None = None) -> str:
@@ -93,13 +96,31 @@ def _check_signature(fmt: str, head: bytes, tail: bytes) -> None:
     if fmt == "parquet" and not is_parquet:
         raise DatasetReadError("File content does not match the declared parquet format.")
     if fmt in {"csv", "tsv", "json", "jsonl"}:
+        wide = wide_encoding_bom(head)
+        if wide:
+            raise DatasetReadError(f"File is {wide} text; save it as UTF-8 and upload it again.")
         if is_zip or is_parquet or head.startswith((b"\x1f\x8b", b"BZh", b"\xfd7zXZ", b"7z\xbc\xaf")):
             raise DatasetReadError("File content is binary or compressed, not the declared text format.")
         if b"\x00" in head:
             raise DatasetReadError("File content contains NUL bytes; not a text dataset.")
 
 
+_WIDE_BOMS = ((b"\x00\x00\xfe\xff", "UTF-32"), (b"\xff\xfe\x00\x00", "UTF-32"),
+              (b"\xfe\xff", "UTF-16"), (b"\xff\xfe", "UTF-16"))
+
+
+def wide_encoding_bom(head: bytes) -> str:
+    """Return ``UTF-16``/``UTF-32`` when the bytes start with that byte-order mark, else ``""``."""
+    for bom, label in _WIDE_BOMS:
+        if head.startswith(bom):
+            return label
+    return ""
+
+
 def _decode(data: bytes) -> tuple[str, str, list[str]]:
+    wide = wide_encoding_bom(data[:4])
+    if wide:
+        raise DatasetReadError(f"File is {wide} text; save it as UTF-8 and upload it again.")
     try:
         return data.decode("utf-8-sig"), "utf-8", []
     except UnicodeDecodeError:
@@ -158,6 +179,7 @@ def _read_delimited(data: bytes, delimiter: str, limits: ReadLimits) -> _Table:
     columns, header_warnings = _unique_columns(header)
     warnings += header_warnings
     rows, ragged, truncated, seen = [], 0, False, 0
+    issues: list[dict[str, Any]] = []
     try:
         for row in reader:
             if not row:
@@ -168,13 +190,43 @@ def _read_delimited(data: bytes, delimiter: str, limits: ReadLimits) -> _Table:
                 continue
             if len(row) != len(columns):
                 ragged += 1
+                if len(issues) < 1000:
+                    issues.append({"row": seen, "issue": "field_count_mismatch", "fields": len(row),
+                                   "expected": len(columns)})
                 row = (row + [None] * len(columns))[: len(columns)]
             rows.append(row)
     except csv.Error as exc:
         raise DatasetReadError(f"Malformed row after data row {seen}: {type(exc).__name__}.") from None
     if ragged:
         warnings.append(f"{ragged} row(s) had a different number of fields than the header; padded or cut to fit.")
-    return _Table(columns, rows, warnings, truncated, seen, encoding)
+    return _Table(columns, rows, warnings, truncated, seen, encoding, parse_issues=issues)
+
+
+def _bracket_depth_exceeds(text: str, limit: int) -> bool:
+    """Scan JSON text for container nesting deeper than ``limit`` without recursing.
+
+    ``json.loads`` recurses per nesting level, so a file of a few hundred
+    thousand ``[`` characters would raise ``RecursionError`` (or worse) before
+    any depth check on the parsed value could run. This linear scan runs first.
+    """
+    depth, in_string, escaped = 0, False, False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                return True
+        elif ch in "]}":
+            depth -= 1
+    return False
 
 
 def _depth(value: Any, limit: int) -> None:
@@ -236,6 +288,8 @@ def _jsonish(value: Any) -> Any:
 
 def _read_json(data: bytes, limits: ReadLimits) -> _Table:
     text, encoding, warnings = _decode(data)
+    if _bracket_depth_exceeds(text, limits.max_json_depth):
+        raise DatasetReadError(f"JSON nesting is deeper than {limits.max_json_depth} levels.")
     try:
         payload = json.loads(text, object_pairs_hook=_no_duplicate_keys,
                              parse_constant=lambda c: (_ for _ in ()).throw(DatasetReadError("JSON contains NaN or Infinity.")))
@@ -263,16 +317,19 @@ def _read_jsonl(data: bytes, limits: ReadLimits) -> _Table:
         if len(records) >= limits.max_rows:
             continue  # counted, not parsed
         try:
+            if _bracket_depth_exceeds(line, limits.max_json_depth):
+                raise DatasetReadError("too deep")
             value = json.loads(line, object_pairs_hook=_no_duplicate_keys)
             _depth(value, limits.max_json_depth)
             records.append(value)
-        except (json.JSONDecodeError, DatasetReadError):
+        except (json.JSONDecodeError, DatasetReadError, RecursionError):
             bad.append(number)
     if bad:
         warnings.append(f"{len(bad)} line(s) were not valid JSON and were skipped (first: line {bad[0]}).")
     if not records:
         raise DatasetReadError("JSON Lines file has no valid records.")
     table = _records_to_table(records, limits, warnings, encoding)
+    table.parse_issues = [{"row": n, "issue": "invalid_json_line"} for n in bad[:1000]]
     table.total_rows_seen = seen
     table.truncated = seen - len(bad) > len(records)
     return table
@@ -292,6 +349,10 @@ def _read_parquet(path: Path, limits: ReadLimits) -> _Table:
         raise DatasetReadError(f"Dataset has {len(schema.names)} columns; the limit is {limits.max_columns}.")
     columns, warnings = _unique_columns(schema.names)
     total = pf.metadata.num_rows
+    meta = pf.metadata
+    uncompressed = sum(meta.row_group(i).total_byte_size for i in range(meta.num_row_groups))
+    if uncompressed > limits.max_parquet_uncompressed:
+        raise DatasetReadError("Parquet uncompressed size is over the limit (possible decompression bomb).")
     rows: list[list[Any]] = []
     for batch in pf.iter_batches(batch_size=4096):
         for rec in batch.to_pylist():
@@ -338,6 +399,14 @@ def _check_xlsx_container(data: bytes, limits: ReadLimits) -> None:
             raise DatasetReadError("File is a zip archive but not an Excel workbook.")
         if any(n.lower().startswith("xl/externallinks/") for n in names):
             raise DatasetReadError("Workbook links to external workbooks; it is not read.")
+        # Entity declarations in workbook XML are how "billion laughs" and external-entity
+        # attacks work; a genuine Excel file never contains a DTD. Sizes were checked above.
+        for info in infos:
+            if info.filename.lower().endswith((".xml", ".rels", ".vml")):
+                with zf.open(info) as member:
+                    head = member.read(min(info.file_size, 1024 * 1024)).lower()
+                if b"<!doctype" in head or b"<!entity" in head:
+                    raise DatasetReadError("Workbook XML declares a DTD or entities; it is not read.")
 
 
 def _read_xlsx(data: bytes, limits: ReadLimits, sheet: str | None) -> _Table:
@@ -429,6 +498,17 @@ def _is_null(v: Any) -> bool:
 def read_dataset(path: str | Path, *, declared_format: str | None = None, sheet: str | None = None,
                  limits: ReadLimits | None = None, source_record_id: str | None = None) -> dict[str, Any]:
     """Read a local dataset file within limits and return an ingested-dataset profile."""
+    return read_dataset_table(path, declared_format=declared_format, sheet=sheet, limits=limits,
+                              source_record_id=source_record_id)["profile"]
+
+
+def read_dataset_table(path: str | Path, *, declared_format: str | None = None, sheet: str | None = None,
+                       limits: ReadLimits | None = None, source_record_id: str | None = None) -> dict[str, Any]:
+    """Like :func:`read_dataset`, but also return the bounded rows for validation.
+
+    Returns ``{"profile", "columns", "rows", "parse_issues"}``. ``rows`` holds at most
+    ``limits.max_rows`` lists in column order, after cell bounding; nothing is evaluated.
+    """
     limits = limits or ReadLimits()
     p = Path(path)
     if p.is_symlink():
@@ -482,7 +562,7 @@ def read_dataset(path: str | Path, *, declared_format: str | None = None, sheet:
                         "and were cut.")
     if table.truncated:
         warnings.append(f"Only the first {limits.max_rows} of {table.total_rows_seen} rows were read.")
-    return {
+    profile = {
         "record_type": "dataset_ingested",
         "format": fmt,
         "file_name": p.name,
@@ -502,6 +582,8 @@ def read_dataset(path: str | Path, *, declared_format: str | None = None, sheet:
         "source_record_id": source_record_id,
         "licence_note": "Reading a file does not establish a licence; carry the licence from the source record.",
     }
+    return {"profile": profile, "columns": list(table.columns), "rows": rows,
+            "parse_issues": list(table.parse_issues)}
 
 
 def escape_for_spreadsheet(value: Any) -> Any:
