@@ -143,6 +143,15 @@ stopped and finished papers cost nothing. The report's `model_usage` block shows
 calls, budget used and tokens, and `handoff` says `PAUSED_AT_LIMIT` when a
 limit stopped the run.
 
+### One file to run everything
+
+From the repository root on macOS, `bash formidable.sh` shows a short menu (or double-click
+`Formidable.command` in Finder). Windows users with Git for Windows can double-click
+`formidable.cmd`. Options skip the menu: `--run` (update, check, run the review and resume where
+it paused), `--check` (everything except the review), `--new-token`, `--from-clipboard` and
+`--no-update`. The launcher stops before any network step if `SYCO_PUBLIC_EGRESS_PROXY` is
+missing or invalid, and never prints the proxy value or a token.
+
 ## 4. Safe verification
 
 - Run **Provider key check** for OpenAlex/Crossref.
