@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-16T16:28:28Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:49846062855:1",
+  "head_branch": "fix/secure-egress-proxy-propagation",
+  "head_sha": "d5980cc1bddf7accebf3fb88880fb4d149d064d8",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/49846062855",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 49846062855,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
