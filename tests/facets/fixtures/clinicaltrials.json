@@ -1,0 +1,6 @@
+{"studies":[{"protocolSection":{"identificationModule":{"nctId":"NCT00000001","briefTitle":"Synthetic GLP-1 outcomes study","officialTitle":"A Synthetic Randomized Trial of a GLP-1 Agonist","organization":{"fullName":"Example Sponsor"}},
+ "statusModule":{"overallStatus":"COMPLETED","startDateStruct":{"date":"2019-01"},"lastUpdatePostDateStruct":{"date":"2024-01-15"},"studyFirstPostDateStruct":{"date":"2018-12-01"}},
+ "descriptionModule":{"briefSummary":"Tests cardiovascular outcomes."},
+ "sponsorCollaboratorsModule":{"leadSponsor":{"name":"Example Sponsor"}},
+ "conditionsModule":{"conditions":["Type 2 Diabetes"]}},"hasResults":true},
+ {"protocolSection":{"identificationModule":{"nctId":"BAD123","briefTitle":"Malformed id"}}}]}
