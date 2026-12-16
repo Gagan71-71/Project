@@ -4,9 +4,9 @@
   "as_of": "2026-12-16",
   "baseline": {
     "branch": "main",
-    "commit": "a36af4522b8158f368e19a5438d55ae48f88b486",
-    "short": "a36af45",
-    "merged_pull_request": 187,
+    "commit": "f859ddec1cd74f00074f256026993081d9c4a0ae",
+    "short": "f859dde",
+    "merged_pull_request": 197,
     "ci": "All PR checks green before merge; main push CI re-run after merge"
   },
   "status_labels": {
@@ -26,7 +26,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        180
+        180,
+        195
       ],
       "evidence": "Adapters on main; PR #180 adds pagination, Retry-After, shape validation and identifier preservation (84 tests).",
       "blocker": "Squid on the Mac (N-SQUID)."
@@ -38,22 +39,24 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        180
+        180,
+        195
       ],
       "evidence": "provider_health.py and the provider-health CLI; blocked or broken providers never shown as empty success.",
-      "blocker": "No live numbers until egress works."
+      "blocker": ""
     },
     {
       "id": "F-PUBMED",
       "area": "Research facets",
       "title": "PubMed adapter",
-      "status": "DEFERRED",
+      "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        180
+        180,
+        195
       ],
-      "evidence": "Not added: Europe PMC already returns MEDLINE records with PMIDs; reasons in docs/PROVIDER_RELIABILITY_AND_SCENARIOS.md.",
-      "blocker": ""
+      "evidence": "PubMed E-utilities adapter with offline tests; live run waits on eutils.ncbi.nlm.nih.gov in the Squid allowlist. docs/SCHOLARLY_PROVIDER_ACCEPTANCE.md.",
+      "blocker": "eutils.ncbi.nlm.nih.gov not yet on the Squid allowlist"
     },
     {
       "id": "F-DS",
@@ -86,7 +89,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        181
+        181,
+        196
       ],
       "evidence": "dataset_upload.py and ui_panels/dataset_panel.py; 68 tests plus 2 AppTests.",
       "blocker": ""
@@ -134,7 +138,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        183
+        183,
+        196
       ],
       "evidence": "visual_upload.py, visual_preprocess.py, visual_index.py, build_drawing_index.py; 81 new tests.",
       "blocker": ""
@@ -168,7 +173,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        185
+        185,
+        194
       ],
       "evidence": "claim_checks.py and verify_claim_checked; 82 new tests incl. prompt injection.",
       "blocker": ""
@@ -228,7 +234,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        184
+        184,
+        193
       ],
       "evidence": "facet_reasoning.py; model output scoped after the call; 49 tests. Closes gap G7.",
       "blocker": ""
@@ -237,12 +244,13 @@
       "id": "U-REL",
       "area": "Unified model",
       "title": "Typed relationships from exact identifiers only",
-      "status": "PARTIAL",
+      "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        184
+        184,
+        193
       ],
-      "evidence": "Builder exists; adapters do not yet fetch references, trial numbers or priority claims.",
+      "evidence": "Typed endpoints for claims, entities and techniques, hypothesis vs verified split, causal levels and contradiction tracking (facet_semantics, 124 tests).",
       "blocker": ""
     },
     {
@@ -296,11 +304,13 @@
       "id": "A-LIC",
       "area": "Access and security",
       "title": "Licence never inferred",
-      "status": "PARTIAL",
+      "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
-      "prs": [],
-      "evidence": "Facet and dataset records keep licence unknown unless stated.",
-      "blocker": "Per-source terms review not done."
+      "prs": [
+        195
+      ],
+      "evidence": "Provider licence/access fields kept as reported, never inferred (licensing/source_access.py, tests).",
+      "blocker": ""
     },
     {
       "id": "A-RESTRICT",
@@ -330,14 +340,14 @@
       "id": "S-PROXY-PROP",
       "area": "Access and security",
       "title": "Proxy configuration reaches every entry point",
-      "status": "PARTIAL",
-      "where": "pr",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
       "prs": [
-        187,
-        145
+        145,
+        187
       ],
-      "evidence": "app.py and project monitor already load .env; #187 adds api_server.py and mcp_server.py.",
-      "blocker": "cli.py and link audit wait on draft PR #145 (another task)."
+      "evidence": "Proxy propagation merged in #145 (a607576) with full CI green.",
+      "blocker": ""
     },
     {
       "id": "S-ARCHIVE",
@@ -367,11 +377,13 @@
       "id": "S-PIN-CODEX",
       "area": "Access and security",
       "title": "SHA-pin openai/codex-action in cloud-engineering-agent.yml",
-      "status": "NOT_IMPLEMENTED",
-      "where": "none",
-      "prs": [],
-      "evidence": "Flagged by the integrity check.",
-      "blocker": "Privileged agent workflow; left for the owner of the autonomous workflow."
+      "status": "COMPLETE",
+      "where": "main",
+      "prs": [
+        192
+      ],
+      "evidence": "openai/codex-action pinned to 7c536bb5d85a1862fb9196883f1e73ac7f857114 (v1); enforced by scripts/ci/check_dependency_integrity.py.",
+      "blocker": ""
     },
     {
       "id": "N-443",
@@ -389,11 +401,11 @@
       "id": "N-SQUID",
       "area": "Network",
       "title": "Squid egress proxy on the Mac",
-      "status": "BLOCKED_EXTERNAL",
-      "where": "none",
+      "status": "COMPLETE",
+      "where": "main",
       "prs": [],
-      "evidence": "Run 49831803679: every Squid request curl_exit=7; issue #174.",
-      "blocker": "Gagan starts Squid on the Mac."
+      "evidence": "Squid reached through Tailscale: Tailscale infrastructure smoke https://github.com/Gagan71-71/Project/actions/runs/49911577542 and large-corpus ablation https://github.com/Gagan71-71/Project/actions/runs/49911577561 passed on main.",
+      "blocker": ""
     },
     {
       "id": "N-FACET-HOSTS",
@@ -406,7 +418,7 @@
         182
       ],
       "evidence": "Written change in docs/FACET_PROVIDER_EGRESS.md; not applied.",
-      "blocker": "Gagan approves and applies the allowlist."
+      "blocker": "Squid runs; the owner adds api.uspto.gov, eutils.ncbi.nlm.nih.gov and the other facet hosts to its allowlist."
     },
     {
       "id": "E-PIPE",
@@ -451,7 +463,8 @@
       "status": "IMPLEMENTED_UNVERIFIED",
       "where": "main",
       "prs": [
-        186
+        186,
+        192
       ],
       "evidence": "event_ledger.py.",
       "blocker": "Needs a durable CI location (state branch)."
@@ -484,11 +497,11 @@
       "id": "E-OLLAMA-REVIEW",
       "area": "Autonomous system",
       "title": "Ollama review endpoint reachable from the cloud",
-      "status": "NOT_IMPLEMENTED",
+      "status": "BLOCKED_EXTERNAL",
       "where": "none",
       "prs": [],
       "evidence": "The Mac gateway serves only /v1/triage.",
-      "blocker": "Needs a gateway change on the Mac and live verification."
+      "blocker": "Needs the Ollama gateway on the Mac behind Tailscale Serve and the OLLAMA_GATEWAY_URL and OLLAMA_GATEWAY_TOKEN secrets; the cloud review path is in E-JUDGE."
     },
     {
       "id": "E-NOTIFY",
@@ -528,11 +541,13 @@
       "id": "E-WIRING",
       "area": "Autonomous system",
       "title": "Wire the new autonomy modules into workflows",
-      "status": "NOT_IMPLEMENTED",
-      "where": "none",
-      "prs": [],
-      "evidence": "No workflow calls them yet.",
-      "blocker": ""
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        192
+      ],
+      "evidence": "Completion events, triage routing, artifact binding and notification outbox called from the workflows; acceptance simulations AI/CL/EV/RP in tests. docs/AUTONOMY_WIRING_AND_ACCEPTANCE.md.",
+      "blocker": "Live runs need the Mac gateway and Claude OAuth"
     },
     {
       "id": "E-CLAUDE-OAUTH",
@@ -604,11 +619,11 @@
       "id": "CI-174",
       "area": "UI and CI",
       "title": "Issue #174 retrieval ablation incident",
-      "status": "BLOCKED_EXTERNAL",
-      "where": "none",
+      "status": "COMPLETE",
+      "where": "main",
       "prs": [],
-      "evidence": "Cause is Squid not listening on the Mac.",
-      "blocker": "N-SQUID."
+      "evidence": "Large-corpus ablation passed on main at 30c3cc0: https://github.com/Gagan71-71/Project/actions/runs/49911577561; issue #174 closed.",
+      "blocker": ""
     },
     {
       "id": "CI-MATRIX",
@@ -624,11 +639,13 @@
       "id": "CI-LIVE-FACET",
       "area": "UI and CI",
       "title": "Manual live-smoke workflow for facet providers",
-      "status": "NOT_IMPLEMENTED",
-      "where": "none",
-      "prs": [],
-      "evidence": "Scenario runner --live is the building block.",
-      "blocker": "Egress."
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        195
+      ],
+      "evidence": "workflow_dispatch scholarly-provider-live-acceptance.yml and scripts/providers/scholarly_live_acceptance.py; not yet run live.",
+      "blocker": ""
     },
     {
       "id": "OPS-PERF",
@@ -653,6 +670,18 @@
       ],
       "evidence": "This inventory, scripts/ci/check_engineering_docs.py and its tests.",
       "blocker": ""
+    },
+    {
+      "id": "ACCESS",
+      "area": "Security",
+      "title": "Tester invitations, roles, workspace isolation, limits and audit",
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "where": "main",
+      "prs": [
+        197
+      ],
+      "evidence": "access_control package, invitation mode in app/API/MCP, scripts/access_admin.py, docs/TESTER_ACCESS_AND_SECURITY.md; offline tests only.",
+      "blocker": "Hosting, MFA, tester terms and retention are decisions for the owner"
     }
   ],
   "pull_requests": [
@@ -729,21 +758,21 @@
     {
       "number": 145,
       "branch": "fix/secure-egress-proxy-propagation",
-      "state": "draft",
+      "state": "merged",
       "owner": "another task",
       "purpose": "Proxy propagation to cli and link audit"
     },
     {
       "number": 125,
       "branch": "research/rag-ast-real-eval-2026-12-15",
-      "state": "draft",
+      "state": "merged",
       "owner": "earlier work",
       "purpose": "RAG-AST experiments"
     },
     {
       "number": 110,
       "branch": "codex/shared-agent-workflow-20261214",
-      "state": "draft",
+      "state": "merged",
       "owner": "earlier work",
       "purpose": "Codex shared agent workflow"
     },
@@ -760,17 +789,58 @@
       "state": "merged",
       "owner": "earlier work",
       "purpose": "Browser E2E fix for issue #177"
+    },
+    {
+      "number": 192,
+      "branch": "feature/autonomy-wiring-and-acceptance",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Fix #190 ledger attempt read; wire autonomy modules into workflows; SHA-pin codex action; acceptance simulations"
+    },
+    {
+      "number": 193,
+      "branch": "feature/facet-reasoning-relationships",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Facet semantics: evidence contracts, typed relationships, causal levels, contradictions"
+    },
+    {
+      "number": 194,
+      "branch": "feature/claims-synthesis-ingestion",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Claim checks v2, investigation synthesis, safe PDF ingestion"
+    },
+    {
+      "number": 195,
+      "branch": "feature/scholarly-provider-acceptance",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "PubMed adapter, provider contracts, failure statuses, identity resolution, live acceptance harness"
+    },
+    {
+      "number": 196,
+      "branch": "feature/dataset-patent-workflow-completion",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Dataset validation/lineage/terms, visual patent search UI, drawing-index evaluation harness"
+    },
+    {
+      "number": 197,
+      "branch": "feature/tester-access-controls",
+      "state": "merged",
+      "owner": "this work",
+      "purpose": "Tester invitations, roles, workspace isolation, limits, audit and retention"
     }
   ],
   "human_actions": [
     {
       "id": "H-SQUID",
-      "action": "Start Squid on the Mac and apply the allowlist in docs/FACET_PROVIDER_EGRESS.md, including api.uspto.gov",
+      "action": "Squid now runs and passes the Tailscale checks; add api.uspto.gov, eutils.ncbi.nlm.nih.gov and the other facet hosts in docs/FACET_PROVIDER_EGRESS.md to its allowlist",
       "unblocks": [
-        "N-SQUID",
         "N-FACET-HOSTS",
-        "CI-174",
-        "F-ART"
+        "F-ART",
+        "F-PUBMED"
       ]
     },
     {
@@ -803,8 +873,30 @@
     },
     {
       "id": "H-PRS",
-      "action": "Decide on draft PRs #125 and #110 only if the reconciliation report asks (PRs #180 to #188 merged on 2026-12-16)",
+      "action": "None: every open pull request was merged or reconciled on 2026-12-16",
       "unblocks": []
+    },
+    {
+      "id": "H-GATEWAY",
+      "action": "Run the Ollama gateway on the Mac behind Tailscale Serve and add the OLLAMA_GATEWAY_URL and OLLAMA_GATEWAY_TOKEN secrets",
+      "unblocks": [
+        "E-OLLAMA-REVIEW"
+      ]
+    },
+    {
+      "id": "H-ACCESS",
+      "action": "Before inviting testers, decide hosting (private staging), MFA, tester confidentiality terms, retention period and off-host audit storage",
+      "unblocks": [
+        "ACCESS"
+      ]
+    },
+    {
+      "id": "H-LABELS",
+      "action": "Arrange human relevance labels and drawing-match labels for evaluation",
+      "unblocks": [
+        "B-HUMAN",
+        "F-VIS-CORPUS"
+      ]
     }
   ]
 }

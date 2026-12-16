@@ -141,7 +141,9 @@ def test_malformed_inventory_is_rejected(mutate, expected):
 
 def test_complete_item_in_an_open_pr_is_rejected():
     inv = _inventory(ROOT)
-    item = next(i for i in inv["items"] if i["where"] == "pr")
+    # Build the case here: the live inventory may have no item waiting in a PR.
+    item = inv["items"][0]
+    item["where"] = "pr"
     item["status"] = "COMPLETE"
     assert any("COMPLETE items must be on main" in e for e in ced.validate_inventory(inv))
 
