@@ -144,7 +144,8 @@ jobs:
           fi
           python -m autonomous_control.engineering_pipeline notify --outcome intervention \
             --task-json "$RUNNER_TEMP/rejected-task.json" --blocker-json "$RUNNER_TEMP/blocker.json" \
-            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json"
+            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/notify.json" \
+            --outbox "$(dirname "$STATE_FILE")/notification_outbox.json" --sync-outbox
       - name: Label the accepted submission (labels do not notify)
         if: steps.intake.outputs.accepted == 'true'
         env:

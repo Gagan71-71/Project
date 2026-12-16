@@ -17,15 +17,26 @@ retried with exponential backoff and, after the attempt budget, parked as
 
 Delivery uses the existing mechanism in ``notifications``: GitHub comments
 carrying a hidden dedup marker, so a retry after an unconfirmed post never
-notifies twice.
+notifies twice. An item may carry the ``delivery_key`` of a notice the pipeline
+already renders itself (``engineering_pipeline notify``); its marker is then that
+key, so an outbox retry and the pipeline's own delivery dedupe against each other.
+
+One state transition is one item: the dedup key is (task, kind, anchor), and the
+pipeline uses the transition's own notification key as the anchor.
+
+CLI (supervisor backstop): ``dispatch --outbox FILE --repository R [--sync]``
+retries due items through the GitHub comment transport.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,6 +54,7 @@ REQUIRED = {
 MERGE_RECOMMENDATIONS = ("human_review_recommended", "do_not_merge")
 PR_URL = re.compile(r"^https://github\.com/[\w.-]+/[\w.-]+/pull/[1-9][0-9]*$")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
+SHA64 = re.compile(r"^[0-9a-f]{64}$")
 MAX_FIELD = 3_000
 MAX_ITEMS = 500
 DEFAULT_MAX_ATTEMPTS = 6
@@ -118,9 +130,11 @@ def validate_payload(kind: str, payload: Any) -> dict[str, Any]:
 
 
 def enqueue(outbox: dict[str, Any], kind: str, *, task_id: str, payload: dict[str, Any],
-            targets: list[int], anchor: str, now: int) -> dict[str, Any]:
+            targets: list[int], anchor: str, now: int, delivery_key: str | None = None) -> dict[str, Any]:
     """Durably record one notification. Same (task, kind, anchor) is a duplicate."""
     clean = validate_payload(kind, payload)
+    if delivery_key is not None and not (isinstance(delivery_key, str) and SHA64.fullmatch(delivery_key)):
+        raise OutboxError("delivery_key must be a SHA-256 hex notification key")
     if not isinstance(task_id, str) or not task_id:
         raise OutboxError("task_id is required")
     numbers = [t for t in dict.fromkeys(targets) if isinstance(t, int) and not isinstance(t, bool) and t > 0]
@@ -133,11 +147,18 @@ def enqueue(outbox: dict[str, Any], kind: str, *, task_id: str, payload: dict[st
     active = sum(1 for item in outbox["items"] if item["status"] == "pending")
     if active >= MAX_ITEMS:
         raise OutboxError("notification outbox is full")
-    outbox["items"].append({"dedup_key": key, "kind": kind, "task_id": task_id, "payload": clean,
-                            "targets": numbers, "status": "pending", "attempts": 0, "created_at": now,
-                            "next_attempt_at": now, "last_error": None, "delivered_at": None,
-                            "receipt": None})
+    item = {"dedup_key": key, "kind": kind, "task_id": task_id, "payload": clean,
+            "targets": numbers, "status": "pending", "attempts": 0, "created_at": now,
+            "next_attempt_at": now, "last_error": None, "delivered_at": None, "receipt": None}
+    if delivery_key is not None:
+        item["delivery_key"] = delivery_key
+    outbox["items"].append(item)
     return {"duplicate": False, "dedup_key": key, "status": "pending"}
+
+
+def marker_key(item: dict[str, Any]) -> str:
+    """The key in the hidden comment marker (shared with the pipeline's own notice if set)."""
+    return item.get("delivery_key") or item["dedup_key"]
 
 
 def _lines(value: Any) -> str:
@@ -147,7 +168,7 @@ def _lines(value: Any) -> str:
 
 def render(item: dict[str, Any]) -> str:
     p, kind = item["payload"], item["kind"]
-    head = notifications.MARKER.format(key=item["dedup_key"]) + "\n"
+    head = notifications.MARKER.format(key=marker_key(item)) + "\n"
     if kind == "pr_ready":
         body = (f"## DRAFT PR READY FOR REVIEW: {p['objective']}\n\n"
                 f"**PR:** {p['pr_url']}  \n**Exact source SHA:** `{p['source_sha']}`\n\n"
@@ -171,6 +192,25 @@ def _backoff(attempts: int, base: int, cap: int) -> int:
     return min(cap, base * (2 ** max(0, attempts - 1)))
 
 
+def _settle(item: dict[str, Any], result: Any, error: str | None, *, now: int, max_attempts: int,
+            base_delay: int, max_delay: int) -> None:
+    confirmed = error is None and isinstance(result, dict) and result.get("confirmed") is True \
+        and isinstance(result.get("receipt"), str) and bool(result["receipt"].strip())
+    if confirmed:
+        item.update(status="delivered", delivered_at=now, receipt=result["receipt"][:500], last_error=None)
+        return
+    item["last_error"] = redact_credentials(error or "delivery was not confirmed by the transport")[:300]
+    if item["attempts"] >= max_attempts:
+        item["status"] = "dead"
+    else:
+        item["next_attempt_at"] = now + _backoff(item["attempts"], base_delay, max_delay)
+
+
+def _report(item: dict[str, Any]) -> dict[str, Any]:
+    return {"dedup_key": item["dedup_key"], "kind": item["kind"], "status": item["status"],
+            "attempts": item["attempts"], "error": item["last_error"]}
+
+
 def dispatch(outbox: dict[str, Any], transport: Transport, *, now: int, limit: int = 10,
              max_attempts: int = DEFAULT_MAX_ATTEMPTS, base_delay: int = BASE_DELAY,
              max_delay: int = MAX_DELAY) -> list[dict[str, Any]]:
@@ -180,29 +220,83 @@ def dispatch(outbox: dict[str, Any], transport: Transport, *, now: int, limit: i
     for item in due:
         item["attempts"] += 1
         try:
-            result = transport(item, render(item))
-            confirmed = isinstance(result, dict) and result.get("confirmed") is True \
-                and isinstance(result.get("receipt"), str) and bool(result["receipt"].strip())
-            error = None if confirmed else "delivery was not confirmed by the transport"
+            result, error = transport(item, render(item)), None
         except Exception as exc:  # noqa: BLE001 - any transport failure is a failed attempt
-            confirmed, error, result = False, f"{type(exc).__name__}: {str(exc)[:200]}", None
-        if confirmed:
-            item.update(status="delivered", delivered_at=now, receipt=result["receipt"][:500], last_error=None)
-        else:
-            item["last_error"] = redact_credentials(error or "")[:300]
-            if item["attempts"] >= max_attempts:
-                item["status"] = "dead"
-            else:
-                item["next_attempt_at"] = now + _backoff(item["attempts"], base_delay, max_delay)
-        report.append({"dedup_key": item["dedup_key"], "kind": item["kind"], "status": item["status"],
-                       "attempts": item["attempts"], "error": item["last_error"]})
+            result, error = None, f"{type(exc).__name__}: {str(exc)[:200]}"
+        _settle(item, result, error, now=now, max_attempts=max_attempts, base_delay=base_delay,
+                max_delay=max_delay)
+        report.append(_report(item))
     return report
+
+
+def record_delivery(outbox: dict[str, Any], dedup: str, result: Any, *, now: int, error: str | None = None,
+                    max_attempts: int = DEFAULT_MAX_ATTEMPTS, base_delay: int = BASE_DELAY,
+                    max_delay: int = MAX_DELAY) -> dict[str, Any]:
+    """Record one delivery attempt made outside ``dispatch`` (the pipeline's own notify).
+
+    Same rules as ``dispatch``: delivered only with a confirmed, non-empty receipt.
+    An item that is already delivered stays delivered (a later duplicate post is
+    impossible because the marker deduplicates it).
+    """
+    item = next((i for i in outbox["items"] if i["dedup_key"] == dedup), None)
+    if item is None:
+        raise OutboxError("no such outbox item")
+    if item["status"] != "pending":
+        return _report(item)
+    item["attempts"] += 1
+    _settle(item, result, error, now=now, max_attempts=max_attempts, base_delay=base_delay, max_delay=max_delay)
+    return _report(item)
+
+
+def receipt_from_delivery(result: dict[str, Any]) -> dict[str, Any]:
+    """Map ``notifications.deliver`` output to a transport result (confirmed only if ok)."""
+    receipts = list(result.get("delivered") or []) + [f"already:#{n}" for n in result.get("already") or []]
+    return {"confirmed": bool(result.get("ok")) and bool(receipts), "receipt": ", ".join(receipts)}
 
 
 def github_transport(client: notifications.GitHubComments) -> Transport:
     """Deliver through the existing deduplicated GitHub comment mechanism."""
     def transport(item: dict[str, Any], body: str) -> dict[str, Any]:
-        result = notifications.deliver(client, item["targets"], body, item["dedup_key"])
-        receipts = list(result.get("delivered") or []) + [f"already:#{n}" for n in result.get("already") or []]
-        return {"confirmed": bool(result.get("ok")) and bool(receipts), "receipt": ", ".join(receipts)}
+        return receipt_from_delivery(notifications.deliver(client, item["targets"], body, marker_key(item)))
     return transport
+
+
+def update_file(path: Path, operation: Callable[[dict[str, Any]], Any], *, sync: bool, message: str) -> Any:
+    """Apply ``operation`` to the outbox file; with ``sync`` through the state branch (retrying)."""
+    if sync:
+        from .state_sync import mutate_file
+        return mutate_file(Path(path), operation, message=message, load=load, save=save)
+    outbox = load(path)
+    result = operation(outbox)
+    save(path, outbox)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Retry due notifications from the durable outbox.")
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("dispatch")
+    s.add_argument("--outbox", type=Path, required=True)
+    s.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    s.add_argument("--sync", action="store_true")
+    s.add_argument("--limit", type=int, default=10)
+    s = sub.add_parser("summary")
+    s.add_argument("--outbox", type=Path, required=True)
+    a = p.parse_args(argv)
+    if a.command == "summary":
+        items = load(a.outbox)["items"]
+        print(json.dumps({s: sum(1 for i in items if i["status"] == s) for s in ("pending", "delivered", "dead")}))
+        return 0
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if not token or not a.repository:
+        print("::error::GITHUB_TOKEN and --repository are required to dispatch", file=sys.stderr)
+        return 2
+    transport = github_transport(notifications.GitHubComments(a.repository, token))
+    report = update_file(a.outbox, lambda ob: dispatch(ob, transport, now=int(time.time()), limit=a.limit),
+                         sync=a.sync, message="autonomy: notification outbox dispatch")
+    print(json.dumps(report))
+    return 0 if all(r["status"] != "pending" or r["error"] is None for r in report) else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -28,17 +28,20 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     return subprocess.run(["git", "-C", str(repo), *args], check=check, capture_output=True, text=True)
 
 
-def mutate_state(state_file: Path, operation: Callable[[dict[str, Any]], Any], *, message: str,
-                 remote: str = "origin", sleep: Callable[[float], None] = time.sleep) -> Any:
-    state_file = Path(state_file).resolve()
-    repo = Path(_git(state_file.parent, "rev-parse", "--show-toplevel").stdout.strip())
-    relative = state_file.relative_to(repo)
+def mutate_file(path: Path, operation: Callable[[Any], Any], *, message: str,
+                load: Callable[[Path], Any], save: Callable[[Path, Any], None],
+                remote: str = "origin", sleep: Callable[[float], None] = time.sleep) -> Any:
+    """Fetch, apply, commit and fast-forward push one JSON file of the state branch, retrying."""
+    path = Path(path).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    repo = Path(_git(path.parent, "rev-parse", "--show-toplevel").stdout.strip())
+    relative = path.relative_to(repo)
     for attempt in range(MAX_ATTEMPTS):
         _git(repo, "fetch", "--quiet", remote, f"refs/heads/{STATE_BRANCH}")
         _git(repo, "reset", "--quiet", "--hard", "FETCH_HEAD")
-        state = queue.load(state_file)
-        result = operation(state)
-        queue.save(state_file, state)
+        data = load(path)
+        result = operation(data)
+        save(path, data)
         if not _git(repo, "status", "--porcelain", "--", str(relative)).stdout.strip():
             return result
         _git(repo, "add", "--", str(relative))
@@ -49,6 +52,12 @@ def mutate_state(state_file: Path, operation: Callable[[dict[str, Any]], Any], *
             return result
         sleep(min(8.0, 0.5 * (2 ** attempt)))
     raise StateSyncError("autonomous-state stayed contended; mutation not applied")
+
+
+def mutate_state(state_file: Path, operation: Callable[[dict[str, Any]], Any], *, message: str,
+                 remote: str = "origin", sleep: Callable[[float], None] = time.sleep) -> Any:
+    return mutate_file(state_file, operation, message=message, load=queue.load, save=queue.save,
+                       remote=remote, sleep=sleep)
 
 
 def prepare_worktree(directory: Path, seed: Path, *, remote: str = "origin") -> Path:

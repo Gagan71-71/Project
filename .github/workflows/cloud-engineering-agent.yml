@@ -41,7 +41,7 @@ jobs:
 
       - name: Run Codex engineering agent
         id: codex
-        uses: openai/codex-action@v1
+        uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           prompt-file: .github/codex/roadmap-agent.md
