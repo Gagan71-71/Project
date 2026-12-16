@@ -662,6 +662,8 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+    from sycophancy_search.ui_panels.visual_panel import render_visual_patent_search
+    render_visual_patent_search()
 
 elif page=="Access & Evidence":
     st.title("Access & Evidence Coverage")
