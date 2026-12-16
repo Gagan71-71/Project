@@ -60,6 +60,7 @@ env:
 jobs:
   diagnose:
     name: Ollama triage and RCA eligibility gate
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -212,7 +213,9 @@ jobs:
     steps:
       - id: check
         env:
+          CODE_GATE: "false"
           ENABLED: ${{ vars.ENABLE_CLAUDE_REPAIR }}
+          LIVE_ACCEPTANCE: ${{ vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED }}
           HAS_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -237,7 +240,9 @@ jobs:
           branch="repair/claude-${HEAD_SHA:0:7}-run-${FAILED_RUN_ID}"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           reason=""
-          if [[ "${ENABLED,,}" != "true" ]]; then reason="disabled: repository variable ENABLE_CLAUDE_REPAIR is not 'true'"
+          if [[ "$CODE_GATE" != "true" ]]; then reason="blocked: code-level repair release gate is false pending full live acceptance"
+          elif [[ "${LIVE_ACCEPTANCE,,}" != "true" ]]; then reason="blocked: repository variable AUTONOMOUS_REPAIR_LIVE_ACCEPTED is not 'true'"
+          elif [[ "${ENABLED,,}" != "true" ]]; then reason="disabled: repository variable ENABLE_CLAUDE_REPAIR is not 'true'"
           elif [[ "$HAS_CREDENTIAL" != "true" ]]; then reason="no subscription credential: set CLAUDE_CODE_OAUTH_TOKEN"
           elif [[ "$HEAD_BRANCH" == repair/* ]]; then reason="refusing to repair a repair/** branch"
           elif gh api "repos/$GITHUB_REPOSITORY/branches/$branch" >/dev/null 2>&1; then reason="bounded: $branch already exists (one attempt per failed run)"

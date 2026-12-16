@@ -4,33 +4,58 @@ run-name: >-
   ${{ github.event.workflow_run.id || inputs.run_id }}
   (${{ github.event.workflow_run.conclusion || 'dispatch' }})
 
-# Event-triggered failure debugger. Listens for completed QA runs and, for each
-# failed one, writes ONE durable GitHub issue (label `ci-incident`, deduplicated
-# by run ID), classifies the failure and takes only bounded actions.
+# Repository-wide failure intake. Every completed run of EVERY workflow in this
+# repository, including workflows added later, reaches this responder. For each
+# failed, timed-out or startup-failed run it collects job-level evidence, classifies
+# it, builds an evidence-grounded RCA and records ONE durable GitHub issue
+# (label `ci-incident`), deduplicated by run ID and correlated by failure group.
 # Logic and unit tests: .github/ci/failure_debugger.py, .github/ci/test_failure_debugger.py
+# Design and limits: docs/ci/REPO_WIDE_FAILURE_INTAKE.md
+#
+# Coverage
+# - `workflows: ["**"]` is a name glob that GitHub documents for workflow_run
+#   filters. It is the only coverage mechanism; there is no list of names to keep
+#   up to date. "Causal Engine Autonomous QA" is also named explicitly so the
+#   existing QA path keeps working even if the glob ever matched nothing.
+# - Each triage run also reconciles: failed runs from the last 3 hours that have
+#   no incident are processed (3 at most), so a missed event is caught later.
+# - A job that hits timeout-minutes is reported by GitHub as a CANCELLED run, so
+#   cancelled runs are inspected and only time-limit cancellations become incidents.
 #
 # Trust model
-# - workflow_run always executes this file and the debugger script from the
-#   default branch. It never checks out or runs the failing code.
-# - Logs, branch names and commit text are treated as untrusted data.
-# - It never merges, deploys or edits code. Repair is a separate workflow that is
-#   disabled unless vars.ENABLE_CLAUDE_REPAIR == 'true'.
+# - workflow_run always executes this file and the debugger from the default
+#   branch. It never checks out or runs the failing code, so fork and PR code never
+#   runs with this job's token.
+# - Logs, branch names, commit text and artifacts are untrusted data.
+# - The run is re-fetched from the API and must belong to this repository.
+# - Fork runs are analysed in this run's log only: no issue, retry or repair.
+# - It never merges, deploys or edits code. Only QA failures can reach the repair
+#   agent, and only when ENABLE_CLAUDE_REPAIR and AUTONOMOUS_REPAIR_LIVE_ACCEPTED
+#   are both 'true' (they are not changed here). Retries: one, for transient
+#   infrastructure failures of read-only CI workflows only.
+# - Loop guard: this workflow's own runs are skipped; its failures are written to
+#   one `ci-responder-health` issue by its last step instead.
 #
-# workflow_dispatch exists for re-processing a specific run and for testing.
+# workflow_dispatch re-processes one run, runs reconciliation alone (run_id 0) or
+# does a dry run that writes nothing.
 
 on:
   workflow_run:
-    workflows: ["Causal Engine Autonomous QA"]
+    workflows: ["**", "Causal Engine Autonomous QA"]
     types: [completed]
   workflow_dispatch:
     inputs:
       run_id:
-        description: Workflow run ID to process
+        description: Workflow run ID to process (0 = reconciliation only)
         required: true
       allow_retry:
         description: Allow the single transient re-run (true/false)
         required: false
         default: "true"
+      dry_run:
+        description: Analyse and report only; make no GitHub writes (true/false)
+        required: false
+        default: "false"
 
 permissions: {}
 
@@ -42,15 +67,19 @@ concurrency:
 jobs:
   triage:
     name: Classify failure and record incident
-    # Failures/timeouts are triaged; successful re-runs are recorded; a first-pass
-    # success on a managed repair branch reconciles its draft PR after QA.
+    # Never react to this workflow's own runs (loop guard). Failures, timeouts and
+    # startup failures are triaged; cancelled runs are inspected for a job time
+    # limit; successful re-runs and repair-branch QA passes are recorded.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'failure' ||
-      github.event.workflow_run.conclusion == 'timed_out' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-        (github.event.workflow_run.run_attempt > 1 ||
-         startsWith(github.event.workflow_run.head_branch, 'repair/claude-')))
+      (github.event.workflow_run.path != '.github/workflows/causal-engine-failure-responder.yml' &&
+       (github.event.workflow_run.conclusion == 'failure' ||
+        github.event.workflow_run.conclusion == 'timed_out' ||
+        github.event.workflow_run.conclusion == 'startup_failure' ||
+        github.event.workflow_run.conclusion == 'cancelled' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+          (github.event.workflow_run.run_attempt > 1 ||
+           startsWith(github.event.workflow_run.head_branch, 'repair/claude-')))))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -67,14 +96,31 @@ jobs:
       - name: Validate input
         env:
           RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
-        run: '[[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::bad run id"; exit 1; }'
-      - name: Run debugger
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
+          EVENT_REPO: ${{ github.event.workflow_run.repository.full_name || github.repository }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::bad run id"; exit 1; }
+          [[ -z "$RUN_ATTEMPT" || "$RUN_ATTEMPT" =~ ^[0-9]{1,4}$ ]] || { echo "::error::bad run attempt"; exit 1; }
+          [[ "$DRY_RUN" == "true" || "$DRY_RUN" == "false" ]] || { echo "::error::dry_run must be true or false"; exit 1; }
+          [[ "$EVENT_REPO" == "$GITHUB_REPOSITORY" ]] || { echo "::error::event is for another repository"; exit 1; }
+      - name: Run debugger and reconcile coverage
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          EVENT_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
           ALLOW_RETRY: ${{ inputs.allow_retry || 'true' }}
-          ENABLE_CLAUDE_REPAIR: ${{ vars.ENABLE_CLAUDE_REPAIR }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          RECONCILE: "true"
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ENABLE_CLAUDE_REPAIR: ${{ vars.ENABLE_CLAUDE_REPAIR == 'true' && vars.AUTONOMOUS_REPAIR_LIVE_ACCEPTED == 'true' && 'true' || 'false' }}
           REPAIR_DAILY_CAP: ${{ vars.CLAUDE_REPAIR_DAILY_CAP || '3' }}
           REPAIR_WORKFLOW: causal-engine-repair-agent.yml
           REPAIR_REF: ${{ github.ref_name }}
         run: python3 .github/ci/failure_debugger.py
+      - name: Record a failure of this responder (no triage, no loop)
+        if: failure() && inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELF_RUN_ID: ${{ github.run_id }}
+        run: python3 .github/ci/failure_debugger.py self-health

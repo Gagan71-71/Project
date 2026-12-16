@@ -1,0 +1,148 @@
+name: Cloud Autonomy Supervisor
+# GitHub-hosted cloud control plane; cloud-safe tasks run without the Mac.
+# Durable queue/leases live on autonomous-state. No paid API, merge, deploy or repair enablement.
+# It also backstops the Project engineering queue (dispatch, lease recovery, notification
+# retry); engineering work itself runs in project-engineering-task.yml.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: project-cloud-autonomy-supervisor
+  cancel-in-progress: false
+jobs:
+  supervise:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: write
+      issues: write          # retry undelivered HUMAN INTERVENTION notices (deduplicated)
+      pull-requests: write
+    steps:
+      - name: Checkout trusted default-branch controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install bounded test dependency
+        run: python -m pip install --disable-pip-version-check pytest==8.3.4
+      - name: Initialize or fetch durable state branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/autonomous-state" >/dev/null 2>&1; then
+            BASE_SHA="$(git rev-parse HEAD)"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/autonomous-state" -f sha="$BASE_SHA" >/dev/null
+          fi
+          git fetch origin refs/heads/autonomous-state
+          STATE_DIR="$RUNNER_TEMP/autonomous-state"
+          mkdir -p "$STATE_DIR"
+          git worktree add "$STATE_DIR" FETCH_HEAD
+          STATE_FILE="$STATE_DIR/autonomous_control/runtime/queue.json"
+          if [[ ! -f "$STATE_FILE" ]]; then
+            python -m autonomous_control.cloud_supervisor init --state "$STATE_FILE" --seed autonomous_control/cloud_task_queue.seed.json
+            git -C "$STATE_DIR" add autonomous_control/runtime/queue.json
+            git -C "$STATE_DIR" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "autonomy: initialize durable cloud task queue"
+            git -C "$STATE_DIR" push origin HEAD:refs/heads/autonomous-state
+          fi
+          echo "STATE_DIR=$STATE_DIR" >> "$GITHUB_ENV"
+          echo "STATE_FILE=$STATE_FILE" >> "$GITHUB_ENV"
+      - name: Claim one task with a durable lease
+        id: claim
+        run: |
+          set -euo pipefail
+          # --sync fetches, applies, commits and pushes with retries: other workflows write this branch too.
+          TASK="$(python -m autonomous_control.cloud_supervisor claim --sync --state "$STATE_FILE" --run-id "$GITHUB_RUN_ID")"
+          if [[ "$TASK" == "{}" ]]; then echo "has_task=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "has_task=true" >> "$GITHUB_OUTPUT"
+          echo "$TASK" > "$RUNNER_TEMP/claimed-task.json"
+          TASK_ID="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$RUNNER_TEMP/claimed-task.json")"
+          echo "task_id=$TASK_ID" >> "$GITHUB_OUTPUT"
+          TASK_KIND="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["kind"])' "$RUNNER_TEMP/claimed-task.json")"
+          echo "task_kind=$TASK_KIND" >> "$GITHUB_OUTPUT"
+      - name: Execute allowlisted cloud task
+        id: execute
+        if: steps.claim.outputs.has_task == 'true'
+        env:
+          TASK_KIND: ${{ steps.claim.outputs.task_kind }}
+        run: |
+          set -euo pipefail
+          case "$TASK_KIND" in
+            contract_ci)
+              python -m pytest -q -p no:cacheprovider tests/autonomous_control .github/ci
+              python -m compileall -q autonomous_control .github/ci
+              ;;
+            workflow_lint)
+              ruby -e 'require "yaml"; Dir[".github/workflows/*.yml"].each { |path| YAML.load_file(path, aliases: true) }'
+              python -m autonomous_control.cloud_tasks workflow-lint
+              ;;
+            readiness_audit)
+              python -m autonomous_control.cloud_tasks readiness-audit
+              ;;
+            *) echo "::error::Unsupported cloud task kind."; exit 64 ;;
+          esac
+      - name: Persist task result and release lease
+        if: always() && steps.claim.outputs.has_task == 'true'
+        env:
+          TASK_ID: ${{ steps.claim.outputs.task_id }}
+          TASK_KIND: ${{ steps.claim.outputs.task_kind }}
+          EXECUTION_OUTCOME: ${{ steps.execute.outcome }}
+        run: |
+          set -euo pipefail
+          SUCCESS=false
+          [[ "$EXECUTION_OUTCOME" == "success" ]] && SUCCESS=true
+          python -m autonomous_control.cloud_supervisor finish --sync --state "$STATE_FILE" --run-id "$GITHUB_RUN_ID" --task-id "$TASK_ID" --success "$SUCCESS" --error "Cloud task outcome: $EXECUTION_OUTCOME"
+      - name: Continue queue when more cloud-safe tasks remain
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # has-queued prints "true" or "false" and exits 0 either way, so test its
+          # output; testing its exit status re-dispatched forever (Dec 15 runs).
+          HAS_QUEUED="$(python -m autonomous_control.cloud_supervisor has-queued --state "$STATE_FILE")"
+          if [[ "$HAS_QUEUED" == "true" ]]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-autonomy-supervisor.yml/dispatches" -f ref=main >/dev/null
+            echo "Queued the next cloud supervisor invocation."
+          else
+            echo "No runnable cloud tasks; blocked and terminal tasks remain checkpointed."
+          fi
+      - name: Backstop the Project engineering queue and its notifications
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PAUSED: ${{ vars.PROJECT_ENGINEERING_PAUSED }}
+        run: |
+          set -euo pipefail
+          [[ -n "${STATE_FILE:-}" && -f "$STATE_FILE" ]] || exit 0
+          git -C "$STATE_DIR" fetch -q origin refs/heads/autonomous-state && git -C "$STATE_DIR" reset -q --hard FETCH_HEAD
+          if [[ "${PAUSED,,}" != "true" && "$(python -m autonomous_control.cloud_supervisor has-queued --state "$STATE_FILE" --kinds engineering_prompt)" == "true" ]]; then
+            ACTIVE=0
+            for st in queued in_progress; do
+              N="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/project-engineering-task.yml/runs?status=$st&per_page=1" --jq .total_count 2>/dev/null || echo 0)"
+              ACTIVE=$((ACTIVE + N))
+            done
+            if [[ "$ACTIVE" == "0" ]]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-engineering-task.yml/dispatches" -f ref=main >/dev/null
+              echo "Dispatched the Project engineering workflow for a queued task."
+            fi
+          fi
+          set +e
+          python -m autonomous_control.engineering_pipeline recover-notifications --sync --state "$STATE_FILE" \
+            --repository "$GITHUB_REPOSITORY" --output "$RUNNER_TEMP/recovery.json"
+          RC=$?
+          set -e
+          for TASK in $(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["ready_tasks"]))' "$RUNNER_TEMP/recovery.json" 2>/dev/null); do
+            [[ "$TASK" =~ ^ENG-[0-9a-f]{12}$ ]] || continue
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/project-merge-readiness.yml/dispatches" -f ref=main -f "inputs[task_id]=$TASK" >/dev/null
+          done
+          [[ "$RC" == "0" ]] || echo "::warning::some notifications are still undelivered; the next run retries them"

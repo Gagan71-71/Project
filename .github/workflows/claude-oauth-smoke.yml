@@ -15,15 +15,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # The pinned Claude action configures Git identity even in one-turn,
+      # no-tools mode. Give it a trusted checkout so that setup is well-defined.
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
       - name: Authenticate a one-turn Claude Code session (no tools)
         id: claude
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          claude_args: --max-turns 1 --allowedTools ""
+          claude_args: --max-turns 1 --tools "" --strict-mcp-config --mcp-config '{"mcpServers":{}}'
           display_report: false
-          show_full_output: false
+          show_full_output: true
           prompt: "Reply with exactly CLAUDE_GITHUB_OAUTH_SMOKE_OK. Do not inspect, modify, or execute files. Do not use tools."
       - name: Require successful subscription authentication
         env:
@@ -31,4 +38,4 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CLAUDE_CONCLUSION" == "success" ]] || { echo "::error::Claude subscription OAuth smoke did not succeed."; exit 1; }
-          echo "Claude subscription OAuth smoke passed; no repository files were accessed or changed."
+          echo "Claude subscription OAuth smoke passed; no repository files were modified."

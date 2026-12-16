@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .event_contract import validate_event
+from .ollama_gateway import GatewayError, validate_rca_result, validate_triage_result
 
 MAX_LOG_BYTES = 1_000_000
 MAX_EVIDENCE_ITEMS = 80
@@ -164,6 +165,17 @@ def call_gateway(event: dict, evidence: list[dict], url: str, token: str, timeou
                 or not isinstance(item.get("result"), dict)
             ):
                 raise ValueError(f"successful gateway response has incomplete {role} model evidence")
+        # Defense in depth: never trust the gateway's own verdict. Re-check each
+        # result against the same contract, scoped to the evidence this worker sent.
+        evidence_text = {item["evidence_id"]: item["text"] for item in evidence}
+        validators = {"triage": validate_triage_result, "rca": validate_rca_result}
+        for role, validator in validators.items():
+            try:
+                validator(models[role]["result"], evidence_text)
+            except GatewayError as exc:
+                raise ValueError(
+                    f"successful gateway response failed the {role} contract: {str(exc)[:160]}"
+                ) from None
     evidence_digest = hashlib.sha256(
         json.dumps(evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     ).hexdigest()
@@ -176,6 +188,28 @@ def call_gateway(event: dict, evidence: list[dict], url: str, token: str, timeou
         "evidence_sha256": evidence_digest,
     }
     return result
+
+
+def model_summary(result: dict) -> dict:
+    """Per-model status for CI logs: no model text, evidence, prompts or tokens."""
+    summary = {}
+    models = result.get("models")
+    if not isinstance(models, dict):
+        return summary
+    for role in ("triage", "rca"):
+        item = models.get(role)
+        if not isinstance(item, dict):
+            continue
+        entry = {key: item.get(key) for key in ("status", "model") if key in item}
+        if isinstance(item.get("error"), str):
+            entry["error"] = item["error"][:240]
+        if isinstance(item.get("diagnostics"), dict):
+            entry["diagnostics"] = {
+                key: value for key, value in item["diagnostics"].items()
+                if isinstance(value, (bool, int, str)) or value is None
+            }
+        summary[role] = entry
+    return summary
 
 
 def main() -> int:
@@ -207,7 +241,9 @@ def main() -> int:
         "event_id": event["event_id"],
         "source_sha": event["head_sha"],
         "status": result["status"],
+        "gateway_version": result.get("gateway_version"),
         "evidence_count": len(evidence),
+        "models": model_summary(result),
         "report": str(output),
     }, sort_keys=True))
     return 0 if result["status"] == "ok" else 2

@@ -1,0 +1,301 @@
+name: Project Mac Runner Bootstrap and Acceptance
+
+on:
+  workflow_dispatch:
+
+# Manual-only and main-ref-only. Never run untrusted pull-request code on this persistent Mac runner.
+permissions:
+  contents: read
+
+concurrency:
+  group: project-mac-runner-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap-and-accept:
+    if: github.ref == 'refs/heads/main'
+    # This Mac runner is already registered and has passed Browser E2E.
+    # Use its built-in labels; do not require undocumented custom labels.
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 45
+    env:
+      ENABLE_CLAUDE_REPAIR: "false"
+      OLLAMA_GATEWAY_TOKEN: ${{ secrets.OLLAMA_GATEWAY_TOKEN }}
+      GATEWAY_PORT: "8766"
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Validate runner identity and gateway secret
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$RUNNER_TEMP/project-mac-runner-report"
+          mkdir -p "$REPORT"
+          chmod 700 "$REPORT"
+          {
+            echo "Project Mac runner bootstrap"
+            date -u '+UTC %Y-%m-%dT%H:%M:%SZ'
+            echo "repository=$GITHUB_REPOSITORY"
+            echo "ref=$GITHUB_REF"
+            echo "runner_name=$RUNNER_NAME"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            sw_vers
+            uname -a
+          } > "$REPORT/host.txt"
+          [[ "$RUNNER_OS" == "macOS" ]]
+          [[ "$RUNNER_ARCH" == "ARM64" ]]
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ -n "${OLLAMA_GATEWAY_TOKEN:-}" && ${#OLLAMA_GATEWAY_TOKEN} -ge 32 ]] || {
+            echo "::error::Repository secret OLLAMA_GATEWAY_TOKEN is missing or too short."
+            exit 1
+          }
+          echo "report=$REPORT" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Ollama loopback binding and required model digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          command -v ollama >/dev/null
+          command -v curl >/dev/null
+          command -v tailscale >/dev/null
+          command -v lsof >/dev/null
+          OLLAMA_LISTENERS="$(lsof -nP -iTCP:11434 -sTCP:LISTEN || true)"
+          printf '%s\n' "$OLLAMA_LISTENERS" > "$REPORT/ollama-listener.txt"
+          if printf '%s\n' "$OLLAMA_LISTENERS" | grep -Eq '(\*:11434|0\.0\.0\.0:11434|\[::\]:11434)'; then
+            echo "::error::Ollama is listening on a non-loopback interface; refusing to continue."
+            exit 1
+          fi
+          printf '%s\n' "$OLLAMA_LISTENERS" | grep -Eq '127\.0\.0\.1:11434|localhost:11434' || {
+            echo "::error::Could not verify Ollama loopback listener."
+            exit 1
+          }
+          curl --fail --silent --show-error http://127.0.0.1:11434/api/tags > "$REPORT/ollama-tags.json"
+          python3 - "$REPORT/ollama-tags.json" "$REPORT/model-inventory.txt" <<'PY'
+          import json, sys
+          data=json.load(open(sys.argv[1], encoding="utf-8"))
+          models={m.get("name"):m.get("digest","") for m in data.get("models",[]) if isinstance(m,dict)}
+          required=("engineering-triage:v4","engineering-rca:v1")
+          missing=[name for name in required if not models.get(name)]
+          with open(sys.argv[2],"w",encoding="utf-8") as f:
+              for name in required: f.write(f"{name} digest={models.get(name, '')}\n")
+          if missing: raise SystemExit("Required Ollama models missing or digest unavailable: "+", ".join(missing))
+          PY
+
+      - name: Install persistent authenticated gateway in stable application directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          APP_DIR="$HOME/Library/Application Support/ProjectAutonomy"
+          APP_ROOT="$APP_DIR/app"
+          AGENTS="$HOME/Library/LaunchAgents"
+          mkdir -p "$APP_ROOT" "$AGENTS"
+          chmod 700 "$APP_DIR" "$APP_ROOT" "$AGENTS"
+          # Never point a long-lived LaunchAgent at the disposable Actions workspace.
+          rm -rf "$APP_ROOT/autonomous_control"
+          ditto autonomous_control "$APP_ROOT/autonomous_control"
+          chmod -R go-rwx "$APP_ROOT/autonomous_control"
+          LOG="$APP_DIR/gateway.log"
+          ERR="$APP_DIR/gateway-error.log"
+          PLIST="$AGENTS/com.project.autonomy.ollama-gateway.plist"
+          PYTHON="$(command -v python3)"
+          export APP_DIR APP_ROOT AGENTS LOG ERR PLIST PYTHON
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+          token=os.environ["OLLAMA_GATEWAY_TOKEN"]
+          if len(token)<32: raise SystemExit("gateway token invalid")
+          payload={
+            "Label":"com.project.autonomy.ollama-gateway",
+            "ProgramArguments":[os.environ["PYTHON"],"-m","autonomous_control.ollama_gateway"],
+            "WorkingDirectory":os.environ["APP_ROOT"],
+            "RunAtLoad":True,
+            "KeepAlive":True,
+            "EnvironmentVariables":{
+              "OLLAMA_GATEWAY_TOKEN":token,
+              "OLLAMA_GATEWAY_HOST":"127.0.0.1",
+              "OLLAMA_GATEWAY_PORT":"8766",
+              "PYTHONPATH":os.environ["APP_ROOT"],
+            },
+            "StandardOutPath":os.environ["LOG"],
+            "StandardErrorPath":os.environ["ERR"],
+            "ProcessType":"Background",
+          }
+          path=Path(os.environ["PLIST"])
+          path.write_bytes(plistlib.dumps(payload,fmt=plistlib.FMT_XML))
+          path.chmod(0o600)
+          for path_text in (os.environ["LOG"],os.environ["ERR"]):
+              Path(path_text).touch(mode=0o600,exist_ok=True)
+              Path(path_text).chmod(0o600)
+          PY
+          UID_NOW="$(id -u)"
+          LABEL="com.project.autonomy.ollama-gateway"
+          {
+            echo "uid=$UID_NOW"
+            if launchctl print "user/$UID_NOW" >/dev/null 2>&1; then echo "user_domain=available"; else echo "user_domain=unavailable"; fi
+            if launchctl print "gui/$UID_NOW" >/dev/null 2>&1; then echo "gui_domain=available"; else echo "gui_domain=unavailable"; fi
+            plutil -lint "$PLIST"
+          } > "$REPORT/launchd-preflight.txt" 2>&1
+          # Prefer the known-working GUI LaunchAgent domain. The helper waits for
+          # launchd to remove the old registration before bootstrapping the new one.
+          if ! python3 scripts/ops/bootstrap_gateway_launchagent.py "$PLIST" "$REPORT"; then
+            tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
+            exit 1
+          fi
+          SERVICE_DOMAIN="$(sed -n 's/^service_domain=//p' "$REPORT/launchd-domain.txt")"
+          [[ -n "$SERVICE_DOMAIN" ]] || { echo "::error::LaunchAgent helper did not report its service domain."; exit 1; }
+          launchctl kickstart -k "$SERVICE_DOMAIN/$LABEL"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"; then break; fi
+            if [[ "$attempt" -eq 30 ]]; then
+              launchctl list | grep 'com.project.autonomy.ollama-gateway' > "$REPORT/launch-agent-status.txt" || true
+              tail -n 80 "$ERR" > "$REPORT/gateway-error-tail.txt" 2>/dev/null || true
+              echo "::error::Gateway did not become healthy after 30 attempts."
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --fail --silent --show-error http://127.0.0.1:8766/health > "$REPORT/gateway-health.json"
+          lsof -nP -iTCP:8766 -sTCP:LISTEN > "$REPORT/gateway-listener.txt"
+          grep -q '127.0.0.1:8766' "$REPORT/gateway-listener.txt"
+
+      - name: Verify local gateway rejects unauthenticated inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          CODE="$(curl --silent --output "$REPORT/local-unauthorized-response.txt" --write-out '%{http_code}' -X POST http://127.0.0.1:8766/v1/triage -H 'Content-Type: application/json' --data '{}')"
+          [[ "$CODE" == "401" ]] || { echo "::error::Expected local HTTP 401 without bearer token; got $CODE"; exit 1; }
+          echo "Unauthenticated local gateway request rejected with HTTP 401." > "$REPORT/local-auth-negative-test.txt"
+
+      - name: Run authenticated local triage and RCA acceptance probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          python3 - "$REPORT/gateway-probe-request.json" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$GITHUB_SERVER_URL" <<'PY'
+          import json,sys
+          from datetime import datetime,timezone
+          path,repo,run_id,attempt,sha,server=sys.argv[1:]
+          run_id=int(run_id); attempt=int(attempt)
+          event={
+            "schema_version":1,
+            "event_id":f"{repo}:{run_id}:{attempt}",
+            "source_event":"workflow_run",
+            "repository":repo,
+            "workflow_name":"Project Mac Runner Bootstrap and Acceptance",
+            "workflow_path":".github/workflows/project-mac-runner-bootstrap.yml",
+            "run_id":run_id,
+            "run_attempt":attempt,
+            "status":"completed",
+            "conclusion":"failure",
+            "head_branch":"main",
+            "head_sha":sha,
+            "html_url":f"{server}/{repo}/actions/runs/{run_id}",
+            "completed_at":datetime.now(timezone.utc).isoformat(),
+          }
+          evidence=[{
+            "evidence_id":"EVID-BOOTSTRAP-001",
+            "source":"failed_job_log",
+            "line_number":1,
+            "text":"Synthetic acceptance probe only: pytest reported AssertionError: expected 200, got 500.",
+          }]
+          with open(path,"w",encoding="utf-8") as f:
+              json.dump({"schema_version":1,"event":event,"evidence":evidence},f)
+          PY
+          printf 'header = "Authorization: Bearer %s"\n' "$OLLAMA_GATEWAY_TOKEN" | \
+            curl --config - --silent --show-error --fail --max-time 300 \
+              -H 'Content-Type: application/json' \
+              --data-binary @"$REPORT/gateway-probe-request.json" \
+              http://127.0.0.1:8766/v1/triage > "$REPORT/gateway-probe-response.json"
+          python3 - "$REPORT/gateway-probe-request.json" "$REPORT/gateway-probe-response.json" <<'PY'
+          import json,re,sys
+          request=json.load(open(sys.argv[1],encoding="utf-8"))
+          result=json.load(open(sys.argv[2],encoding="utf-8"))
+          if result.get("status")!="ok": raise SystemExit("both Ollama models did not complete successfully")
+          if result.get("event_id")!=request["event"]["event_id"]: raise SystemExit("gateway event identity mismatch")
+          if result.get("source_sha")!=request["event"]["head_sha"]: raise SystemExit("gateway source SHA mismatch")
+          if result.get("repair_authorized") is not False: raise SystemExit("gateway must remain triage-only")
+          expected={"triage":"engineering-triage:v4","rca":"engineering-rca:v1"}
+          for role,name in expected.items():
+              item=result.get("models",{}).get(role,{})
+              digest=item.get("model_digest","")
+              if item.get("status")!="ok" or item.get("model")!=name:
+                  raise SystemExit(f"{role} model acceptance failed")
+              if not isinstance(digest,str) or not re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}",digest):
+                  raise SystemExit(f"{role} model digest missing or malformed")
+          PY
+          echo "Authenticated local triage and RCA probe passed; repair authorization remained false." > "$REPORT/model-acceptance.txt"
+
+      - name: Configure tailnet-only HTTPS Serve and verify health
+        id: tailnet
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          tailscale status --json > "$RUNNER_TEMP/tailscale-status.json"
+          DNS_NAME="$(python3 - "$RUNNER_TEMP/tailscale-status.json" <<'PY'
+          import json,sys
+          data=json.load(open(sys.argv[1],encoding="utf-8"))
+          name=data.get("Self",{}).get("DNSName","").rstrip(".")
+          if not name or not name.endswith(".ts.net"): raise SystemExit("Tailscale MagicDNS .ts.net name unavailable")
+          print(name)
+          PY
+          )"
+          rm -f "$RUNNER_TEMP/tailscale-status.json"
+          tailscale serve --bg --https=443 http://127.0.0.1:8766
+          tailscale serve status > "$REPORT/tailscale-serve-status.txt"
+          echo "https://$DNS_NAME/v1/triage" > "$REPORT/gateway-endpoint.txt"
+          echo "url=https://$DNS_NAME/v1/triage" >> "$GITHUB_OUTPUT"
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 "https://$DNS_NAME/health" > "$REPORT/tailnet-health.json"
+          CODE="$(curl --silent --output "$REPORT/tailnet-unauthorized-response.txt" --write-out '%{http_code}' -X POST "https://$DNS_NAME/v1/triage" -H 'Content-Type: application/json' --data '{}')"
+          [[ "$CODE" == "401" ]] || { echo "::error::Expected tailnet HTTP 401 without bearer token; got $CODE"; exit 1; }
+          echo "Unauthenticated tailnet gateway request rejected with HTTP 401." > "$REPORT/tailnet-auth-negative-test.txt"
+
+      - name: Compile control-plane modules and run focused acceptance tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="${{ steps.preflight.outputs.report }}"
+          APP_DIR="$HOME/Library/Application Support/ProjectAutonomy"
+          TEST_VENV="$APP_DIR/acceptance-venv"
+          python3 -m compileall -q autonomous_control
+          if [[ ! -x "$TEST_VENV/bin/python" ]]; then
+            python3 -m venv "$TEST_VENV"
+          fi
+          "$TEST_VENV/bin/python" -m pip install --disable-pip-version-check --timeout 60 --retries 3 pytest
+          "$TEST_VENV/bin/python" -m pytest -q tests/autonomous_control --junitxml="$REPORT/pytest.xml" | tee "$REPORT/pytest.txt"
+
+      - name: Write acceptance summary
+        if: always()
+        shell: bash
+        run: |
+          REPORT="$RUNNER_TEMP/project-mac-runner-report"
+          mkdir -p "$REPORT"
+          {
+            echo "# Project Mac runner acceptance"
+            echo
+            echo "- Runner: $RUNNER_NAME ($RUNNER_OS/$RUNNER_ARCH)"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Repair enabled: false"
+            echo "- Merge/deploy: not authorized"
+            echo "- Gateway token value: never recorded"
+            echo
+            echo "The local authenticated model probe, tailnet negative test and pytest results must all pass."
+          } > "$REPORT/ACCEPTANCE.md"
+
+      - name: Upload sanitized acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: project-mac-runner-acceptance-${{ github.run_id }}
+          path: ${{ runner.temp }}/project-mac-runner-report/
+          if-no-files-found: warn
+          retention-days: 30

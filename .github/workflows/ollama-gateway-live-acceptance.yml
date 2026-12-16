@@ -1,0 +1,185 @@
+name: Ollama Gateway Live Acceptance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ollama-gateway-live-acceptance.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ollama-gateway-live-acceptance
+  cancel-in-progress: false
+
+jobs:
+  live-acceptance:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ENABLE_CLAUDE_REPAIR: "false"
+      OLLAMA_GATEWAY_URL: ${{ vars.OLLAMA_GATEWAY_URL }}
+      OLLAMA_GATEWAY_TOKEN: ${{ secrets.OLLAMA_GATEWAY_TOKEN }}
+      TAILSCALE_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+      TAILSCALE_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Checkout ref alone does not change the GitHub OIDC subject. Reject
+      # non-main dispatches before requesting an ID token or joining the tailnet.
+      - name: Require the trusted main ref for Tailscale OIDC
+        env:
+          TRUSTED_GITHUB_REF: refs/heads/main
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "$TRUSTED_GITHUB_REF" ]]; then
+            echo "::error::Run this workflow from main. The Tailscale trust credential is bound to refs/heads/main."
+            exit 1
+          fi
+
+      - name: Validate required configuration and OIDC claims
+        shell: bash
+        env:
+          TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          TS_EXPECTED_SUBJECT: repo:Gagan71-71@353003840/Project@1475972552:ref:refs/heads/main
+        run: |
+          set -euo pipefail
+          [[ -n "$OLLAMA_GATEWAY_URL" ]] || { echo "::error::Repository variable OLLAMA_GATEWAY_URL is missing."; exit 1; }
+          [[ -n "$OLLAMA_GATEWAY_TOKEN" && ${#OLLAMA_GATEWAY_TOKEN} -ge 32 ]] || { echo "::error::Repository secret OLLAMA_GATEWAY_TOKEN is missing or too short."; exit 1; }
+          [[ -n "$TAILSCALE_OIDC_CLIENT_ID" ]] || { echo "::error::TAILSCALE_OIDC_CLIENT_ID is missing."; exit 1; }
+          [[ -n "$TAILSCALE_OIDC_AUDIENCE" ]] || { echo "::error::TAILSCALE_OIDC_AUDIENCE is missing."; exit 1; }
+          python3 scripts/ci/tailscale_oidc_preflight.py "$RUNNER_TEMP/tailscale-oidc-preflight.json"
+
+      - name: Join the private tailnet with GitHub OIDC
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
+          audience: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
+          tags: tag:ci
+          hostname: gh-ollama-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          timeout: 2m
+          retry: "2"
+
+      - name: Diagnose gateway reachability over the tailnet
+        shell: bash
+        env:
+          MAC_TAILSCALE_IP: 100.115.174.34
+        run: |
+          set -euo pipefail
+          GATEWAY_HOST="$(python3 -c 'import os,urllib.parse; print(urllib.parse.urlsplit(os.environ["OLLAMA_GATEWAY_URL"]).hostname or "")')"
+          [[ -n "$GATEWAY_HOST" ]] || { echo "::error::Gateway URL has no hostname."; exit 1; }
+          echo "Checking Mac Tailscale peer reachability."
+          tailscale ping --until-direct=false --c 3 --timeout 5s "$MAC_TAILSCALE_IP"
+          timeout 6 bash -c "</dev/tcp/$MAC_TAILSCALE_IP/443" || {
+            echo "::error::Mac peer responds to Tailscale ping but TCP 443 is unreachable. Check the tailnet grant/ACL for tag:ci to the Mac HTTPS Serve listener."
+            exit 1
+          }
+          HEALTH_URL="${OLLAMA_GATEWAY_URL%/v1/triage}/health"
+          HEALTH_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/gateway-health.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 --resolve "$GATEWAY_HOST:443:$MAC_TAILSCALE_IP" "$HEALTH_URL" || true)"
+          if [[ "$HEALTH_CODE" != "200" ]]; then
+            echo "::error::Mac TCP 443 is reachable but gateway health did not return HTTP 200 (HTTP ${HEALTH_CODE:-no-response}). Check Tailscale Serve and the gateway LaunchAgent."
+            if [[ -f "$RUNNER_TEMP/gateway-health.json" ]]; then cat "$RUNNER_TEMP/gateway-health.json"; fi
+            exit 1
+          fi
+          echo "Private gateway health endpoint returned HTTP 200."
+ 
+      # The Mac serves whatever gateway code the last successful bootstrap
+      # installed, not the commit under test. Fail fast on that drift so a
+      # contract failure is never blamed on code that is not actually running.
+      - name: Verify the Mac runs the gateway version under test
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/gateway-health.json" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          health = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          source = Path("autonomous_control/ollama_gateway.py").read_text(encoding="utf-8")
+          match = re.search(r'^GATEWAY_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"$', source, re.M)
+          if not match:
+              raise SystemExit("::error::Could not read GATEWAY_VERSION from the checked-out source.")
+          expected, deployed = match.group(1), health.get("version")
+          print(f"Deployed gateway version: {deployed}; version under test: {expected}")
+          if deployed != expected:
+              print(f"::error::The Mac gateway reports version {deployed}, but main expects {expected}. "
+                    "Run the Project Mac Runner Bootstrap workflow to install the current gateway, "
+                    "then rerun this acceptance.")
+              raise SystemExit(1)
+          PY
+
+      - name: Verify unauthorized requests are rejected over the tailnet
+        shell: bash
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/unauthorized.json" --write-out '%{http_code}' --connect-timeout 5 --max-time 15 -X POST "$OLLAMA_GATEWAY_URL" -H 'Content-Type: application/json' --data '{}')"
+          [[ "$CODE" == "401" ]] || { echo "::error::Expected HTTP 401 without bearer token; got $CODE"; exit 1; }
+
+      - name: Send a synthetic, evidence-bounded triage and RCA probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ollama-gateway-acceptance"
+          python3 - "$RUNNER_TEMP/ollama-gateway-acceptance/event.json" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$GITHUB_SERVER_URL" <<'PY'
+          import json,sys
+          from datetime import datetime,timezone
+          path,repo,run_id,attempt,sha,server=sys.argv[1:]
+          run_id=int(run_id); attempt=int(attempt)
+          event={
+            "schema_version":1,
+            "event_id":f"{repo}:{run_id}:{attempt}",
+            "source_event":"workflow_run",
+            "repository":repo,
+            "workflow_name":"Ollama Gateway Live Acceptance",
+            "workflow_path":".github/workflows/ollama-gateway-live-acceptance.yml",
+            "run_id":run_id,
+            "run_attempt":attempt,
+            "status":"completed",
+            "conclusion":"failure",
+            "head_branch":"main",
+            "head_sha":sha,
+            "html_url":f"{server}/{repo}/actions/runs/{run_id}",
+            "completed_at":datetime.now(timezone.utc).isoformat(),
+          }
+          with open(path,"w",encoding="utf-8") as f: json.dump(event,f)
+          PY
+          cat > "$RUNNER_TEMP/ollama-gateway-acceptance/failure.log" <<'LOG'
+          Synthetic live acceptance evidence only:
+          pytest reports AssertionError: expected 200, got 500.
+          LOG
+          python3 -m autonomous_control.gateway_client \
+            --event-file "$RUNNER_TEMP/ollama-gateway-acceptance/event.json" \
+            --log-file "$RUNNER_TEMP/ollama-gateway-acceptance/failure.log" \
+            --output-file "$RUNNER_TEMP/ollama-gateway-acceptance/response.json"
+          python3 - "$RUNNER_TEMP/ollama-gateway-acceptance/response.json" <<'PY'
+          import json,sys
+          result=json.load(open(sys.argv[1],encoding="utf-8"))
+          if result.get("status")!="ok": raise SystemExit("Live triage/RCA gateway result was not ok.")
+          if result.get("repair_authorized") is not False: raise SystemExit("Gateway attempted to authorize repair.")
+          models=result.get("models",{})
+          if models.get("triage",{}).get("model")!="engineering-triage:v4": raise SystemExit("Triage model identity mismatch.")
+          if models.get("rca",{}).get("model")!="engineering-rca:v1": raise SystemExit("RCA model identity mismatch.")
+          print("Both Ollama models passed the authenticated live gateway contract.")
+          print("Repair authorization remained false.")
+          PY
+
+      - name: Upload sanitized live acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ollama-gateway-live-acceptance-${{ github.run_id }}
+          path: ${{ runner.temp }}/ollama-gateway-acceptance/
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,9 @@
+{
+ "schema_version":1,"queue_id":"project-cloud-autonomy",
+ "tasks":[
+  {"id":"CLOUD-001","kind":"contract_ci","title":"Run autonomy contract tests and compile checks","status":"queued","max_attempts":2},
+  {"id":"CLOUD-002","kind":"workflow_lint","title":"Validate workflow YAML and immutable action pins","status":"queued","max_attempts":2},
+  {"id":"CLOUD-003","kind":"readiness_audit","title":"Audit cloud control-plane safety invariants","status":"queued","max_attempts":2},
+  {"id":"MAC-001","kind":"readiness_audit","title":"Verify live Mac gateway, Ollama and tailnet worker","status":"blocked","blocked_reason":"Requires Mac online and live gateway/OIDC acceptance."}
+ ]
+}
