@@ -1,16 +1,18 @@
 {
   "queue_id": "project-cloud-autonomy",
-  "revision": 6,
-  "schema_version": 1,
+  "revision": 7,
+  "schema_version": 2,
   "tasks": [
     {
       "attempts": 1,
       "blocked_reason": null,
+      "history": [],
       "id": "CLOUD-001",
       "kind": "contract_ci",
       "last_error": null,
       "lease": null,
       "max_attempts": 2,
+      "phase": null,
       "status": "succeeded",
       "title": "Run autonomy contract tests and compile checks",
       "updated_at": 1797352361
@@ -18,11 +20,13 @@
     {
       "attempts": 1,
       "blocked_reason": null,
+      "history": [],
       "id": "CLOUD-002",
       "kind": "workflow_lint",
       "last_error": null,
       "lease": null,
       "max_attempts": 2,
+      "phase": null,
       "status": "succeeded",
       "title": "Validate workflow YAML and immutable action pins",
       "updated_at": 1797352390
@@ -30,11 +34,13 @@
     {
       "attempts": 1,
       "blocked_reason": null,
+      "history": [],
       "id": "CLOUD-003",
       "kind": "readiness_audit",
       "last_error": null,
       "lease": null,
       "max_attempts": 2,
+      "phase": null,
       "status": "succeeded",
       "title": "Audit cloud control-plane safety invariants",
       "updated_at": 1797352407
@@ -42,13 +48,79 @@
     {
       "attempts": 0,
       "blocked_reason": "Requires Mac online and live gateway/OIDC acceptance.",
+      "history": [],
       "id": "MAC-001",
       "kind": "readiness_audit",
       "last_error": null,
       "lease": null,
       "max_attempts": 2,
+      "phase": null,
       "status": "blocked",
       "title": "Verify live Mac gateway, Ollama and tailnet worker",
+      "updated_at": null
+    },
+    {
+      "acceptance_criteria": [
+        "The requested behaviour described in the prompt is implemented as stated.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-887416a2ccb0",
+      "classification": "synthetic_e2e",
+      "context": [],
+      "created_at": 1797390176,
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797390176,
+          "detail": "issue #148",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-887416a2ccb0",
+      "idempotency_key": "887416a2ccb0ffb3e8a710a7f17ae66a4750bc26a1e94caadd5c79bc8ea96722",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "prompt": "Append one line to the synthetic log.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "risk": "low",
+      "status": "queued",
+      "submission": {
+        "content_sha256": "f8946cdc8f1637673ca1d5b5460ebc4d367071e47ef3d620c79c85e1040e58e3",
+        "issue_number": 148,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/148",
+        "mode": "synthetic_e2e",
+        "source": "manual",
+        "submission_id": "e2e-00bc535b2e254c87",
+        "submitted_at": "2026-12-16T03:02:34Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "title": "Synthetic end-to-end acceptance test",
       "updated_at": null
     }
   ]
