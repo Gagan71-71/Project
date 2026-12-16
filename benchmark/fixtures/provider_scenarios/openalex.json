@@ -1,0 +1,1999 @@
+{
+  "generated_by": "benchmark/fixtures/provider_scenarios/build_fixtures.py",
+  "host": "api.openalex.org",
+  "notice": "SYNTHETIC offline replay fixture: invented records in each provider's documented response shape. Not live provider output, not evidence, not a benchmark result.",
+  "provider": "OpenAlex",
+  "scenarios": {
+    "P01": {
+      "query": "GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+      "responses": [
+        {
+          "body": {
+            "meta": {
+              "count": 10
+            },
+            "results": [
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w00",
+                "id": "https://openalex.org/W99P01W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990100000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 0: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "1": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w01",
+                "id": "https://openalex.org/W99P01W01",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100001"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w01",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 1: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "2": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w02",
+                "id": "https://openalex.org/W99P01W02",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w02",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 2: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": null,
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w03",
+                "id": "https://openalex.org/W99P01W03",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100003"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w03",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2023-01-01",
+                "publication_year": 2023,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 3: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "4": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": null,
+                "id": "https://openalex.org/W99P01W04",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990100004",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100004"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w04",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2024-01-01",
+                "publication_year": 2024,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 4: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "5": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w05",
+                "id": "https://openalex.org/W99P01W05",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w05",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2025-01-01",
+                "publication_year": 2025,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 5: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "6": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 6A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 6B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w06",
+                "id": "https://openalex.org/W99P01W06",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100006"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w06",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 6: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": null,
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 7A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 7B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w07",
+                "id": "https://openalex.org/W99P01W07",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100007"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w07",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 7: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "8": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 8A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 8B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w08",
+                "id": "https://openalex.org/W99P01W08",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990100008"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w08",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 8: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p01.w00",
+                "id": "https://openalex.org/W99P01W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990100000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990100000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P01-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P01 work 0: GLP-1 receptor agonists type 2 diabetes cardiovascular outcomes",
+                "type": "article"
+              }
+            ]
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "high_volume_common"
+    },
+    "P02": {
+      "query": "Fabry disease migalastat renal cardiac outcomes",
+      "responses": [
+        {
+          "body": {
+            "meta": {
+              "count": 3
+            },
+            "results": [
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p02.w00",
+                "id": "https://openalex.org/W99P02W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990200000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990200000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P02-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P02 work 0: Fabry disease migalastat renal cardiac outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "1": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p02.w01",
+                "id": "https://openalex.org/W99P02W01",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990200001"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P02-w01",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P02 work 1: Fabry disease migalastat renal cardiac outcomes",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "2": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p02.w02",
+                "id": "https://openalex.org/W99P02W02",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P02-w02",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P02 work 2: Fabry disease migalastat renal cardiac outcomes",
+                "type": "article"
+              }
+            ]
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "rare_long_tail"
+    },
+    "P03": {
+      "query": "CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+      "responses": [
+        {
+          "body": {
+            "meta": {
+              "count": 5
+            },
+            "results": [
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p03.w00",
+                "id": "https://openalex.org/W99P03W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990300000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990300000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P03-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P03 work 0: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "1": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p03.w01",
+                "id": "https://openalex.org/W99P03W01",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990300001"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P03-w01",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P03 work 1: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "2": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p03.w02",
+                "id": "https://openalex.org/W99P03W02",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P03-w02",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P03 work 2: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": null,
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p03.w03",
+                "id": "https://openalex.org/W99P03W03",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990300003"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P03-w03",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2023-01-01",
+                "publication_year": 2023,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P03 work 3: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "4": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": null,
+                "id": "https://openalex.org/W99P03W04",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990300004",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990300004"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P03-w04",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2024-01-01",
+                "publication_year": 2024,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P03 work 4: CAR T cell therapy systemic lupus erythematosus clinical trial 2024 2025",
+                "type": "article"
+              }
+            ]
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "recent_temporal"
+    },
+    "P04": {
+      "query": "SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+      "responses": [
+        {
+          "body": {
+            "meta": {
+              "count": 6
+            },
+            "results": [
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p04.w00",
+                "id": "https://openalex.org/W99P04W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990400000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990400000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 0: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "1": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p04.w01",
+                "id": "https://openalex.org/W99P04W01",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990400001"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w01",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 1: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "2": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p04.w02",
+                "id": "https://openalex.org/W99P04W02",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w02",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 2: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": null,
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p04.w03",
+                "id": "https://openalex.org/W99P04W03",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990400003"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w03",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2023-01-01",
+                "publication_year": 2023,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 3: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "4": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": null,
+                "id": "https://openalex.org/W99P04W04",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990400004",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990400004"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w04",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2024-01-01",
+                "publication_year": 2024,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 4: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "5": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p04.w05",
+                "id": "https://openalex.org/W99P04W05",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P04-w05",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2025-01-01",
+                "publication_year": 2025,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P04 work 5: SGLT2 inhibitors NLRP3 inflammasome cardiovascular mechanism randomized trial",
+                "type": "article"
+              }
+            ]
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "mechanistic_causal"
+    },
+    "P05": {
+      "query": "vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+      "responses": [
+        {
+          "body": {
+            "meta": {
+              "count": 6
+            },
+            "results": [
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "0": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 0B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p05.w00",
+                "id": "https://openalex.org/W99P05W00",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990500000",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990500000"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w00",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2020-01-01",
+                "publication_year": 2020,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 0: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "1": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 1B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p05.w01",
+                "id": "https://openalex.org/W99P05W01",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990500001"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w01",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2021-01-01",
+                "publication_year": 2021,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 1: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "2": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 2B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p05.w02",
+                "id": "https://openalex.org/W99P05W02",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w02",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2022-01-01",
+                "publication_year": 2022,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 2: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": null,
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 3B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p05.w03",
+                "id": "https://openalex.org/W99P05W03",
+                "ids": {
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990500003"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w03",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2023-01-01",
+                "publication_year": 2023,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 3: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "4": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 4B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": null,
+                "id": "https://openalex.org/W99P05W04",
+                "ids": {
+                  "pmcid": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC990500004",
+                  "pmid": "https://pubmed.ncbi.nlm.nih.gov/990500004"
+                },
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w04",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2024-01-01",
+                "publication_year": 2024,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 4: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              },
+              {
+                "_synthetic": true,
+                "abstract_inverted_index": {
+                  "5": [
+                    3
+                  ],
+                  "Synthetic": [
+                    0
+                  ],
+                  "a": [
+                    8
+                  ],
+                  "abstract": [
+                    2
+                  ],
+                  "for": [
+                    4
+                  ],
+                  "not": [
+                    7
+                  ],
+                  "offline": [
+                    5
+                  ],
+                  "placeholder": [
+                    1
+                  ],
+                  "real": [
+                    9
+                  ],
+                  "replay;": [
+                    6
+                  ],
+                  "study.": [
+                    10
+                  ]
+                },
+                "authorships": [
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5A"
+                    }
+                  },
+                  {
+                    "author": {
+                      "display_name": "Synthetic Author 5B"
+                    }
+                  }
+                ],
+                "cited_by_count": 0,
+                "doi": "https://doi.org/10.5555/synthetic.p05.w05",
+                "id": "https://openalex.org/W99P05W05",
+                "ids": {},
+                "is_retracted": false,
+                "keywords": [],
+                "primary_location": {
+                  "landing_page_url": "https://example.invalid/synthetic/P05-w05",
+                  "source": {
+                    "display_name": "Synthetic Journal of Offline Fixtures"
+                  }
+                },
+                "publication_date": "2025-01-01",
+                "publication_year": 2025,
+                "referenced_works": [],
+                "title": "[SYNTHETIC FIXTURE] P05 work 5: vitamin D supplementation cardiovascular events randomized controlled trial null negative meta-analysis",
+                "type": "article"
+              }
+            ]
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "status": 200
+        }
+      ],
+      "role": "contradictory_negative"
+    }
+  },
+  "schema": "provider-scenario-replay/1",
+  "synthetic": true
+}
