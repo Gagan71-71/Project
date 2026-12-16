@@ -24,6 +24,7 @@ dist/
 data/workspace/
 data/extraction_cache/
 data/monitor_logs/
+data/access/
 
 # Credentials and local secrets
 .env

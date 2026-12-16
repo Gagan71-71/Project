@@ -1,0 +1,593 @@
+{
+  "schema": "scholarly-provider-contracts",
+  "version": "1.0.0",
+  "updated": "2026-12-16",
+  "notice": "Machine-readable contract for every scholarly search adapter in providers.PROVIDERS. Code-checked fields (host, adapter, timeout, credential and query parameters, page size, record cap, response container) are verified against the adapters by tests/providers/test_provider_contracts.py. Rate-limit and terms summaries are documentation snapshots and must be re-checked against each provider's source URL.",
+  "failure_statuses": [
+    "blocked_egress_not_configured",
+    "blocked_egress_host_not_allowed",
+    "blocked_egress_dns_failed",
+    "blocked_missing_credential",
+    "blocked_invalid_credential",
+    "blocked_provider_refused",
+    "rate_limited",
+    "provider_paused",
+    "provider_unavailable",
+    "provider_timeout",
+    "provider_malformed_response",
+    "error"
+  ],
+  "providers": [
+    {
+      "name": "OpenAlex",
+      "adapter": "search_openalex",
+      "host": "api.openalex.org",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/works",
+          "purpose": "keyword search of works"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [
+          "OPENALEX_API_KEY"
+        ],
+        "contact_env": [
+          "OPENALEX_MAILTO"
+        ],
+        "credential_location": "query:api_key",
+        "contact_location": "query:mailto"
+      },
+      "rate_limit": {
+        "enforced_in_code": "none beyond retry/back-off",
+        "provider_documentation": "Daily request budget per user; the mailto 'polite pool' is recommended.",
+        "source": "https://docs.openalex.org/how-to-use-the-api/rate-limits-and-authentication",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "search": "free-text query",
+        "per-page": "page size",
+        "page": "1-based page number (page 2 onward)",
+        "select": "returned fields"
+      },
+      "pagination": {
+        "style": "page_number",
+        "page_size": 100,
+        "max_records": 10000,
+        "notes": "page/per-page; total from meta.count"
+      },
+      "timeout_s": 25,
+      "response": {
+        "format": "json",
+        "container": [
+          "results"
+        ],
+        "item_identifiers": [
+          "id",
+          "doi",
+          "ids.pmid",
+          "ids.pmcid"
+        ],
+        "empty_signal": "results is an empty list",
+        "malformed_when": "results missing or not a list"
+      },
+      "terms": {
+        "metadata_licence": "CC0-1.0",
+        "terms_url": "https://openalex.org/about",
+        "attribution": "Optional; OpenAlex asks for citation of OpenAlex in publications.",
+        "abstracts": "Reconstructed from the abstract inverted index; publisher copyright may apply to abstract text."
+      },
+      "licence_access_fields": [
+        "primary_location.license",
+        "primary_location.is_oa",
+        "primary_location.version"
+      ],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    },
+    {
+      "name": "Crossref",
+      "adapter": "search_crossref",
+      "host": "api.crossref.org",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/works",
+          "purpose": "bibliographic search of registered works"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [],
+        "contact_env": [
+          "CROSSREF_MAILTO",
+          "OPENALEX_MAILTO"
+        ],
+        "credential_location": "none",
+        "contact_location": "query:mailto"
+      },
+      "rate_limit": {
+        "enforced_in_code": "none beyond retry/back-off",
+        "provider_documentation": "Public and polite (mailto) pools with per-second and concurrency limits announced in response headers.",
+        "source": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/tips-for-using-the-crossref-rest-api/",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "query.bibliographic": "free-text bibliographic query",
+        "rows": "page size",
+        "offset": "record offset (page 2 onward)",
+        "select": "returned fields"
+      },
+      "pagination": {
+        "style": "offset",
+        "page_size": 100,
+        "max_records": 10000,
+        "notes": "offset is refused past 10,000; cursor paging would be needed beyond that"
+      },
+      "timeout_s": 25,
+      "response": {
+        "format": "json",
+        "container": [
+          "message",
+          "items"
+        ],
+        "item_identifiers": [
+          "DOI"
+        ],
+        "empty_signal": "message.items is an empty list",
+        "malformed_when": "message or message.items missing"
+      },
+      "terms": {
+        "metadata_licence": "Facts are not copyrightable; Crossref makes metadata available without restriction (abstracts excepted).",
+        "terms_url": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/",
+        "attribution": "Not required",
+        "abstracts": "Abstracts supplied by publishers may be copyrighted."
+      },
+      "licence_access_fields": [
+        "license"
+      ],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    },
+    {
+      "name": "Semantic Scholar",
+      "adapter": "search_semantic_scholar",
+      "host": "api.semanticscholar.org",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/graph/v1/paper/search",
+          "purpose": "relevance search of papers"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [
+          "SEMANTIC_SCHOLAR_API_KEY"
+        ],
+        "contact_env": [],
+        "credential_location": "header:x-api-key",
+        "contact_location": "none"
+      },
+      "rate_limit": {
+        "enforced_in_code": "one request start per second (process-wide lock)",
+        "provider_documentation": "Keyed accounts get a per-second quota (1 request/second by default); unauthenticated requests share a pool.",
+        "source": "https://www.semanticscholar.org/product/api",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "query": "free-text query",
+        "limit": "page size",
+        "offset": "record offset (page 2 onward)",
+        "fields": "returned fields"
+      },
+      "pagination": {
+        "style": "offset_with_next",
+        "page_size": 100,
+        "max_records": 999,
+        "notes": "offset + limit must stay below 1,000 on this endpoint"
+      },
+      "timeout_s": 25,
+      "response": {
+        "format": "json",
+        "container": [
+          "data"
+        ],
+        "item_identifiers": [
+          "paperId",
+          "externalIds.DOI",
+          "externalIds.PubMed",
+          "externalIds.PubMedCentral",
+          "externalIds.ArXiv"
+        ],
+        "empty_signal": "total == 0 (data may be absent)",
+        "malformed_when": "data missing while total > 0"
+      },
+      "terms": {
+        "metadata_licence": "Semantic Scholar API License Agreement",
+        "terms_url": "https://www.semanticscholar.org/product/api/license",
+        "attribution": "Required by the API licence agreement",
+        "abstracts": "Publisher copyright may apply."
+      },
+      "licence_access_fields": [
+        "isOpenAccess",
+        "openAccessPdf.license",
+        "openAccessPdf.status"
+      ],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    },
+    {
+      "name": "arXiv",
+      "adapter": "search_arxiv",
+      "host": "export.arxiv.org",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/query",
+          "purpose": "Atom search of e-prints"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [],
+        "contact_env": [],
+        "credential_location": "none",
+        "contact_location": "none"
+      },
+      "rate_limit": {
+        "enforced_in_code": "3 s pause between pages and after each provider call",
+        "provider_documentation": "No more than one request every three seconds, on a single connection.",
+        "source": "https://info.arxiv.org/help/api/tou.html",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "search_query": "all:<query>",
+        "start": "record offset",
+        "max_results": "page size",
+        "sortBy": "relevance",
+        "sortOrder": "descending"
+      },
+      "pagination": {
+        "style": "offset",
+        "page_size": 100,
+        "max_records": 2000,
+        "notes": "start/max_results; total from opensearch:totalResults"
+      },
+      "timeout_s": 45,
+      "response": {
+        "format": "atom_xml",
+        "container": [
+          "feed",
+          "entry"
+        ],
+        "item_identifiers": [
+          "id",
+          "arxiv:doi"
+        ],
+        "empty_signal": "Atom feed with no entry elements",
+        "malformed_when": "not Atom XML, not a feed, or an /api/errors entry"
+      },
+      "terms": {
+        "metadata_licence": "CC0-1.0 (arXiv metadata)",
+        "terms_url": "https://info.arxiv.org/help/api/tou.html",
+        "attribution": "Acknowledgement requested: 'Thank you to arXiv for use of its open access interoperability.'",
+        "abstracts": "Each e-print carries its own licence, not exposed by this API."
+      },
+      "licence_access_fields": [],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    },
+    {
+      "name": "Europe PMC",
+      "adapter": "search_europe_pmc",
+      "host": "www.ebi.ac.uk",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/europepmc/webservices/rest/search",
+          "purpose": "search of life-science literature (MEDLINE, PMC, preprints)"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [],
+        "contact_env": [],
+        "credential_location": "none",
+        "contact_location": "none"
+      },
+      "rate_limit": {
+        "enforced_in_code": "none beyond retry/back-off",
+        "provider_documentation": "No published hard limit; heavy users are asked to contact the service.",
+        "source": "https://europepmc.org/RestfulWebService",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "query": "Europe PMC query syntax",
+        "format": "json",
+        "pageSize": "page size",
+        "resultType": "core",
+        "cursorMark": "cursor (only when paginating)"
+      },
+      "pagination": {
+        "style": "cursor",
+        "page_size": 100,
+        "max_records": null,
+        "notes": "cursorMark only when more than one page is requested; bounded by SYCO_PROVIDER_MAX_PAGES"
+      },
+      "timeout_s": 25,
+      "response": {
+        "format": "json",
+        "container": [
+          "resultList",
+          "result"
+        ],
+        "item_identifiers": [
+          "id",
+          "source",
+          "pmid",
+          "pmcid",
+          "doi"
+        ],
+        "empty_signal": "hitCount == 0 (resultList may be absent)",
+        "malformed_when": "resultList.result missing while hitCount > 0"
+      },
+      "terms": {
+        "metadata_licence": "Europe PMC terms of use; article text licences vary by article",
+        "terms_url": "https://europepmc.org/Copyright",
+        "attribution": "Cite Europe PMC when results are reused",
+        "abstracts": "Publisher copyright may apply."
+      },
+      "licence_access_fields": [
+        "license",
+        "isOpenAccess",
+        "inPMC",
+        "inEPMC"
+      ],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    },
+    {
+      "name": "PubMed",
+      "adapter": "search_pubmed",
+      "host": "eutils.ncbi.nlm.nih.gov",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/entrez/eutils/esearch.fcgi",
+          "purpose": "ranked PMID search (db=pubmed, sort=relevance)"
+        },
+        {
+          "method": "GET",
+          "path": "/entrez/eutils/efetch.fcgi",
+          "purpose": "PubMed XML records for the PMIDs of one page"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "credential_env": [
+          "NCBI_API_KEY"
+        ],
+        "contact_env": [
+          "NCBI_EMAIL"
+        ],
+        "credential_location": "query:api_key",
+        "contact_location": "query:email"
+      },
+      "rate_limit": {
+        "enforced_in_code": "one request start per 0.34 s, or per 0.11 s with NCBI_API_KEY",
+        "provider_documentation": "3 requests/second without an API key, 10 with one; include tool and email.",
+        "source": "https://www.ncbi.nlm.nih.gov/books/NBK25497/",
+        "note": "Summary of the provider's public documentation as read for this matrix; re-check against the source before relying on it."
+      },
+      "query_fields": {
+        "db": "pubmed",
+        "term": "PubMed query syntax",
+        "retmax": "page size",
+        "retstart": "record offset",
+        "sort": "relevance",
+        "retmode": "json (esearch) / xml (efetch)",
+        "id": "comma-separated PMIDs (efetch)",
+        "tool": "client name"
+      },
+      "pagination": {
+        "style": "offset",
+        "page_size": 100,
+        "max_records": 9999,
+        "notes": "esearch serves the first 10,000 PMIDs; two requests per page (esearch + efetch)"
+      },
+      "timeout_s": 25,
+      "timeout_s_by_endpoint": {
+        "/entrez/eutils/esearch.fcgi": 25,
+        "/entrez/eutils/efetch.fcgi": 35
+      },
+      "response": {
+        "format": "json+xml",
+        "container": [
+          "esearchresult",
+          "idlist"
+        ],
+        "item_identifiers": [
+          "PMID",
+          "ArticleIdList doi",
+          "ArticleIdList pmc"
+        ],
+        "empty_signal": "esearchresult.count == 0",
+        "malformed_when": "esearchresult missing, an ERROR entry, a non-numeric count, or efetch not a PubmedArticleSet",
+        "records_container": [
+          "PubmedArticleSet",
+          "PubmedArticle"
+        ]
+      },
+      "terms": {
+        "metadata_licence": "NLM data are generally public domain; some abstracts are copyrighted by publishers",
+        "terms_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+        "attribution": "Acknowledge NLM/PubMed as the source",
+        "abstracts": "Publisher copyright may apply to abstract text."
+      },
+      "licence_access_fields": [
+        "ArticleIdList.pmc"
+      ],
+      "retry_policy": {
+        "max_attempts": 4,
+        "retryable_http_statuses": [
+          408,
+          425,
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "retry_on": [
+          "timeout",
+          "connection_error"
+        ],
+        "not_retried": [
+          "401",
+          "403",
+          "other 4xx",
+          "proxy_tunnel_refused",
+          "redirect"
+        ],
+        "backoff": "exponential 1 s, 2 s, 4 s plus up to 1 s jitter, capped at 12 s",
+        "retry_after": "honoured (seconds or HTTP-date); a Retry-After over 30 s fails at once"
+      },
+      "egress": {
+        "transport": "providers._request (HTTPS host allowlist, secure egress proxy, public-DNS check, no redirects, 8 MB cap)"
+      }
+    }
+  ]
+}

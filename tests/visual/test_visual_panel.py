@@ -102,3 +102,87 @@ def test_apptest_refused_upload_shows_error_not_results(tmp_path, monkeypatch, s
     app.button(key="visual_search_submit").click().run(timeout=30)
     assert any(e.startswith("Drawing refused:") for e in _texts(app.error))
     assert not any("Visual similarity candidates" in s for s in _texts(app.subheader))
+
+
+# --- PT-07 / PT-08: upload or select, preview, inspect, and the retrieval-similarity notice ---------------
+
+def test_run_visual_query_carries_cleaned_preview_and_notice(synthetic_index):
+    out = visual_panel.run_visual_query(synthetic_index, shape_bytes("circle"), top_k=2)
+    assert out["status"] != "refused"
+    assert out["query_preview_png"].startswith(b"\x89PNG") and out["query_source"] == "upload"
+    assert out["retrieval_notice"] == visual_panel.RETRIEVAL_NOTICE
+    assert len(out["candidates"]) == 2
+
+
+def test_index_item_query_excludes_the_query_itself(synthetic_index):
+    label = visual_panel.item_label(synthetic_index.items[0])
+    out = visual_panel.run_index_item_query(synthetic_index, label, top_k=10)
+    keys = [visual_panel.item_label(c) for c in out["candidates"]]
+    assert label not in keys and len(keys) == len(synthetic_index.items) - 1
+    assert [c["rank"] for c in out["candidates"]] == list(range(1, len(keys) + 1))
+    assert out["query_source"] == "index" and out["query_preview_png"] is None
+
+
+def test_index_item_query_unknown_label_is_refused(synthetic_index):
+    out = visual_panel.run_index_item_query(synthetic_index, "US0 · FIG. 9")
+    assert out["status"] == "refused" and out["candidates"] == []
+
+
+def test_retrieval_notice_says_not_infringement_novelty_or_legal_advice():
+    text = visual_panel.RETRIEVAL_NOTICE.lower()
+    for word in ("retrieval similarity", "infringement", "novelty", "not legal advice"):
+        assert word in text
+
+
+def test_apptest_upload_previews_query_and_inspects_record(tmp_path, monkeypatch, synthetic_index):
+    pytest.importorskip("streamlit.testing.v1")
+    monkeypatch.delenv("FORMIDABLE_UI_ROLE", raising=False)
+    monkeypatch.setenv(visual_panel.ENV_VAR, str(synthetic_index.save(tmp_path / "index.json")))
+    app = _app(tmp_path / "app", monkeypatch)
+    assert visual_panel.RETRIEVAL_NOTICE in _texts(app.info)
+    uploader = [u for u in app.get("file_uploader") if u.label.startswith("Query drawing")][0]
+    uploader.set_value(("query.png", shape_bytes("square"), "image/png"))
+    app.run(timeout=30)
+    app.button(key="visual_search_submit").click().run(timeout=30)
+    assert not app.exception
+    assert app.get("image"), "the cleaned query drawing should be previewed"
+    inspect = [e for e in app.expander if e.label.startswith("Inspect record ")]
+    assert len(inspect) == 4
+    records = [j.value for j in app.json]
+    records = [json.loads(r) if isinstance(r, str) else r for r in records]
+    assert any(r.get("patent_number") == "US9000000" and r.get("file") == "square.png" for r in records)
+    assert app.table, "score components are shown as a table"
+    assert "extractor" in " ".join(_texts(app.caption))
+
+
+def test_apptest_select_from_index_searches_without_upload(tmp_path, monkeypatch, synthetic_index):
+    pytest.importorskip("streamlit.testing.v1")
+    monkeypatch.setenv(visual_panel.ENV_VAR, str(synthetic_index.save(tmp_path / "index.json")))
+    app = _app(tmp_path / "app", monkeypatch)
+    app.radio(key="visual_query_source").set_value(visual_panel.QUERY_SOURCES[1]).run(timeout=30)
+    pick = app.selectbox(key="visual_index_pick")
+    pick.set_value("US9000001 · FIG. 1").run(timeout=30)
+    app.button(key="visual_index_search_submit").click().run(timeout=30)
+    assert not app.exception
+    assert any("Visual similarity candidates (3)" in s for s in _texts(app.subheader))
+    markdown = " ".join(_texts(app.markdown))
+    assert "US9000001 · FIG. 1** · score" not in markdown
+    assert any("from the index" in c for c in _texts(app.caption))
+
+
+def test_apptest_tester_role_hides_extractor_digest_and_file(tmp_path, monkeypatch, synthetic_index):
+    pytest.importorskip("streamlit.testing.v1")
+    monkeypatch.setenv("FORMIDABLE_UI_ROLE", "tester")
+    monkeypatch.setenv(visual_panel.ENV_VAR, str(synthetic_index.save(tmp_path / "index.json")))
+    app = _app(tmp_path / "app", monkeypatch)
+    uploader = [u for u in app.get("file_uploader") if u.label.startswith("Query drawing")][0]
+    uploader.set_value(("query.png", shape_bytes("square"), "image/png"))
+    app.run(timeout=30)
+    app.button(key="visual_search_submit").click().run(timeout=30)
+    assert not app.exception
+    captions = " ".join(_texts(app.caption))
+    assert "extractor" not in captions and "corpus digest" not in captions
+    records = [json.loads(j.value) if isinstance(j.value, str) else j.value for j in app.json]
+    assert records and all("file" not in r for r in records if "patent_number" in r)
+    assert visual_panel.RETRIEVAL_NOTICE in _texts(app.info)
+

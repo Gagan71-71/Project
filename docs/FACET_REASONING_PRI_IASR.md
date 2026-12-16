@@ -146,3 +146,33 @@ To use the layer directly, without a model: `facet_reasoning_report(items, claim
 - **Date precision.** Dates are compared at their common precision. When both fall in the same year or month, the order is `indeterminate`, not a violation.
 - **Not a scientific verdict.** Eligibility rules describe what a kind of record *can* evidence. They do not grade study quality or validity.
 - **Not yet validated.** The rules have not been validated against a human-labelled cross-facet set. The G7 acceptance items (adversarial prompt-injection fixtures, human review) remain DEFERRED.
+
+## Input and output contracts (`facet_semantics`, roadmap 3.2 PI-01..PI-10, PT-03)
+
+Package: `src/sycophancy_search/facet_semantics/`. Tests: `tests/reasoning/test_evidence_contracts.py`, `test_typed_relationships.py`, `test_causal_levels.py`, `test_contradictions_and_confidence.py`, `test_traced_synthesis.py` (offline fixture corpus in `tests/reasoning/conftest.py`). It builds on the PRI contracts and IASR links above; it does not replace them.
+
+**Evidence contracts** (`contracts.validate_contract(kind, obj)`, `contract_for_item(item)`)
+
+- In: a mapping for one of `article`, `dataset`, `journal`, `patent`, `government_record`, `court_record`, `clinical_trial_record`, or a facet `UnifiedResearchItem` (mapped by `contract_object`, which copies only stated values).
+- Out: `ContractResult(valid, data, problems, warnings, provenance_line)`. A missing required field, an invalid value or a forbidden field rejects the object and names every problem. A valid object keeps every valid optional field; unknown fields are kept under `extra`.
+- Datasets keep the description (provenance, population, variables, collection method, missingness, version, linked publications) apart from `analysis_conclusions`, each of which must cite a linked publication. Conclusion wording inside the description is kept as written but flagged.
+- Journals carry identity, publisher, indexing and correction/retraction notices. `stance`, `supports` and quality-score fields are rejected. `apply_journal_context` annotates an article assessment and never changes its stance.
+- Patents keep `application`, `publication` and `grant` documents, family, claims (numbered, with dependencies), inventors, assignees (original/current) and legal status (with a named register source and date) apart. A grant kind code in a publication number, a grant number on an application, or a family id equal to a document number is rejected. Infringement, validity, novelty, freedom-to-operate and "invention works" fields are rejected.
+- Government, court and trial records need jurisdiction (not for registries), issuing body or court or registry, a docket/registry/document id and a URL. Authority is computed from the URL host and the retrieval step (`issuer_retrieved`, `issuer_host_not_fetched`, `mirror`, `unrecognized_host`), never from the page's self-description, and appears in `provenance_line`.
+
+**Typed relationships** (`relationships.build_relationship`, `build_claim_relationship`, `from_atomic`)
+
+- In: a relation from `RELATION_SPECS` (for example `dataset_supports_publication`, `trial_tests_claim`, `patent_describes_technique`, `court_record_mentions_entity`, `source_supports_claim`, `source_contradicts_claim`), typed `Endpoint`s (record of a named kind, claim, entity or technique), `EvidenceRef` fragments, an origin and the records.
+- Out: `RelationshipRecord` with direction, status `verified` / `hypothesis` / `abstained`, verified fragments, a confidence profile, provenance, a traced explanation and a caveat.
+- `verified` needs fragments found verbatim in an endpoint record, a trusted origin (exact identifier, source-declared, verified statement) and, for record-to-record links, a structured field that holds the other record's exact identifier. Prose that mentions an identifier is not a declared link. Model- or user-proposed links are hypotheses. No verified fragment means abstention with the missing evidence named.
+- `from_atomic` converts `build_cross_facet_relationships` and `assess_claim_relationship` output into typed records.
+
+**Causal levels** (`causal_levels`): `temporal_association`, `correlation`, `mechanism`, `causal_inference`, `explicit_causal_assertion`, plus `no_effect_reported`, `hypothesis_only`, `insufficient`. Causal inference needs a causal design declared by the record (`extension.study_design`). `SUPPORTED_BY` lists which evidence levels may support a claim at each level; correlation and temporal order never support a causal claim, and `combine_levels` never upgrades.
+
+**Contradictions** (`contradictions.track_contradictions`): attribute conflicts between source types (`value_conflict`, or `possibly_superseded` for dated time-varying values) and stance conflicts between verified relationships (`stance_conflict`, or `not_comparable` when `disagreement_engine.compare_findings` finds the study contexts differ). Both sides keep their fragments and the reason; the issuing source is named in `authority_note` but nothing is resolved. Assertions whose fragment does not hold the stated value are excluded and listed.
+
+**Confidence** (`confidence`): a profile lists each input (`caps`, `lowers`, `blocks`, `notes`) with its explanation and derives `high` / `moderate` / `low` / `abstain` by four fixed rules. There is no numeric score.
+
+**Synthesis** (`synthesis.build_synthesis`): emits only statements whose explanation traces to verbatim fragments; primary-source statements carry their provenance lines; hypotheses and abstentions are listed separately and marked as not evidence.
+
+Limits: the causal-level and conclusion-language checks are lexical and conservative (unrecognised wording lowers the level or abstains). Contract field names for provider records follow the current adapters; values the adapters do not return (for example court jurisdiction from CourtListener, patent claims from search endpoints) leave a contract incomplete rather than guessed. None of this has been validated against a human-labelled cross-facet set (DEFERRED).

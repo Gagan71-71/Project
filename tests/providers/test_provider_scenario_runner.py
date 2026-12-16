@@ -60,7 +60,7 @@ def test_offline_report_is_labelled_synthetic_and_covers_the_grid(offline_report
     assert offline_report["data_origin"] == "synthetic_offline_fixture"
     assert "SYNTHETIC" in offline_report["notice"]
     cells = offline_report["machine_diagnostics"]["cells"]
-    assert len(cells) == 5 * 5 * 2
+    assert len(cells) == 6 * 5 * 2  # six providers (PubMed added) x five frozen scenarios x two passes
     assert {c["data_origin"] for c in cells} == {"synthetic_offline_fixture"}
     json.dumps(offline_report)
 
@@ -128,7 +128,14 @@ def test_every_fixture_is_synthetic_and_regenerates_identically():
             for response in scenario["responses"]:
                 if response["status"] == 200 and isinstance(response["body"], dict):
                     text = json.dumps(response["body"])
+                    if "esearchresult" in response["body"]:  # PubMed: synthetic PMIDs only (beyond the real range)
+                        ids = response["body"]["esearchresult"]["idlist"]
+                        assert response["body"]["_synthetic"] is True
+                        assert all(len(i) == 9 and i.startswith("99") for i in ids)
+                        continue
                     assert "10.5555/synthetic" in text or '"total": 0' in text or "[]" in text
+                elif response["status"] == 200:
+                    assert "SYNTHETIC" in response["body"]
 
 
 def test_offline_records_are_marked_synthetic(tmp_path, no_network):
@@ -144,7 +151,7 @@ def test_live_mode_without_egress_records_blocked_cells_and_no_data(monkeypatch,
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
     report = runner.run("live", per_provider=5)
     cells = report["machine_diagnostics"]["cells"]
-    assert len(cells) == 25 and report["data_origin"] == "live_provider_api"
+    assert len(cells) == 30 and report["data_origin"] == "live_provider_api"
     assert {c["status"] for c in cells} == {"blocked_egress_not_configured"}
     assert {c["status_group"] for c in cells} == {"egress_blocked"}
     assert sum(c["records"] for c in cells) == 0
@@ -156,7 +163,7 @@ def test_unknown_mode_and_provider_are_rejected():
     with pytest.raises(ValueError):
         runner.run("replay")
     with pytest.raises(ValueError):
-        runner.run("offline", provider_names=["PubMed"])
+        runner.run("offline", provider_names=["Scopus"])
 
 
 def test_outputs_and_ops_report(tmp_path, offline_report, capsys):
@@ -164,7 +171,7 @@ def test_outputs_and_ops_report(tmp_path, offline_report, capsys):
     assert "OFFLINE SYNTHETIC REPLAY" in Path(paths["markdown"]).read_text()
     assert ops.main(["--input", paths["json"], "--out-dir", str(tmp_path / "ops")]) == 0
     report = json.loads((tmp_path / "ops" / "ops_report.json").read_text())
-    assert report["source"] == {"data_origin": "synthetic_offline_fixture", "diagnostic_rows": 50}
+    assert report["source"] == {"data_origin": "synthetic_offline_fixture", "diagnostic_rows": 60}
     assert "| Crossref |" in (tmp_path / "ops" / "ops_report.md").read_text()
 
 
