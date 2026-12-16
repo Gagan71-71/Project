@@ -164,9 +164,9 @@ def test_allowed_provider_routes_pass(tmp_path):
     assert checks["arxiv"]["status"] == "PASS" and checks["europepmc"]["status"] == "PASS"
 
 
-FACET_HOSTS = ("api.datacite.org zenodo.org doaj.org search.patentsview.org www.federalregister.gov "
+FACET_HOSTS = ("api.datacite.org zenodo.org doaj.org api.uspto.gov www.federalregister.gov "
                "clinicaltrials.gov www.courtlistener.com")
-FACET_IDS = ("facet_datacite", "facet_zenodo", "facet_doaj", "facet_federalregister",
+FACET_IDS = ("facet_datacite", "facet_zenodo", "facet_doaj", "facet_uspto_odp", "facet_federalregister",
              "facet_clinicaltrials", "facet_courtlistener")
 
 
