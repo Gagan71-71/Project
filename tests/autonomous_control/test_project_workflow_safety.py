@@ -97,6 +97,19 @@ def test_engineering_job_isolation():
     assert "-F draft=true" in j["publish"]
 
 
+def test_work_dir_is_outside_the_checkout_and_artifact_safe():
+    # upload-artifact rejects any path containing "." or ".." segments, so the work
+    # directory must be an absolute path under the runner's temp directory, set before use.
+    src = text("project-engineering-task.yml")
+    assert "/../" not in src
+    for name, job in jobs("project-engineering-task.yml").items():
+        if "WORK_DIR" not in job:
+            continue
+        steps = job.split("steps:\n", 1)[1]
+        first = steps.split("\n      - ", 2)[0]
+        assert 'echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"' in first, name
+
+
 def test_agent_and_judge_tool_scopes():
     t = text("project-engineering-task.yml")
     agent = '--allowedTools "Read,Edit,Write,Glob,Grep,Bash(git diff:*),Bash(git status:*),Bash(git log:*)"'

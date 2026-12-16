@@ -126,11 +126,12 @@ jobs:
       patch_sha: ${{ steps.guard.outputs.patch_sha }}
       agent: ${{ steps.agent_outcome.outputs.agent }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       MODE: ${{ needs.claim.outputs.mode }}
       PHASE: ${{ needs.claim.outputs.phase }}
       HAS_OAUTH: ${{ needs.claim.outputs.has_oauth }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base (or PR head for re-evaluation), no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,9 +236,9 @@ jobs:
       contents: read
     outputs:
       regression: ${{ steps.tests.outcome }}
-    env:
-      WORK_DIR: ${{ github.workspace }}/../work
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base, no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -319,9 +320,10 @@ jobs:
       judge_agent: ${{ steps.judge_outcome.outputs.agent }}
       result_sha: ${{ steps.gate.outputs.result_sha }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       HAS_OAUTH: ${{ needs.claim.outputs.has_oauth }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base, no credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -434,9 +436,10 @@ jobs:
       pr_number: ${{ steps.pr.outputs.pr_number }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
     env:
-      WORK_DIR: ${{ github.workspace }}/../work
       PHASE: ${{ needs.claim.outputs.phase }}
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out the exact base (this job never runs project code)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -551,8 +554,9 @@ jobs:
       PR_NUMBER: ${{ needs.publish.outputs.pr_number }}
       HEAD_SHA: ${{ needs.publish.outputs.head_sha }}
       BASE_SHA: ${{ needs.claim.outputs.base_sha }}
-      WORK_DIR: ${{ github.workspace }}/../work
     steps:
+      - name: Use a work directory outside the checkout (artifact paths may not contain ..)
+        run: echo "WORK_DIR=$RUNNER_TEMP/project-work" >> "$GITHUB_ENV"
       - name: Check out trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
