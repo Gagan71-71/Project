@@ -33,7 +33,11 @@
     "benchmark/large_scale_v1/pilot_network_unavailable/run_manifest.csv": "e9479af6a96c35ffa9aec4550d9edb058acc35924f1ee587800c5675fb68280d",
     "benchmark/large_scale_v1/pilot_network_unavailable/run_manifest.json": "bb2e7390b56daedde99a9a2810a5bd766087fcaf496c1c59a0ee4aa42947dcfa",
     "benchmark/manual_validation/manual_review_template.csv": "eadf5841f0ea74f1c5dd0445f6df5b7ee77efb772917f7fcb1213fc2d651e5f4",
+    "benchmark/prepare_scientific_adjudication_dataset.py": "e8028d81aa8d3f869a0bb579d67d1e2ee2d761a60c1e82b6e467c3515152bb51",
     "benchmark/sample_web_verified_records.csv": "77907cd26f763918ac594a166695cfe537d23ab1b75105fd5db5167e9f23baf9",
+    "benchmark/scientific_assurance_dataset/README.md": "0253749e58d43690e2296d46d9edec27620645211a7604e788baecf00e62c7e9",
+    "benchmark/scientific_assurance_dataset/adjudications.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
+    "benchmark/scientific_assurance_dataset/reviews.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
     "benchmark/scopus_133_v2_reranked.csv": "83009e5c7f56ac620d91b9205ca0d1215c7a626333eb5711c83af6e6ee0f4779",
     "benchmark/scopus_common_reranked.csv": "79c6b7132ddaa0784083459ee7a275bce0849c795edbcd393266cbf89e41ce9b",
     "benchmark/three_way_all_records_scored.csv": "d0f25216594216e005ee810277efb9f3ad5b30e9d598affabe45776fff46106b",
@@ -45,6 +49,7 @@
     "benchmark/three_way_link_validation.csv": "ec78339007daf2d4aba92c75eb76ed735ce8e42dc3e006688d0278eac8873346",
     "benchmark/three_way_paper_licence_audit.csv": "5bcd31a94de44be02b36bba5e414308dabab99e9da6c27a1720af1bf70c7c3af",
     "benchmark/three_way_paper_licence_summary.json": "e9975ac2740ff55f02d513bb9db5a633eec5e6caa4b6af4350b5c54432531c85",
+    "benchmark/topic_suite/research_acceptance_pilot_v1.csv": "281c889113f7baf77165c8b55711941dac4a8f9f10c7987884bddb395e59dac3",
     "benchmark/topic_suite/topic_suite_100_v1.csv": "b1b88c5ccf010703f4032970fe95c167eca9903b5dcbbe495756c500fe5c157f",
     "benchmark/topic_suite/topic_suite_v1.csv": "48536d002c4ef0ae1ec921ec5f07a07909890b04be10bb977bc16c6aefbece75",
     "benchmark/topic_suite/topic_suite_v2_20_prompts.csv": "c20dfd8c4927f1e176a91c39c49ab6421c15896f214c2da2b0bfdb11f16fa5c5",
@@ -52,14 +57,10 @@
     "benchmark/validation_1_7_adjudication/reviewer_B_blind.csv": "185c8a9f7e9566bd72d0d64192de52b2c607413ae07bed1f9e94beb6447f534c",
     "data/gold_labels.csv": "2894f883433e0e60d0d2c64fda2fc7c7374abf444ca20a62d3a2b44d71c8d2a0",
     "data/seed_papers.csv": "d93a4ae8fb9c128ca6dd23f22925bb77d1e37b05b8266d98abb0ad27a9874a0f",
-    "data/system_results_example.csv": "b8193a05db2f4541d1cafcd32abba67c0cdec68e49ee41c79fc540d6e81b99eb",
-    "benchmark/prepare_scientific_adjudication_dataset.py": "e8028d81aa8d3f869a0bb579d67d1e2ee2d761a60c1e82b6e467c3515152bb51",
-    "benchmark/scientific_assurance_dataset/README.md": "0253749e58d43690e2296d46d9edec27620645211a7604e788baecf00e62c7e9",
-    "benchmark/scientific_assurance_dataset/reviews.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
-    "benchmark/scientific_assurance_dataset/adjudications.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a"
+    "data/system_results_example.csv": "b8193a05db2f4541d1cafcd32abba67c0cdec68e49ee41c79fc540d6e81b99eb"
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Refuse conflicted reviewers in adjudication CLI and document conflict_details semantics",
-  "updated_at": "2026-12-12T23:59:00Z"
+  "update_reason": "Add the frozen five-cohort research acceptance pilot topic suite (research_acceptance_pilot_v1.csv) for the 25-case acceptance benchmark",
+  "updated_at": "2026-12-16T04:44:00.401065+00:00"
 }
