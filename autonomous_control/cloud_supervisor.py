@@ -32,6 +32,7 @@ Durable-queue extensions (additive; tasks without the new fields behave as befor
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import time
@@ -78,8 +79,8 @@ def _history(task: dict[str, Any], now: int, event: str, detail: str | None = No
 
 def _ledger_hash(entry: dict[str, Any]) -> str:
     body = {k: v for k, v in entry.items() if k != "hash"}
-    return __import__("hashlib").sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
-                                                   separators=(",", ":")).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
+                                  separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def _ledger(state: dict[str, Any], task: dict[str, Any], now: int, event: str,
@@ -221,8 +222,9 @@ def recover_expired_leases(state: dict[str, Any], now: int) -> list[str]:
                 task["phase"] = "failed" if exhausted else "queued"
                 if exhausted:
                     task["disposition"] = "failed"
-            _record(state, task, now, "task_timeout" if timed_out else "lease_expired",
-                    f"previous run {lease.get('run_id')}")
+            # The event name stays "lease_expired" for existing readers; the detail says why.
+            _record(state, task, now, "lease_expired", f"previous run {lease.get('run_id')}"
+                    + ("; task timeout reached" if timed_out else ""))
             recovered.append(task["id"])
     return recovered
 
@@ -573,6 +575,7 @@ def request_reevaluation(state: dict[str, Any], task_id: str, reason: str, *,
         task["reevaluations"] = task.get("reevaluations", 0) + 1
         task["status"], task["phase"], task["disposition"] = "queued", "reevaluate", None
         task["blocker"], task["blocked_reason"] = None, None
+        task["checkpoints"] = []  # a new head must be verified and judged again from the start
         task["max_attempts"] = min(3, max(task["max_attempts"], task["attempts"] + 1))
         _record(state, task, now, "reevaluation_requested", reason)
     task["updated_at"] = now

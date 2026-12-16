@@ -163,7 +163,8 @@ def test_task_timeout_caps_the_lease_and_heartbeat_cannot_pass_it():
     q.recover_expired_leases(s2, 4600)
     task = q._find(s2, tid2)
     assert task["status"] == "retrying" and "timeout" in task["last_error"]
-    assert task["history"][-1]["event"] == "task_timeout"
+    assert task["history"][-1]["event"] == "lease_expired"
+    assert task["history"][-1]["detail"].endswith("task timeout reached")
 
 
 def test_interruption_resumes_from_checkpoint_but_a_failed_attempt_restarts(tmp_path):
@@ -238,3 +239,14 @@ def test_cli_checkpoint_heartbeat_and_verify_ledger(tmp_path, capsys):
     assert q.main(["verify-ledger", "--state", str(path)]) == 0
     out = capsys.readouterr().out.strip().splitlines()
     assert json.loads(out[-1]) == {"intact": True, "problems": []}
+
+
+def test_reevaluation_after_a_new_pr_head_discards_old_checkpoints():
+    s = fresh()
+    tid = add_spec(s, "reeval-spec-01")["task_id"]
+    q.claim_next(s, "51", now=100, kinds=ENG)
+    q.checkpoint(s, tid, "51", "judge", now=101)
+    q.update_task(s, tid, "51", {"pr_number": 3, "head_sha": "a" * 40}, now=102)
+    q.finish_task(s, tid, "51", success=False, outcome="published", now=103)
+    assert q.request_reevaluation(s, tid, "new commit", head_sha="b" * 40, now=104)
+    assert q.resume_point(q._find(s, tid))["next_step"] == "bundle"
