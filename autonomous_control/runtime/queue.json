@@ -227,11 +227,23 @@
       "seq": 19,
       "status": "blocked",
       "task_id": "ENG-22708abbac55"
+    },
+    {
+      "at": 1797520744,
+      "attempt": 1,
+      "detail": "84ae1721003b7233",
+      "event": "notification_delivered",
+      "hash": "ff770ab9235279b8ef1eb8c895fb6234d413991450e383d5f4ea81b9589acb21",
+      "prev": "a64de43981fdd0d4ea1671d03e6173081957053ccc0f363950cf24d3e61fab42",
+      "run_id": null,
+      "seq": 20,
+      "status": "blocked",
+      "task_id": "ENG-22708abbac55"
     }
   ],
-  "execution_ledger_seq": 19,
+  "execution_ledger_seq": 20,
   "queue_id": "project-cloud-autonomy",
-  "revision": 35,
+  "revision": 36,
   "schema_version": 2,
   "tasks": [
     {
@@ -893,6 +905,11 @@
           "at": 1797520738,
           "detail": "blocked by run 50086373849: Claude subscription OAuth unavailable (claude_credential_invalid)",
           "event": "finished"
+        },
+        {
+          "at": 1797520744,
+          "detail": "84ae1721003b7233",
+          "event": "notification_delivered"
         }
       ],
       "id": "ENG-22708abbac55",
@@ -903,10 +920,10 @@
       "lease": null,
       "max_attempts": 2,
       "notification": {
-        "attempts": 0,
-        "delivered_at": null,
-        "key": null,
-        "status": "none",
+        "attempts": 1,
+        "delivered_at": 1797520744,
+        "key": "84ae1721003b7233154d33528862335c8f0019e5923d40f4ad52524a75136b24",
+        "status": "delivered",
         "url": null
       },
       "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
