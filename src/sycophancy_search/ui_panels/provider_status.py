@@ -48,6 +48,9 @@ _INTERNAL = {
     "provider_malformed_response": "unavailable", "malformed_response": "unavailable",
     "blocked_egress_not_configured": "egress_blocked", "blocked_egress_host_not_allowed": "egress_blocked",
     "blocked_egress_dns_failed": "egress_blocked", "egress_blocked": "egress_blocked",
+    "blocked_egress_proxy_unreachable": "egress_blocked",
+    "blocked_tls_failed": "unavailable", "tls_failed": "unavailable",
+    "quota_exhausted": "rate_limited",
     "provider_paused": "skipped", "paused": "skipped", "skipped": "skipped",
     "not_run": "not_tested", "not_tested": "not_tested",
 }

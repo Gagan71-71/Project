@@ -45,13 +45,24 @@ def test_429_with_retry_after_http_date_is_honoured(transport):
 
 
 def test_retry_after_beyond_cap_fails_fast_as_rate_limited(transport):
-    transport.script += [R({}, 429, {"Retry-After": "3600"})]
+    transport.script += [R({}, 429, {"Retry-After": "600"})]
     rows, errors, diag = _run()
     assert rows == [] and diag["status"] == "rate_limited" and diag["status_group"] == "rate_limited"
     assert transport.sleeps[:-1] == []  # only search_all's own inter-provider pause
     assert len(transport.calls) == 1
-    assert diag["requests"][0]["retry_after_s"] == 3600.0
+    assert diag["requests"][0]["retry_after_s"] == 600.0
+    assert diag["requests"][0]["response_headers"]["retry-after"] == "600"
     assert "HTTP 429" in diag["error"]
+
+
+def test_retry_after_of_an_hour_or_more_is_quota_exhausted_and_not_retried(transport):
+    # A daily/hourly budget that is used up: no retry, and a status that says waiting
+    # (not another network path) is the answer.
+    transport.script += [R({}, 429, {"Retry-After": "3600"})]
+    rows, errors, diag = _run()
+    assert rows == [] and diag["status"] == "quota_exhausted" and diag["status_group"] == "quota_exhausted"
+    assert len(transport.calls) == 1
+    assert diag["requests"][0]["error_class"] == "quota_exhausted"
 
 
 def test_persistent_429_exhausts_retries_and_reports_rate_limited(transport):
@@ -126,6 +137,52 @@ def test_proxy_tunnel_refusal_is_egress_blocked(transport):
     _, _, diag = _run("arXiv")
     assert diag["status"] == "blocked_egress_host_not_allowed" and diag["status_group"] == "egress_blocked"
     assert len(transport.calls) == 1
+
+
+def test_unreachable_proxy_is_egress_blocked_and_never_falls_back_to_direct(transport):
+    # The configured proxy does not answer: retried (it may be reloading), reported as egress
+    # blocked rather than a provider outage, and every attempt still goes to the proxy.
+    def refused():
+        return requests.exceptions.ProxyError(
+            urllib3.exceptions.ProxyError("proxy", ConnectionRefusedError("[Errno 111] Connection refused")))
+    transport.script += [refused() for _ in range(4)]
+    _, _, diag = _run()
+    assert diag["status"] == "blocked_egress_proxy_unreachable" and diag["status_group"] == "egress_blocked"
+    assert len(transport.calls) == 4
+    assert all(c["proxies"] == {"https": "http://proxy.example:3128"} for c in transport.calls)
+
+
+def test_proxy_upstream_failure_is_retried_then_unavailable(transport):
+    # Squid accepted the CONNECT but could not reach the provider (its 503): a network-path failure.
+    def upstream():
+        return requests.exceptions.ProxyError(
+            urllib3.exceptions.ProxyError("proxy", OSError("Tunnel connection failed: 503 Service Unavailable")))
+    transport.script += [upstream() for _ in range(4)]
+    _, _, diag = _run()
+    assert diag["status"] == "provider_unavailable" and diag["error_class"] == "proxy_upstream_failed"
+    assert len(transport.calls) == 4
+    assert diag["requests"][0]["proxy_tunnel_status"] == 503
+
+
+def test_tls_failure_is_its_own_status_and_is_not_retried(transport):
+    transport.script += [requests.exceptions.SSLError("certificate verify failed")]
+    _, _, diag = _run()
+    assert diag["status"] == "blocked_tls_failed" and diag["error_class"] == "tls_error"
+    assert len(transport.calls) == 1
+
+
+def test_diagnostic_headers_are_allowlisted_and_redacted(transport):
+    headers = {"Retry-After": "1", "X-Request-ID": "abc-123", "Set-Cookie": "session=secret",
+               "Server": "nginx", "Location": "https://evil.example/?api_key=leak"}
+    transport.script += [R({}, 503, headers), R(OK)]
+    _request(OPENALEX, cache=False)
+    transport.script += [R({}, 404, dict(headers, **{"X-Request-ID": "x?api_key=leak"}))]
+    with pytest.raises(ProviderRequestError):
+        _request(OPENALEX, cache=False)
+    kept = _last_event()["response_headers"]
+    assert set(kept) <= set(providers._DIAGNOSTIC_HEADERS)
+    assert "set-cookie" not in kept and "location" not in kept
+    assert "leak" not in str(kept)
 
 
 # --- Malformed responses ------------------------------------------------------

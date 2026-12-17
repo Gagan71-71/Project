@@ -43,7 +43,6 @@ FACET_PROVIDER_HOSTS = {"api.datacite.org", "zenodo.org", "doaj.org",
 EXTENDED_SOURCE_HOSTS = {
     "api.core.ac.uk",              # CORE v3
     "www.wikidata.org",            # Wikidata Action API
-    "en.wikipedia.org",            # Wikipedia Action API
     "ops.epo.org",                 # EPO Open Patent Services 3.2 (token + REST)
     "api.lens.org",                # Lens.org patent API
     "api.opencorporates.com",      # OpenCorporates v0.4
@@ -151,6 +150,82 @@ MAX_ATTEMPTS = 4
 # as rate limited / unavailable instead of blocking a search for minutes.
 MAX_RETRY_AFTER_SECONDS = 30.0
 MAX_BACKOFF_SECONDS = 12.0
+# A 429 whose Retry-After is at least this long means the account or IP has used
+# its quota for the period (daily budgets), not a short burst limit: retrying is
+# wasteful and a different network path must not be used to get around it.
+QUOTA_RETRY_AFTER_SECONDS = 3600.0
+
+# Response headers kept (truncated and redacted) on a request event so a failed
+# provider can be diagnosed without the body: rate-limit state, request ids,
+# the answering server and caches. Nothing else is recorded.
+_DIAGNOSTIC_HEADERS = ("retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset",
+                       "ratelimit-limit", "ratelimit-remaining", "ratelimit-reset", "x-request-id",
+                       "x-amzn-requestid", "x-amz-cf-id", "cf-ray", "x-cache", "server", "via", "date",
+                       "content-type", "x-served-by", "x-backend")
+
+
+def _diagnostic_headers(response):
+    """An allowlisted, redacted copy of a response's diagnostic headers."""
+    try:
+        headers = {str(k).lower(): v for k, v in (getattr(response, "headers", None) or {}).items()}
+    except Exception:
+        return {}
+    out = {}
+    for name in _DIAGNOSTIC_HEADERS:
+        value = headers.get(name)
+        if value:
+            out[name] = _redact_text(str(value))[:120]
+    return out
+
+
+def _proxy_tunnel_status(exc):
+    """The status the egress proxy gave a refused CONNECT (e.g. 403, 503), or None."""
+    if not isinstance(exc, requests.exceptions.ProxyError):
+        return None
+    seen, stack = set(), [exc]
+    while stack:
+        item = stack.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        match = re.search(r"Tunnel connection failed:\s*(\d{3})\b", str(item))
+        if match:
+            return int(match.group(1))
+        if isinstance(item, BaseException):
+            stack.extend(arg for arg in item.args if isinstance(arg, BaseException))
+            for linked in (item.__cause__, item.__context__):
+                if linked is not None:
+                    stack.append(linked)
+    return None
+
+
+def _connection_error_class(exc):
+    """Name the network failure precisely; the proxy and TLS cases are not retried.
+
+    * ``proxy_tunnel_refused`` - the egress proxy answered the CONNECT with 403/407 (policy).
+    * ``proxy_upstream_failed`` - the proxy accepted the CONNECT but could not reach the
+      provider (Squid answers 502/503/504): a network-path failure, retried.
+    * ``proxy_unreachable`` - the configured proxy did not answer at all. The request is
+      never retried directly: there is no fallback to direct networking.
+    * ``tls_error`` - certificate or handshake failure with the provider.
+    """
+    if isinstance(exc, requests.exceptions.ProxyError):
+        status = _proxy_tunnel_status(exc)
+        if status in (403, 407):
+            return "proxy_tunnel_refused"
+        if status is not None and status >= 500:
+            return "proxy_upstream_failed"
+        return "proxy_unreachable"
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "tls_error"
+    if isinstance(exc, requests.Timeout):
+        return "timeout"
+    return "connection_error"
+
+
+# A proxy that does not answer is still retried (it may be restarting or reloading), but it is
+# reported as egress blocked, never as a provider outage, and never falls back to direct.
+_NOT_RETRIED_CONNECTION_CLASSES = frozenset({"proxy_tunnel_refused", "tls_error"})
 
 
 def _retry_after_seconds(value, now=None):
@@ -920,6 +995,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                                        proxies={"https":proxy}, allow_redirects=False, stream=True)
             status = getattr(response, "status_code", 200)
             event["http_status"] = status
+            if isinstance(status, int) and status >= 300:
+                event["response_headers"] = _diagnostic_headers(response)
             if 300 <= status < 400:
                 response.close()
                 raise ProviderRequestError("Provider redirects are blocked to prevent credential forwarding",
@@ -931,6 +1008,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
                 if attempt == MAX_ATTEMPTS - 1 or (retry_after is not None and
                                                    retry_after > MAX_RETRY_AFTER_SECONDS):
                     event["error_class"] = _http_error_class(status)
+                    if status == 429 and retry_after is not None and retry_after >= QUOTA_RETRY_AFTER_SECONDS:
+                        event["error_class"] = "quota_exhausted"
                     # Message carries the status only, never the URL.
                     raise requests.HTTPError(f"HTTP {status}")
                 delay = max(1.0, retry_after) if retry_after is not None else _backoff_delay(attempt)
@@ -967,10 +1046,14 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             # The egress proxy refusing the tunnel (403/407) is a policy answer,
             # not a transient fault: retrying only adds back-off delay to every
             # topic (arXiv when it is not on the Squid allowlist).
-            refused = _proxy_refused_tunnel(exc)
-            error_class = ("proxy_tunnel_refused" if refused else
-                           "timeout" if isinstance(exc, requests.Timeout) else "connection_error")
-            if attempt == MAX_ATTEMPTS - 1 or refused:
+            error_class = _connection_error_class(exc)
+            if error_class != "proxy_tunnel_refused" and _proxy_refused_tunnel(exc):
+                error_class = "proxy_tunnel_refused"
+            refused = error_class == "proxy_tunnel_refused"
+            tunnel_status = _proxy_tunnel_status(exc)
+            if tunnel_status is not None:
+                event["proxy_tunnel_status"] = tunnel_status
+            if attempt == MAX_ATTEMPTS - 1 or error_class in _NOT_RETRIED_CONNECTION_CLASSES:
                 event["error"] = "ProxyTunnelRefused" if refused else f"{type(exc).__name__}"
                 event["error_class"] = error_class
                 event["elapsed_ms"] = _elapsed_ms(started)
@@ -1603,10 +1686,13 @@ STATUS_GROUPS = {
     "blocked_egress_not_configured": "egress_blocked",
     "blocked_egress_host_not_allowed": "egress_blocked",
     "blocked_egress_dns_failed": "egress_blocked",
+    "blocked_egress_proxy_unreachable": "egress_blocked",
+    "blocked_tls_failed": "tls_failed",
     "blocked_missing_credential": "credentials_missing",
     "blocked_invalid_credential": "credentials_invalid",
     "blocked_provider_refused": "access_refused",
     "rate_limited": "rate_limited",
+    "quota_exhausted": "quota_exhausted",
     "provider_paused": "paused",
     "provider_unavailable": "unavailable",
     "provider_timeout": "timeout",
@@ -1621,10 +1707,13 @@ STATUS_LABELS = {
     "blocked_egress_not_configured": "Not searched: the secure egress proxy is not configured",
     "blocked_egress_host_not_allowed": "Not searched: the egress proxy does not allow this provider",
     "blocked_egress_dns_failed": "Not searched: the provider host failed public DNS validation",
+    "blocked_egress_proxy_unreachable": "Not searched: the secure egress proxy did not answer (no direct fallback is used)",
+    "blocked_tls_failed": "Not searched: the secure connection to the provider failed (certificate or handshake)",
     "blocked_missing_credential": "Not searched: this provider needs an API key that is not configured",
     "blocked_invalid_credential": "Not searched: the provider rejected the configured API key",
     "blocked_provider_refused": "Not searched: the provider refused the request (HTTP 401/403)",
     "rate_limited": "Not searched: the provider rate limit was hit; try again later",
+    "quota_exhausted": "Not searched: the provider quota for this period is used up; retrying now will not help",
     "provider_paused": "Not searched: the provider has paused this service upstream",
     "provider_unavailable": "Not searched: the provider was unavailable (server error or connection failure)",
     "provider_timeout": "Not searched: the provider did not answer before the timeout",
@@ -1649,6 +1738,10 @@ _ERROR_CLASS_STATUS = {
     "http_401": "blocked_provider_refused",
     "http_403": "blocked_provider_refused",
     "http_429": "rate_limited",
+    "quota_exhausted": "quota_exhausted",
+    "proxy_unreachable": "blocked_egress_proxy_unreachable",
+    "proxy_upstream_failed": "provider_unavailable",
+    "tls_error": "blocked_tls_failed",
     "http_5xx": "provider_unavailable",
     "connection_error": "provider_unavailable",
     "timeout": "provider_timeout",
