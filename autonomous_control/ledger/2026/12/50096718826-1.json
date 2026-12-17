@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-17T16:14:36Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50096718826:1",
+  "head_branch": "feature/collection-analysis-and-exports",
+  "head_sha": "f0d0394781dd4e168ad75ec133bb3739bac429b6",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50096718826",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50096718826,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
