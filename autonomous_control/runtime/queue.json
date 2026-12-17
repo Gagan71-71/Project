@@ -83,11 +83,23 @@
       "seq": 7,
       "status": "running",
       "task_id": "ENG-b8c8e282dd86"
+    },
+    {
+      "at": 1797520563,
+      "attempt": 1,
+      "detail": "evidence, patch_sha256",
+      "event": "updated",
+      "hash": "e5b36a87e8584eb2714a845d9c8d944a6fdfa2df9d032c6e270f9ecd290636b6",
+      "prev": "8e208965d0f42cf62a75447df73d3475197e64c396de7b9a0bfce8a14c42377b",
+      "run_id": "50085773148",
+      "seq": 8,
+      "status": "running",
+      "task_id": "ENG-b8c8e282dd86"
     }
   ],
-  "execution_ledger_seq": 7,
+  "execution_ledger_seq": 8,
   "queue_id": "project-cloud-autonomy",
-  "revision": 23,
+  "revision": 24,
   "schema_version": 2,
   "tasks": [
     {
@@ -298,7 +310,12 @@
       "created_at": 1797520491,
       "dependencies": [],
       "disposition": null,
-      "evidence": {},
+      "evidence": {
+        "change_summary": "0 file(s): ",
+        "gates": {},
+        "regression_summary": "not run",
+        "run_url": "https://github.com/Gagan71-71/Project/actions/runs/50085773148"
+      },
       "head_sha": null,
       "history": [
         {
@@ -314,6 +331,11 @@
         {
           "at": 1797520518,
           "detail": "base_sha, phase",
+          "event": "updated"
+        },
+        {
+          "at": 1797520563,
+          "detail": "evidence, patch_sha256",
           "event": "updated"
         }
       ],
@@ -336,7 +358,7 @@
         "url": null
       },
       "objective": "Implement Saved Research Collections (#213)",
-      "patch_sha256": null,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
@@ -432,7 +454,7 @@
         }
       },
       "title": "Implement Saved Research Collections (#213)",
-      "updated_at": 1797520518
+      "updated_at": 1797520563
     },
     {
       "acceptance_criteria": [
