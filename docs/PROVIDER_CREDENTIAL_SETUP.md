@@ -179,6 +179,7 @@ Names are final: they match the transport's credential profiles (`src/sycophancy
 | `GOVINFO_API_KEY` | GovInfo (GPO) | Optional | Get a free api.data.gov key (api.data.gov → Sign up). Without it the adapter uses the shared `DEMO_KEY`, which has a very low rate limit. |
 | `SEC_EDGAR_USER_AGENT` | SEC EDGAR | Required for EDGAR | Not a registration: SEC's fair-access policy requires a declared identity. Use the form `Formidable research prototype <contact e-mail>`. Stored as a secret because it holds a contact address. |
 | `COURTLISTENER_API_TOKEN` | CourtListener | Required for CourtListener | Create a free account on courtlistener.com and copy the token from your profile's API page. |
+| `MUCKROCK_API_TOKEN` | MuckRock | Needed: the API answered an anonymous request with HTTP 401 on 2026-12-17 | Sign in to a free MuckRock account and get an API token as MuckRock's API documentation (muckrock.com/api) describes. Not yet tested with a real token. |
 | `USPTO_ODP_API_KEY` | USPTO Open Data Portal | Required for ODP | See `docs/PATENT_DATA_SOURCES.md` §6 (MyUSPTO account with identity verification). |
 | `SEMANTIC_SCHOLAR_API_KEY`, `OPENALEX_API_KEY`, `NCBI_API_KEY` | existing | Optional | As in §1. |
 

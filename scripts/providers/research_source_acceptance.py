@@ -100,6 +100,10 @@ def status_for_failure(exc: Exception, events: list[dict[str, Any]], *, credenti
         return "BLOCKED_NETWORK", status
     if status in {"blocked_invalid_credential", "blocked_missing_credential"}:
         return "BLOCKED_CREDENTIAL", status
+    if not credential_set and any(e.get("http_status") == 401 for e in events):
+        # The provider asked for authentication and no token was configured:
+        # that is a missing credential, not a broken free source.
+        return "BLOCKED_CREDENTIAL", "blocked_missing_credential"
     if status == "blocked_provider_refused":
         if credential_set:
             return "BLOCKED_CREDENTIAL", status

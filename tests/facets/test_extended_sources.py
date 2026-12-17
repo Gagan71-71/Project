@@ -357,3 +357,11 @@ def test_presence_only_credential_status_never_returns_values(monkeypatch):
     assert providers.credential_profile_status("epo_ops")["state"] == "missing"
     assert "core-secret-1234" not in json.dumps([providers.credential_profile_status(p) for p in
                                                  ("core", "govinfo", "epo_ops", "lens")])
+
+
+def test_muckrock_sends_its_token_only_when_configured(session, monkeypatch):
+    monkeypatch.setenv("MUCKROCK_API_TOKEN", "mr-token-value")
+    session.get.side_effect = [FakeResponse({"count": 0, "results": []})]
+    assert arch.search_muckrock("glucose", 5) == []
+    assert _sent_headers(session.get.call_args_list[0])["Authorization"] == "Token mr-token-value"
+    assert "mr-token-value" not in repr(providers._REQUEST_EVENTS)

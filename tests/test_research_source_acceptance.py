@@ -79,6 +79,8 @@ def test_credential_values_are_reported_as_presence_only(monkeypatch):
     (patents.ProviderPaused("paused"), [], "BLOCKED_ACCESS_APPROVAL"),
     (transport.ProviderRequestError("HTTP 503"), [{"http_status": 503}], "FAIL"),
     (transport.ProviderRequestError("HTTP 429"), [{"http_status": 429}], "FAIL"),
+    # Asked for authentication and no token configured: a missing credential, not a broken source.
+    (transport.ProviderRequestError("HTTP 401"), [{"http_status": 401}], "BLOCKED_CREDENTIAL"),
 ])
 def test_failures_map_to_their_own_status(exc, events, expected):
     def adapter(q, n):

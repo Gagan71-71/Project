@@ -325,4 +325,5 @@ def parse_muckrock(data: Any, query: str) -> list[UnifiedResearchItem]:
 def search_muckrock(query: str, per_page: int = 20) -> list[UnifiedResearchItem]:
     terms = _plain(query)
     params = {"format": "json", "title": terms, "page_size": max(1, min(int(per_page), 50))}
-    return parse_muckrock(_transport._get(MUCKROCK_ENDPOINT, params), terms)
+    return parse_muckrock(_transport._get(MUCKROCK_ENDPOINT, params, credential="muckrock",
+                                          credential_required=False), terms)

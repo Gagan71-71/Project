@@ -80,6 +80,13 @@ def test_arxiv_keeps_old_style_identifiers_whole(transport):
     assert row["arxiv_id"] == "hep-th/9901001v2" and row["year"] == 1999
 
 
+def test_arxiv_links_use_https(transport):
+    transport.script.append(R('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2401.00001v1</id>'
+                              '<title>T</title><published>2024-01-01T00:00:00Z</published></entry></feed>'))
+    row = providers.search_arxiv("q", 5)[0]
+    assert row["url"] == "https://arxiv.org/abs/2401.00001v1" and row["arxiv_id"] == "2401.00001v1"
+
+
 def test_arxiv_error_entry_is_not_a_result(transport):
     transport.script.append(R('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/api/errors#x</id>'
                               '<title>Error</title><summary>incorrect id format</summary></entry></feed>'))

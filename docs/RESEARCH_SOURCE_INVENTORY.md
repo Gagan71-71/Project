@@ -13,22 +13,22 @@ workflow reports each run separately and never folds providers into one percenta
 
 | Source | Access | Auth | Credentials (names only) | Egress hosts | Adapter | Live status | Notes |
 |---|---|---|---|---|---|---|---|
-| [Crossref REST API](https://api.crossref.org/swagger-ui/index.html) | Official public API | none (polite pool via mailto) | none | `api.crossref.org` | articles / Crossref | NOT_TESTED | none |
-| [Europe PMC REST API](https://europepmc.org/RestfulWebService) | Official public API | none | none | `www.ebi.ac.uk` | articles / Europe PMC | NOT_TESTED | Issue #191: HTTP 503 seen through the Mac tunnel while Crossref answered 200. |
-| [OpenAlex](https://help.openalex.org/api) | Official public API | none_or_optional_key | OPENALEX_API_KEY (optional) | `api.openalex.org` | articles / OpenAlex | NOT_TESTED | Primary validation baseline for research acceptance. |
-| [PubMed / NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25497/) | Official public API | api_key_param (optional) | NCBI_API_KEY (optional) | `eutils.ncbi.nlm.nih.gov` | articles / PubMed | NOT_TESTED | none |
-| [Wikidata API](https://www.wikidata.org/wiki/Wikidata:Data_access) | Official public API | none | none | `www.wikidata.org` | articles / Wikidata | NOT_TESTED | Discovery only; never evidence on its own. |
-| [Wikipedia (MediaWiki Action API)](https://www.mediawiki.org/wiki/API:Search) | Official public API | none | none | `en.wikipedia.org` | articles / Wikipedia | NOT_TESTED | Tertiary source; discovery only. |
-| [arXiv API](https://info.arxiv.org/help/api/index.html) | Official public API | none | none | `export.arxiv.org` | articles / arXiv | NOT_TESTED | none |
-| [CORE API v3](https://api.core.ac.uk/docs/v3) | Free API with registration or key | bearer_token | `CORE_API_KEY` | `api.core.ac.uk` | articles / CORE | NOT_TESTED | Repository copies are never treated as the version of record. |
-| [Semantic Scholar Academic Graph API](https://www.semanticscholar.org/product/api) | Free API with registration or key | api_key_header (optional) | SEMANTIC_SCHOLAR_API_KEY (optional) | `api.semanticscholar.org` | articles / Semantic Scholar | NOT_TESTED | none |
+| [Crossref REST API](https://api.crossref.org/swagger-ui/index.html) | Official public API | none (polite pool via mailto) | none | `api.crossref.org` | articles / Crossref | PASS | none |
+| [Europe PMC REST API](https://europepmc.org/RestfulWebService) | Official public API | none | none | `www.ebi.ac.uk` | articles / Europe PMC | FAIL | Issue #191: HTTP 503 seen through the Mac tunnel while Crossref answered 200. |
+| [OpenAlex](https://help.openalex.org/api) | Official public API | none_or_optional_key | OPENALEX_API_KEY (optional) | `api.openalex.org` | articles / OpenAlex | PASS | Primary validation baseline for research acceptance. |
+| [PubMed / NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25497/) | Official public API | api_key_param (optional) | NCBI_API_KEY (optional) | `eutils.ncbi.nlm.nih.gov` | articles / PubMed | PASS | none |
+| [Wikidata API](https://www.wikidata.org/wiki/Wikidata:Data_access) | Official public API | none | none | `www.wikidata.org` | articles / Wikidata | PASS | Discovery only; never evidence on its own. |
+| [Wikipedia (MediaWiki Action API)](https://www.mediawiki.org/wiki/API:Search) | Official public API | none | none | `en.wikipedia.org` | articles / Wikipedia | PASS | Tertiary source; discovery only. |
+| [arXiv API](https://info.arxiv.org/help/api/index.html) | Official public API | none | none | `export.arxiv.org` | articles / arXiv | PARTIAL | none |
+| [CORE API v3](https://api.core.ac.uk/docs/v3) | Free API with registration or key | bearer_token | `CORE_API_KEY` | `api.core.ac.uk` | articles / CORE | BLOCKED_CREDENTIAL | Repository copies are never treated as the version of record. |
+| [Semantic Scholar Academic Graph API](https://www.semanticscholar.org/product/api) | Free API with registration or key | api_key_header (optional) | SEMANTIC_SCHOLAR_API_KEY (optional) | `api.semanticscholar.org` | articles / Semantic Scholar | FAIL | none |
 
 ## B. Patent and IP sources
 
 | Source | Access | Auth | Credentials (names only) | Egress hosts | Adapter | Live status | Notes |
 |---|---|---|---|---|---|---|---|
-| [EPO Open Patent Services (OPS) v3.2](https://www.epo.org/en/searching-for-patents/data/web-services/ops) | Free API with registration or key | oauth2_client_credentials | `EPO_OPS_CONSUMER_KEY`, `EPO_OPS_CONSUMER_SECRET` | `ops.epo.org` | patents_ip / EPO OPS | NOT_TESTED | Registration at the EPO developer portal gives the consumer key and secret. |
-| [USPTO Open Data Portal (patent file wrapper API)](https://data.uspto.gov/apis/getting-started) | Free API with registration or key | api_key_header | `USPTO_ODP_API_KEY` | `api.uspto.gov` | patents_ip / USPTO Open Data Portal | NOT_TESTED | Drawings, claims and assignments are separate ODP datasets and are not fetched by the search adapter. |
+| [EPO Open Patent Services (OPS) v3.2](https://www.epo.org/en/searching-for-patents/data/web-services/ops) | Free API with registration or key | oauth2_client_credentials | `EPO_OPS_CONSUMER_KEY`, `EPO_OPS_CONSUMER_SECRET` | `ops.epo.org` | patents_ip / EPO OPS | BLOCKED_CREDENTIAL | Registration at the EPO developer portal gives the consumer key and secret. |
+| [USPTO Open Data Portal (patent file wrapper API)](https://data.uspto.gov/apis/getting-started) | Free API with registration or key | api_key_header | `USPTO_ODP_API_KEY` | `api.uspto.gov` | patents_ip / USPTO Open Data Portal | BLOCKED_CREDENTIAL | Drawings, claims and assignments are separate ODP datasets and are not fetched by the search adapter. |
 | [Lens.org Patent API](https://docs.api.lens.org/) | Free limited or research-use access | bearer_token | `LENS_API_TOKEN` | `api.lens.org` | patents_ip / Lens.org Patents | BLOCKED_ACCESS_APPROVAL | Needs an approved access request; the scholarly API (api.lens.org/scholarly/search) uses the same token type but is a separate grant. |
 | [OpenCorporates API v0.4](https://api.opencorporates.com/documentation/API-Reference) | Free limited or research-use access | api_token_header | `OPENCORPORATES_API_TOKEN` | `api.opencorporates.com` | patents_ip / OpenCorporates | BLOCKED_ACCESS_APPROVAL | Used to resolve applicants/assignees to registered companies; never asserts patent ownership. |
 | [EUIPO DesignView / TMview](https://www.tmdn.org/tmdsview-web/) | Web-only manual lookup | n/a | none | none | none | MANUAL_ONLY | Web lookup; not scraped. |
@@ -42,15 +42,15 @@ workflow reports each run separately and never folds providers into one percenta
 
 | Source | Access | Auth | Credentials (names only) | Egress hosts | Adapter | Live status | Notes |
 |---|---|---|---|---|---|---|---|
-| [Chronicling America via the loc.gov API](https://www.loc.gov/apis/json-and-yaml/) | Official public API | none | none | `www.loc.gov` | primary_sources / Chronicling America (Library of Congress) | NOT_TESTED | none |
-| [ClinicalTrials.gov API v2](https://clinicaltrials.gov/data-api/api) | Official public API | none | none | `clinicaltrials.gov` | primary_sources / ClinicalTrials.gov | NOT_TESTED | none |
-| [DocumentCloud API](https://www.documentcloud.org/help/api/) | Official public API | none for public search (account token optional) | none | `api.www.documentcloud.org` | primary_sources / DocumentCloud | NOT_TESTED | Uploaded by newsrooms and researchers; the stated source is the uploader's claim. |
-| [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1) | Official public API | none | none | `www.federalregister.gov` | primary_sources / Federal Register | NOT_TESTED | none |
-| [Internet Archive (advanced search and metadata APIs)](https://archive.org/developers/) | Official public API | none | none | `archive.org` | primary_sources / Internet Archive | NOT_TESTED | File downloads redirect to per-item data nodes (ia*.us.archive.org) that cannot be listed exactly, so downloads are not allowed through egress; search and metadata only. |
-| [MuckRock API](https://www.muckrock.com/api/) | Official public API | none for public data | none | `www.muckrock.com` | primary_sources / MuckRock | NOT_TESTED | Endpoint path and filter to be confirmed by the first live run; MuckRock announced a newer API version. |
-| [SEC EDGAR (data.sec.gov submissions API)](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Official public API | declared_user_agent (fair access) | `SEC_EDGAR_USER_AGENT` | `www.sec.gov`, `data.sec.gov` | primary_sources / SEC EDGAR | NOT_TESTED | Full-text search is a web UI (efts) and is not used. SEC_EDGAR_USER_AGENT is a contact string, stored as a secret so it never appears in logs. |
-| [CourtListener REST API v4](https://www.courtlistener.com/help/api/rest/) | Free API with registration or key | token_header (optional for search) | COURTLISTENER_API_TOKEN (optional) | `www.courtlistener.com` | primary_sources / CourtListener | NOT_TESTED | Free Law Project archive, not the issuing court (mirror). |
-| [GovInfo API (U.S. GPO)](https://api.govinfo.gov/docs/) | Free API with registration or key | api_key_header (api.data.gov; DEMO_KEY fallback) | GOVINFO_API_KEY (optional) | `api.govinfo.gov` | primary_sources / GovInfo | NOT_TESTED | none |
+| [Chronicling America via the loc.gov API](https://www.loc.gov/apis/json-and-yaml/) | Official public API | none | none | `www.loc.gov` | primary_sources / Chronicling America (Library of Congress) | PASS | none |
+| [ClinicalTrials.gov API v2](https://clinicaltrials.gov/data-api/api) | Official public API | none | none | `clinicaltrials.gov` | primary_sources / ClinicalTrials.gov | PASS | none |
+| [DocumentCloud API](https://www.documentcloud.org/help/api/) | Official public API | none for public search (account token optional) | none | `api.www.documentcloud.org` | primary_sources / DocumentCloud | PASS | Uploaded by newsrooms and researchers; the stated source is the uploader's claim. |
+| [Federal Register API](https://www.federalregister.gov/developers/documentation/api/v1) | Official public API | none | none | `www.federalregister.gov` | primary_sources / Federal Register | PASS | none |
+| [Internet Archive (advanced search and metadata APIs)](https://archive.org/developers/) | Official public API | none | none | `archive.org` | primary_sources / Internet Archive | PASS | File downloads redirect to per-item data nodes (ia*.us.archive.org) that cannot be listed exactly, so downloads are not allowed through egress; search and metadata only. |
+| [SEC EDGAR (data.sec.gov submissions API)](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Official public API | declared_user_agent (fair access) | `SEC_EDGAR_USER_AGENT` | `www.sec.gov`, `data.sec.gov` | primary_sources / SEC EDGAR | BLOCKED_CREDENTIAL | Full-text search is a web UI (efts) and is not used. SEC_EDGAR_USER_AGENT is a contact string, stored as a secret so it never appears in logs. |
+| [CourtListener REST API v4](https://www.courtlistener.com/help/api/rest/) | Free API with registration or key | token_header | COURTLISTENER_API_TOKEN (optional) | `www.courtlistener.com` | primary_sources / CourtListener | FAIL | Free Law Project archive, not the issuing court (mirror). Anonymous v4 search answered HTTP 401 in the 2026-12-17 cloud run; set COURTLISTENER_API_TOKEN. |
+| [GovInfo API (U.S. GPO)](https://api.govinfo.gov/docs/) | Free API with registration or key | api_key_header (api.data.gov; DEMO_KEY fallback) | GOVINFO_API_KEY (optional) | `api.govinfo.gov` | primary_sources / GovInfo | PASS | none |
+| [MuckRock API](https://www.muckrock.com/api/) | Free API with registration or key | token_header (Authorization: Token) | MUCKROCK_API_TOKEN (optional) | `www.muckrock.com` | primary_sources / MuckRock | FAIL | Endpoint path and filter to be confirmed by the first live run; MuckRock announced a newer API version. Anonymous API request answered HTTP 401 in the 2026-12-17 cloud run; a token is sent when MUCKROCK_API_TOKEN is set. |
 | [CIA FOIA Electronic Reading Room](https://www.cia.gov/readingroom/) | Web-only manual lookup | n/a | none | none | none | MANUAL_ONLY | Official agency release site; no public API; not scraped. |
 | [FBI Records: The Vault](https://vault.fbi.gov) | Web-only manual lookup | n/a | none | none | none | MANUAL_ONLY | Official; no API; not scraped. |
 | [National Security Archive (GWU)](https://nsarchive.gwu.edu) | Web-only manual lookup | n/a | none | none | none | MANUAL_ONLY | Independent non-governmental archive of declassified records (third-party). No API; not scraped. |
@@ -71,9 +71,9 @@ workflow reports each run separately and never folds providers into one percenta
 
 | Source | Access | Auth | Credentials (names only) | Egress hosts | Adapter | Live status | Notes |
 |---|---|---|---|---|---|---|---|
-| [DOAJ API](https://doaj.org/api/docs) | Official public API | none | none | `doaj.org` | journals / DOAJ | NOT_TESTED | none |
-| [DataCite REST API](https://support.datacite.org/docs/api) | Official public API | none | none | `api.datacite.org` | datasets / DataCite | NOT_TESTED | none |
-| [Zenodo REST API](https://developers.zenodo.org) | Official public API | none | none | `zenodo.org` | datasets / Zenodo | NOT_TESTED | none |
+| [DOAJ API](https://doaj.org/api/docs) | Official public API | none | none | `doaj.org` | journals / DOAJ | PARTIAL | none |
+| [DataCite REST API](https://support.datacite.org/docs/api) | Official public API | none | none | `api.datacite.org` | datasets / DataCite | PASS | none |
+| [Zenodo REST API](https://developers.zenodo.org) | Official public API | none | none | `zenodo.org` | datasets / Zenodo | PASS | none |
 
 ## Status vocabulary
 

@@ -132,6 +132,7 @@ jobs:
           LENS_API_TOKEN: ${{ secrets.LENS_API_TOKEN }}
           OPENCORPORATES_API_TOKEN: ${{ secrets.OPENCORPORATES_API_TOKEN }}
           COURTLISTENER_API_TOKEN: ${{ secrets.COURTLISTENER_API_TOKEN }}
+          MUCKROCK_API_TOKEN: ${{ secrets.MUCKROCK_API_TOKEN }}
           GOVINFO_API_KEY: ${{ secrets.GOVINFO_API_KEY }}
           SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
         run: |

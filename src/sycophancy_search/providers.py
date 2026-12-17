@@ -502,6 +502,10 @@ _CREDENTIAL_PROFILES = {
              "origin": "api.core.ac.uk", "format": "Bearer {}"},
     "lens": {"env": "LENS_API_TOKEN", "header": "Authorization",
              "origin": "api.lens.org", "format": "Bearer {}"},
+    # MuckRock answered an anonymous API request with HTTP 401 on 2026-12-17,
+    # so a token is sent when one is configured (Django REST "Token" scheme).
+    "muckrock": {"env": "MUCKROCK_API_TOKEN", "header": "Authorization",
+                 "origin": "www.muckrock.com", "format": "Token {}"},
     "opencorporates": {"env": "OPENCORPORATES_API_TOKEN", "header": "X-API-TOKEN",
                        "origin": "api.opencorporates.com", "format": "{}"},
     # api.data.gov key (GovInfo). DEMO_KEY is api.data.gov's published public
@@ -1336,7 +1340,9 @@ def search_arxiv(query, per_page=50):
             published = entry.findtext("a:published", default="", namespaces=ns)
             categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
             out.append(_normalized({"title": title, "doi": doi, "arxiv_id": arxiv_id, "abstract": abstract,
-                        "year": _year(published), "authors": authors, "source": "arXiv", "url": ident,
+                        "year": _year(published), "authors": authors, "source": "arXiv",
+                        # The Atom id is an http:// URI; arXiv serves the same page over HTTPS.
+                        "url": ("https://" + ident[len("http://"):]) if ident.startswith("http://arxiv.org/") else ident,
                         "publication_type": "preprint", "keywords": categories}))
         total = root.findtext("opensearch:totalResults", default="", namespaces=ns).strip()
         more = not total.isdigit() or offset + len(entries) < int(total)
