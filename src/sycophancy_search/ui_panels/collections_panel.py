@@ -7,6 +7,8 @@ import uuid
 
 import streamlit as st
 
+from ..collection_analysis import analyse_collection, collection_digest
+from ..collection_exports import (audio_engine, build_report, export, narration, render_audio)
 from ..saved_collections import (SavedCollectionStore, describe_record, project_collections, record_from_item,
                                  record_from_paper)
 
@@ -189,6 +191,90 @@ def _render_records(store: SavedCollectionStore, value: dict[str, Any], can_edit
                 st.rerun()
 
 
+_EXPORT_LABELS = {"study_guide": "Study guide (Markdown)", "executive_brief": "Executive brief (Markdown)",
+                  "evidence_report": "Visual evidence report (HTML)", "slides": "Slides (PowerPoint, editable)",
+                  "narration": "Narration script (Markdown, no audio)"}
+
+
+def _render_statements(title: str, rows: list[dict[str, Any]], empty: str) -> None:
+    st.markdown(f"**{title}**")
+    if not rows:
+        st.caption(empty)
+        return
+    st.dataframe([{"reading": r["text"], "quote": r.get("quote", ""), "records": ", ".join(map(str, r["refs"]))} for r in rows],
+                 use_container_width=True, hide_index=True)
+
+
+def _render_analysis(value: dict[str, Any]) -> None:
+    """Extract, compare and export. Results stay on screen until the collection or the question changes."""
+    cid = value["id"]
+    st.markdown("#### Analyse and export")
+    st.caption("State what you want to test to compare the papers. Leave it blank to describe them without judging agreement. "
+               "Readings are rule-based and have not been reviewed by an expert.")
+    left, right = st.columns(2)
+    exposure = left.text_input("Exposure or intervention", key="collection_exposure_" + cid)
+    outcome = right.text_input("Outcome", key="collection_outcome_" + cid)
+    direction = left.selectbox("Expected change in the outcome", ["decrease", "increase"], key="collection_direction_" + cid)
+    claim_type = right.selectbox("Type of claim", ["causal", "association"], key="collection_claim_type_" + cid)
+    population = left.text_input("Population (optional)", key="collection_population_" + cid)
+    comparator = right.text_input("Comparator (optional)", key="collection_comparator_" + cid)
+    if st.button("Analyse collection", type="primary", key="collection_analyse_" + cid, disabled=not value["records"]):
+        if bool(exposure.strip()) != bool(outcome.strip()):
+            st.warning("Enter both an exposure and an outcome, or leave both blank.")
+        else:
+            try:
+                proposition = {"exposure": exposure, "outcome": outcome, "direction": direction, "claim_type": claim_type,
+                               "population": population, "comparator": comparator} if exposure.strip() else None
+                st.session_state["collection_analysis_" + cid] = analyse_collection(value, proposition)
+            except (TypeError, ValueError) as exc:
+                st.error(f"The collection could not be analysed: {exc}")
+    analysis = st.session_state.get("collection_analysis_" + cid)
+    if not analysis:
+        return
+    if analysis["collection_digest"] != collection_digest(value):
+        st.warning("The collection changed after this analysis. Analyse it again to export.")
+        return
+    report = build_report(value, analysis=analysis)
+    if report["question"]:
+        st.write("Tested:", report["question"])
+        st.write(f"Confidence: {report['confidence']['level']}. {report['confidence']['rationale']}")
+    _render_statements("Summary", report["key_findings"], "None.")
+    if report["has_synthesis"]:
+        _render_statements("Evidence for", report["evidence"]["direct_support"] + report["evidence"]["partial_support"], "None found in the saved papers.")
+        _render_statements("Evidence against", report["evidence"]["contradiction"], "None found in the saved papers.")
+        _render_statements("Does not settle it, or could not be assessed", report["evidence"]["neutral"] + report["evidence"]["insufficient_evidence"], "None.")
+        _render_statements("How the papers relate", report["comparisons"], "There were no two studies to compare.")
+    else:
+        _render_statements("What the papers report", report["findings"], "No finding could be read from the saved text.")
+    _render_statements("How the papers differ", report["differences"], "No recorded differences.")
+    _render_statements("Stated limitations", report["limitations"], "The saved text states none.")
+    _render_statements("Gaps", report["gaps"], "None recorded.")
+    st.markdown("**Check next**")
+    for step in report["next_steps"]:
+        st.write("• " + step)
+    kind = st.selectbox("Export", list(_EXPORT_LABELS), format_func=_EXPORT_LABELS.get, key="collection_export_kind_" + cid)
+    try:
+        made = export(report, kind)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    st.download_button("Download " + _EXPORT_LABELS[kind].split(" (")[0].lower(), made["data"], file_name=made["file_name"],
+                       mime=made["mime"], key=f"collection_export_{kind}_{cid}")
+    if kind == "narration":
+        engine = audio_engine()
+        if not engine["available"]:
+            st.info("Audio is not available here. " + engine["reason"])
+        elif st.button("Create audio with this computer's speech program", key="collection_audio_" + cid):
+            try:
+                with st.spinner("Creating audio"):
+                    data = render_audio(narration(report), engine=engine)
+                st.audio(data, format="audio/wav")
+                st.download_button("Download audio (WAV)", data, file_name=made["file_name"].replace("-narration-script.md", "-narration.wav"),
+                                   mime="audio/wav", key="collection_audio_download_" + cid)
+            except RuntimeError as exc:
+                st.error(str(exc))
+
+
 def render_collections(workspace_root: Any, project: dict[str, Any], *, can_edit: bool = True) -> dict[str, Any] | None:
     """Render the collections of one project and return the open collection, if any."""
     st.subheader("Saved collections")
@@ -231,6 +317,7 @@ def render_collections(workspace_root: Any, project: dict[str, Any], *, can_edit
         _render_settings(store, value)
         _render_add_from_project(store, value, project)
     _render_records(store, value, can_edit)
+    _render_analysis(value)
     st.download_button("Download collection (JSON)", json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True),
                        file_name=f"{value['id']}.json", mime="application/json", key="collection_json_" + value["id"])
     return value
