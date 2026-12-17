@@ -706,6 +706,15 @@ elif page=="Research Facets":
     facet_query = st.text_input("Research question or keywords", key="facet_query")
     chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
                                    format_func=lambda f: facet_labels[f], key="facet_choice")
+    from sycophancy_search.facets.query_intent import interpret_query, provider_contribution
+    facet_intent = interpret_query(facet_query)
+    if facet_intent["explicit"] and (set(facet_intent["facets"]) != set(chosen_facets) or facet_intent["search_text"] != facet_intent["query"]):
+        st.caption("This looks like a request for " + ", ".join(facet_labels[f].lower() for f in facet_intent["facets"])
+                   + " (" + "; ".join(dict.fromkeys(f"{x['cue']}: {x['reason']}" for x in facet_intent["signals"])) + ").")
+        def apply_facet_suggestion(facets=facet_intent["facets"], text=facet_intent["search_text"]):
+            st.session_state["facet_choice"] = facets; st.session_state["facet_query"] = text
+        st.button("Search only these", key="facet_apply_suggestion", on_click=apply_facet_suggestion,
+                  help="Selects these facets and searches for: " + facet_intent["search_text"])
     facet_per_provider = st.slider("Results per provider", 5, 50, 10, key="facet_per_provider")
     if st.button("Search facets", type="primary", key="facet_search_submit"):
         if not facet_query.strip():
@@ -732,6 +741,11 @@ elif page=="Research Facets":
                 st.warning(f"{facet_labels.get(f, f)}: no provider could be searched. See the status table for why.")
             elif state == "partially_available":
                 st.info(f"{facet_labels.get(f, f)}: some providers could not be searched, so results may be incomplete.")
+        with st.expander("What each provider added"):
+            st.caption("Records kept after removing duplicates. A dash means the provider could not be searched, which is not the same as zero results.")
+            st.dataframe([{"facet": facet_labels.get(c["facet"], c["facet"]), "provider": c["provider"],
+                           **{k: "–" if c[k] is None else str(c[k]) for k in ("returned", "kept", "duplicates_of_other_records")}}
+                          for c in provider_contribution(facet_result)], use_container_width=True, hide_index=True)
         main_results = facet_result["results"]
         st.subheader(f"Results ({len(main_results)})")
         if facet_result["duplicates_merged"]:
