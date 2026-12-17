@@ -35,11 +35,23 @@
       "seq": 3,
       "status": "running",
       "task_id": "ENG-b8c8e282dd86"
+    },
+    {
+      "at": 1797520509,
+      "attempt": 0,
+      "detail": "issue #224",
+      "event": "enqueued",
+      "hash": "fefb51ac169173a8b9d3f235b1a0bc120e4ff33b7a295c71d3b453fcdf4b3ea7",
+      "prev": "56f528d0dbaa2a77c024230a993dca8bdaee200a0ff0c26668730ad3db44c94b",
+      "run_id": null,
+      "seq": 4,
+      "status": "queued",
+      "task_id": "ENG-22708abbac55"
     }
   ],
-  "execution_ledger_seq": 3,
+  "execution_ledger_seq": 4,
   "queue_id": "project-cloud-autonomy",
-  "revision": 19,
+  "revision": 20,
   "schema_version": 2,
   "tasks": [
     {
@@ -539,6 +551,166 @@
         }
       },
       "title": "Complete Causal Evidence Intelligence (#215)",
+      "updated_at": null
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the deliverables and acceptance criteria in #217 in repository code, tests and relevant docs; not just a plan.",
+        "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+        "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+        "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+        "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "allowed_paths": [
+        "api_server.py",
+        "app.py",
+        "docs/",
+        "mcp_server.py",
+        "src/",
+        "tests/"
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-22708abbac55",
+      "checkpoints": [],
+      "classification": "code_change",
+      "context": [
+        {
+          "content": "https://github.com/Gagan71-71/Project/issues/217 \u2014 use the full deliverables and acceptance gates in this issue as authoritative.",
+          "label": "Authoritative acceptance issue"
+        }
+      ],
+      "created_at": 1797520509,
+      "dependencies": [],
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797520509,
+          "detail": "issue #224",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-22708abbac55",
+      "idempotency_key": "22708abbac5566987664c966a26989b36c33de66a983fdf2e78b8015de27fec6",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "priority": "medium",
+      "prompt": "Implement issue #217 as a reproducible benchmark programme. Preserve existing Yu 2019, SciFact and TREC-COVID benchmark work; audit it before changing anything. Assess PubMedQA, Evidence Inference, QASPER and e-CARE for task fit, licence, immutable version, split and label quality before use; do not download/use datasets unless access and licence permit. Pin dataset/model revisions, checksums, licences, preprocessing, split rules, seeds and environment. Add DOI/paper/cohort-grouped split and leakage tests. Provide appropriate BM25 and relevant dense/hybrid/cross-encoder retrieval baselines and suitable scientific NLI/claim-verification baselines only when reproducible and comparable. Report nDCG@5/@10, MRR/recall, per-class precision/recall/F1, direction/support/contradiction, grounding/locator exactness, coverage/abstention and paired confidence intervals where statistically justified.\n\nSeparate expert-adjudicated, synthetic, published-contextual, live-provider and LLM-judge results. Retain immutable raw artifacts and machine-readable reports with denominators and uncertainty. Add CI benchmark matrix and consolidated report. Explicitly mark unavailable licences, provider skips, unrun tests and non-comparable published scores. Human adjudication remains required for gold labels; LLM judges are secondary. Do not fabricate results or tune on held-out tests. Keep changes within benchmark/source/test/docs paths; no protected workflow/controller/dependency changes. No merge/deploy.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "required_checks": [
+        "patch_guard",
+        "static_checks",
+        "diff_check",
+        "regression_tests"
+      ],
+      "requirements": [
+        "Implement issue #217 as a reproducible benchmark programme. Preserve existing Yu 2019, SciFact and TREC-COVID benchmark work; audit it before changing anything. Assess PubMedQA, Evidence Inference, QASPER and e-CARE for task fit, licence, immutable version, split and label quality before use; do not download/use datasets unless access and licence permit. Pin dataset/model revisions, checksums, lic"
+      ],
+      "resource_budget": {
+        "max_attempts": 2,
+        "max_changed_files": 40,
+        "max_model_requests": 6,
+        "max_patch_bytes": 400000,
+        "max_runtime_seconds": 7200
+      },
+      "risk": "high",
+      "scope": {
+        "in_scope": [
+          "Implement Reproducible Scientific Benchmark Programme (#217)"
+        ],
+        "out_of_scope": [
+          "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+        ]
+      },
+      "status": "queued",
+      "submission": {
+        "content_sha256": "eafd20ad095cfbe8c6ac10b66673cc8f953b1d398a86c67fc58dcd7e41185dcc",
+        "issue_number": 224,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/224",
+        "mode": "engineering",
+        "source": "manual",
+        "submission_id": "chatgpt-20261217-bench217",
+        "submitted_at": "2026-12-17T15:14:56Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "task_spec": {
+        "acceptance_criteria": [
+          "Implement the deliverables and acceptance criteria in #217 in repository code, tests and relevant docs; not just a plan.",
+          "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+          "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+          "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+          "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+          "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+          "Static checks (compileall, git diff --check) pass on the exact patch.",
+          "The full pytest regression suite passes on the exact patch.",
+          "Required CI workflows pass on the exact PR head SHA.",
+          "No secrets, credentials or unrelated personal data are added."
+        ],
+        "allowed_paths": [
+          "api_server.py",
+          "app.py",
+          "docs/",
+          "mcp_server.py",
+          "src/",
+          "tests/"
+        ],
+        "dependencies": [],
+        "id": "chatgpt-20261217-bench217",
+        "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
+        "priority": "medium",
+        "required_checks": [
+          "patch_guard",
+          "static_checks",
+          "diff_check",
+          "regression_tests"
+        ],
+        "requirements": [
+          "Implement issue #217 as a reproducible benchmark programme. Preserve existing Yu 2019, SciFact and TREC-COVID benchmark work; audit it before changing anything. Assess PubMedQA, Evidence Inference, QASPER and e-CARE for task fit, licence, immutable version, split and label quality before use; do not download/use datasets unless access and licence permit. Pin dataset/model revisions, checksums, lic"
+        ],
+        "resource_budget": {
+          "max_attempts": 2,
+          "max_changed_files": 40,
+          "max_model_requests": 6,
+          "max_patch_bytes": 400000,
+          "max_runtime_seconds": 7200
+        },
+        "schema": "project.engineering-task/v1",
+        "scope": {
+          "in_scope": [
+            "Implement Reproducible Scientific Benchmark Programme (#217)"
+          ],
+          "out_of_scope": [
+            "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+          ]
+        }
+      },
+      "title": "Implement Reproducible Scientific Benchmark Programme (#217)",
       "updated_at": null
     }
   ]
