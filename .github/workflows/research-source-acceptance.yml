@@ -177,7 +177,10 @@ jobs:
           while [ "$d" != / ]; do sudo chmod o+x "$d"; d="$(dirname "$d")"; done
           chmod -R o+rX "$GITHUB_WORKSPACE"
           sudo mkdir -p /tmp/formidable-acceptance-home
-          sudo chown "$ACCEPTANCE_USER" /tmp/formidable-acceptance-home "$RESULTS_DIR"
+          sudo chown "$ACCEPTANCE_USER" /tmp/formidable-acceptance-home
+          # Shared results folder: the harness user writes its report, the runner writes the red-team result.
+          sudo chown "$ACCEPTANCE_USER:$(id -gn)" "$RESULTS_DIR"
+          sudo chmod 2775 "$RESULTS_DIR"
           echo "ACCEPTANCE_UID=$uid" >> "$GITHUB_ENV"
           PY="$(command -v python)"
           echo "ACCEPTANCE_PY=$PY" >> "$GITHUB_ENV"
@@ -291,7 +294,7 @@ jobs:
             else
               echo "No acceptance report was written."
             fi
-            [ -f "$RESULTS_DIR/egress_fallback_advisory.md" ] && cat "$RESULTS_DIR/egress_fallback_advisory.md"
+            if [ -f "$RESULTS_DIR/egress_fallback_advisory.md" ]; then cat "$RESULTS_DIR/egress_fallback_advisory.md"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stop Squid and remove the job's network rules
