@@ -1,54 +1,105 @@
-name: Research source acceptance (cloud, OpenAlex baseline)
+name: Research source acceptance (cloud first, Mac fallback on request)
 
 # Runs every research source in src/sycophancy_search/research_source_registry.v1.json
-# through the application's own adapters and secure transport on a GitHub-hosted
-# runner. It does NOT use the Mac: the runner starts its own Squid on 127.0.0.1,
-# built from config/egress/squid.ci.conf and allowlisted only by
-# config/egress/research_providers_domains.txt (applied with the same
-# scripts/ops/configure_research_egress.sh the Mac uses). Everything else is refused.
+# through the application's own adapters and secure transport on a GitHub-hosted runner.
+# The runner starts its own job-scoped Squid on 127.0.0.1:3128, built from
+# config/egress/squid.ci.conf plus the shared policy config/egress/squid.policy.conf and
+# allowlisted only by config/egress/research_providers_domains.txt. The harness runs as a
+# separate system user whose only way out is that Squid: iptables rejects every packet it
+# sends to anything but loopback, so a direct request cannot bypass the proxy.
 #
-# Pull requests get the credential-free sources only: no secret is passed to a
-# pull_request job, so keyed sources report BLOCKED_CREDENTIAL there by design.
-# A manual run (workflow_dispatch) also passes the provider keys, as environment
-# variables of the one step that runs the harness; only "set"/"not set" is reported.
+# Three modes (docs/RESEARCH_EGRESS_RUNBOOK.md):
+#   * pull_request          -> environment cloud_pr: no secrets at all; keyed sources report
+#                              CREDENTIAL_REQUIRED by design.
+#   * push to main, schedule -> environment cloud_trusted: provider secrets, main only.
+#   * workflow_dispatch      -> environment cloud_manual: provider secrets only when run on
+#                              main; on any other branch it runs like a pull request.
 #
-# The job fails only when the OpenAlex baseline does not pass. Every other source is
-# reported one by one in the job summary and the uploaded report.
+# Gates. "Engineering QA" fails the job: an adapter defect, an egress block, a failed OpenAlex
+# baseline or claim check, or any red-team probe that Squid let through. "Live provider
+# coverage" (passed / rate limited / quota / credentials / approval / not tested ...) is
+# reported separately and fails the job only when strict_coverage is chosen on a manual run.
+#
+# The Mac fallback (job mac_fallback) never runs by itself: only a manual run on main with
+# egress_path = mac_fallback uses it, after the owner has started and health-checked the
+# Mac Squid (scripts/ops/mac_squid_*.sh). Cloud runs never touch the Mac.
 
 on:
   pull_request:
     paths:
       - src/sycophancy_search/providers.py
+      - src/sycophancy_search/provider_acceptance_status.py
+      - src/sycophancy_search/secure_egress.py
       - src/sycophancy_search/facets/**
       - src/sycophancy_search/research_source_registry.v1.json
       - src/sycophancy_search/source_registry.py
       - config/egress/**
       - scripts/ops/configure_research_egress.sh
       - scripts/ops/research_egress_acl.py
+      - scripts/ops/egress_redteam.py
+      - scripts/ops/mac_squid_*.sh
       - scripts/providers/research_source_acceptance.py
+      - scripts/providers/egress_fallback_advisor.py
       - .github/workflows/research-source-acceptance.yml
+  push:
+    branches: [main]
+    paths:
+      - src/sycophancy_search/providers.py
+      - src/sycophancy_search/provider_acceptance_status.py
+      - src/sycophancy_search/secure_egress.py
+      - src/sycophancy_search/facets/**
+      - src/sycophancy_search/research_source_registry.v1.json
+      - src/sycophancy_search/source_registry.py
+      - config/egress/**
+      - scripts/ops/configure_research_egress.sh
+      - scripts/ops/research_egress_acl.py
+      - scripts/ops/egress_redteam.py
+      - scripts/ops/mac_squid_*.sh
+      - scripts/providers/research_source_acceptance.py
+      - scripts/providers/egress_fallback_advisor.py
+      - .github/workflows/research-source-acceptance.yml
+  schedule:
+    - cron: "17 11 * * *"
   workflow_dispatch:
     inputs:
       size:
         description: "Records requested per source (1-50)"
         required: false
         default: "10"
+      only:
+        description: "Comma-separated source ids to run (empty = all)"
+        required: false
+        default: ""
+      strict_coverage:
+        description: "Fail the run unless every callable source passed"
+        type: boolean
+        required: false
+        default: false
+      egress_path:
+        description: "cloud (normal) or mac_fallback (owner has started the Mac Squid)"
+        type: choice
+        required: false
+        default: cloud
+        options: [cloud, mac_fallback]
 
 permissions:
   contents: read
 
 concurrency:
-  group: research-source-acceptance-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: research-source-acceptance-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   acceptance:
     name: Every research source through a runner-local Squid
+    if: github.event_name != 'workflow_dispatch' || inputs.egress_path != 'mac_fallback'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       ENABLE_CLAUDE_REPAIR: "false"
       RESULTS_DIR: ${{ github.workspace }}/research-acceptance
+      ACCEPTANCE_USER: formidable-acceptance
+      ACCEPTANCE_ENVIRONMENT: ${{ github.event_name == 'pull_request' && 'cloud_pr' || (github.ref != 'refs/heads/main' && 'cloud_branch_no_secrets') || (github.event_name == 'workflow_dispatch' && 'cloud_manual') || 'cloud_trusted' }}
     steps:
       - name: Check out
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -74,29 +125,37 @@ jobs:
           sudo systemctl disable squid || true
           /usr/sbin/squid -v | head -1
 
-      - name: Build the runner's Squid settings from the manifest
+      - name: Build the runner's Squid settings from the manifest and the shared policy
         env:
           SQUID_BIN: /usr/sbin/squid
         run: |
           set -euo pipefail
           SQUID_DIR="$RUNNER_TEMP/squid"
           echo "SQUID_DIR=$SQUID_DIR" >> "$GITHUB_ENV"
-          mkdir -p "$SQUID_DIR/run"
-          sed "s#__RUNDIR__#$SQUID_DIR/run#g" config/egress/squid.ci.conf > "$SQUID_DIR/squid.conf"
+          mkdir -p "$SQUID_DIR/run" "$RESULTS_DIR"
+          cp config/egress/squid.policy.conf "$SQUID_DIR/policy.conf"
+          sed -e "s#__RUNDIR__#$SQUID_DIR/run#g" -e "s#__POLICY__#$SQUID_DIR/policy.conf#g" \
+            config/egress/squid.ci.conf > "$SQUID_DIR/squid.conf"
           bash scripts/ops/configure_research_egress.sh --apply --conf "$SQUID_DIR/squid.conf" --no-network --no-reload
+          /usr/sbin/squid -k parse -f "$SQUID_DIR/squid.conf" 2>&1 | grep -E 'FATAL|ERROR|WARNING' || true
           grep -c 'acl research_domains dstdomain' "$SQUID_DIR/squid.conf"
 
-      - name: Start Squid on 127.0.0.1:3128
+      - name: Start Squid on 127.0.0.1:3128 (never on a public interface)
         run: |
           set -euo pipefail
           /usr/sbin/squid -f "$SQUID_DIR/squid.conf"
-          # Squid answers a plain-HTTP request with 403 (only HTTPS CONNECT is allowed) once it listens.
+          code=000
           for _ in $(seq 1 20); do
             code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 --proxy http://127.0.0.1:3128 http://example.com/ || true)"
             [ "$code" = 403 ] && break
             sleep 1
           done
           [ "$code" = 403 ] || { echo "::error::Squid did not start listening on 127.0.0.1:3128"; exit 1; }
+          listeners="$(ss -Hltn 'sport = :3128' | awk '{print $4}' | sort -u)"
+          echo "Squid listens on: $listeners"
+          if [ "$listeners" != "127.0.0.1:3128" ]; then
+            echo "::error::Squid must listen on 127.0.0.1:3128 only"; exit 1
+          fi
 
       - name: Check the allowlist through the proxy (allowed hosts tunnel; example.com is refused)
         env:
@@ -104,21 +163,69 @@ jobs:
           SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
         run: bash scripts/ops/configure_research_egress.sh --check --conf "$SQUID_DIR/squid.conf"
 
-      - name: Run acceptance (pull request, no secrets)
-        if: github.event_name == 'pull_request'
+      - name: Isolate the harness user so Squid is its only way out
+        run: |
+          set -euo pipefail
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$ACCEPTANCE_USER"
+          uid="$(id -u "$ACCEPTANCE_USER")"
+          for cmd in iptables ip6tables; do
+            sudo "$cmd" -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+            sudo "$cmd" -I OUTPUT -m owner --uid-owner "$uid" -o lo -j ACCEPT
+          done
+          # The harness reads the checkout and the Python install, and writes only its results.
+          d="$GITHUB_WORKSPACE"
+          while [ "$d" != / ]; do sudo chmod o+x "$d"; d="$(dirname "$d")"; done
+          chmod -R o+rX "$GITHUB_WORKSPACE"
+          sudo mkdir -p /tmp/formidable-acceptance-home
+          sudo chown "$ACCEPTANCE_USER" /tmp/formidable-acceptance-home "$RESULTS_DIR"
+          echo "ACCEPTANCE_UID=$uid" >> "$GITHUB_ENV"
+          PY="$(command -v python)"
+          echo "ACCEPTANCE_PY=$PY" >> "$GITHUB_ENV"
+          as_user() { sudo -H -u "$ACCEPTANCE_USER" env HOME=/tmp/formidable-acceptance-home "$@"; }
+          # A direct connection (by name or by address) must fail; the same request through Squid must work.
+          if as_user curl -s -o /dev/null --max-time 8 https://api.openalex.org/; then
+            echo "::error::the harness user reached api.openalex.org directly"; exit 1; fi
+          if as_user curl -s -o /dev/null --max-time 8 https://1.1.1.1/; then
+            echo "::error::the harness user reached 1.1.1.1 directly"; exit 1; fi
+          code="$(as_user curl -s -o /dev/null -w '%{http_code}' --max-time 20 --proxy http://127.0.0.1:3128 'https://api.openalex.org/works?per-page=1' || true)"
+          echo "Through Squid as the harness user: HTTP $code"
+          as_user "$PY" -c "import sycophancy_search; print('package importable by the harness user')"
+          echo "Direct egress for the harness user is rejected; Squid is its only route."
+
+      - name: Egress red-team (SSRF, rebinding, IP literals, ports, plain HTTP)
+        run: |
+          set -euo pipefail
+          printf '%s\n' \
+            "127.0.0.1 loopback.rebind.formidable.test" \
+            "10.0.0.1 private.rebind.formidable.test" \
+            "169.254.169.254 metadata.rebind.formidable.test" \
+            "100.100.100.200 cgnat.rebind.formidable.test" \
+            "::1 loopback6.rebind.formidable.test" | sudo tee -a /etc/hosts >/dev/null
+          python scripts/ops/egress_redteam.py --proxy 127.0.0.1:3128 --isolated-squid \
+            --squid /usr/sbin/squid --json "$RESULTS_DIR/egress_redteam.json"
+
+      - name: Run acceptance (no secrets)
+        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
         env:
           SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
           DISABLE_EMBEDDINGS: "1"
           DISABLE_RERANKER: "1"
-        run: python scripts/providers/research_source_acceptance.py --live --size 10 --out-dir "$RESULTS_DIR"
+        run: |
+          set -euo pipefail
+          sudo -H -u "$ACCEPTANCE_USER" \
+            --preserve-env=SYCO_PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR \
+            env HOME=/tmp/formidable-acceptance-home \
+            "$ACCEPTANCE_PY" scripts/providers/research_source_acceptance.py --live --size 10 --out-dir "$RESULTS_DIR"
 
-      - name: Run acceptance (manual run, with provider keys)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Run acceptance (trusted main, with provider keys)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
           DISABLE_EMBEDDINGS: "1"
           DISABLE_RERANKER: "1"
           SIZE: ${{ inputs.size }}
+          ONLY: ${{ inputs.only }}
+          STRICT: ${{ inputs.strict_coverage }}
           OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
           CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
@@ -136,27 +243,158 @@ jobs:
           GOVINFO_API_KEY: ${{ secrets.GOVINFO_API_KEY }}
           SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
         run: |
+          set -euo pipefail
           case "$SIZE" in ''|*[!0-9]*) SIZE=10 ;; esac
-          python scripts/providers/research_source_acceptance.py --live --size "$SIZE" --out-dir "$RESULTS_DIR"
+          case "$ONLY" in *[!a-z0-9_,]*) echo "::error::only must be comma-separated source ids"; exit 64 ;; esac
+          extra=()
+          [ -n "$ONLY" ] && extra+=(--only "$ONLY")
+          [ "$STRICT" = "true" ] && extra+=(--strict-coverage)
+          keys=OPENALEX_MAILTO,CROSSREF_MAILTO,OPENALEX_API_KEY,SEMANTIC_SCHOLAR_API_KEY,NCBI_API_KEY,NCBI_EMAIL,CORE_API_KEY,USPTO_ODP_API_KEY,EPO_OPS_CONSUMER_KEY,EPO_OPS_CONSUMER_SECRET,LENS_API_TOKEN,OPENCORPORATES_API_TOKEN,COURTLISTENER_API_TOKEN,MUCKROCK_API_TOKEN,GOVINFO_API_KEY,SEC_EDGAR_USER_AGENT
+          sudo -H -u "$ACCEPTANCE_USER" \
+            --preserve-env="SYCO_PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR,$keys" \
+            env HOME=/tmp/formidable-acceptance-home \
+            "$ACCEPTANCE_PY" scripts/providers/research_source_acceptance.py --live --size "$SIZE" --out-dir "$RESULTS_DIR" ${extra[@]+"${extra[@]}"}
+
+      - name: Mac fallback advisory (recommends only; never switches)
+        if: always()
+        run: |
+          [ -f "$RESULTS_DIR/research_source_acceptance.json" ] || exit 0
+          sudo chown -R "$(id -u)" "$RESULTS_DIR"
+          python scripts/providers/egress_fallback_advisor.py --results-dir "$RESULTS_DIR"
+
+      - name: Egress log summary (hosts and outcomes only; no paths or queries)
+        if: always()
+        run: |
+          log="$SQUID_DIR/run/access.log"
+          {
+            echo "### Runner Squid: requests by host and outcome"
+            if [ -s "$log" ]; then
+              echo '```'
+              awk '{split($7,h,":"); print h[1], $4}' "$log" | sort | uniq -c | sort -rn | head -60
+              echo '```'
+            else
+              echo "No requests were logged."
+            fi
+            echo "### Direct packets rejected for the harness user"
+            echo '```'
+            sudo iptables -L OUTPUT -v -n 2>/dev/null | awk -v u="${ACCEPTANCE_UID:-x}" '$0 ~ "owner UID match " u {print $1" packets "$3}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Job summary
         if: always()
         run: |
-          if [ -f "$RESULTS_DIR/research_source_acceptance.md" ]; then
-            cat "$RESULTS_DIR/research_source_acceptance.md" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No acceptance report was written." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          {
+            echo "Environment: $ACCEPTANCE_ENVIRONMENT"
+            if [ -f "$RESULTS_DIR/research_source_acceptance.md" ]; then
+              cat "$RESULTS_DIR/research_source_acceptance.md"
+            else
+              echo "No acceptance report was written."
+            fi
+            [ -f "$RESULTS_DIR/egress_fallback_advisory.md" ] && cat "$RESULTS_DIR/egress_fallback_advisory.md"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Stop Squid
+      - name: Stop Squid and remove the job's network rules
         if: always()
-        run: /usr/sbin/squid -k shutdown -f "$SQUID_DIR/squid.conf" 2>/dev/null || true
+        run: |
+          /usr/sbin/squid -k shutdown -f "$SQUID_DIR/squid.conf" 2>/dev/null || true
+          if [ -n "${ACCEPTANCE_UID:-}" ]; then
+            for cmd in iptables ip6tables; do
+              sudo "$cmd" -D OUTPUT -m owner --uid-owner "$ACCEPTANCE_UID" -o lo -j ACCEPT 2>/dev/null || true
+              sudo "$cmd" -D OUTPUT -m owner --uid-owner "$ACCEPTANCE_UID" -j REJECT 2>/dev/null || true
+            done
+          fi
+          cp "$SQUID_DIR/run/cache.log" "$RESULTS_DIR/squid-cache.log" 2>/dev/null || true
 
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: research-source-acceptance
+          name: research-source-acceptance-${{ env.ACCEPTANCE_ENVIRONMENT }}
+          path: research-acceptance/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mac_fallback:
+    name: Owner-activated fallback through the Mac Squid
+    if: github.event_name == 'workflow_dispatch' && inputs.egress_path == 'mac_fallback' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 40
+    env:
+      ENABLE_CLAUDE_REPAIR: "false"
+      RESULTS_DIR: ${{ github.workspace }}/research-acceptance
+      ACCEPTANCE_ENVIRONMENT: mac_fallback
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install the package in a fresh virtual environment
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -e .
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Mac Squid status and health (never starts it)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULTS_DIR"
+          bash scripts/ops/mac_squid_status.sh
+          bash scripts/ops/mac_squid_health.sh --github-env "$GITHUB_ENV"
+
+      - name: Run acceptance through the Mac Squid (with provider keys)
+        env:
+          DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
+          SIZE: ${{ inputs.size }}
+          ONLY: ${{ inputs.only }}
+          STRICT: ${{ inputs.strict_coverage }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NCBI_EMAIL: ${{ secrets.NCBI_EMAIL }}
+          CORE_API_KEY: ${{ secrets.CORE_API_KEY }}
+          USPTO_ODP_API_KEY: ${{ secrets.USPTO_ODP_API_KEY }}
+          EPO_OPS_CONSUMER_KEY: ${{ secrets.EPO_OPS_CONSUMER_KEY }}
+          EPO_OPS_CONSUMER_SECRET: ${{ secrets.EPO_OPS_CONSUMER_SECRET }}
+          LENS_API_TOKEN: ${{ secrets.LENS_API_TOKEN }}
+          OPENCORPORATES_API_TOKEN: ${{ secrets.OPENCORPORATES_API_TOKEN }}
+          COURTLISTENER_API_TOKEN: ${{ secrets.COURTLISTENER_API_TOKEN }}
+          MUCKROCK_API_TOKEN: ${{ secrets.MUCKROCK_API_TOKEN }}
+          GOVINFO_API_KEY: ${{ secrets.GOVINFO_API_KEY }}
+          SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
+        run: |
+          set -euo pipefail
+          case "$SIZE" in ''|*[!0-9]*) SIZE=10 ;; esac
+          case "$ONLY" in *[!a-z0-9_,]*) echo "::error::only must be comma-separated source ids"; exit 64 ;; esac
+          extra=()
+          [ -n "$ONLY" ] && extra+=(--only "$ONLY")
+          [ "$STRICT" = "true" ] && extra+=(--strict-coverage)
+          python scripts/providers/research_source_acceptance.py --live --size "$SIZE" --out-dir "$RESULTS_DIR" ${extra[@]+"${extra[@]}"}
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "Environment: mac_fallback (owner-activated; cloud runs never use the Mac)"
+            if [ -f "$RESULTS_DIR/research_source_acceptance.md" ]; then
+              cat "$RESULTS_DIR/research_source_acceptance.md"
+            else
+              echo "No acceptance report was written."
+            fi
+            echo "When done, the owner can stop the Mac Squid: bash scripts/ops/mac_squid_stop.sh"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: research-source-acceptance-mac_fallback
           path: research-acceptance/
           if-no-files-found: warn
           retention-days: 14
