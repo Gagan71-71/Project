@@ -26,7 +26,9 @@ particular, confident support and contradiction inside one paper still stay
 unresolved.
 
 No model is downloaded here: callers pass an already loaded model, and this
-module never opens a network connection.
+module never opens a network connection. Load half-precision checkpoints in
+float32 when scoring on a CPU (``CrossEncoder(...).model.float()``); half
+precision there is many times slower.
 """
 from __future__ import annotations
 

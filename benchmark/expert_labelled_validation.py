@@ -575,7 +575,11 @@ class OptionalModels:
     def nli_strong(self) -> Any:
         def load():
             from sentence_transformers import CrossEncoder
-            return CrossEncoder(self.NLI_STRONG, max_length=512, device="cpu")
+            model = CrossEncoder(self.NLI_STRONG, max_length=512, device="cpu")
+            # This checkpoint is stored in float16; half precision on a CPU is many
+            # times slower (the first run timed out), so score in float32.
+            model.model.float()
+            return model
         return self._load(self.NLI_STRONG, load)
 
 
