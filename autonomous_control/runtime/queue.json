@@ -1,6 +1,21 @@
 {
+  "execution_ledger": [
+    {
+      "at": 1797520491,
+      "attempt": 0,
+      "detail": "issue #220",
+      "event": "enqueued",
+      "hash": "a0235e9d021f08ba555d8f2c5ac5f42c9c600bc8d8206192e5c2a7057cd390ae",
+      "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+      "run_id": null,
+      "seq": 1,
+      "status": "queued",
+      "task_id": "ENG-b8c8e282dd86"
+    }
+  ],
+  "execution_ledger_seq": 1,
   "queue_id": "project-cloud-autonomy",
-  "revision": 16,
+  "revision": 17,
   "schema_version": 2,
   "tasks": [
     {
@@ -172,6 +187,166 @@
       },
       "title": "Synthetic end-to-end acceptance test",
       "updated_at": 1797390293
+    },
+    {
+      "acceptance_criteria": [
+        "All feasible #213 deliverables are implemented in repository code, UI/API and tests, not merely documented.",
+        "Golden tests verify generated claims and citations against exact source passages and locators.",
+        "PPTX output is valid and editable with citations/attribution preserved; narration is accurately distinguished from rendered audio.",
+        "Collection lifecycle and persistence, provenance/access/licence, security, browser and regression tests pass on the exact PR head.",
+        "Changes are isolated in a draft PR; no merge or deployment occurs; blocked requirements are reported with evidence.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "allowed_paths": [
+        "api_server.py",
+        "app.py",
+        "docs/",
+        "mcp_server.py",
+        "src/",
+        "tests/"
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-b8c8e282dd86",
+      "checkpoints": [],
+      "classification": "code_change",
+      "context": [
+        {
+          "content": "https://github.com/Gagan71-71/Project/issues/213 \u2014 complete Saved workspace, collection lifecycle, evidence extraction, synthesis, narration/audio capability honesty, PPTX, study guide, executive brief, visual evidence report, provenance/licence preservation and tests.",
+          "label": "Authoritative scope"
+        }
+      ],
+      "created_at": 1797520491,
+      "dependencies": [],
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797520491,
+          "detail": "issue #220",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-b8c8e282dd86",
+      "idempotency_key": "b8c8e282dd860abd2c23fa89de215325da7c7e24ebc9233eeb364cc2b0457492",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "objective": "Implement Saved Research Collections (#213)",
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "priority": "medium",
+      "prompt": "Implement the complete Saved Research Collections feature described in existing issue #213. Treat #213 as the authoritative scope and acceptance contract. Inspect the current repository architecture, especially the existing Saved map foundation, APIs, UI, persistence, export infrastructure, provenance/access/licence models, tests and docs. Reuse existing components; do not build a parallel subsystem.\n\nDeliver a coherent, production-quality implementation of collection create/rename/organize/reopen, add/remove/deduplicate and persistence; structured evidence extraction with exact source locators; collection synthesis; study guide; executive brief; visual evidence report; editable PPTX with citations/attribution; and audiobook-ready narration. Only implement actual audio rendering if the repository already has a supported, lawful, zero-new-recurring-cost path; otherwise clearly label narration as a script and document the limitation. Preserve IDs, facets, provenance, access and licence state through every format. Integrate the feature into the existing UI/API and add user-visible error/recovery behavior.\n\nAdd focused tests and golden fixtures proving generated assertions trace to exact source passages, persistence/lifecycle, export validity and editable slide contents, citations/notes, licence/attribution and security. Do not claim scientific validity from synthetic fixtures. Do not weaken or skip existing tests. Keep changes limited to feature source, tests and relevant docs; do not modify protected controller/workflow/dependency files. Do not merge or deploy. Produce an agent report mapping every #213 acceptance criterion to implementation and evidence, listing anything genuinely blocked.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "required_checks": [
+        "patch_guard",
+        "static_checks",
+        "diff_check",
+        "regression_tests"
+      ],
+      "requirements": [
+        "Implement the complete Saved Research Collections feature described in existing issue #213. Treat #213 as the authoritative scope and acceptance contract. Inspect the current repository architecture, especially the existing Saved map foundation, APIs, UI, persistence, export infrastructure, provenance/access/licence models, tests and docs. Reuse existing components; do not build a parallel subsyst"
+      ],
+      "resource_budget": {
+        "max_attempts": 2,
+        "max_changed_files": 40,
+        "max_model_requests": 6,
+        "max_patch_bytes": 400000,
+        "max_runtime_seconds": 7200
+      },
+      "risk": "high",
+      "scope": {
+        "in_scope": [
+          "Implement Saved Research Collections (#213)"
+        ],
+        "out_of_scope": [
+          "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+        ]
+      },
+      "status": "queued",
+      "submission": {
+        "content_sha256": "87fdeeecb1a632498b08d011eb8e75b465a0f5d8213d9e5e101f0e61448e9a40",
+        "issue_number": 220,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/220",
+        "mode": "engineering",
+        "source": "manual",
+        "submission_id": "chatgpt-20261217-saved213",
+        "submitted_at": "2026-12-17T15:14:36Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "task_spec": {
+        "acceptance_criteria": [
+          "All feasible #213 deliverables are implemented in repository code, UI/API and tests, not merely documented.",
+          "Golden tests verify generated claims and citations against exact source passages and locators.",
+          "PPTX output is valid and editable with citations/attribution preserved; narration is accurately distinguished from rendered audio.",
+          "Collection lifecycle and persistence, provenance/access/licence, security, browser and regression tests pass on the exact PR head.",
+          "Changes are isolated in a draft PR; no merge or deployment occurs; blocked requirements are reported with evidence.",
+          "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+          "Static checks (compileall, git diff --check) pass on the exact patch.",
+          "The full pytest regression suite passes on the exact patch.",
+          "Required CI workflows pass on the exact PR head SHA.",
+          "No secrets, credentials or unrelated personal data are added."
+        ],
+        "allowed_paths": [
+          "api_server.py",
+          "app.py",
+          "docs/",
+          "mcp_server.py",
+          "src/",
+          "tests/"
+        ],
+        "dependencies": [],
+        "id": "chatgpt-20261217-saved213",
+        "objective": "Implement Saved Research Collections (#213)",
+        "priority": "medium",
+        "required_checks": [
+          "patch_guard",
+          "static_checks",
+          "diff_check",
+          "regression_tests"
+        ],
+        "requirements": [
+          "Implement the complete Saved Research Collections feature described in existing issue #213. Treat #213 as the authoritative scope and acceptance contract. Inspect the current repository architecture, especially the existing Saved map foundation, APIs, UI, persistence, export infrastructure, provenance/access/licence models, tests and docs. Reuse existing components; do not build a parallel subsyst"
+        ],
+        "resource_budget": {
+          "max_attempts": 2,
+          "max_changed_files": 40,
+          "max_model_requests": 6,
+          "max_patch_bytes": 400000,
+          "max_runtime_seconds": 7200
+        },
+        "schema": "project.engineering-task/v1",
+        "scope": {
+          "in_scope": [
+            "Implement Saved Research Collections (#213)"
+          ],
+          "out_of_scope": [
+            "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+          ]
+        }
+      },
+      "title": "Implement Saved Research Collections (#213)",
+      "updated_at": null
     }
   ]
 }
