@@ -244,3 +244,12 @@ def test_recommendations_are_not_findings():
     claim = "Clinicians should consider statins to reduce stroke."
     reading = interpret_record_claim({"title": "t", "abstract": "Adults were randomised to statins or placebo. " + claim}, claim)
     assert reading["abstained"] and not reading["supports_causal_inference"]
+
+
+@pytest.mark.parametrize("p_value,expected", [("p = 0.19", "null_finding"), ("P > 0.05", "null_finding"), ("p = 0.01", "causal_evidence"),
+                                              ("p = 0.05", "causal_evidence"), ("p = 0.30 at 1 week, p = 0.01 at 2 weeks", "causal_evidence")])
+def test_a_change_with_only_nonsignificant_p_values_is_a_null_finding(p_value, expected):
+    claim = f"Drug A reduced pain compared with placebo ({p_value})."
+    reading = interpret_record_claim({"title": "t", "abstract": claim, "study_design": "randomized_controlled_trial"}, claim)
+    assert reading["classification"] == expected
+    assert ("wording_exceeds_p_value" in reading["flags"]) == (expected == "null_finding")

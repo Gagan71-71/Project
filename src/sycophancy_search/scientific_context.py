@@ -168,14 +168,16 @@ _EXPLICIT_CAUSE = re.compile(r"\b(caus(?:e|es|ed|ing)|led to|leads? to|result(?:
                              r"responsible for|because of)\b", re.I)
 _EFFECT_VERB = re.compile(r"\b(increase[sd]?|reduce[sd]?|decrease[sd]?|lower(?:s|ed)|raise[sd]?|improve[sd]?|"
                           r"worsen(?:s|ed)?|prevent(?:s|ed)?|inhibit(?:s|ed)?|induce[sd]?|shorten(?:s|ed)?|prolong(?:s|ed)?|"
-                          r"fell|rose|declined)\b|\b(?:lower|higher|fewer|greater|less|more)\b[^.]{0,60}\b(?:than|compared|versus|with)\b",
+                          r"fell|rose|declined)\b|\b(?:lower|higher|fewer|greater|less|more|longer|shorter|larger|smaller|better|worse)\b[^.]{0,60}\b(?:than|compared|versus|with)\b",
                           re.I)
 _ARM_CONTRAST = re.compile(r"\b(placebo|control (?:group|arm)|usual care|standard care|sham|assigned|allocated|"
                            r"randomi[sz]ed to|treatment (?:group|arm)|intervention (?:group|arm)|compared with|versus|vs\.?)\b", re.I)
 _NONSIGNIFICANT = re.compile(r"\b(?:no|not|non-?|without)\s*(?:a\s+)?(?:statistically\s+)?significant(?:ly)?\b|"
                              r"\bdid not (?:\w+ )?(?:differ|reduce|increase|improve|lower|change|affect|prevent)\b|"
                              r"\bno (?:evidence of (?:an? )?)?(?:difference|effect|association|benefit|reduction|increase|improvement)\b|"
-                             r"\bfailed to\b", re.I)
+                             r"\bno (?:statistical(?:ly)?|marked|clear) (?:significant )?differences?\b|"
+                             r"\b(?:was|were|is|are) (?:not|no) (?:statistically )?(?:different|altered|changed|affected)\b|"
+                             r"\bdid not reach (?:statistical )?significance\b|\bfailed to\b", re.I)
 _CLINICAL = re.compile(r"\b(clinically (?:meaningful|important|relevant|significant)|minimal(?:ly)? (?:clinically )?important "
                        r"difference|MCID)\b", re.I)
 _NOT_CLINICAL = re.compile(r"\b(?:not|below|unlikely to be|did not (?:reach|meet))\b[^.]{0,50}\b(?:clinically|MCID|"
@@ -652,6 +654,9 @@ def interpret_claim(packet: Mapping[str, Any]) -> dict[str, Any]:
     design_locators = (packet["fields"].get("study_design") or {}).get("locators", [])
     null_wording = bool(_NONSIGNIFICANT.search(sentence)) or lexical["relationship_type"] == "null_no_effect"
     crossing = [e for e in in_sentence if e["interval_includes_null"]]
+    # Every p-value in the sentence is above 0.05: a change is described, not established.
+    p_values = [(m.group(1), _float(m.group(2))) for m in _P_VALUE.finditer(sentence)]
+    all_nonsignificant = bool(p_values) and all(v > 0.05 and op in {"=", ">", "≥", ">="} or v >= 0.05 and op == ">" for op, v in p_values)
     excludes = [e for e in in_sentence if e["interval_includes_null"] is False]
     label, null_interpretation = INSUFFICIENT_CONTEXT, None
     explicit_cause = bool(_EXPLICIT_CAUSE.search(sentence))
@@ -672,13 +677,17 @@ def interpret_claim(packet: Mapping[str, Any]) -> dict[str, Any]:
             label = INSUFFICIENT_CONTEXT
             abstain.append("Equivalence is claimed without a stated margin.")
             verify.append("Find the prespecified equivalence or non-inferiority margin.")
-    elif null_wording or (crossing and not excludes and (explicit_cause or effect_verb or association)):
+    elif null_wording or ((crossing and not excludes or all_nonsignificant) and (explicit_cause or effect_verb or association)):
         label = NULL_FINDING
-        reason(supports, "no_significant_difference_reported" if null_wording else "interval_includes_no_effect",
+        reason(supports, "no_significant_difference_reported" if null_wording else
+               "interval_includes_no_effect" if crossing else "p_value_not_significant",
                "The sentence reports no significant difference." if null_wording else
+               "Every p-value in the sentence is above 0.05, although the wording describes a change." if not crossing else
                "The interval in the sentence includes no effect, although the wording describes a change.", [locator])
         if crossing and not null_wording:
             flags.append("wording_exceeds_interval")
+        elif all_nonsignificant and not null_wording:
+            flags.append("wording_exceeds_p_value")
         null_interpretation, detail = _null_reading(packet, in_sentence or local)
         reason(against, "absence_of_evidence", detail, packet["power"]["locators"])
         verify.append("Check power, the confidence interval and any equivalence bounds before reading this as no effect.")
