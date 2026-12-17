@@ -23,11 +23,23 @@
       "seq": 2,
       "status": "queued",
       "task_id": "ENG-c8f016a4ba7c"
+    },
+    {
+      "at": 1797520508,
+      "attempt": 1,
+      "detail": "run 50085773148, attempt 1",
+      "event": "claimed",
+      "hash": "56f528d0dbaa2a77c024230a993dca8bdaee200a0ff0c26668730ad3db44c94b",
+      "prev": "5a1730c719e3351f34fee3eecc8c37ed32e09d0732e3e3ce702caf5cc152601e",
+      "run_id": "50085773148",
+      "seq": 3,
+      "status": "running",
+      "task_id": "ENG-b8c8e282dd86"
     }
   ],
-  "execution_ledger_seq": 2,
+  "execution_ledger_seq": 3,
   "queue_id": "project-cloud-autonomy",
-  "revision": 18,
+  "revision": 19,
   "schema_version": 2,
   "tasks": [
     {
@@ -221,7 +233,7 @@
         "src/",
         "tests/"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -245,6 +257,11 @@
           "at": 1797520491,
           "detail": "issue #220",
           "event": "enqueued"
+        },
+        {
+          "at": 1797520508,
+          "detail": "run 50085773148, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-b8c8e282dd86",
@@ -252,7 +269,11 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797527708,
+        "run_id": "50085773148",
+        "timeout_at": 1797527708
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -263,7 +284,7 @@
       },
       "objective": "Implement Saved Research Collections (#213)",
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -295,7 +316,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "87fdeeecb1a632498b08d011eb8e75b465a0f5d8213d9e5e101f0e61448e9a40",
         "issue_number": 220,
@@ -358,7 +379,7 @@
         }
       },
       "title": "Implement Saved Research Collections (#213)",
-      "updated_at": null
+      "updated_at": 1797520508
     },
     {
       "acceptance_criteria": [
