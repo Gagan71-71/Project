@@ -329,3 +329,23 @@ def test_yu2019_held_out_split_is_stratified_and_deterministic():
     assert held == mod.yu2019_held_out_rows(rows)
     for label in range(4):
         assert sum(1 for r in rows if r["label"] == label and r["row"] in held) == 40
+
+
+def test_contextual_mapping_covers_every_classification():
+    from sycophancy_search.scientific_context import CLASSIFICATIONS
+    assert set(mod.CONTEXTUAL_TO_YU) == set(CLASSIFICATIONS)
+
+
+def test_contextual_reading_is_scored_without_leaking_text():
+    rows = [{"row": i, "sentence": s, "label": l} for i, (s, l) in enumerate([
+        ("Smoking causes lung cancer.", 1), ("Exercise reduced mortality.", 1), ("Diet causes weight gain.", 1),
+        ("Coffee intake was associated with lower risk.", 3), ("Obesity was correlated with diabetes.", 3),
+        ("Vitamin D may prevent fractures.", 2), ("Statins might reduce stroke.", 2),
+        ("The cohort included 400 adults.", 0), ("Follow-up lasted five years.", 0), ("We thank the staff.", 0)])]
+    report, predictions = mod.evaluate_yu2019(rows)
+    block = report["systems"]["formidable_contextual_reading"]
+    assert block["causal_inference_accepted_on_non_causal"] == {"numerator": 0, "denominator": 5, "rate": 0.0}
+    assert block["correlation_to_causation_rate"] == 0.0 and 0 < block["coverage"] < 1
+    cohort = report["held_out_with_hypothetical_design"]["cohort"]
+    assert all(v["accepted_as_causal_evidence"] == 0 for v in cohort.values())
+    assert "sentence" not in predictions[0]

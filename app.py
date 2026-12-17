@@ -18,6 +18,7 @@ from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.claim_verification import verify_claim_checked
+from sycophancy_search.scientific_context import interpret_record_claim
 from sycophancy_search.local_claim_verifier import local_verifier_status
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
@@ -705,6 +706,15 @@ elif page=="Research Facets":
     facet_query = st.text_input("Research question or keywords", key="facet_query")
     chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
                                    format_func=lambda f: facet_labels[f], key="facet_choice")
+    from sycophancy_search.facets.query_intent import interpret_query, provider_contribution
+    facet_intent = interpret_query(facet_query)
+    if facet_intent["explicit"] and (set(facet_intent["facets"]) != set(chosen_facets) or facet_intent["search_text"] != facet_intent["query"]):
+        st.caption("This looks like a request for " + ", ".join(facet_labels[f].lower() for f in facet_intent["facets"])
+                   + " (" + "; ".join(dict.fromkeys(f"{x['cue']}: {x['reason']}" for x in facet_intent["signals"])) + ").")
+        def apply_facet_suggestion(facets=facet_intent["facets"], text=facet_intent["search_text"]):
+            st.session_state["facet_choice"] = facets; st.session_state["facet_query"] = text
+        st.button("Search only these", key="facet_apply_suggestion", on_click=apply_facet_suggestion,
+                  help="Selects these facets and searches for: " + facet_intent["search_text"])
     facet_per_provider = st.slider("Results per provider", 5, 50, 10, key="facet_per_provider")
     if st.button("Search facets", type="primary", key="facet_search_submit"):
         if not facet_query.strip():
@@ -731,13 +741,18 @@ elif page=="Research Facets":
                 st.warning(f"{facet_labels.get(f, f)}: no provider could be searched. See the status table for why.")
             elif state == "partially_available":
                 st.info(f"{facet_labels.get(f, f)}: some providers could not be searched, so results may be incomplete.")
+        with st.expander("What each provider added"):
+            st.caption("Records kept after removing duplicates. A dash means the provider could not be searched, which is not the same as zero results.")
+            st.dataframe([{"facet": facet_labels.get(c["facet"], c["facet"]), "provider": c["provider"],
+                           **{k: "–" if c[k] is None else str(c[k]) for k in ("returned", "kept", "duplicates_of_other_records")}}
+                          for c in provider_contribution(facet_result)], use_container_width=True, hide_index=True)
         main_results = facet_result["results"]
         st.subheader(f"Results ({len(main_results)})")
         if facet_result["duplicates_merged"]:
             st.caption(f"{len(facet_result['duplicates_merged'])} duplicate record(s) merged on an exact identifier.")
         if not main_results:
             st.info("No results from the providers that could be searched.")
-        selected_items = []
+        selected_items, selected_ranked = [], []
         for ranked in main_results:
             row = result_row(ranked)
             with st.container(border=True):
@@ -749,8 +764,8 @@ elif page=="Research Facets":
                     st.caption(f"Identifiers: {row['identifiers']}")
                     st.caption(row["why"])
                 with right:
-                    if st.checkbox("Add to map", key="facet_pick_" + row["record_id"]):
-                        selected_items.append(ranked["item"])
+                    if st.checkbox("Select", key="facet_pick_" + row["record_id"]):
+                        selected_items.append(ranked["item"]); selected_ranked.append(ranked)
         if facet_result["restricted_results"]:
             with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
                 st.caption("These records are listed for completeness. Their full text is not openly available, and nothing here bypasses access controls.")
@@ -778,6 +793,9 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+        from sycophancy_search.ui_panels.collections_panel import render_save_results
+        render_save_results(STORE.root, st.session_state.active_project, selected_ranked,
+                            query=facet_result["query"], can_edit=can("project.write"))
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
@@ -1095,6 +1113,22 @@ elif page=="Evidence Lab":
             st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
             st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
             st.json(checked,expanded=False)
+        st.markdown("#### Read a claim in its paper's context")
+        st.caption("Paste the paper text and one sentence from it. The reading uses the stated design, comparator, uncertainty and analysis status, and abstains when they are missing. It is a rule-based aid, not expert review.")
+        context_text=st.text_area("Paper text (abstract or full text)",key="context_paper_text",height=160)
+        context_claim=st.text_input("Exact sentence from the paper",key="context_claim")
+        if st.button("Read claim in context",key="context_read_submit"):
+            if not context_text.strip() or not context_claim.strip(): st.warning("Enter the paper text and one sentence from it.")
+            else: st.session_state["context_reading"]=interpret_record_claim({"title":"Pasted text","full_text":context_text},context_claim)
+        reading=st.session_state.get("context_reading")
+        if reading:
+            st.write("Reading:",reading["classification"].replace("_"," ")+(" (abstained)" if reading["abstained"] else ""))
+            for why in reading["abstention_reasons"]: st.warning(why)
+            st.dataframe([{"side":side,"reason":r["detail"],"quote":" | ".join(x["quote"] for x in r["locators"])}
+                for side,rows in (("for",reading["evidence_for"]),("against",reading["evidence_against"])) for r in rows],use_container_width=True,hide_index=True)
+            if reading["missing_context"]: st.caption("Not found in the text: "+", ".join(x.replace("_"," ").replace(":",": ") for x in reading["missing_context"]))
+            for step in reading["verification_requirements"]: st.write("• "+step)
+            st.json(reading,expanded=False)
 
 elif page=="Scientific Assurance":
     st.title("Scientific Assurance")
@@ -1691,7 +1725,10 @@ elif page=="Research Map":
     st.title("Research Map"); st.caption("All saved searches, papers and research directions for a project are gathered here.")
     pid=project_picker("Choose project")
     if pid:
-        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph"])
+        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph","Saved collections"])
+        with tabs[3]:
+            from sycophancy_search.ui_panels.collections_panel import render_collections
+            render_collections(STORE.root,p,can_edit=can("project.write"))
         with tabs[0]:
             st.subheader(p["name"])
             st.metric("Saved searches",len(p.get("searches",[])))

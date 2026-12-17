@@ -59,6 +59,38 @@ def extract_denominators(text: str) -> dict[str, Any]:
     }
 
 
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)", re.I)
+
+
+def _framing_before(text: str, start: int) -> str | None:
+    """'absolute' or 'relative', whichever framing word comes last in the 80 characters before ``start``."""
+    window = text[max(0, start - 80):start]
+    last = None
+    for kind, pattern in (("absolute", _ABSOLUTE), ("relative", _RELATIVE)):
+        for m in pattern.finditer(window):
+            if last is None or m.start() > last[0]:
+                last = (m.start(), kind)
+    return last[1] if last else None
+
+
+def _number_framing_swapped(claim: str, evidence_segment: str) -> bool:
+    """A percentage the claim frames as absolute that the evidence frames as relative, or the reverse.
+
+    Evidence often states both framings ("relative risk fell by 50% (absolute 2% versus 1%)"),
+    so presence of a framing word is not enough: the framing attached to the same number decides.
+    """
+    for m in _PERCENT.finditer(claim or ""):
+        claimed = _framing_before(claim, m.start())
+        if claimed is None:
+            continue
+        for e in _PERCENT.finditer(evidence_segment or ""):
+            if float(e.group(1)) == float(m.group(1)):
+                stated = _framing_before(evidence_segment, e.start())
+                if stated is not None and stated != claimed:
+                    return True
+    return False
+
+
 def check_denominators(claim: str, evidence_segment: str) -> dict[str, Any]:
     """Denominators, sample sizes, rate bases and absolute/relative framing must agree."""
     c, e = extract_denominators(claim), extract_denominators(evidence_segment)
@@ -91,7 +123,9 @@ def check_denominators(claim: str, evidence_segment: str) -> dict[str, Any]:
         else:
             flags.add("denominator_not_found")
             details.append({"claim": f"per {base}", "status": "not_found"})
-    if (c["absolute"] and e["relative"] and not e["absolute"]) or (c["relative"] and e["absolute"] and not e["relative"]):
+    framing_swapped = _number_framing_swapped(claim, evidence_segment)
+    if framing_swapped or (c["absolute"] and e["relative"] and not e["absolute"]) \
+            or (c["relative"] and e["absolute"] and not e["relative"]):
         flags.add("absolute_relative_mismatch")
         details.append({"claim": "absolute" if c["absolute"] else "relative", "status": "mismatch",
                         "evidence": "relative" if c["absolute"] else "absolute"})
@@ -104,6 +138,11 @@ def check_denominators(claim: str, evidence_segment: str) -> dict[str, Any]:
 # ---------------------------------------------------------------- time windows
 
 _DURATION_UNITS = {"day": ("days", 1.0), "week": ("days", 7.0), "month": ("months", 1.0), "year": ("years", 1.0)}
+# Approximate days per unit. Windows in different units are not converted for an exact
+# match ("3 months" and "12 weeks" stay not-found, never equal); the conversion only
+# catches windows that differ grossly, such as "30 days" against "5 years".
+_DAYS_PER = {"days": 1.0, "months": 30.4375, "years": 365.25}
+_GROSS_WINDOW_RATIO = 3.0
 _DURATION = re.compile(
     r"\b(?:(?:at|after|over|within|during|for|by|through|up to)\s+(?:the\s+)?(?:first\s+)?)?"
     r"(\d+(?:\.\d+)?)(?:\s+|-)(day|week|month|year)s?\b(?!\s+old)", re.I)
@@ -134,11 +173,18 @@ def check_time_window(claim: str, evidence_segment: str) -> dict[str, Any]:
     flags, details = set(), []
     for dur in c["durations"]:
         same_dim = [x for x in e["durations"] if x["dimension"] == dur["dimension"]]
+        days = dur["value"] * _DAYS_PER[dur["dimension"]]
+        gross = [x for x in e["durations"] if x["dimension"] != dur["dimension"] and days > 0
+                 and max(x["value"] * _DAYS_PER[x["dimension"]] / days,
+                         days / max(x["value"] * _DAYS_PER[x["dimension"]], 1e-9)) >= _GROSS_WINDOW_RATIO]
         if any(abs(x["value"] - dur["value"]) < 1e-9 for x in same_dim):
             details.append({"claim": dur["text"], "status": "exact"})
-        elif same_dim:
+        elif same_dim or (gross and len(gross) == len(e["durations"])):
+            # Every window the evidence states differs from the claim's, in the same unit, or
+            # grossly in another unit.
             flags.add("time_window_mismatch")
-            details.append({"claim": dur["text"], "status": "mismatch", "evidence": [x["text"] for x in same_dim]})
+            details.append({"claim": dur["text"], "status": "mismatch",
+                            "evidence": [x["text"] for x in (same_dim or gross)]})
         else:
             flags.add("time_window_not_found")
             details.append({"claim": dur["text"], "status": "not_found"})

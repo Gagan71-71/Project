@@ -30,6 +30,7 @@ import re
 
 from . import claim_checks as checks
 from .evidence_intelligence import EvidenceIntelligence, EvidenceItem, retrieve_candidates
+from .scientific_context import build_context_packet, interpret_claim
 
 OUTCOMES = ("Supported", "Partially supported", "Contradicted", "Unverified", "Insufficient evidence", "Misleading")
 
@@ -107,6 +108,11 @@ def decompose_claim(text: str, *, max_parts: int = 12) -> list[AtomicClaim]:
     return out
 
 
+def _is_retracted(row: dict[str, Any]) -> bool:
+    return (row.get("retracted") is True or row.get("is_retracted") is True
+            or str(row.get("retraction_status") or "").strip().lower() == "retracted")
+
+
 def split_eligible_evidence(evidence: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Separate evidence that may support or contradict a claim from evidence that may not."""
     eligible, excluded = [], []
@@ -119,6 +125,11 @@ def split_eligible_evidence(evidence: Iterable[dict[str, Any]]) -> tuple[list[di
         if SOURCE_CLASSES[klass] == "ineligible":
             excluded.append({"evidence_id": row.get("evidence_id"), "source_class": klass,
                              "reason": _INELIGIBLE_REASONS[klass]})
+        elif _is_retracted(row):
+            # Retraction is not a policy choice: a retracted article cannot support or contradict
+            # a claim on any path, with or without an eligibility policy.
+            excluded.append({"evidence_id": row.get("evidence_id"), "source_class": klass,
+                             "reason": "The source is marked as retracted; it cannot evidence findings."})
         else:
             eligible.append(row)
     return eligible, excluded
@@ -312,6 +323,30 @@ def _restrict(judgment: dict[str, Any], result: dict[str, Any], view: checks.Evi
     return ("partial_support", ["capped_by_deterministic_check"] + capped) if capped else ("support", [])
 
 
+def _context_reading(atom: AtomicClaim, view: checks.EvidenceView, quote: str) -> tuple[dict[str, Any], list[str]]:
+    """Read the decisive quote inside its own source text (issue #214). It can only lower an outcome.
+
+    A causal claim is capped when the quote, read with the paper's design, is an association,
+    prediction, order in time, hypothesis or null finding. A claim that does not mention a
+    subgroup is capped when the quote is a subgroup result.
+    """
+    record = dict(view.raw)
+    record["full_text"] = view.text  # the same text the quote was verified against
+    for duplicate in ("abstract", "summary", "evidence_chunks"):
+        record.pop(duplicate, None)
+    reading = interpret_claim(build_context_packet(record, quote))
+    caps = []
+    claim_causal = checks.check_causal_language(atom.text, "")["claim_causal"]
+    if claim_causal and not reading["abstained"] and not reading["supports_causal_inference"]:
+        caps.append("context_does_not_support_causal_claim")
+    if "subgroup_result" in reading["flags"] and not re.search(r"sub-?group", atom.text, re.I):
+        caps.append("subgroup_result_generalised")
+    keep = ("classification", "abstained", "abstention_reasons", "supports_causal_inference", "confirmatory",
+            "direction", "study_design", "flags", "null_interpretation", "missing_context", "confidence",
+            "verification_requirements", "locators", "schema_version")
+    return {k: reading[k] for k in keep}, caps
+
+
 def _judge(verifier: Any, atom: AtomicClaim, view: checks.EvidenceView, item: EvidenceItem,
            min_confidence: float) -> dict[str, Any]:
     """One verifier call plus deterministic checks; VerifierUnavailable propagates."""
@@ -326,9 +361,17 @@ def _judge(verifier: Any, atom: AtomicClaim, view: checks.EvidenceView, item: Ev
                 "restrictions": ["verifier_output_invalid"], "checks": result}
     result = checks.run_checks(atom.text, view, quote=judgment["quote"] or None)
     effect, restrictions = _restrict(judgment, result, view, min_confidence)
+    context = None
+    if effect in {"support", "partial_support"}:
+        context, caps = _context_reading(atom, view, judgment["quote"])
+        if caps:
+            if effect == "support":
+                effect, restrictions = "partial_support", ["capped_by_deterministic_check"]
+            restrictions = restrictions + caps
     return {"source_id": view.source_id, "verifier_status": "ok", "verifier_relation": judgment["relation"],
             "verifier_confidence": judgment["confidence"], "verifier_rationale": judgment["rationale"],
-            "effect": effect, "restrictions": restrictions, "checks": result}
+            "effect": effect, "restrictions": restrictions, "checks": result,
+            **({"context_reading": context} if context else {})}
 
 
 def _checked_part(atom: AtomicClaim, judgments: list[dict[str, Any]], *, verifier_state: str,

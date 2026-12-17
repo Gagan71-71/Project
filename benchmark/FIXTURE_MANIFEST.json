@@ -1,6 +1,9 @@
 {
   "digest": "sha256 over file bytes with CRLF normalized to LF",
   "files": {
+    "benchmark/adversarial/causal_levels.v1.jsonl": "363e177d5b9e161459fba0a8101336f964ca35f20bdaec4cbbab272c2447205a",
+    "benchmark/adversarial/claim_integrity.v1.jsonl": "520226460153f3ae63a7b618a9d2e4d159ed2bf0ccad36375eadd459e253d1ea",
+    "benchmark/adversarial/framing_pairs.v1.json": "62e5c67b3bd2873d904c21e888612ec402d2026cae2dfad01ddf11f0621c9acf",
     "benchmark/article_case/nature_2026_warmth_sycophancy.json": "28947c98cf68d19b2092a12afab15d16e8ea45555f9f80cecbb170b7e4984c07",
     "benchmark/consensus_50_v2_reranked.csv": "b088026f31c5471a74aeb7b60b3e0cf8916db1b9345d0ac0cb121611ab710b5a",
     "benchmark/consensus_common_reranked.csv": "89dd16012d3953bbc2b8041bf48328f89261c3a28ce6a6ae09b2eecd07f3e741",
@@ -67,6 +70,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Add the synthetic PubMed (E-utilities) offline replay fixture for the provider scenario runner",
-  "updated_at": "2026-12-16T21:55:14.477879+00:00"
+  "update_reason": "Add the synthetic adversarial fixtures (causal levels, claim integrity, framing pairs); not benchmark data",
+  "updated_at": "2026-12-17T06:46:45.180064+00:00"
 }

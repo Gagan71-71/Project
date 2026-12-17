@@ -80,8 +80,6 @@ def test_well_formed_operator_proxy_is_accepted(monkeypatch, value):
     assert configured_public_egress_proxy() == value
 
 
-@pytest.mark.xfail(strict=False, reason="Residual: syntactically odd but harmless proxy forms are "
-                   "accepted today; tightening belongs to validate_public_egress_proxy_value (PR #145).")
 @pytest.mark.parametrize("value", ["http://proxy.example.com:0", "http://proxy.example.com:",
                                    "http://proxy.example.com:3128?", "http://proxy.example.com:3128#"])
 def test_degenerate_proxy_forms_should_be_rejected(monkeypatch, value):

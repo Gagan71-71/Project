@@ -65,6 +65,7 @@ def test_policy_rule_order_refuses_unlisted_names_before_resolving_anything():
 @pytest.mark.parametrize("literal", [
     "127.0.0.1", "2130706433", "0x7f000001", "0x7f.0.0.1", "017700000001", "169.254.169.254",
     "[::1]", "::ffff:127.0.0.1", "[64:ff9b::7f00:1]", "fe80::1",
+    "127.0.0.1.", "1.2.3.4.5", "1.2:3",  # refused by the rules the shared policy replaced
 ])
 def test_ip_literal_patterns_catch_every_notation(literal):
     patterns = [line.split(None, 5)[5] for line in _directives(POLICY)
