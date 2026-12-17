@@ -179,11 +179,23 @@
       "seq": 15,
       "status": "blocked",
       "task_id": "ENG-c8f016a4ba7c"
+    },
+    {
+      "at": 1797520675,
+      "attempt": 1,
+      "detail": "run 50086373849, attempt 1",
+      "event": "claimed",
+      "hash": "48911dc67c2ff1c638c7a346c4c23dfcd7f7b86a9a7121c577ed4f85afb39b17",
+      "prev": "f9f367e233e1d4c0836037f55cc28ae30cb19afea9a89e2db3427f033f6ff13f",
+      "run_id": "50086373849",
+      "seq": 16,
+      "status": "running",
+      "task_id": "ENG-22708abbac55"
     }
   ],
-  "execution_ledger_seq": 15,
+  "execution_ledger_seq": 16,
   "queue_id": "project-cloud-autonomy",
-  "revision": 31,
+  "revision": 32,
   "schema_version": 2,
   "tasks": [
     {
@@ -783,7 +795,7 @@
         "src/",
         "tests/"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -807,6 +819,11 @@
           "at": 1797520509,
           "detail": "issue #224",
           "event": "enqueued"
+        },
+        {
+          "at": 1797520675,
+          "detail": "run 50086373849, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-22708abbac55",
@@ -814,7 +831,11 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797527875,
+        "run_id": "50086373849",
+        "timeout_at": 1797527875
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -825,7 +846,7 @@
       },
       "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -857,7 +878,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "eafd20ad095cfbe8c6ac10b66673cc8f953b1d398a86c67fc58dcd7e41185dcc",
         "issue_number": 224,
@@ -920,7 +941,7 @@
         }
       },
       "title": "Implement Reproducible Scientific Benchmark Programme (#217)",
-      "updated_at": null
+      "updated_at": 1797520675
     },
     {
       "acceptance_criteria": [
