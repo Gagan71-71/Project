@@ -86,8 +86,85 @@ GENERIC_BM25_FLOOR = 10.0
 GENERIC_TITLE_WEIGHT = 4.0
 GENERIC_TITLE_CAP = 12.0
 
+# Model-first ranking for generic topics. When a local model has read the papers,
+# one combined score decides both the order and the relevance label, so a paper
+# that says the same thing in other words is not locked into the bottom group by
+# a word count. Word overlap still counts through the keyword weight. Weights and
+# label floors are chosen on SciFact *train* claims only, by
+# benchmark/ranking_upgrade_validation.py; see docs/MODEL_FIRST_RANKING.md.
+MODEL_FUSION_WEIGHTS = {"keyword": 0.2, "semantic": 0.3, "rerank": 0.5}
+SEMANTIC_FUSION_WEIGHTS = {"keyword": 0.3, "semantic": 0.7}
+MODEL_FUSION_FLOORS = {"direct": 60.0, "adjacent": 40.0}
+SEMANTIC_FUSION_FLOORS = {"direct": 60.0, "adjacent": 35.0}
+_RERANK_LOGIT_SPAN = 11.0
 
-def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
+
+def rerank_strength(probability):
+    """Reranker probability on an even 0-1 scale; 0 also means "not read by the reranker".
+
+    The probability is a logistic squeeze that puts most papers within a hair of 0
+    or 1, which throws away the differences between them. Undo it, then scale.
+    """
+    p = float(probability)
+    if p <= 0.0:
+        return 0.0
+    if p >= 1.0:
+        return 1.0
+    logit = math.log(p / (1.0 - p))
+    return max(0.0, min(1.0, (logit + _RERANK_LOGIT_SPAN) / (2.0 * _RERANK_LOGIT_SPAN)))
+
+
+def fuse_signals(keyword, semantic, rerank, weights):
+    """Weighted mean (0-100) of signals that are each on a 0-1 scale."""
+    total = sum(weights.values()) or 1.0
+    return 100.0 * (weights.get("keyword", 0.0) * keyword + weights.get("semantic", 0.0) * semantic
+                    + weights.get("rerank", 0.0) * rerank) / total
+
+
+def _band(score, floors):
+    return "direct" if score >= floors["direct"] else "adjacent" if score >= floors["adjacent"] else "irrelevant"
+
+
+def model_first_scores(bm, semantic_scores, rerank_scores, *, model_weights=None, semantic_weights=None,
+                       model_floors=None, semantic_floors=None):
+    """(score, band) per paper, or None when no model produced a signal.
+
+    A paper outside the reranker's shortlist is labelled from the other signals, at
+    most "adjacent", and never placed above a paper of that label the reranker read.
+    """
+    has_semantic = any(float(x) > 0 for x in semantic_scores)
+    has_rerank = any(float(x) > 0 for x in rerank_scores)
+    if not (has_semantic or has_rerank):
+        return None
+    full = dict(model_weights or MODEL_FUSION_WEIGHTS)
+    light = dict(semantic_weights or SEMANTIC_FUSION_WEIGHTS)
+    if not has_semantic:
+        full.pop("semantic", None)
+        light.pop("semantic", None)
+    full_floors = model_floors or MODEL_FUSION_FLOORS
+    light_floors = semantic_floors or SEMANTIC_FUSION_FLOORS
+    scale = max([GENERIC_BM25_FLOOR] + [float(x) for x in bm])
+    out = []
+    for keyword, semantic, rerank in zip(bm, semantic_scores, rerank_scores):
+        k, s = float(keyword) / scale, max(0.0, min(1.0, float(semantic)))
+        if float(rerank) > 0:
+            score = fuse_signals(k, s, rerank_strength(rerank), full)
+            out.append((score, _band(score, full_floors)))
+            continue
+        score = fuse_signals(k, s, 0.0, light)
+        band = _band(score, light_floors)
+        if has_rerank:
+            if band == "irrelevant":
+                score = min(score, full_floors["adjacent"] - 0.01)
+            else:
+                band, score = "adjacent", min(score, full_floors["adjacent"])
+        out.append((score, band))
+    return out
+
+
+def score_papers(papers, query, semantic_scores=None, rerank_scores=None, *, model_first=True,
+                 fusion_settings=None):
+    """Score and label papers. ``model_first=False`` keeps the word-group ordering for comparison."""
     bm = bm25_scores(query, papers)
     # Generic topics compare keyword strength within the candidate set instead of
     # capping it: the old cap (bm25 * 3, max 30) made every strong keyword match
@@ -98,6 +175,9 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
         semantic_scores = [0.0] * len(papers)
     if rerank_scores is None:
         rerank_scores = [0.0] * len(papers)
+    fused = None
+    if model_first and "sycoph" not in str(query or "").lower():
+        fused = model_first_scores(bm, semantic_scores, rerank_scores, **(fusion_settings or {}))
     scored = []
     for i, original in enumerate(papers):
         p = dict(original)
@@ -159,6 +239,13 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
                                 + semantic + rerank + causal_component)
             calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
         band = strict["strict_relevance_label"]
+        ranking_basis = "word_groups"
+        if fused is not None:
+            calibrated_score = min(100.0, fused[i][0] + causal_component)
+            band = fused[i][1]
+            ranking_basis = "model_first"
+            if band != strict["strict_relevance_label"]:
+                reasons.append(f"relevance label set by the ranking models; word overlap alone says {strict['strict_relevance_label']}")
         citation_context = _citation_context(p)
         # A discovery dimension or citation count cannot promote a paper into
         # a stronger relevance class.
@@ -174,7 +261,7 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
                  relevance_score=round(calibrated_score, 2), relevance_band=band,
                  citation_velocity_context=citation_context["citation_velocity_context"],
                  venue_metadata_present=citation_context["venue_metadata_present"],
-                 rank_tier=rank_tier,
+                 rank_tier=rank_tier, ranking_basis=ranking_basis,
                  strict_relevance_score=strict["strict_relevance_score"],
                  strict_relevance_label=strict["strict_relevance_label"],
                  screen_method=strict.get("screen_method", "strict_rules_v1"),
