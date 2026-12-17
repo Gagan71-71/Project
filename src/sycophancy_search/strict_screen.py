@@ -61,6 +61,10 @@ def screen_paper(paper, query="Sycophancy in AI"):
             "has_abstract":bool(abstract.strip()),"screen_method":"strict_rules_v1"}
 
 
+GENERIC_ADJACENT_BODY_COVERAGE = 0.25
+GENERIC_ADJACENT_TITLE_COVERAGE = 0.20
+
+
 def _screen_generic_topic(paper, query):
     title = str(paper.get("title") or "")
     abstract = str(paper.get("abstract") or "")
@@ -83,7 +87,10 @@ def _screen_generic_topic(paper, query):
     has_abstract = bool(abstract.strip() or takeaway.strip())
     if phrase_match or (title_coverage >= 0.50 and body_coverage >= 0.50):
         label, score = "direct", 82.0
-    elif body_coverage >= 0.35 or title_coverage >= 0.25:
+    # Long natural-language queries (a whole claim) rarely repeat a third of their
+    # words verbatim in a relevant abstract, so 0.35/0.25 pushed about one in ten
+    # relevant SciFact papers into the bottom tier.
+    elif body_coverage >= GENERIC_ADJACENT_BODY_COVERAGE or title_coverage >= GENERIC_ADJACENT_TITLE_COVERAGE:
         label, score = "adjacent", 48.0
     else:
         label, score = "irrelevant", 10.0

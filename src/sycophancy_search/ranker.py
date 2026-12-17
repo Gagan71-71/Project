@@ -78,8 +78,22 @@ def _load_cross_encoder_model(model_name):
     from sentence_transformers import CrossEncoder
     return CrossEncoder(model_name)
 
+# Generic (non-sycophancy) scoring constants, tuned on SciFact train claims only
+# and checked on the held-out SciFact dev claims and TREC-COVID
+# (docs/EXPERT_LABELLED_VALIDATION.md). A query-word title match used to be
+# worth 8 points up to 25, which outweighed keyword strength across the abstract.
+GENERIC_BM25_FLOOR = 10.0
+GENERIC_TITLE_WEIGHT = 4.0
+GENERIC_TITLE_CAP = 12.0
+
+
 def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
     bm = bm25_scores(query, papers)
+    # Generic topics compare keyword strength within the candidate set instead of
+    # capping it: the old cap (bm25 * 3, max 30) made every strong keyword match
+    # tie, so weaker signals decided the order among the best matches. The floor
+    # keeps a lone weak match from getting full keyword credit.
+    generic_bm_scale = max([GENERIC_BM25_FLOOR] + [float(x) for x in bm])
     if semantic_scores is None:
         semantic_scores = [0.0] * len(papers)
     if rerank_scores is None:
@@ -139,7 +153,9 @@ def score_papers(papers, query, semantic_scores=None, rerank_scores=None):
             calibrated_score = 0.55 * score + 0.45 * strict["strict_relevance_score"]
         else:
             # Generic topics must not inherit sycophancy/AI-specific score boosts.
-            generic_score = min(100.0, lexical * 2.0 + min(25.0, title_match * 8.0)
+            generic_lexical = 30.0 * float(bm[i]) / generic_bm_scale
+            generic_score = min(100.0, generic_lexical * 2.0
+                                + min(GENERIC_TITLE_CAP, title_match * GENERIC_TITLE_WEIGHT)
                                 + semantic + rerank + causal_component)
             calibrated_score = 0.65 * generic_score + 0.35 * strict["strict_relevance_score"]
         band = strict["strict_relevance_label"]
