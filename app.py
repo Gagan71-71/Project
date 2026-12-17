@@ -738,7 +738,7 @@ elif page=="Research Facets":
             st.caption(f"{len(facet_result['duplicates_merged'])} duplicate record(s) merged on an exact identifier.")
         if not main_results:
             st.info("No results from the providers that could be searched.")
-        selected_items = []
+        selected_items, selected_ranked = [], []
         for ranked in main_results:
             row = result_row(ranked)
             with st.container(border=True):
@@ -750,8 +750,8 @@ elif page=="Research Facets":
                     st.caption(f"Identifiers: {row['identifiers']}")
                     st.caption(row["why"])
                 with right:
-                    if st.checkbox("Add to map", key="facet_pick_" + row["record_id"]):
-                        selected_items.append(ranked["item"])
+                    if st.checkbox("Select", key="facet_pick_" + row["record_id"]):
+                        selected_items.append(ranked["item"]); selected_ranked.append(ranked)
         if facet_result["restricted_results"]:
             with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
                 st.caption("These records are listed for completeness. Their full text is not openly available, and nothing here bypasses access controls.")
@@ -779,6 +779,9 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
+        from sycophancy_search.ui_panels.collections_panel import render_save_results
+        render_save_results(STORE.root, st.session_state.active_project, selected_ranked,
+                            query=facet_result["query"], can_edit=can("project.write"))
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
@@ -1708,7 +1711,10 @@ elif page=="Research Map":
     st.title("Research Map"); st.caption("All saved searches, papers and research directions for a project are gathered here.")
     pid=project_picker("Choose project")
     if pid:
-        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph"])
+        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph","Saved collections"])
+        with tabs[3]:
+            from sycophancy_search.ui_panels.collections_panel import render_collections
+            render_collections(STORE.root,p,can_edit=can("project.write"))
         with tabs[0]:
             st.subheader(p["name"])
             st.metric("Saved searches",len(p.get("searches",[])))
