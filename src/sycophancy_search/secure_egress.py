@@ -205,6 +205,10 @@ def validate_public_egress_proxy_value(raw_proxy: str | None) -> str:
         if (parts.scheme.lower() not in {"http", "https"} or not parts.hostname or
                 parts.username or parts.password or parts.query or parts.fragment or parts.path not in ("", "/")):
             raise ValueError
+        # Degenerate forms urlsplit tolerates: an empty or zero port, and a bare "?" or
+        # "#" that leaves query/fragment empty but still changes how clients parse it.
+        if "?" in proxy or "#" in proxy or parts.netloc.endswith(":") or parts.port == 0:
+            raise ValueError
     except (ValueError, SecureEgressError):
         raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must be an unambiguous HTTP(S) proxy URL without embedded credentials.") from None
     return proxy
