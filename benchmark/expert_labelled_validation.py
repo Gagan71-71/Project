@@ -375,6 +375,25 @@ def stratified_folds(labels: Sequence[int], k: int = 5, seed: int = SEED) -> lis
     return fold
 
 
+def yu2019_held_out_rows(rows: Sequence[dict[str, Any]], *, share: float = 0.4, seed: int = SEED) -> set[int]:
+    """Stratified held-out split used when the triage rules were revised (2026-12-17).
+
+    Per label: sort the row ids, shuffle them with one seeded generator (labels in
+    first-seen order) and hold out the first 40%. Rule changes were developed on
+    the other 60% only; the held-out rows are what the change is judged on.
+    """
+    rng = random.Random(seed)
+    by_label: dict[int, list[int]] = {}
+    for r in rows:
+        by_label.setdefault(r["label"], []).append(r["row"])
+    held: set[int] = set()
+    for ids in by_label.values():
+        ids = sorted(ids)
+        rng.shuffle(ids)
+        held |= set(ids[:round(len(ids) * share)])
+    return held
+
+
 def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     gold = [r["label"] for r in rows]
     raw = [classify_relationship_text(r["sentence"])["relationship_type"] for r in rows]
@@ -424,6 +443,25 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
                                for g, row in report["confusion"].items()}
         results[name] = {**report, **safety(pred)}
     results["formidable_lexical_triage"]["raw_relationship_type_counts"] = dict(Counter(raw))
+
+    held = yu2019_held_out_rows(rows)
+    test_idx = [i for i, r in enumerate(rows) if r["row"] in held]
+    train_idx = [i for i, r in enumerate(rows) if r["row"] not in held]
+    split_nb = NaiveBayes().fit([rows[i]["sentence"] for i in train_idx], [gold[i] for i in train_idx])
+    held_out = {"rows": len(test_idx), "development_rows": len(train_idx), "seed": SEED,
+                "rule": "stratified by label, 40% held out; see yu2019_held_out_rows", "systems": {}}
+    for name, pred in (("formidable_lexical_triage", [formidable[i] for i in test_idx]),
+                       ("baseline_naive_bayes_trained_on_development_rows",
+                        [split_nb.predict(rows[i]["sentence"]) for i in test_idx])):
+        sub_gold = [gold[i] for i in test_idx]
+        rep = classification_report(sub_gold, pred, labels)
+        direct = [k for k, g in enumerate(sub_gold) if g == 1]
+        corr = [k for k, g in enumerate(sub_gold) if g == 3]
+        held_out["systems"][name] = {
+            "accuracy": rep["accuracy"], "macro_f1": rep["macro_f1"],
+            "direct_causal_recall": round(sum(pred[k] == 1 for k in direct) / len(direct), 4) if direct else 0.0,
+            "correlation_to_causation_rate": round(sum(pred[k] == 1 for k in corr) / len(corr), 4) if corr else 0.0,
+        }
     report = {
         "task": "4-class causal-language classification of PubMed conclusion sentences",
         "component": "sycophancy_search.causal_propositions.classify_relationship_text",
@@ -433,6 +471,7 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
         "published_reference": {"system": "BioBERT, 5-fold CV (authors' README)", "macro_f1": 0.883,
                                 "accuracy": 0.900, "comparable": "same data and classes; trained model"},
         "systems": results,
+        "held_out_test": held_out,
     }
     predictions = [{"row": r["row"], "gold": YU_LABELS[g], "formidable_type": t,
                     "formidable_mapped": YU_LABELS[p], "naive_bayes": YU_LABELS[n]}

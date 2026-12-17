@@ -320,3 +320,12 @@ def test_main_returns_2_on_integrity_failure(tmp_path, monkeypatch):
         raise mod.DataIntegrityError("checksum mismatch")
     monkeypatch.setattr(mod, "fetch", tampered)
     assert mod.main(["--datasets", "yu2019", "--out", str(tmp_path), "--cache-dir", str(tmp_path / "c")]) == 2
+
+
+def test_yu2019_held_out_split_is_stratified_and_deterministic():
+    rows = [{"row": i, "label": i % 4, "sentence": "x"} for i in range(400)]
+    held = mod.yu2019_held_out_rows(rows)
+    assert len(held) == 160
+    assert held == mod.yu2019_held_out_rows(rows)
+    for label in range(4):
+        assert sum(1 for r in rows if r["label"] == label and r["row"] in held) == 40
