@@ -225,8 +225,22 @@ def test_benchmark_is_leak_free_reproducible_and_never_upgrades_to_causation():
 
 
 def test_known_holdout_miss_is_reported_not_hidden():
-    """'impaired' is outside the effect-verb list; the safe outcome is abstention."""
+    """'impaired' has no direction in the shared polarity list, so the direction stays unknown rather than guessed."""
     path = Path(__file__).resolve().parents[2] / "benchmark" / "contextual" / "context_pairs.v1.jsonl"
     case = next(c for c in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if c["id"] == "h7-b")
     reading = interpret_record_claim(case["record"], case["claim"])
+    assert reading["classification"] == "causal_evidence" and reading["direction"] == "unknown"
+
+
+def test_causal_wording_known_to_the_shared_triage_is_recognised():
+    claim = "Sleep loss triggers migraine."
+    record = {"title": "t", "abstract": claim}
+    assert interpret_record_claim({**record, "study_design": "randomized_controlled_trial"}, claim)["classification"] == "causal_evidence"
+    cohort = interpret_record_claim({**record, "study_design": "cohort"}, claim)
+    assert cohort["classification"] == "direct_causal_assertion" and not cohort["supports_causal_inference"]
+
+
+def test_recommendations_are_not_findings():
+    claim = "Clinicians should consider statins to reduce stroke."
+    reading = interpret_record_claim({"title": "t", "abstract": "Adults were randomised to statins or placebo. " + claim}, claim)
     assert reading["abstained"] and not reading["supports_causal_inference"]

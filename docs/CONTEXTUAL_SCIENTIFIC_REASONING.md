@@ -51,14 +51,20 @@ thing. Expected answers were written before the first run. No DOI, pair or claim
 | Split | Cases correct | Pairs correct | False causal upgrades | False causal rejections | Valid locators |
 |---|---|---|---|---|---|
 | Development | 24 of 24 | 12 of 12 | 0 of 15 | 0 of 9 | 38 of 38 |
-| Holdout | 19 of 20 | 9 of 10 | 0 of 13 | 1 of 7 | 28 of 28 |
+| Holdout | 19 of 20 | 9 of 10 | 0 of 13 | 0 of 7 | 30 of 30 |
 
-The holdout miss is `h7-b`: "impaired" is not in the effect-verb list, so the reader abstains. It was left
-unfixed because fixing it would tune on the holdout. Two defects found by unit tests were fixed after the first
-holdout run (active-voice "randomly assigned", "percentage points"). Holdout results were the same before and after.
+The holdout miss is `h7-b`. On the first run "impaired" was not recognised and the reader abstained. After the change
+below it is read as causal evidence, but its direction stays unknown, so the case still counts as wrong.
+
+Changes made after the first holdout run:
+
+- Unit tests found two defects: active-voice "randomly assigned", and "percentage points" read as "percent".
+- Development rows of the expert-labelled Yu 2019 data showed that the reader ignored causal wording the shared triage
+  already knows, and read recommendations as findings. Both were fixed. Holdout cases were not used to choose either change,
+  but the first one also affects `h7-b`.
 
 **These are synthetic results written by the implementer. They are not an estimate of accuracy on real
-papers.** Expert-labelled evaluation of this module: NOT RUN.
+papers.** Expert-labelled results are in the benchmark pull request for issue #217.
 
 ## Known limits
 
