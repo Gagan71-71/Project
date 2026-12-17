@@ -347,11 +347,23 @@
       "seq": 29,
       "status": "blocked",
       "task_id": "ENG-6dc614bdeaa2"
+    },
+    {
+      "at": 1797520908,
+      "attempt": 1,
+      "detail": "e7e129b5323cbb91",
+      "event": "notification_delivered",
+      "hash": "1daa8d0460eb9caae3ed3e38988ba4b2445221e87211cbf882df8a3cd9f11dad",
+      "prev": "d679be18d738f7af1059b192e80fb62ae5b8d042aa03244a2c288259d2fdba24",
+      "run_id": null,
+      "seq": 30,
+      "status": "blocked",
+      "task_id": "ENG-6dc614bdeaa2"
     }
   ],
-  "execution_ledger_seq": 29,
+  "execution_ledger_seq": 30,
   "queue_id": "project-cloud-autonomy",
-  "revision": 45,
+  "revision": 46,
   "schema_version": 2,
   "tasks": [
     {
@@ -1419,6 +1431,11 @@
           "at": 1797520904,
           "detail": "blocked by run 50086987511: Claude subscription OAuth unavailable (claude_credential_invalid)",
           "event": "finished"
+        },
+        {
+          "at": 1797520908,
+          "detail": "e7e129b5323cbb91",
+          "event": "notification_delivered"
         }
       ],
       "id": "ENG-6dc614bdeaa2",
@@ -1429,10 +1446,10 @@
       "lease": null,
       "max_attempts": 2,
       "notification": {
-        "attempts": 0,
-        "delivered_at": null,
-        "key": null,
-        "status": "none",
+        "attempts": 1,
+        "delivered_at": 1797520908,
+        "key": "e7e129b5323cbb9129835f347fdfa1a44dff9048bfe80d390b751e3c5c17d6ac",
+        "status": "delivered",
         "url": null
       },
       "objective": "Complete Multi-Facet Research Expansion (#216)",
