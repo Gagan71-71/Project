@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-17T06:46:49Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:49994493115:1",
+  "head_branch": "feature/cloud-first-research-egress",
+  "head_sha": "43e80dd138760719aa4b1c56f1a82891bef8a844",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/49994493115",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 49994493115,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
