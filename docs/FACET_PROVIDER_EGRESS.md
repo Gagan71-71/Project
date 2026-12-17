@@ -1,5 +1,7 @@
 # Research-facet providers: egress allowlist change (prepared, not applied)
 
+> **Superseded for the host list:** the allowlist is now generated from the source registry into `config/egress/research_providers_domains.txt` and applied with `scripts/ops/configure_research_egress.sh` (see `docs/RESEARCH_EGRESS_AND_MAC_STARTUP.md`). This page is kept for its history.
+
 Status: **written change for review. Nothing on the Mac, in Squid or in the
 Tailscale policy has been changed.** Applying it is an operator action on the
 egress host and needs the owner's approval.

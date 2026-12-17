@@ -166,6 +166,28 @@ missing or invalid, and never prints the proxy value or a token.
 
 The new Datasets, Journals, Patents/IP and Verifiable Primary Sources facets do not yet have live provider adapters wired into `providers.py`. Do not create or pay for credentials for candidate sources until the connector and source terms are selected, the official API is verified, its host is allowlisted, and a mocked plus live preflight exists. The future connector plan must explicitly distinguish free public endpoints, free keys with quotas, paid/licensed access and sources that permit only manual/web access.
 
+## 6. Extended research sources (research-source expansion)
+
+Names are final: they match the transport's credential profiles (`src/sycophancy_search/providers.py`) and the registry. Store every one as a **repository secret** (Settings → Secrets and variables → Actions → New repository secret), never as a variable, and never paste a value into a terminal command, chat, issue or PR. For the Mac, put them in the repository's `.env` file with a text editor.
+
+| Secret | Source | Required? | How to get it |
+|---|---|---|---|
+| `CORE_API_KEY` | CORE API v3 | Required for CORE | Register for a free API key on core.ac.uk (Services → API); the key arrives by e-mail. |
+| `EPO_OPS_CONSUMER_KEY` and `EPO_OPS_CONSUMER_SECRET` | EPO Open Patent Services | Required for EPO OPS | Register at developers.epo.org, create an app for OPS (the free non-paying tier), copy its Consumer Key and Consumer Secret. The app exchanges them for a short-lived token; neither is ever sent anywhere except ops.epo.org. |
+| `LENS_API_TOKEN` | Lens.org Patent API | Required; access needs Lens's approval | Sign in at lens.org, request Patent API access (non-commercial or trial) under your account's API/subscriptions page, then create a token once approved. |
+| `OPENCORPORATES_API_TOKEN` | OpenCorporates | Required; access needs OpenCorporates' approval | Apply for an API account on opencorporates.com (free accounts are granted to open-data and public-benefit projects). |
+| `GOVINFO_API_KEY` | GovInfo (GPO) | Optional | Get a free api.data.gov key (api.data.gov → Sign up). Without it the adapter uses the shared `DEMO_KEY`, which has a very low rate limit. |
+| `SEC_EDGAR_USER_AGENT` | SEC EDGAR | Required for EDGAR | Not a registration: SEC's fair-access policy requires a declared identity. Use the form `Formidable research prototype <contact e-mail>`. Stored as a secret because it holds a contact address. |
+| `COURTLISTENER_API_TOKEN` | CourtListener | Required for CourtListener | Create a free account on courtlistener.com and copy the token from your profile's API page. |
+| `USPTO_ODP_API_KEY` | USPTO Open Data Portal | Required for ODP | See `docs/PATENT_DATA_SOURCES.md` §6 (MyUSPTO account with identity verification). |
+| `SEMANTIC_SCHOLAR_API_KEY`, `OPENALEX_API_KEY`, `NCBI_API_KEY` | existing | Optional | As in §1. |
+
+No key is needed for OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Wikidata, Wikipedia, Federal Register, ClinicalTrials.gov, Chronicling America (loc.gov), Internet Archive search, DocumentCloud public search or MuckRock public requests.
+
+Sources that are **not** set up as API providers, by design: Google Scholar, JSTOR, Scopus, Web of Science, Consensus and Elicit (restricted; recorded only), and the web-only sources listed as `MANUAL_ONLY` in `docs/RESEARCH_SOURCE_INVENTORY.md` (never scraped).
+
+The research-source acceptance workflow passes these secrets only to a manual run, never to a pull-request job. Its report shows each one as "set" or "not set".
+
 ## Current status boundary
 
 This file documents the required names and setup procedure. It does not assert that any GitHub secret is currently populated or accepted. The GitHub connection used for repository work cannot read or write repository Actions secret values. A maintainer must add the secret values in GitHub Settings; verification is performed by the existing preflight workflows.

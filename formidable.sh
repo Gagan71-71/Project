@@ -10,14 +10,22 @@
 #   --new-token      make a new Claude token, then stop
 #   --from-clipboard save a Claude token you already copied, then stop
 #   --no-update      skip "git pull" (use the code you already have)
+#   --no-squid-sync  skip step 2 (leave Squid's research allowlist as it is)
 #
 # What each step does and why:
 #   1. Update: "git pull --ff-only" gets the latest fixes without touching your
 #      own changes. If it can't, it says so and carries on with what you have.
-#   2. Proxy check: the app only talks to the internet through your Squid proxy.
+#   2. Squid allowlist (macOS only): scripts/ops/configure_research_egress.sh
+#      --apply --start adds any research host from config/egress/research_providers_domains.txt
+#      that your Squid does not allow yet, inside its own marked block, after a backup
+#      and a "squid -k parse" check; it puts the backup back if the check fails, then
+#      reloads (or starts) Squid and tests each host through the proxy. Nothing else
+#      in squid.conf changes. If this step cannot finish, the launcher says why and
+#      carries on with Squid as it was.
+#   3. Proxy check: the app only talks to the internet through your Squid proxy.
 #      If the proxy setting is missing or wrong, everything stops here (on purpose).
-#   3. Search check: one live search on Crossref and Europe PMC, through Squid.
-#   4. Claude check / review: runs scripts/ops/run_causal_with_claude.sh.
+#   4. Search check: one live search on Crossref and Europe PMC, through Squid.
+#   5. Claude check / review: runs scripts/ops/run_causal_with_claude.sh.
 #
 # Nothing here ever prints your Claude token or the proxy address.
 # Written for macOS's default bash 3.2.
@@ -30,6 +38,7 @@ mkdir -p outputs
 
 MODE=""
 UPDATE=1
+SQUID_SYNC=1
 for arg in "$@"; do
   case "$arg" in
     --run) MODE=run ;;
@@ -37,7 +46,8 @@ for arg in "$@"; do
     --new-token) MODE=new-token ;;
     --from-clipboard) MODE=from-clipboard ;;
     --no-update) UPDATE=0 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    --no-squid-sync) SQUID_SYNC=0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)"; exit 64 ;;
   esac
 done
@@ -66,7 +76,7 @@ case "$MODE" in
 esac
 
 echo
-echo "== Step 1 of 4: Getting the latest code"
+echo "== Step 1 of 5: Getting the latest code"
 if [ "$UPDATE" -eq 1 ]; then
   if git pull --ff-only --quiet; then
     echo "Up to date on branch $(git rev-parse --abbrev-ref HEAD) ($(git rev-parse --short HEAD))."
@@ -78,7 +88,25 @@ else
 fi
 
 echo
-echo "== Step 2 of 4: Checking the Squid proxy setting"
+echo "== Step 2 of 5: Bringing Squid's research allowlist up to date"
+if [ "$SQUID_SYNC" -eq 0 ]; then
+  echo "Skipped (--no-squid-sync)."
+elif [ "$(uname -s)" != "Darwin" ]; then
+  echo "Skipped: this step only runs on the Mac that hosts Squid."
+else
+  bash scripts/ops/configure_research_egress.sh --apply --start >outputs/research-egress.log 2>&1
+  sync_rc=$?
+  grep -E '^(Research ACL|Manifest hosts|Missing|Backup|Validated|Reloaded|Started|STOP|FAIL|  REFUSED|  NO ANSWER|  unreachable|  Note|RESULT)' \
+    outputs/research-egress.log | sed 's/^/  /'
+  case "$sync_rc" in
+    0) echo "PASS: Squid allows every research host in the manifest." ;;
+    3) echo "Note: the allowlist was not changed (see the STOP line above). Carrying on with Squid as it was." ;;
+    *) echo "Note: the allowlist step needs attention (details in outputs/research-egress.log). Carrying on." ;;
+  esac
+fi
+
+echo
+echo "== Step 3 of 5: Checking the Squid proxy setting"
 if PYTHONPATH="$REPO_ROOT/src" "$PY" -m sycophancy_search.cli egress-check >outputs/egress-check.json 2>&1; then
   echo "PASS: the proxy setting is present and valid (address not shown)."
 else
@@ -96,7 +124,7 @@ PYEOF
 fi
 
 echo
-echo "== Step 3 of 4: One live search through Squid"
+echo "== Step 4 of 5: One live search through Squid"
 PYTHONPATH="$REPO_ROOT/src" "$PY" scripts/ops/live_provider_smoke.py \
   --output outputs/live-provider-smoke.json >outputs/live-provider-smoke.log 2>&1
 smoke_rc=$?
@@ -122,7 +150,7 @@ fi
 
 echo
 if [ "$MODE" = "check" ]; then
-  echo "== Step 4 of 4: Checking Claude (one tiny call)"
+  echo "== Step 5 of 5: Checking Claude (one tiny call)"
   bash scripts/ops/run_causal_with_claude.sh --check
   rc=$?
   echo
@@ -131,7 +159,7 @@ if [ "$MODE" = "check" ]; then
   exit $rc
 fi
 
-echo "== Step 4 of 4: Running the review"
+echo "== Step 5 of 5: Running the review"
 bash scripts/ops/run_causal_with_claude.sh
 rc=$?
 echo

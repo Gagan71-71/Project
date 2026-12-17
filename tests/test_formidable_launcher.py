@@ -28,7 +28,7 @@ def test_unusable_proxy_stops_before_any_network_step(proxy, tmp_path):
     out = p.stdout + p.stderr
     assert p.returncode == 2
     assert "STOP" in out
-    assert "Step 3" not in out
+    assert "One live search" not in out  # the network search step never starts
     assert "s3cretpw" not in out
 
 
@@ -41,3 +41,19 @@ def test_launchers_are_executable_and_windows_file_uses_crlf():
     assert os.access(LAUNCHER, os.X_OK)
     assert os.access(ROOT / "Formidable.command", os.X_OK)
     assert b"\r\n" in (ROOT / "formidable.cmd").read_bytes()
+
+
+def test_squid_sync_step_is_mac_only_and_can_be_skipped(tmp_path):
+    p = _run(["--check", "--no-update"], "", tmp_path)
+    out = p.stdout + p.stderr
+    assert "Step 2 of 5" in out
+    if os.uname().sysname != "Darwin":
+        assert "only runs on the Mac that hosts Squid" in out
+    q = _run(["--check", "--no-update", "--no-squid-sync"], "", tmp_path)
+    assert "Skipped (--no-squid-sync)." in q.stdout
+
+
+def test_launcher_runs_the_reviewed_allowlist_script_with_backup_and_start():
+    text = LAUNCHER.read_text()
+    assert "bash scripts/ops/configure_research_egress.sh --apply --start" in text
+    assert (ROOT / "scripts" / "ops" / "configure_research_egress.sh").is_file()

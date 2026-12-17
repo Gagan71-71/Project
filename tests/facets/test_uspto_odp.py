@@ -250,20 +250,37 @@ def test_no_egress_proxy_is_reported_as_not_configured(transport, monkeypatch):
 
 # ---------------------------------------------------------------- facet wiring
 
+_KEYED_PATENT_SOURCES = {"EPO OPS": ("EPO_OPS_CONSUMER_KEY", "EPO_OPS_CONSUMER_SECRET"),
+                         "Lens.org Patents": ("LENS_API_TOKEN",),
+                         "OpenCorporates": ("OPENCORPORATES_API_TOKEN",)}
+
+
+def _without_other_patent_keys(monkeypatch):
+    for names in _KEYED_PATENT_SOURCES.values():
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+
+
 def test_patents_facet_tries_odp_and_keeps_patentsview_paused(transport, monkeypatch):
     session, _ = transport
     monkeypatch.delenv("USPTO_ODP_API_KEY")
-    assert list(FACET_PROVIDERS["patents_ip"]) == ["USPTO Open Data Portal", "USPTO PatentsView"]
+    _without_other_patent_keys(monkeypatch)
+    assert list(FACET_PROVIDERS["patents_ip"]) == ["USPTO Open Data Portal", "USPTO PatentsView", "EPO OPS",
+                                                   "Lens.org Patents", "OpenCorporates"]
     out = run_facet_search("glucose sensor", ["patents_ip"])
     status = {d["provider"]: d["status"] for d in out["provider_diagnostics"]}
     assert status == {"USPTO Open Data Portal": "blocked_missing_credential",
-                      "USPTO PatentsView": "provider_paused"}
+                      "USPTO PatentsView": "provider_paused",
+                      **{name: "blocked_missing_credential" for name in _KEYED_PATENT_SOURCES}}
     session.get.assert_not_called()
+    session.post.assert_not_called()
 
 
-def test_patents_facet_with_key_returns_odp_records_and_still_reports_pause(transport):
+def test_patents_facet_with_key_returns_odp_records_and_still_reports_pause(transport, monkeypatch):
+    _without_other_patent_keys(monkeypatch)
     out = run_facet_search("glucose sensor", ["patents_ip"])
     status = {d["provider"]: d["status"] for d in out["provider_diagnostics"]}
-    assert status == {"USPTO Open Data Portal": "success", "USPTO PatentsView": "provider_paused"}
+    assert status == {"USPTO Open Data Portal": "success", "USPTO PatentsView": "provider_paused",
+                      **{name: "blocked_missing_credential" for name in _KEYED_PATENT_SOURCES}}
     assert out["facet_status"] == {"patents_ip": "partially_available"}
     assert len(out["results"]) == 3

@@ -27,6 +27,7 @@ SOURCE_CLASSES = (
     "official_government_publication", "regulatory_record", "clinical_trial_registry_record",
     "official_institutional_publication", "original_research", "court_record", "official_dataset",
     "patent_office_record", "company_disclosure", "secondary_reporting", "commentary_or_opinion",
+    "historical_newspaper_page", "third_party_archive_copy", "foia_request_record",
     "unknown_source_class",
 )
 VERIFICATION_STATES = (
@@ -58,8 +59,16 @@ _AUTHORITATIVE_HOSTS = {
     "data.gov": "official_dataset",
     "catalog.data.gov": "official_dataset",
 }
+_AUTHORITATIVE_HOSTS.update({
+    "www.loc.gov": "official_institutional_publication",
+    "chroniclingamerica.loc.gov": "historical_newspaper_page",
+})
+# Third-party hosts: they hold copies of records issued by someone else.
 _MIRROR_HOSTS = {"www.courtlistener.com": "court_record", "europepmc.org": "original_research",
-                 "pubmed.ncbi.nlm.nih.gov": "original_research"}
+                 "pubmed.ncbi.nlm.nih.gov": "original_research",
+                 "archive.org": "third_party_archive_copy", "www.documentcloud.org": "third_party_archive_copy",
+                 "www.muckrock.com": "foia_request_record", "www.theblackvault.com": "third_party_archive_copy",
+                 "nsarchive.gwu.edu": "third_party_archive_copy"}
 
 
 def classify_source_url(url: str, *, declared_kind: str = "") -> dict[str, Any]:

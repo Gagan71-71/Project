@@ -154,3 +154,25 @@ identity.
   input from ODP.
 - One page of results per search (`offset` 0, up to 50 records).
 - Reported application status is USPTO's processing status, not legal status.
+
+## 8. More patent and IP sources (research-source expansion)
+
+| Source | Adapter | Credential | What it returns | Not returned |
+|---|---|---|---|---|
+| EPO Open Patent Services | `facets/patent_sources.py` `search_epo_ops` | `EPO_OPS_CONSUMER_KEY` + `EPO_OPS_CONSUMER_SECRET` (OAuth client credentials) | publication number with kind code, application number, title, applicants, inventors, IPC/CPC classes, DOCDB family id (source-declared), Espacenet link | legal status, claims, descriptions, drawings, assignments |
+| Lens.org Patent API | `search_lens_patents` | `LENS_API_TOKEN` (needs Lens approval) | lens id, jurisdiction + doc number + kind, family id, applicants, inventors, classes, Lens's own reported patent status (shown as reported, not assessed) | claims, drawings, assignments |
+| OpenCorporates | `search_opencorporates` | `OPENCORPORATES_API_TOKEN` (needs approval) | company registry records (jurisdiction, company number, status) | any link to patents: a company record never shows ownership of a patent |
+| WIPO Global Brand/Design databases, Google Patents, USPTO trademark search, EUIPO DesignView, FreePatentsOnline | none | — | `MANUAL_ONLY`: web-only, never scraped | — |
+
+Every patent record keeps `legal_status = unknown_not_assessed`; the kind code decides only whether a document is labelled granted or an application publication. The acceptance harness reports patent sources as `PARTIAL` at best and lists each data type (metadata, identifiers, inventors, assignees/applicants, assignments, families, legal status, claims/descriptions, drawings, trademarks, designs, patent-literature links) separately, so a source is never accepted for drawings because its metadata works.
+
+## 9. Patent drawing corpus: assessment (no ingestion yet)
+
+| Source | Drawings available? | Access | Terms and limits | Decision needed |
+|---|---|---|---|---|
+| USPTO Open Data Portal | Yes: bulk grant/application full-text products with embedded images, and file-wrapper documents per application | API key; bulk downloads | US government data; some drawings can carry third-party notices | Owner approves which bulk product, date range and storage size |
+| EPO OPS | Yes: the published-data images service returns drawing pages (TIFF/PDF) per publication | OAuth (same keys as search) | OPS fair-use charter and weekly free quota; redistribution limits apply | Owner approves use under OPS terms and a page budget |
+| PatentsView | No images, and the service is paused upstream | — | — | none |
+| Lens.org | Not offered through its API as far as its documentation shows (to confirm once access is approved) | Approval | Lens terms | Confirm after approval |
+
+What exists already: the visual patent search UI and the drawing-index evaluation harness (PR #196, `docs/VISUAL_PATENT_SEARCH.md`). What is missing: an approved corpus and its terms, a reproducible ingestion script, and expert relevance labels. No labels are generated and no legal conclusion is drawn; evaluation stays `NOT_RUN` until an approved corpus and human labels exist.
