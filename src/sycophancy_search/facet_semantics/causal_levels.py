@@ -61,6 +61,12 @@ _TEMPORAL_WORDS = re.compile(r"\b(?:preceded|precedes|followed by|followed|subse
                              r"in the (?:weeks|months|years) (?:after|following))\b", re.I)
 _MECHANISM_WORDS = re.compile(r"\b(?:mechanism|pathway|mediat(?:es|ed|ing|or)|binds?|binding|via|through (?:activation|"
                               r"inhibition|blockade) of|signal(?:l)?ing|phosphorylat\w*)\b", re.I)
+# Verbs that name causation itself. A bare change verb ("increased", "fell") next to
+# temporal wording reports an order in time; only these make it an authors' assertion.
+_ASSERTIVE_CAUSAL = re.compile(r"\b(?:caus(?:e|es|ed|ing)|led to|leads? to|result(?:s|ed|ing)? in|due to|because of|"
+                               r"attributable to|responsible for)\b", re.I)
+# "after adjustment for age" is statistical wording, not an order in time.
+_NOT_TEMPORAL = re.compile(r"\bafter (?:adjust\w*|controlling|accounting|correct\w*|stratif\w*|matching)\b", re.I)
 _EFFECT_PAST = re.compile(r"\b(?:increased|reduced|decreased|lowered|raised|improved|worsened|prevented|inhibited|"
                           r"caused|induced|triggered)\b", re.I)
 
@@ -96,7 +102,10 @@ def classify_causal_level(quote: str, *, study_design: str = "") -> LevelAssessm
                                "hypothesised) proposes a relationship; it does not report one.", hedged=True)
     explicit = kind in {"direct_causal", "empirical_effect"}
     causal_words = explicit or bool(_EFFECT_PAST.search(text))
-    if causal_words and not explicit and _TEMPORAL_WORDS.search(text) and design not in CAUSAL_DESIGNS:
+    temporal = bool(_TEMPORAL_WORDS.search(_NOT_TEMPORAL.sub(" ", text)))
+    # Post hoc is not propter hoc: "X rose after Y" without a causal design stays an order in
+    # time unless the authors use a verb that names causation.
+    if causal_words and temporal and not _ASSERTIVE_CAUSAL.search(text) and design not in CAUSAL_DESIGNS:
         return LevelAssessment(TEMPORAL, kind, design, signals + ("temporal_language",),
                                "A change reported before/after something, without a causal design, is an order in "
                                "time, not a demonstrated effect.")
@@ -111,7 +120,7 @@ def classify_causal_level(quote: str, *, study_design: str = "") -> LevelAssessm
                                "The authors state causation, but the declared design ("
                                + (design.replace("_", " ") or "none declared")
                                + ") is not a causal-inference design; this is their assertion, not an inference.")
-    if _TEMPORAL_WORDS.search(text):
+    if temporal:
         return LevelAssessment(TEMPORAL, kind, design, signals + ("temporal_language",),
                                "The source states only an order in time; order alone is not association or cause.")
     return LevelAssessment(INSUFFICIENT, kind, design, signals, "No relationship language the triage recognises; "
