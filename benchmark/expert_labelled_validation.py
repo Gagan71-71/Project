@@ -48,6 +48,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sycophancy_search.causal_propositions import classify_relationship_text  # noqa: E402
 from sycophancy_search.claim_verification import verify_claim  # noqa: E402
+from sycophancy_search.nli_claim_verifier import nli_passage_verifier  # noqa: E402
 from sycophancy_search.evidence_intelligence import lexical_candidate_score  # noqa: E402
 from sycophancy_search.ranker import bm25_scores, score_papers  # noqa: E402
 from sycophancy_search.universal_intelligence import diversify_rank  # noqa: E402
@@ -374,6 +375,25 @@ def stratified_folds(labels: Sequence[int], k: int = 5, seed: int = SEED) -> lis
     return fold
 
 
+def yu2019_held_out_rows(rows: Sequence[dict[str, Any]], *, share: float = 0.4, seed: int = SEED) -> set[int]:
+    """Stratified held-out split used when the triage rules were revised (2026-12-17).
+
+    Per label: sort the row ids, shuffle them with one seeded generator (labels in
+    first-seen order) and hold out the first 40%. Rule changes were developed on
+    the other 60% only; the held-out rows are what the change is judged on.
+    """
+    rng = random.Random(seed)
+    by_label: dict[int, list[int]] = {}
+    for r in rows:
+        by_label.setdefault(r["label"], []).append(r["row"])
+    held: set[int] = set()
+    for ids in by_label.values():
+        ids = sorted(ids)
+        rng.shuffle(ids)
+        held |= set(ids[:round(len(ids) * share)])
+    return held
+
+
 def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     gold = [r["label"] for r in rows]
     raw = [classify_relationship_text(r["sentence"])["relationship_type"] for r in rows]
@@ -423,6 +443,25 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
                                for g, row in report["confusion"].items()}
         results[name] = {**report, **safety(pred)}
     results["formidable_lexical_triage"]["raw_relationship_type_counts"] = dict(Counter(raw))
+
+    held = yu2019_held_out_rows(rows)
+    test_idx = [i for i, r in enumerate(rows) if r["row"] in held]
+    train_idx = [i for i, r in enumerate(rows) if r["row"] not in held]
+    split_nb = NaiveBayes().fit([rows[i]["sentence"] for i in train_idx], [gold[i] for i in train_idx])
+    held_out = {"rows": len(test_idx), "development_rows": len(train_idx), "seed": SEED,
+                "rule": "stratified by label, 40% held out; see yu2019_held_out_rows", "systems": {}}
+    for name, pred in (("formidable_lexical_triage", [formidable[i] for i in test_idx]),
+                       ("baseline_naive_bayes_trained_on_development_rows",
+                        [split_nb.predict(rows[i]["sentence"]) for i in test_idx])):
+        sub_gold = [gold[i] for i in test_idx]
+        rep = classification_report(sub_gold, pred, labels)
+        direct = [k for k, g in enumerate(sub_gold) if g == 1]
+        corr = [k for k, g in enumerate(sub_gold) if g == 3]
+        held_out["systems"][name] = {
+            "accuracy": rep["accuracy"], "macro_f1": rep["macro_f1"],
+            "direct_causal_recall": round(sum(pred[k] == 1 for k in direct) / len(direct), 4) if direct else 0.0,
+            "correlation_to_causation_rate": round(sum(pred[k] == 1 for k in corr) / len(corr), 4) if corr else 0.0,
+        }
     report = {
         "task": "4-class causal-language classification of PubMed conclusion sentences",
         "component": "sycophancy_search.causal_propositions.classify_relationship_text",
@@ -432,6 +471,7 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
         "published_reference": {"system": "BioBERT, 5-fold CV (authors' README)", "macro_f1": 0.883,
                                 "accuracy": 0.900, "comparable": "same data and classes; trained model"},
         "systems": results,
+        "held_out_test": held_out,
     }
     predictions = [{"row": r["row"], "gold": YU_LABELS[g], "formidable_type": t,
                     "formidable_mapped": YU_LABELS[p], "naive_bayes": YU_LABELS[n]}
@@ -491,6 +531,7 @@ class OptionalModels:
     EMBEDDING = "sentence-transformers/all-MiniLM-L6-v2"
     RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     NLI = "cross-encoder/nli-deberta-v3-small"
+    NLI_STRONG = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
     def __init__(self, enabled: bool):
         self.enabled = enabled
@@ -530,6 +571,16 @@ class OptionalModels:
             from sentence_transformers import CrossEncoder
             return CrossEncoder(self.NLI, max_length=512, device="cpu")
         return self._load(self.NLI, load)
+
+    def nli_strong(self) -> Any:
+        def load():
+            from sentence_transformers import CrossEncoder
+            model = CrossEncoder(self.NLI_STRONG, max_length=512, device="cpu")
+            # This checkpoint is stored in float16; half precision on a CPU is many
+            # times slower (the first run timed out), so score in float32.
+            model.model.float()
+            return model
+        return self._load(self.NLI_STRONG, load)
 
 
 def _texts(papers: Sequence[dict[str, Any]]) -> list[str]:
@@ -728,6 +779,19 @@ def evaluate_scifact_direction(corpus: dict[str, dict[str, Any]], claims: Sequen
                     top = max(directional, key=lambda v: v["confidence"])
                     raw.append("SUPPORT" if top["relation"] == "supports" else "CONTRADICT")
             systems["open_nli_model_alone"] = direction_metrics(gold, raw)
+            # Same small model behind Formidable's calibrated adapter (thresholds tuned on SciFact train only).
+            systems["formidable_verify_claim_calibrated_small_nli"] = direction_metrics(
+                gold, run(nli_passage_verifier(model, models.NLI)))
+    strong = models.nli_strong()
+    if strong is not None:
+        try:
+            calibrated = nli_passage_verifier(strong, models.NLI_STRONG)
+        except RuntimeError as exc:
+            models.status[models.NLI_STRONG] = {"status": "failed", "error": str(exc)}
+            calibrated = None
+        if calibrated is not None:
+            # Recommended configuration: stronger open NLI model, calibrated adapter.
+            systems["formidable_verify_claim_calibrated_mnli_fever_anli"] = direction_metrics(gold, run(calibrated))
     majority = Counter(gold).most_common(1)[0][0]
     systems["baseline_majority_label"] = direction_metrics(gold, [majority] * len(gold))
     return {
@@ -737,6 +801,8 @@ def evaluate_scifact_direction(corpus: dict[str, dict[str, Any]], claims: Sequen
         "label_counts": dict(Counter(gold)),
         "outcome_mapping": _OUTCOME_TO_LABEL,
         "nli_model": OptionalModels.NLI,
+        "calibrated_nli_models": [OptionalModels.NLI, OptionalModels.NLI_STRONG],
+        "calibration": "thresholds in sycophancy_search.nli_claim_verifier, tuned on SciFact train only; scored here on dev",
         "note": ("Offline, Formidable has no verifier, so every claim is 'Unverified' by design. The open NLI model "
                  "is the protocol's fixed open baseline plugged into Formidable's verifier slot; it is a general "
                  "NLI model, not trained on SciFact."),

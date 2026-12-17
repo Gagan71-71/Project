@@ -117,3 +117,102 @@ directions from 28% to 19% at the cost of coverage.
 - TREC-COVID judged-pool ranking is easier than full-corpus search.
 - The NLI model is general-purpose, not trained on scientific claims.
 - Product systems rerank Formidable's BM25 top 100, as the product reranks a candidate pool.
+
+## Fixes after the first run (2026-12-17)
+
+A re-run on main after PRs 180 to 200 merged (CI run 49935717959) reproduced
+every number above exactly, so the three gaps below were still open. Each fix
+was developed on a training split only and judged on data it never saw.
+
+### Splits
+
+- **Yu 2019:** stratified by label, 40% held out (1,224 sentences), seed
+  20261216; `yu2019_held_out_rows` in the benchmark reproduces it and the report
+  prints the held-out scores under `held_out_test`. Rules were written against
+  the other 1,837 sentences. One caveat: a handful of random sentences from the
+  whole file were read once before the split existed.
+- **SciFact ranking:** ranker weights were tuned on the 505 SciFact *train*
+  claims with evidence (BM25 top-100 pools); the 188 dev claims in the tables
+  were held out.
+- **SciFact supports/refutes:** NLI thresholds were tuned on SciFact *train*
+  pairs (370 support, 194 refute, 355 cited abstracts with no rationale); the
+  209 dev pairs in the tables were held out. A setting was only allowed if it
+  made a call on at most 35% of the no-rationale pairs.
+- **TREC-COVID** was used only as a guard: the best product ranking had to stay
+  at or above 0.62 nDCG@10.
+
+### What changed
+
+1. **Causal-language triage** (`causal_propositions.classify_relationship_text`):
+   far more causal verbs ("improves", "contributes to", "is effective",
+   "plays a role"...), comparisons and prevalence read as association,
+   recommendations and future-work sentences kept apart from findings, and a
+   clear precedence between negation, association, hedging and causation.
+2. **Generic ranking** (`ranker.score_papers`, `strict_screen`): keyword
+   strength is compared within the candidate set instead of capped at a level
+   most good matches reach; a query word in the title is worth 4 points up to
+   12 instead of 8 up to 25; the generic relevance screen keeps a paper out of
+   the bottom tier when it shares a quarter of a long query's words. Sycophancy
+   scoring is unchanged.
+3. **Claim checking** (`nli_claim_verifier`): a passage verifier for open NLI
+   models with per-model thresholds in place of "most likely label wins", and a
+   recommended stronger open model (MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli).
+   The rule that confident support and contradiction inside one paper stay
+   unresolved is unchanged.
+
+### Before and after
+
+CI runs 49938854205 (ranking, causal language, TREC-COVID) and 49965896083
+(SciFact with the calibrated verifiers) on PR 198; the code they ran is the
+code merged.
+
+**Yu 2019 causal language, held-out 1,224 sentences**
+
+| System | Accuracy | Macro-F1 | Direct-causal recall | Correlation called causal |
+|---|---|---|---|---|
+| Triage before | 0.558 | 0.477 | 0.177 | 0.028 |
+| Triage after | 0.736 | 0.698 | 0.611 | 0.060 |
+| Naive Bayes trained on the 1,837 development sentences | 0.699 | 0.553 | 0.429 | 0.013 |
+
+On all 3,061 sentences: macro-F1 0.474 to 0.695, direct-causal recall 0.174
+to 0.557. The cost is that correlation called causal rises from 3.2% to 6.9%
+(false causal upgrades 3.4% to 6.0%); still well short of BioBERT's 0.883.
+
+**SciFact evidence retrieval, 188 held-out dev claims (nDCG@10)**
+
+| System | Before | After | vs BM25 after (95% CI) |
+|---|---|---|---|
+| Product (bm25_strict) | 0.720 | 0.755 | -0.040 [-0.068, -0.016] |
+| Product + MiniLM | 0.732 | 0.767 | -0.028 [-0.054, -0.004] |
+| Product + MiniLM + ms-marco | 0.764 | 0.800 | +0.006 [-0.022, +0.030] |
+| Formidable BM25 | 0.795 | 0.795 | |
+
+**TREC-COVID guard (nDCG@10)**
+
+| System | Before | After |
+|---|---|---|
+| Product (bm25_strict) | 0.552 | 0.550 |
+| Product + MiniLM | 0.607 | 0.608 |
+| Product + MiniLM + ms-marco | 0.618 | 0.625 |
+
+**SciFact supports/refutes, 209 held-out dev pairs**
+
+| System | Coverage | Accuracy when decided | Wrong direction | Support recall | Refute recall | Macro-F1 |
+|---|---|---|---|---|---|---|
+| verify_claim + small NLI, argmax (before) | 0.636 | 0.699 | 0.191 | 0.304 | 0.718 | 0.549 |
+| verify_claim + small NLI, calibrated | 0.545 | 0.772 | 0.124 | 0.377 | 0.507 | 0.547 |
+| verify_claim + MNLI-FEVER-ANLI, calibrated (recommended) | 0.660 | 0.870 | 0.086 | 0.514 | 0.690 | 0.701 |
+
+Calibrating the small model alone makes fewer wrong calls but no better
+macro-F1; the gain comes from the stronger open model with thresholds tuned
+for it. It is loaded in float32: its checkpoint is half precision, which is
+too slow on a CPU runner.
+
+### Still short
+
+- Causal language: 0.70 macro-F1 against 0.88 for a trained BioBERT, with
+  twice the rate of correlation read as causation.
+- SciFact ranking without the open models still trails plain BM25 by 0.04;
+  with MiniLM and ms-marco it now matches BM25.
+- Supports/refutes: half of supported pairs are still left undecided, and
+  the verifier still needs an open model Formidable does not ship.
