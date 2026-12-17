@@ -11,11 +11,23 @@
       "seq": 1,
       "status": "queued",
       "task_id": "ENG-b8c8e282dd86"
+    },
+    {
+      "at": 1797520505,
+      "attempt": 0,
+      "detail": "issue #222",
+      "event": "enqueued",
+      "hash": "5a1730c719e3351f34fee3eecc8c37ed32e09d0732e3e3ce702caf5cc152601e",
+      "prev": "a0235e9d021f08ba555d8f2c5ac5f42c9c600bc8d8206192e5c2a7057cd390ae",
+      "run_id": null,
+      "seq": 2,
+      "status": "queued",
+      "task_id": "ENG-c8f016a4ba7c"
     }
   ],
-  "execution_ledger_seq": 1,
+  "execution_ledger_seq": 2,
   "queue_id": "project-cloud-autonomy",
-  "revision": 17,
+  "revision": 18,
   "schema_version": 2,
   "tasks": [
     {
@@ -346,6 +358,166 @@
         }
       },
       "title": "Implement Saved Research Collections (#213)",
+      "updated_at": null
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the deliverables and acceptance criteria in #215 in repository code, tests and relevant docs; not just a plan.",
+        "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+        "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+        "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+        "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "allowed_paths": [
+        "api_server.py",
+        "app.py",
+        "docs/",
+        "mcp_server.py",
+        "src/",
+        "tests/"
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-c8f016a4ba7c",
+      "checkpoints": [],
+      "classification": "code_change",
+      "context": [
+        {
+          "content": "https://github.com/Gagan71-71/Project/issues/215 \u2014 use the full deliverables and acceptance gates in this issue as authoritative.",
+          "label": "Authoritative acceptance issue"
+        }
+      ],
+      "created_at": 1797520505,
+      "dependencies": [],
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797520505,
+          "detail": "issue #222",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-c8f016a4ba7c",
+      "idempotency_key": "c8f016a4ba7cb7af34605e65a60bc00f5901531e8d8a595db723cdd9e8ff586b",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "objective": "Complete Causal Evidence Intelligence (#215)",
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "priority": "medium",
+      "prompt": "Complete issue #215 using the existing causal evidence implementation; do not duplicate or replace working foundations. Implement end-to-end multi-study adjudication: directional propositions linked to stable DOI/PMID/paper IDs, exact quotes and source locators; labels for direct support, partial support, contradiction, neutral and insufficient; study context including design, population, exposure/intervention, comparator, outcome, timeframe, effect direction/magnitude, uncertainty, bias and limitations. Add cross-study alignment and conflict analysis distinguishing true contradiction from heterogeneity, non-replication, null result and scope differences. Detect cohort overlap and prevent double-counting systematic reviews with their included primary studies. Synthesis must include supporting, contradictory and missing evidence, alternatives, confidence rationale, abstention and verification steps. Preserve provenance and auditable causal graph relationships; never imply causal discovery from graph projection.\n\nAdd synthetic counterfactual tests, quote/locator validation, study-counting and query-to-synthesis-to-export integration tests. Build reproducible DOI-grouped evaluation support and report what requires independent expert adjudication; do not invent expert labels, accuracy or calibration. Reuse existing APIs, schemas and UI. Keep changes within feature source, tests and relevant docs; no protected workflow/controller/dependency changes. No merge/deploy.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "required_checks": [
+        "patch_guard",
+        "static_checks",
+        "diff_check",
+        "regression_tests"
+      ],
+      "requirements": [
+        "Complete issue #215 using the existing causal evidence implementation; do not duplicate or replace working foundations. Implement end-to-end multi-study adjudication: directional propositions linked to stable DOI/PMID/paper IDs, exact quotes and source locators; labels for direct support, partial support, contradiction, neutral and insufficient; study context including design, population, exposure"
+      ],
+      "resource_budget": {
+        "max_attempts": 2,
+        "max_changed_files": 40,
+        "max_model_requests": 6,
+        "max_patch_bytes": 400000,
+        "max_runtime_seconds": 7200
+      },
+      "risk": "high",
+      "scope": {
+        "in_scope": [
+          "Complete Causal Evidence Intelligence (#215)"
+        ],
+        "out_of_scope": [
+          "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+        ]
+      },
+      "status": "queued",
+      "submission": {
+        "content_sha256": "345bd5602e015c9003b5a767a6a7f26a2c7adb469f94d6755d65c78f03221477",
+        "issue_number": 222,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/222",
+        "mode": "engineering",
+        "source": "manual",
+        "submission_id": "chatgpt-20261217-causal215",
+        "submitted_at": "2026-12-17T15:14:51Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "task_spec": {
+        "acceptance_criteria": [
+          "Implement the deliverables and acceptance criteria in #215 in repository code, tests and relevant docs; not just a plan.",
+          "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+          "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+          "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+          "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+          "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+          "Static checks (compileall, git diff --check) pass on the exact patch.",
+          "The full pytest regression suite passes on the exact patch.",
+          "Required CI workflows pass on the exact PR head SHA.",
+          "No secrets, credentials or unrelated personal data are added."
+        ],
+        "allowed_paths": [
+          "api_server.py",
+          "app.py",
+          "docs/",
+          "mcp_server.py",
+          "src/",
+          "tests/"
+        ],
+        "dependencies": [],
+        "id": "chatgpt-20261217-causal215",
+        "objective": "Complete Causal Evidence Intelligence (#215)",
+        "priority": "medium",
+        "required_checks": [
+          "patch_guard",
+          "static_checks",
+          "diff_check",
+          "regression_tests"
+        ],
+        "requirements": [
+          "Complete issue #215 using the existing causal evidence implementation; do not duplicate or replace working foundations. Implement end-to-end multi-study adjudication: directional propositions linked to stable DOI/PMID/paper IDs, exact quotes and source locators; labels for direct support, partial support, contradiction, neutral and insufficient; study context including design, population, exposure"
+        ],
+        "resource_budget": {
+          "max_attempts": 2,
+          "max_changed_files": 40,
+          "max_model_requests": 6,
+          "max_patch_bytes": 400000,
+          "max_runtime_seconds": 7200
+        },
+        "schema": "project.engineering-task/v1",
+        "scope": {
+          "in_scope": [
+            "Complete Causal Evidence Intelligence (#215)"
+          ],
+          "out_of_scope": [
+            "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+          ]
+        }
+      },
+      "title": "Complete Causal Evidence Intelligence (#215)",
       "updated_at": null
     }
   ]
