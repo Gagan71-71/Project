@@ -155,11 +155,23 @@
       "seq": 13,
       "status": "running",
       "task_id": "ENG-c8f016a4ba7c"
+    },
+    {
+      "at": 1797520648,
+      "attempt": 1,
+      "detail": "blocked by run 50086073953: Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "event": "finished",
+      "hash": "e68358a56d31b6aa69a4bc32b55f69393bb9b855d10a14d0ce2757477b202f9c",
+      "prev": "cfd2868564c728be316e1bf141a1b0a5b6ec2812de6aaf4759f16a6536786166",
+      "run_id": null,
+      "seq": 14,
+      "status": "blocked",
+      "task_id": "ENG-c8f016a4ba7c"
     }
   ],
-  "execution_ledger_seq": 13,
+  "execution_ledger_seq": 14,
   "queue_id": "project-cloud-autonomy",
-  "revision": 29,
+  "revision": 30,
   "schema_version": 2,
   "tasks": [
     {
@@ -559,8 +571,21 @@
       "attempts": 1,
       "base_branch": "main",
       "base_sha": "4c46782dd3852cea9aed3d468278affec78ac7f8",
-      "blocked_reason": null,
-      "blocker": null,
+      "blocked_reason": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "blocker": {
+        "attempted": [
+          "cloud run 50086073953 (implement=success, verify=skipped, judge=skipped, publish=skipped)"
+        ],
+        "error": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+        "evidence": [
+          "https://github.com/Gagan71-71/Project/actions/runs/50086073953"
+        ],
+        "kind": "claude_credential_invalid",
+        "minimum_action": "Regenerate the token with `claude setup-token` and replace the repository secret CLAUDE_CODE_OAUTH_TOKEN. Then re-run the task's engineering workflow.",
+        "other_work_continues": false,
+        "what": "Claude Code rejected the subscription credential before doing any work.",
+        "why_unsafe": "The agent and judge cannot run; the system will not fall back to paid API billing."
+      },
       "branch": "project/task-eng-c8f016a4ba7c",
       "checkpoints": [],
       "classification": "code_change",
@@ -572,7 +597,7 @@
       ],
       "created_at": 1797520505,
       "dependencies": [],
-      "disposition": null,
+      "disposition": "human_intervention_required",
       "evidence": {
         "change_summary": "0 file(s): ",
         "gates": {},
@@ -600,18 +625,19 @@
           "at": 1797520646,
           "detail": "evidence, patch_sha256",
           "event": "updated"
+        },
+        {
+          "at": 1797520648,
+          "detail": "blocked by run 50086073953: Claude subscription OAuth unavailable (claude_credential_invalid)",
+          "event": "finished"
         }
       ],
       "id": "ENG-c8f016a4ba7c",
       "idempotency_key": "c8f016a4ba7cb7af34605e65a60bc00f5901531e8d8a595db723cdd9e8ff586b",
       "judge": {},
       "kind": "engineering_prompt",
-      "last_error": null,
-      "lease": {
-        "expires_at": 1797527795,
-        "run_id": "50086073953",
-        "timeout_at": 1797527795
-      },
+      "last_error": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "lease": null,
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -622,7 +648,7 @@
       },
       "objective": "Complete Causal Evidence Intelligence (#215)",
       "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "phase": "implementing",
+      "phase": "human_intervention",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -654,7 +680,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "running",
+      "status": "blocked",
       "submission": {
         "content_sha256": "345bd5602e015c9003b5a767a6a7f26a2c7adb469f94d6755d65c78f03221477",
         "issue_number": 222,
@@ -717,7 +743,7 @@
         }
       },
       "title": "Complete Causal Evidence Intelligence (#215)",
-      "updated_at": 1797520646
+      "updated_at": 1797520648
     },
     {
       "acceptance_criteria": [
