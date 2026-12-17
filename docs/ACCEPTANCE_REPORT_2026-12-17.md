@@ -17,6 +17,7 @@ All are drafts. Merge in this order; later ones contain the earlier commits.
 | 3 | #225 Saved collections | #213 | `8e37fe31` | | 20 passed |
 | 4 | #228 Analysis and exports | #213 | `4404d72b` | #225, #227 | 31 passed |
 | 5 | #229 REST routes **(owner approval)** | #213 | `70dee7a4` | #228 | 20 passed |
+| after #227 | #234 Group comparisons, tested on doctor-labelled trials | #215 | `1f6dcf03` | #227 | Running when this was written |
 | any | #230 Benchmarks | #217 | `2c545b24` | #226 | 20 passed; expert scoring job still running when this was written |
 | any | #231 Facet suggestions | #216 | `95133db5` | | 31 passed |
 
@@ -24,7 +25,7 @@ One branch-audit job is skipped on every pull request by design. Counts include 
 
 **Combined result.** All seven, plus the open #209 and #211, were merged into a throwaway local copy with no conflicts. Full
 suite: 5,678 passed, 8 failed, 79 skipped. The same 8 fail on `main` in that environment, which lacks PyMuPDF and runs as
-root. #206 and #207 were not included.
+root. #206 and #207 were not included. #234 came later; it was merged with #225 to #231 and had no new failures.
 
 ## 2. Acceptance gates
 
@@ -33,7 +34,7 @@ root. #206 and #207 were not included.
 | Repository integrity | PASS | No commit to `main` or `party`. The only protected file touched is in #229, kept separate for approval |
 | Saved collections | PASS | Create to reopen to export, tested through the app and on disk |
 | Contextual reasoning | PARTIAL | Built and used by the claim checker. Weak recall on expert labels (section 4) |
-| Causal evidence | PARTIAL | Built and traceable. Tested on synthetic cases only |
+| Causal evidence | PARTIAL | Built and traceable. On doctor-labelled trials, about 1 in 9 real effects it reads point the wrong way (#234) |
 | Multi-facet research | PARTIAL | Articles, datasets and primary sources have live providers. Journals are partial. **No patent provider works live** |
 | Provider quality | PARTIAL | 14 sources answered on the PR #207 branch; Europe PMC did not (HTTP 503) |
 | Provenance | PASS | Quotes are checked against offsets; access and licence are kept; unknown stays unknown |
@@ -65,7 +66,8 @@ could not be restored.
 ### #214 and #215
 
 Software requirements are met, with two exceptions: tables and figures are not read, and calibration is not reported because
-confidence is a rule, not a probability. Held-out evaluation by DOI on real papers is NOT RUN.
+confidence is a rule, not a probability. #215 has now been tested on held-out articles for reading direction (#234). Contradiction
+between studies and synthesis on real papers are NOT RUN.
 
 ### #216 Facets
 
@@ -84,6 +86,7 @@ See `SCIENTIFIC_BENCHMARK_REPORT.md` in #230.
 |---|---|
 | Expert labels, 3,061 sentences | Contextual reader macro-F1 0.576. The existing triage scores 0.695 and a published trained model 0.883 |
 | Expert labels, safety | It accepted 2 of 2,354 non-causal sentences as causal evidence |
+| Expert labels, trial direction (#234) | 1,215 unseen prompts: answers 55%, right 88.6% of the time when it answers, wrong direction 37 of 320 |
 | Synthetic, context | 19 of 20 holdout cases |
 | Synthetic, propositions | 18 of 19 holdout cases; no false support or false contradiction |
 | Live providers | Metadata search works for 14 sources. Relevance was not judged |
@@ -112,9 +115,9 @@ Reviewed only. Nothing was changed or switched on.
 | Priority | Item | Blocker | Who |
 |---|---|---|---|
 | P1 | Review and merge in the order above | Approval | Owner |
-| P1 | Decide on #229. It makes a read-only API able to change and delete collections | Approval | Owner |
-| P1 | Label the 150 acceptance cases | Two reviewers and a third to settle disagreements | Owner |
-| P2 | Test #215 on Evidence Inference 2.0, labelled by medical doctors | Permission to use the dataset, and a licence check | Owner, then engineering |
+| P1 | Merge #229 if wanted. The owner approved the change on 2026-12-17 | Merge | Owner |
+| P1 | Label the acceptance cases. The owner asked for AI labels first; those are reported as LLM-judge results and do not meet the human-label gate | Retrieval output file, then human reviewers | Owner |
+| P1 | Reduce wrong-direction readings in #215 | Engineering. Needs new unseen data to confirm, because the test split has been used | Engineering |
 | P2 | One working patent provider | `USPTO_ODP_API_KEY` or EPO credentials (free registration) | Owner |
 | P2 | Improve causal recall | Engineering; tune on development rows only | Engineering |
 | P3 | Paging for the other facets | Engineering | Engineering |
