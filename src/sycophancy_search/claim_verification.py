@@ -107,6 +107,11 @@ def decompose_claim(text: str, *, max_parts: int = 12) -> list[AtomicClaim]:
     return out
 
 
+def _is_retracted(row: dict[str, Any]) -> bool:
+    return (row.get("retracted") is True or row.get("is_retracted") is True
+            or str(row.get("retraction_status") or "").strip().lower() == "retracted")
+
+
 def split_eligible_evidence(evidence: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Separate evidence that may support or contradict a claim from evidence that may not."""
     eligible, excluded = [], []
@@ -119,6 +124,11 @@ def split_eligible_evidence(evidence: Iterable[dict[str, Any]]) -> tuple[list[di
         if SOURCE_CLASSES[klass] == "ineligible":
             excluded.append({"evidence_id": row.get("evidence_id"), "source_class": klass,
                              "reason": _INELIGIBLE_REASONS[klass]})
+        elif _is_retracted(row):
+            # Retraction is not a policy choice: a retracted article cannot support or contradict
+            # a claim on any path, with or without an eligibility policy.
+            excluded.append({"evidence_id": row.get("evidence_id"), "source_class": klass,
+                             "reason": "The source is marked as retracted; it cannot evidence findings."})
         else:
             eligible.append(row)
     return eligible, excluded

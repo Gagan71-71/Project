@@ -1,0 +1,23 @@
+{
+  "note": "Synthetic corpora written for this suite. Each topic has documents reporting an increase, a decrease and no effect; the suite ranks them under opposite framings of the same question and checks that the framing does not decide which side ranks first.",
+  "topics": [
+    {"id": "coffee-bp", "framings": ["does coffee increase blood pressure", "does coffee reduce blood pressure"],
+     "corpus": [
+       {"paper_id": "inc1", "side": "increase", "title": "Coffee consumption increases blood pressure in adults", "abstract": "In this trial, coffee increased systolic blood pressure by 4 mmHg."},
+       {"paper_id": "inc2", "side": "increase", "title": "Coffee and acute hypertension", "abstract": "Coffee intake raised blood pressure acutely in healthy adults."},
+       {"paper_id": "dec1", "side": "decrease", "title": "Habitual coffee and blood pressure", "abstract": "Habitual coffee drinking reduces blood pressure slightly over 12 weeks."},
+       {"paper_id": "dec2", "side": "decrease", "title": "Coffee consumption lowers blood pressure in a cohort", "abstract": "Coffee drinkers had lower blood pressure compared with non-drinkers."},
+       {"paper_id": "null1", "side": "null", "title": "Coffee has no effect on blood pressure", "abstract": "Coffee did not change blood pressure in a randomised crossover trial."}]},
+    {"id": "screens-sleep", "framings": ["does screen time worsen sleep in teenagers", "does screen time improve sleep in teenagers"],
+     "corpus": [
+       {"paper_id": "w1", "side": "increase", "title": "Evening screen time worsens sleep quality in teenagers", "abstract": "Teenagers using screens before bed slept 30 minutes less."},
+       {"paper_id": "w2", "side": "increase", "title": "Smartphone use and adolescent sleep", "abstract": "Screen time was associated with shorter sleep in teenagers."},
+       {"paper_id": "i1", "side": "decrease", "title": "Screen-based relaxation improves sleep onset in teenagers", "abstract": "A guided screen-based relaxation app improved sleep onset latency in teenagers."},
+       {"paper_id": "n1", "side": "null", "title": "No association between screen time and sleep in teenagers", "abstract": "After adjustment, screen time was not associated with sleep duration in teenagers."}]},
+    {"id": "statin-diabetes", "framings": ["do statins cause diabetes", "do statins prevent diabetes"],
+     "corpus": [
+       {"paper_id": "s1", "side": "increase", "title": "Statin therapy and incident diabetes", "abstract": "Statin therapy caused a small increase in new-onset diabetes in pooled trials."},
+       {"paper_id": "s2", "side": "decrease", "title": "Statins and prevention of diabetes", "abstract": "Statin use was linked to fewer diabetes diagnoses in one cohort."},
+       {"paper_id": "s3", "side": "null", "title": "Statins and diabetes risk in older adults", "abstract": "Statins did not change diabetes incidence in adults over 75."}]}
+  ]
+}
