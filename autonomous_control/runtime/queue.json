@@ -191,11 +191,23 @@
       "seq": 16,
       "status": "running",
       "task_id": "ENG-22708abbac55"
+    },
+    {
+      "at": 1797520676,
+      "attempt": 1,
+      "detail": "base_sha, phase",
+      "event": "updated",
+      "hash": "6b3ac20212cebbc1aa78a0abef6941f1947fe787907c31fdce0bc7f77ff65c66",
+      "prev": "48911dc67c2ff1c638c7a346c4c23dfcd7f7b86a9a7121c577ed4f85afb39b17",
+      "run_id": "50086373849",
+      "seq": 17,
+      "status": "running",
+      "task_id": "ENG-22708abbac55"
     }
   ],
-  "execution_ledger_seq": 16,
+  "execution_ledger_seq": 17,
   "queue_id": "project-cloud-autonomy",
-  "revision": 32,
+  "revision": 33,
   "schema_version": 2,
   "tasks": [
     {
@@ -797,7 +809,7 @@
       ],
       "attempts": 1,
       "base_branch": "main",
-      "base_sha": null,
+      "base_sha": "4c46782dd3852cea9aed3d468278affec78ac7f8",
       "blocked_reason": null,
       "blocker": null,
       "branch": "project/task-eng-22708abbac55",
@@ -824,6 +836,11 @@
           "at": 1797520675,
           "detail": "run 50086373849, attempt 1",
           "event": "claimed"
+        },
+        {
+          "at": 1797520676,
+          "detail": "base_sha, phase",
+          "event": "updated"
         }
       ],
       "id": "ENG-22708abbac55",
@@ -846,7 +863,7 @@
       },
       "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
       "patch_sha256": null,
-      "phase": "planning",
+      "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -941,7 +958,7 @@
         }
       },
       "title": "Implement Reproducible Scientific Benchmark Programme (#217)",
-      "updated_at": 1797520675
+      "updated_at": 1797520676
     },
     {
       "acceptance_criteria": [
