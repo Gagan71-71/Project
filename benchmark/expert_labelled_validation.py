@@ -48,6 +48,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from sycophancy_search.causal_propositions import classify_relationship_text  # noqa: E402
 from sycophancy_search.claim_verification import verify_claim  # noqa: E402
+from sycophancy_search.nli_claim_verifier import nli_passage_verifier  # noqa: E402
 from sycophancy_search.evidence_intelligence import lexical_candidate_score  # noqa: E402
 from sycophancy_search.ranker import bm25_scores, score_papers  # noqa: E402
 from sycophancy_search.universal_intelligence import diversify_rank  # noqa: E402
@@ -491,6 +492,7 @@ class OptionalModels:
     EMBEDDING = "sentence-transformers/all-MiniLM-L6-v2"
     RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     NLI = "cross-encoder/nli-deberta-v3-small"
+    NLI_STRONG = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
     def __init__(self, enabled: bool):
         self.enabled = enabled
@@ -530,6 +532,12 @@ class OptionalModels:
             from sentence_transformers import CrossEncoder
             return CrossEncoder(self.NLI, max_length=512, device="cpu")
         return self._load(self.NLI, load)
+
+    def nli_strong(self) -> Any:
+        def load():
+            from sentence_transformers import CrossEncoder
+            return CrossEncoder(self.NLI_STRONG, max_length=512, device="cpu")
+        return self._load(self.NLI_STRONG, load)
 
 
 def _texts(papers: Sequence[dict[str, Any]]) -> list[str]:
@@ -728,6 +736,19 @@ def evaluate_scifact_direction(corpus: dict[str, dict[str, Any]], claims: Sequen
                     top = max(directional, key=lambda v: v["confidence"])
                     raw.append("SUPPORT" if top["relation"] == "supports" else "CONTRADICT")
             systems["open_nli_model_alone"] = direction_metrics(gold, raw)
+            # Same small model behind Formidable's calibrated adapter (thresholds tuned on SciFact train only).
+            systems["formidable_verify_claim_calibrated_small_nli"] = direction_metrics(
+                gold, run(nli_passage_verifier(model, models.NLI)))
+    strong = models.nli_strong()
+    if strong is not None:
+        try:
+            calibrated = nli_passage_verifier(strong, models.NLI_STRONG)
+        except RuntimeError as exc:
+            models.status[models.NLI_STRONG] = {"status": "failed", "error": str(exc)}
+            calibrated = None
+        if calibrated is not None:
+            # Recommended configuration: stronger open NLI model, calibrated adapter.
+            systems["formidable_verify_claim_calibrated_mnli_fever_anli"] = direction_metrics(gold, run(calibrated))
     majority = Counter(gold).most_common(1)[0][0]
     systems["baseline_majority_label"] = direction_metrics(gold, [majority] * len(gold))
     return {
@@ -737,6 +758,8 @@ def evaluate_scifact_direction(corpus: dict[str, dict[str, Any]], claims: Sequen
         "label_counts": dict(Counter(gold)),
         "outcome_mapping": _OUTCOME_TO_LABEL,
         "nli_model": OptionalModels.NLI,
+        "calibrated_nli_models": [OptionalModels.NLI, OptionalModels.NLI_STRONG],
+        "calibration": "thresholds in sycophancy_search.nli_claim_verifier, tuned on SciFact train only; scored here on dev",
         "note": ("Offline, Formidable has no verifier, so every claim is 'Unverified' by design. The open NLI model "
                  "is the protocol's fixed open baseline plugged into Formidable's verifier slot; it is a general "
                  "NLI model, not trained on SciFact."),
