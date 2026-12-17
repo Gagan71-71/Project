@@ -299,11 +299,23 @@
       "seq": 25,
       "status": "blocked",
       "task_id": "ENG-27b3b379cdb4"
+    },
+    {
+      "at": 1797520839,
+      "attempt": 1,
+      "detail": "run 50086987511, attempt 1",
+      "event": "claimed",
+      "hash": "f26449d59e1e467bc8bce8e8bd87aae9858d5460456527d36cfaa8a0bf7ebf4e",
+      "prev": "1bd0db5b968da5cf84207db10934170d91f674f47168c9e629c777fd205684c7",
+      "run_id": "50086987511",
+      "seq": 26,
+      "status": "running",
+      "task_id": "ENG-6dc614bdeaa2"
     }
   ],
-  "execution_ledger_seq": 25,
+  "execution_ledger_seq": 26,
   "queue_id": "project-cloud-autonomy",
-  "revision": 41,
+  "revision": 42,
   "schema_version": 2,
   "tasks": [
     {
@@ -1309,7 +1321,7 @@
         "src/",
         "tests/"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -1333,6 +1345,11 @@
           "at": 1797520514,
           "detail": "issue #223",
           "event": "enqueued"
+        },
+        {
+          "at": 1797520839,
+          "detail": "run 50086987511, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-6dc614bdeaa2",
@@ -1340,7 +1357,11 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797528039,
+        "run_id": "50086987511",
+        "timeout_at": 1797528039
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -1351,7 +1372,7 @@
       },
       "objective": "Complete Multi-Facet Research Expansion (#216)",
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -1383,7 +1404,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "2dd77cc6b4c0eace45e757a503d0d8e2d080aa3769fc338f31bdc82ec28656b8",
         "issue_number": 223,
@@ -1446,7 +1467,7 @@
         }
       },
       "title": "Complete Multi-Facet Research Expansion (#216)",
-      "updated_at": null
+      "updated_at": 1797520839
     }
   ]
 }
