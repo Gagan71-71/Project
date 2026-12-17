@@ -1743,6 +1743,7 @@ _ERROR_CLASS_STATUS = {
     "proxy_upstream_failed": "provider_unavailable",
     "tls_error": "blocked_tls_failed",
     "http_5xx": "provider_unavailable",
+    "provider_busy": "provider_unavailable",
     "connection_error": "provider_unavailable",
     "timeout": "provider_timeout",
     "malformed_response": "provider_malformed_response",

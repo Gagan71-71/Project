@@ -124,6 +124,7 @@ _ERROR_CLASS: dict[str, str] = {
     "proxy_upstream_failed": TEMPORARILY_UNAVAILABLE,
     "timeout": TEMPORARILY_UNAVAILABLE,
     "provider_paused": TEMPORARILY_UNAVAILABLE,
+    "provider_busy": TEMPORARILY_UNAVAILABLE,
     "malformed_response": ADAPTER_ERROR,
     "provider_error_entry": ADAPTER_ERROR,
     "redirect_blocked": ADAPTER_ERROR,
@@ -210,4 +211,6 @@ def mac_fallback_assessment(result: Mapping[str, Any]) -> dict[str, Any]:
                   "timeout or the proxy could not reach it).")
     if status == TEMPORARILY_UNAVAILABLE and error_class == "provider_paused":
         base, reason = "not_appropriate", "The provider has paused the service for everyone."
+    if status == TEMPORARILY_UNAVAILABLE and error_class == "provider_busy":
+        base, reason = "not_appropriate", "The provider said it is busy for everyone (for example replication lag)."
     return {"recommendation": base, "reason": reason}

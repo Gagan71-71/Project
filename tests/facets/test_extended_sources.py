@@ -138,6 +138,43 @@ def test_wikidata_is_discovery_only_and_wikipedia_has_no_adapter(session):
         assert item.extension["evidence_role"] == ref.DISCOVERY_ONLY
     assert not hasattr(ref, "search_wikipedia") and not hasattr(ref, "WIKIPEDIA_ENDPOINT")
     assert "en.wikipedia.org" not in providers.EXTENDED_SOURCE_HOSTS | providers.ALLOWED_PROVIDER_HOSTS
+
+
+def test_wikidata_maxlag_is_retried_once_then_reported_unavailable_not_as_an_adapter_defect(session):
+    # Live run 49994832302 (2026-12-17): Wikidata answered HTTP 200 without a 'search' list and the
+    # adapter reported ADAPTER_ERROR. MediaWiki returns busy/maxlag refusals as 200 + {"error": ...}.
+    busy = {"error": {"code": "maxlag", "info": "Waiting for a database server: 7 seconds lagged."}}
+    session.get.side_effect = [FakeResponse(busy), FakeResponse(busy)]
+    with patch("sycophancy_search.providers._cache_put") as cache_put:
+        with pytest.raises(providers.ProviderRequestError) as caught:
+            ref.search_wikidata("douglas adams", 5)
+        cache_put.assert_not_called()
+    assert caught.value.error_class == "provider_busy"
+    assert session.get.call_count == 2
+    from sycophancy_search import provider_acceptance_status as pas
+    status, error_class = pas.classify_failure(caught.value, [], credential_supported=False,
+                                               credential_set=False, approval_required=False)
+    assert (status, error_class) == (pas.TEMPORARILY_UNAVAILABLE, "provider_busy")
+    assert pas.mac_fallback_assessment({"status": status, "transport_status": error_class})["recommendation"] \
+        == "not_appropriate"
+
+
+def test_wikidata_recovers_when_the_second_try_answers(session):
+    session.get.side_effect = [FakeResponse({"error": {"code": "maxlag"}}),
+                               FakeResponse({"search": [{"id": "Q42", "label": "Douglas Adams"}]})]
+    assert [i.identifiers for i in ref.search_wikidata("douglas adams", 5)] == [{"wikidata_qid": "Q42"}]
+
+
+def test_wikidata_other_mediawiki_errors_stay_adapter_errors_and_name_only_a_safe_code(session):
+    session.get.side_effect = [FakeResponse({"error": {"code": "badvalue", "info": "secret-ish detail"}})]
+    with pytest.raises(providers.ProviderRequestError) as caught:
+        ref.search_wikidata("douglas adams", 5)
+    assert caught.value.error_class == "provider_error_entry"
+    assert "badvalue" in str(caught.value) and "secret-ish" not in str(caught.value)
+    session.get.side_effect = [FakeResponse({"error": {"code": "<script>"}})]
+    with pytest.raises(providers.ProviderRequestError) as caught:
+        ref.search_wikidata("douglas adams", 5)
+    assert "<script>" not in str(caught.value)
     assert "Authorization" not in _sent_headers(session.get.call_args_list[0])
 
 

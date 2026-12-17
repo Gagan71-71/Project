@@ -21,6 +21,7 @@ from __future__ import annotations
 from html import unescape
 from typing import Any, Mapping
 import re
+import time
 
 from .. import providers as _transport
 from ..unified_research_item import UnifiedResearchItem
@@ -146,7 +147,35 @@ def parse_wikidata_response(data: Any, query: str) -> list[UnifiedResearchItem]:
     return out
 
 
+# MediaWiki answers some refusals with HTTP 200 and {"error": {"code": ...}}. These codes mean
+# the wiki is busy for everyone (replication lag above our maxlag, rate limit, read-only).
+MEDIAWIKI_BUSY_CODES = frozenset({"maxlag", "ratelimited", "readonly"})
+MEDIAWIKI_BUSY_WAIT_SECONDS = 5.0
+_MEDIAWIKI_CODE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def check_mediawiki_payload(data: Any) -> None:
+    """Raise on a MediaWiki error body, so it is classified (and never cached) instead of parsed."""
+    if not isinstance(data, Mapping) or not isinstance(data.get("error"), Mapping):
+        return
+    code = str(data["error"].get("code") or "")
+    code = code if _MEDIAWIKI_CODE.fullmatch(code) else "unrecognised"
+    if code in MEDIAWIKI_BUSY_CODES:
+        raise _transport.ProviderRequestError(
+            f"{WIKIDATA_PROVIDER} is busy (MediaWiki error '{code}'); try again later.", error_class="provider_busy")
+    raise MalformedProviderResponse(f"{WIKIDATA_PROVIDER} returned MediaWiki error '{code}'.",
+                                    error_class="provider_error_entry")
+
+
 def search_wikidata(query: str, per_page: int = 20) -> list[UnifiedResearchItem]:
     params = {"action": "wbsearchentities", "search": query, "language": "en", "uselang": "en",
               "type": "item", "format": "json", "limit": max(1, min(int(per_page), 50)), "maxlag": 5}
-    return parse_wikidata_response(_transport._get(WIKIDATA_ENDPOINT, params), query)
+    try:
+        data = _transport._get(WIKIDATA_ENDPOINT, params, validate=check_mediawiki_payload)
+    except _transport.ProviderRequestError as exc:
+        if getattr(exc, "error_class", "") != "provider_busy":
+            raise
+        # One polite second try, as MediaWiki asks for maxlag; then report it as unavailable.
+        time.sleep(MEDIAWIKI_BUSY_WAIT_SECONDS)
+        data = _transport._get(WIKIDATA_ENDPOINT, params, validate=check_mediawiki_payload)
+    return parse_wikidata_response(data, query)
