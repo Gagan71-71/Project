@@ -115,10 +115,11 @@ class Proposition:
             raise ValueError("proposition_id does not match the proposition's content")
         object.__setattr__(self, "proposition_id", expected)
         if not self.text:
-            verb = ({"increase": "increases", "decrease": "decreases"} if self.claim_type == "causal" else
-                    {"increase": "is associated with higher", "decrease": "is associated with lower"})[self.direction]
-            object.__setattr__(self, "text", f"{self.exposure} {verb} {self.outcome}"
-                               + (f" in {self.population}" if self.population else ""))
+            # Worded with the outcome first so it reads correctly for singular and plural exposures.
+            change = "Higher" if self.direction == "increase" else "Lower"
+            link = "is caused by" if self.claim_type == "causal" else "is associated with"
+            object.__setattr__(self, "text", f"{change} {self.outcome}" + (f" in {self.population}" if self.population else "")
+                               + f" {link} {self.exposure}")
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "Proposition":
