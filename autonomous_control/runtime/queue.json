@@ -143,11 +143,23 @@
       "seq": 12,
       "status": "running",
       "task_id": "ENG-c8f016a4ba7c"
+    },
+    {
+      "at": 1797520646,
+      "attempt": 1,
+      "detail": "evidence, patch_sha256",
+      "event": "updated",
+      "hash": "cfd2868564c728be316e1bf141a1b0a5b6ec2812de6aaf4759f16a6536786166",
+      "prev": "2bc71010994eaae1841f0690a05ad69d98821aee55d6c70c3e599dce5f151a6e",
+      "run_id": "50086073953",
+      "seq": 13,
+      "status": "running",
+      "task_id": "ENG-c8f016a4ba7c"
     }
   ],
-  "execution_ledger_seq": 12,
+  "execution_ledger_seq": 13,
   "queue_id": "project-cloud-autonomy",
-  "revision": 28,
+  "revision": 29,
   "schema_version": 2,
   "tasks": [
     {
@@ -561,7 +573,12 @@
       "created_at": 1797520505,
       "dependencies": [],
       "disposition": null,
-      "evidence": {},
+      "evidence": {
+        "change_summary": "0 file(s): ",
+        "gates": {},
+        "regression_summary": "not run",
+        "run_url": "https://github.com/Gagan71-71/Project/actions/runs/50086073953"
+      },
       "head_sha": null,
       "history": [
         {
@@ -577,6 +594,11 @@
         {
           "at": 1797520596,
           "detail": "base_sha, phase",
+          "event": "updated"
+        },
+        {
+          "at": 1797520646,
+          "detail": "evidence, patch_sha256",
           "event": "updated"
         }
       ],
@@ -599,7 +621,7 @@
         "url": null
       },
       "objective": "Complete Causal Evidence Intelligence (#215)",
-      "patch_sha256": null,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
@@ -695,7 +717,7 @@
         }
       },
       "title": "Complete Causal Evidence Intelligence (#215)",
-      "updated_at": 1797520596
+      "updated_at": 1797520646
     },
     {
       "acceptance_criteria": [
