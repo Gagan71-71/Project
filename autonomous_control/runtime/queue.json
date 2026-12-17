@@ -287,11 +287,23 @@
       "seq": 24,
       "status": "blocked",
       "task_id": "ENG-27b3b379cdb4"
+    },
+    {
+      "at": 1797520824,
+      "attempt": 1,
+      "detail": "a2e53a26ad4b6c7d",
+      "event": "notification_delivered",
+      "hash": "1bd0db5b968da5cf84207db10934170d91f674f47168c9e629c777fd205684c7",
+      "prev": "f592e03ed1bf397439f9c2efe70a24a34a9716d608e3acba87eb493374201d08",
+      "run_id": null,
+      "seq": 25,
+      "status": "blocked",
+      "task_id": "ENG-27b3b379cdb4"
     }
   ],
-  "execution_ledger_seq": 24,
+  "execution_ledger_seq": 25,
   "queue_id": "project-cloud-autonomy",
-  "revision": 40,
+  "revision": 41,
   "schema_version": 2,
   "tasks": [
     {
@@ -1156,6 +1168,11 @@
           "at": 1797520819,
           "detail": "blocked by run 50086695161: Claude subscription OAuth unavailable (claude_credential_invalid)",
           "event": "finished"
+        },
+        {
+          "at": 1797520824,
+          "detail": "a2e53a26ad4b6c7d",
+          "event": "notification_delivered"
         }
       ],
       "id": "ENG-27b3b379cdb4",
@@ -1166,10 +1183,10 @@
       "lease": null,
       "max_attempts": 2,
       "notification": {
-        "attempts": 0,
-        "delivered_at": null,
-        "key": null,
-        "status": "none",
+        "attempts": 1,
+        "delivered_at": 1797520824,
+        "key": "a2e53a26ad4b6c7deede19f63bb3a91237eb0dc8b59148a4a89016f6b23eb4a6",
+        "status": "delivered",
         "url": null
       },
       "objective": "Implement Contextual Scientific Reasoning (#214)",
