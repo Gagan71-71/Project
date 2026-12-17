@@ -654,11 +654,15 @@ def interpret_claim(packet: Mapping[str, Any]) -> dict[str, Any]:
     crossing = [e for e in in_sentence if e["interval_includes_null"]]
     excludes = [e for e in in_sentence if e["interval_includes_null"] is False]
     label, null_interpretation = INSUFFICIENT_CONTEXT, None
-    explicit_cause, effect_verb = bool(_EXPLICIT_CAUSE.search(sentence)), bool(_EFFECT_VERB.search(sentence))
+    explicit_cause = bool(_EXPLICIT_CAUSE.search(sentence))
+    # The shared triage knows causal wording that the verb list here does not.
+    effect_verb = bool(_EFFECT_VERB.search(sentence)) or lexical["relationship_type"] in {"direct_causal", "empirical_effect"}
     association = lexical["relationship_type"] == "association_correlation"
 
     if lexical["relationship_type"] == "reverse_direction":
         abstain.append("The source itself raises reverse or bidirectional causation.")
+    elif lexical["relationship_type"] == "insufficient_or_ambiguous" and "recommendation_or_future_work" in lexical["signals"]:
+        abstain.append("The sentence makes a recommendation or describes future work. It does not report a finding.")
     elif _EQUIVALENCE.search(sentence) and not _EQUIVALENCE_FAILED.search(sentence):
         if packet["equivalence_margin"]:
             label = EQUIVALENCE_FINDING
