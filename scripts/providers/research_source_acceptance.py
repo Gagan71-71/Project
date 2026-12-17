@@ -495,6 +495,13 @@ def main(argv: list[str] | None = None) -> int:
         report["sources"].append(result)
         collected[source["id"]] = items
         print(f"{result['status']:<24} {source['official_name']}", flush=True)
+        if result["status"] not in {"PASS", "RESTRICTED", "MANUAL_ONLY"}:
+            # The step log is the one place a reviewer can always read, so say why (already redacted).
+            codes = ",".join(str(c) for c in result.get("http_statuses") or [])
+            if codes:
+                print(f"{'':<24}   HTTP: {codes}", flush=True)
+            for reason in result.get("reasons") or []:
+                print(f"{'':<24}   {str(reason)[:300]}", flush=True)
 
     baseline_result = report["sources"][0]
     baseline: dict[str, Any] = {"status": baseline_result["status"]}
