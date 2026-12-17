@@ -59,11 +59,23 @@
       "seq": 5,
       "status": "queued",
       "task_id": "ENG-27b3b379cdb4"
+    },
+    {
+      "at": 1797520514,
+      "attempt": 0,
+      "detail": "issue #223",
+      "event": "enqueued",
+      "hash": "bd76e9264dcc0a2284bde1d5b4eb02d3dcf639883c609b7ad356d2e88985831f",
+      "prev": "190737f830c34d7c8181abe520f4fdfb63d0a7277d5efc5698e21464ff53722d",
+      "run_id": null,
+      "seq": 6,
+      "status": "queued",
+      "task_id": "ENG-6dc614bdeaa2"
     }
   ],
-  "execution_ledger_seq": 5,
+  "execution_ledger_seq": 6,
   "queue_id": "project-cloud-autonomy",
-  "revision": 21,
+  "revision": 22,
   "schema_version": 2,
   "tasks": [
     {
@@ -883,6 +895,166 @@
         }
       },
       "title": "Implement Contextual Scientific Reasoning (#214)",
+      "updated_at": null
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the deliverables and acceptance criteria in #216 in repository code, tests and relevant docs; not just a plan.",
+        "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+        "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+        "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+        "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "allowed_paths": [
+        "api_server.py",
+        "app.py",
+        "docs/",
+        "mcp_server.py",
+        "src/",
+        "tests/"
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-6dc614bdeaa2",
+      "checkpoints": [],
+      "classification": "code_change",
+      "context": [
+        {
+          "content": "https://github.com/Gagan71-71/Project/issues/216 \u2014 use the full deliverables and acceptance gates in this issue as authoritative.",
+          "label": "Authoritative acceptance issue"
+        }
+      ],
+      "created_at": 1797520514,
+      "dependencies": [],
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797520514,
+          "detail": "issue #223",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-6dc614bdeaa2",
+      "idempotency_key": "6dc614bdeaa203c107eacc66859a908b6d2537b5f5d6aa5c3383150c1c0ccc04",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "objective": "Complete Multi-Facet Research Expansion (#216)",
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "priority": "medium",
+      "prompt": "Implement issue #216 by auditing and completing multi-facet research across Articles, Datasets, Journals, Patents/IP and Verifiable Primary Sources. First map current provider registry/adapters and publish an evidence-based capability matrix. Implement missing lawful public-source adapters where feasible with pagination, retry/backoff, rate limits, provider health, normalized identifiers and provenance. Implement facet-aware query parsing, retrieval, deduplication, ranking and explainable cross-facet relationships. Preserve access/licence state; never infer a reuse licence from free access. Integrate supported facet results with Saved Collections without losing facet, identifiers, evidence, access or provenance. Unsupported facets must remain NOT IMPLEMENTED / NOT RUN, never count as passing coverage.\n\nAdd adapter contract tests and sanitized live-smoke harnesses; benchmark harness for 25 judged cases per implemented facet plus 25 mixed cases, with nDCG@5/@10, judged coverage, identity match, duplicate rate, provider contribution, access/licence accuracy and evidence routing. Add SSRF/private-network, redirect, credential, paywall and provenance security tests. Do not claim live tests or provider coverage unless actually run. Keep changes within feature source, tests and docs; no protected workflow/controller/dependency changes. No merge/deploy.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "required_checks": [
+        "patch_guard",
+        "static_checks",
+        "diff_check",
+        "regression_tests"
+      ],
+      "requirements": [
+        "Implement issue #216 by auditing and completing multi-facet research across Articles, Datasets, Journals, Patents/IP and Verifiable Primary Sources. First map current provider registry/adapters and publish an evidence-based capability matrix. Implement missing lawful public-source adapters where feasible with pagination, retry/backoff, rate limits, provider health, normalized identifiers and prove"
+      ],
+      "resource_budget": {
+        "max_attempts": 2,
+        "max_changed_files": 40,
+        "max_model_requests": 6,
+        "max_patch_bytes": 400000,
+        "max_runtime_seconds": 7200
+      },
+      "risk": "high",
+      "scope": {
+        "in_scope": [
+          "Complete Multi-Facet Research Expansion (#216)"
+        ],
+        "out_of_scope": [
+          "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+        ]
+      },
+      "status": "queued",
+      "submission": {
+        "content_sha256": "2dd77cc6b4c0eace45e757a503d0d8e2d080aa3769fc338f31bdc82ec28656b8",
+        "issue_number": 223,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/223",
+        "mode": "engineering",
+        "source": "manual",
+        "submission_id": "chatgpt-20261217-facets216",
+        "submitted_at": "2026-12-17T15:14:54Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "task_spec": {
+        "acceptance_criteria": [
+          "Implement the deliverables and acceptance criteria in #216 in repository code, tests and relevant docs; not just a plan.",
+          "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+          "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+          "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+          "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+          "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+          "Static checks (compileall, git diff --check) pass on the exact patch.",
+          "The full pytest regression suite passes on the exact patch.",
+          "Required CI workflows pass on the exact PR head SHA.",
+          "No secrets, credentials or unrelated personal data are added."
+        ],
+        "allowed_paths": [
+          "api_server.py",
+          "app.py",
+          "docs/",
+          "mcp_server.py",
+          "src/",
+          "tests/"
+        ],
+        "dependencies": [],
+        "id": "chatgpt-20261217-facets216",
+        "objective": "Complete Multi-Facet Research Expansion (#216)",
+        "priority": "medium",
+        "required_checks": [
+          "patch_guard",
+          "static_checks",
+          "diff_check",
+          "regression_tests"
+        ],
+        "requirements": [
+          "Implement issue #216 by auditing and completing multi-facet research across Articles, Datasets, Journals, Patents/IP and Verifiable Primary Sources. First map current provider registry/adapters and publish an evidence-based capability matrix. Implement missing lawful public-source adapters where feasible with pagination, retry/backoff, rate limits, provider health, normalized identifiers and prove"
+        ],
+        "resource_budget": {
+          "max_attempts": 2,
+          "max_changed_files": 40,
+          "max_model_requests": 6,
+          "max_patch_bytes": 400000,
+          "max_runtime_seconds": 7200
+        },
+        "schema": "project.engineering-task/v1",
+        "scope": {
+          "in_scope": [
+            "Complete Multi-Facet Research Expansion (#216)"
+          ],
+          "out_of_scope": [
+            "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+          ]
+        }
+      },
+      "title": "Complete Multi-Facet Research Expansion (#216)",
       "updated_at": null
     }
   ]
