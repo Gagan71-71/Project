@@ -239,11 +239,23 @@
       "seq": 20,
       "status": "blocked",
       "task_id": "ENG-22708abbac55"
+    },
+    {
+      "at": 1797520760,
+      "attempt": 1,
+      "detail": "run 50086695161, attempt 1",
+      "event": "claimed",
+      "hash": "84c660a38a3c1e600500dde4124d44d4917e05c2fa6c90d7f16dd9d0685b8750",
+      "prev": "ff770ab9235279b8ef1eb8c895fb6234d413991450e383d5f4ea81b9589acb21",
+      "run_id": "50086695161",
+      "seq": 21,
+      "status": "running",
+      "task_id": "ENG-27b3b379cdb4"
     }
   ],
-  "execution_ledger_seq": 20,
+  "execution_ledger_seq": 21,
   "queue_id": "project-cloud-autonomy",
-  "revision": 36,
+  "revision": 37,
   "schema_version": 2,
   "tasks": [
     {
@@ -1046,7 +1058,7 @@
         "src/",
         "tests/"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -1070,6 +1082,11 @@
           "at": 1797520512,
           "detail": "issue #221",
           "event": "enqueued"
+        },
+        {
+          "at": 1797520760,
+          "detail": "run 50086695161, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-27b3b379cdb4",
@@ -1077,7 +1094,11 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797527960,
+        "run_id": "50086695161",
+        "timeout_at": 1797527960
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -1088,7 +1109,7 @@
       },
       "objective": "Implement Contextual Scientific Reasoning (#214)",
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -1120,7 +1141,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "963d7039d213e3fbd56f282b785da755401dbcb24f471dca520336c16efb04eb",
         "issue_number": 221,
@@ -1183,7 +1204,7 @@
         }
       },
       "title": "Implement Contextual Scientific Reasoning (#214)",
-      "updated_at": null
+      "updated_at": 1797520760
     },
     {
       "acceptance_criteria": [
