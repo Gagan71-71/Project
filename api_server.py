@@ -5,7 +5,8 @@ Binds to localhost by default. Two modes:
 
 * Local single-user mode (default, no ``FORMIDABLE_ACCESS_DIR``): one shared
   bearer ``RESEARCH_API_TOKEN``, as before. For remote access, place behind an
-  HTTPS reverse proxy and set a strong token. No mutating project endpoints.
+  HTTPS reverse proxy and set a strong token. The only mutating project endpoints
+  are those for saved collections.
 * Invitation mode (``FORMIDABLE_ACCESS_DIR`` set): invitation-only accounts,
   per-user sessions, roles, workspace isolation, abuse limits and an audit
   log (see docs/TESTER_ACCESS_AND_SECURITY.md).
@@ -13,7 +14,7 @@ Binds to localhost by default. Two modes:
 Every response body is scrubbed of configured secret values in both modes.
 """
 from __future__ import annotations
-import json, os, sys, secrets
+import base64, hashlib, json, os, sys, secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -30,6 +31,10 @@ from sycophancy_search.roadmap import MODES, build_roadmap
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, extract_scientific_evidence, explain_study_disagreement, model_assisted_iasr, model_assisted_pri)
 from sycophancy_search.citation_graph import build_citation_graph
+from sycophancy_search.scientific_context import interpret_record_claim
+from sycophancy_search.saved_collections import CollectionCorrupted, CollectionNotFound, project_collections
+from sycophancy_search.collection_analysis import analyse_collection
+from sycophancy_search.collection_exports import EXPORT_FORMATS, build_report, export
 from sycophancy_search.access_control import (AccessControl, AccessError, AuthenticationRequired,
     NotInWorkspace, access_mode, apply_retention, authorize_route, delete_workspace_data, export_workspace,
     find_secret_leaks, has_permission, present_for_role, scrub_payload)
@@ -53,6 +58,40 @@ def _project_records(project):
     records=list(project.get('saved_items',[]))
     for saved_search in project.get('searches',[]): records.extend((saved_search.get('result') or {}).get('papers',[]))
     return records
+
+COLLECTION_ROUTES=('/v1/project/collections','/v1/project/collections/get','/v1/project/collections/analyse','/v1/project/collections/export',
+    '/v1/project/collections/create','/v1/project/collections/update','/v1/project/collections/add','/v1/project/collections/remove',
+    '/v1/project/collections/recover','/v1/project/collections/delete')
+
+def collections_route(path, body, store):
+    """Saved collections of one project. ``store.get_project`` is the access check: a workspace-scoped
+    store refuses projects of other workspaces before any collection path is built."""
+    if not isinstance(body.get('project_id'),str): return 400,{'error':'project_id is required'}
+    project_id=store.get_project(body['project_id'])['id']
+    collections=project_collections(store.root,project_id)
+    action=path.rsplit('/',1)[1]; cid=body.get('collection_id')
+    try:
+        if action=='collections': return 200,collections.scan()
+        if action=='create':
+            return 201,collections.create(body.get('name'),body.get('description',''),tags=body.get('tags',[]),request_id=body.get('request_id'))
+        if not isinstance(cid,str): return 400,{'error':'collection_id is required'}
+        if action=='get': return 200,collections.get(cid)
+        if action=='update':
+            return 200,collections.update(cid,**{k:body[k] for k in ('name','description','tags','archived') if k in body})
+        if action=='add':
+            if not isinstance(body.get('records'),list) or not body['records']: return 400,{'error':'non-empty records array required'}
+            return 200,collections.add_records(cid,body['records'])
+        if action=='remove': return 200,collections.remove_record(cid,body.get('record_id'))
+        if action=='recover': return 200,collections.recover_previous(cid)
+        if action=='delete': return 200,{'deleted':collections.delete(cid)}
+        analysis=analyse_collection(collections.get(cid),body.get('proposition'))
+        if action=='analyse': return 200,analysis
+        if body.get('format') not in EXPORT_FORMATS: return 400,{'error':'format must be one of: '+', '.join(EXPORT_FORMATS)}
+        made=export(build_report(collections.get(cid),analysis=analysis),body['format'])
+        return 200,{'file_name':made['file_name'],'mime':made['mime'],'sha256':hashlib.sha256(made['data']).hexdigest(),
+            'data_base64':base64.b64encode(made['data']).decode('ascii')}
+    except CollectionNotFound: return 404,{'error':'Collection not found'}
+    except CollectionCorrupted: return 409,{'error':'This collection cannot be read. It was not changed.'}
 
 def research_route(path, body, store):
     """Research endpoints shared by both modes. ``store`` is the full store
@@ -78,6 +117,12 @@ def research_route(path, body, store):
         if not isinstance(evidence,list) or not evidence: return 400,{'error':'non-empty evidence array required'}
         verifier=OpenAICompatibleVerifier()
         return 200,EvidenceIntelligence(verifier=verifier).assess_claim(str(body.get('claim','')),evidence,top_k=min(10,len(evidence)))
+    if path in COLLECTION_ROUTES: return collections_route(path,body,store)
+    if path=='/v1/evidence/context':
+        record,claim,sections=body.get('record'),body.get('claim'),body.get('sections')
+        if not isinstance(record,dict) or not isinstance(claim,str) or not claim.strip(): return 400,{'error':'record object and claim text are required'}
+        if sections is not None and not isinstance(sections,dict): return 400,{'error':'sections must be an object'}
+        return 200,interpret_record_claim(record,claim,sections=sections)
     if path=='/v1/evidence/extract':
         pages=body.get('pages')
         if not isinstance(pages,list) or not pages: return 400,{'error':'non-empty pages array required'}
