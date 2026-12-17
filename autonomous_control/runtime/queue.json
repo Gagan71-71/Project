@@ -335,11 +335,23 @@
       "seq": 28,
       "status": "running",
       "task_id": "ENG-6dc614bdeaa2"
+    },
+    {
+      "at": 1797520904,
+      "attempt": 1,
+      "detail": "blocked by run 50086987511: Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "event": "finished",
+      "hash": "d679be18d738f7af1059b192e80fb62ae5b8d042aa03244a2c288259d2fdba24",
+      "prev": "11e2919040ccee535473917cb863207b5530444cf38ce9b8b6bbc98316a8ec5f",
+      "run_id": null,
+      "seq": 29,
+      "status": "blocked",
+      "task_id": "ENG-6dc614bdeaa2"
     }
   ],
-  "execution_ledger_seq": 28,
+  "execution_ledger_seq": 29,
   "queue_id": "project-cloud-autonomy",
-  "revision": 44,
+  "revision": 45,
   "schema_version": 2,
   "tasks": [
     {
@@ -1348,8 +1360,21 @@
       "attempts": 1,
       "base_branch": "main",
       "base_sha": "4c46782dd3852cea9aed3d468278affec78ac7f8",
-      "blocked_reason": null,
-      "blocker": null,
+      "blocked_reason": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "blocker": {
+        "attempted": [
+          "cloud run 50086987511 (implement=success, verify=skipped, judge=skipped, publish=skipped)"
+        ],
+        "error": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+        "evidence": [
+          "https://github.com/Gagan71-71/Project/actions/runs/50086987511"
+        ],
+        "kind": "claude_credential_invalid",
+        "minimum_action": "Regenerate the token with `claude setup-token` and replace the repository secret CLAUDE_CODE_OAUTH_TOKEN. Then re-run the task's engineering workflow.",
+        "other_work_continues": false,
+        "what": "Claude Code rejected the subscription credential before doing any work.",
+        "why_unsafe": "The agent and judge cannot run; the system will not fall back to paid API billing."
+      },
       "branch": "project/task-eng-6dc614bdeaa2",
       "checkpoints": [],
       "classification": "code_change",
@@ -1361,7 +1386,7 @@
       ],
       "created_at": 1797520514,
       "dependencies": [],
-      "disposition": null,
+      "disposition": "human_intervention_required",
       "evidence": {
         "change_summary": "0 file(s): ",
         "gates": {},
@@ -1389,18 +1414,19 @@
           "at": 1797520902,
           "detail": "evidence, patch_sha256",
           "event": "updated"
+        },
+        {
+          "at": 1797520904,
+          "detail": "blocked by run 50086987511: Claude subscription OAuth unavailable (claude_credential_invalid)",
+          "event": "finished"
         }
       ],
       "id": "ENG-6dc614bdeaa2",
       "idempotency_key": "6dc614bdeaa203c107eacc66859a908b6d2537b5f5d6aa5c3383150c1c0ccc04",
       "judge": {},
       "kind": "engineering_prompt",
-      "last_error": null,
-      "lease": {
-        "expires_at": 1797528039,
-        "run_id": "50086987511",
-        "timeout_at": 1797528039
-      },
+      "last_error": "Claude subscription OAuth unavailable (claude_credential_invalid)",
+      "lease": null,
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -1411,7 +1437,7 @@
       },
       "objective": "Complete Multi-Facet Research Expansion (#216)",
       "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "phase": "implementing",
+      "phase": "human_intervention",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -1443,7 +1469,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "running",
+      "status": "blocked",
       "submission": {
         "content_sha256": "2dd77cc6b4c0eace45e757a503d0d8e2d080aa3769fc338f31bdc82ec28656b8",
         "issue_number": 223,
@@ -1506,7 +1532,7 @@
         }
       },
       "title": "Complete Multi-Facet Research Expansion (#216)",
-      "updated_at": 1797520902
+      "updated_at": 1797520904
     }
   ]
 }
