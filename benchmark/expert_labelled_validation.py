@@ -50,6 +50,7 @@ from sycophancy_search.causal_propositions import classify_relationship_text  # 
 from sycophancy_search.claim_verification import verify_claim  # noqa: E402
 from sycophancy_search.nli_claim_verifier import nli_passage_verifier  # noqa: E402
 from sycophancy_search.evidence_intelligence import lexical_candidate_score  # noqa: E402
+from sycophancy_search import scientific_context  # noqa: E402
 from sycophancy_search.ranker import bm25_scores, score_papers  # noqa: E402
 from sycophancy_search.universal_intelligence import diversify_rank  # noqa: E402
 
@@ -329,6 +330,20 @@ FORMIDABLE_TO_YU = {
     "reverse_direction": 0,
 }
 
+# Fixed before the first run. Contextual classifications that state a relationship without
+# naming a cause (prediction, order in time) count as correlational.
+CONTEXTUAL_TO_YU = {
+    scientific_context.DIRECT_CAUSAL_ASSERTION: 1,
+    scientific_context.CAUSAL_EVIDENCE: 1,
+    scientific_context.MECHANISTIC_HYPOTHESIS: 2,
+    scientific_context.OBSERVATIONAL_ASSOCIATION: 3,
+    scientific_context.PREDICTIVE_RELATIONSHIP: 3,
+    scientific_context.TEMPORAL_ASSOCIATION: 3,
+    scientific_context.NULL_FINDING: 0,
+    scientific_context.EQUIVALENCE_FINDING: 0,
+    scientific_context.INSUFFICIENT_CONTEXT: 0,
+}
+
 _WORD = re.compile(r"[a-z0-9]+")
 
 
@@ -398,6 +413,11 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
     gold = [r["label"] for r in rows]
     raw = [classify_relationship_text(r["sentence"])["relationship_type"] for r in rows]
     formidable = [FORMIDABLE_TO_YU[t] for t in raw]
+    # The sentence is the only text supplied, so this measures how the reader handles wording when the
+    # paper's context is missing. It cannot show what the surrounding context adds.
+    readings = [scientific_context.interpret_record_claim({"title": "", "abstract": r["sentence"]}, r["sentence"])
+                for r in rows]
+    contextual = [CONTEXTUAL_TO_YU[r["classification"]] for r in readings]
 
     folds = stratified_folds(gold)
     nb_pred = [0] * len(rows)
@@ -432,6 +452,7 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
 
     systems = {
         "formidable_lexical_triage": formidable,
+        "formidable_contextual_reading": contextual,
         "baseline_naive_bayes_5fold": nb_pred,
         "baseline_majority_class": majority_pred,
     }
@@ -444,13 +465,39 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
         results[name] = {**report, **safety(pred)}
     results["formidable_lexical_triage"]["raw_relationship_type_counts"] = dict(Counter(raw))
 
+    decided = [i for i, r in enumerate(readings) if not r["abstained"]]
+    non_causal = [i for i, g in enumerate(gold) if g in (0, 3)]
+    claimed = [i for i in non_causal if readings[i]["supports_causal_inference"]]
+    results["formidable_contextual_reading"].update({
+        "raw_classification_counts": dict(Counter(r["classification"] for r in readings)),
+        "coverage": round(len(decided) / len(rows), 4), "decided": len(decided),
+        "accuracy_when_decided": round(sum(contextual[i] == gold[i] for i in decided) / len(decided), 4) if decided else None,
+        # The safety question: how often does a sentence experts did not read as causal become usable causal evidence?
+        "causal_inference_accepted_on_non_causal": {"numerator": len(claimed), "denominator": len(non_causal),
+                                                    "rate": round(len(claimed) / len(non_causal), 4) if non_causal else None},
+    })
+
     held = yu2019_held_out_rows(rows)
     test_idx = [i for i, r in enumerate(rows) if r["row"] in held]
+    # Same sentences, with a study design declared that the dataset does not give. This shows whether the reader
+    # recognises causal wording once design is known. The design is hypothetical, so these are not findings about the papers.
+    with_design = {}
+    for design in ("randomized_controlled_trial", "cohort"):
+        usable = {i: scientific_context.interpret_record_claim(
+            {"title": "", "abstract": rows[i]["sentence"], "study_design": design}, rows[i]["sentence"])["supports_causal_inference"]
+            for i in test_idx}
+        with_design[design] = {}
+        for label, name in YU_LABELS.items():
+            ids = [i for i in test_idx if gold[i] == label]
+            hits = sum(usable[i] for i in ids)
+            with_design[design][name] = {"accepted_as_causal_evidence": hits, "sentences": len(ids),
+                                         "rate": round(hits / len(ids), 4) if ids else None}
     train_idx = [i for i, r in enumerate(rows) if r["row"] not in held]
     split_nb = NaiveBayes().fit([rows[i]["sentence"] for i in train_idx], [gold[i] for i in train_idx])
     held_out = {"rows": len(test_idx), "development_rows": len(train_idx), "seed": SEED,
                 "rule": "stratified by label, 40% held out; see yu2019_held_out_rows", "systems": {}}
     for name, pred in (("formidable_lexical_triage", [formidable[i] for i in test_idx]),
+                       ("formidable_contextual_reading", [contextual[i] for i in test_idx]),
                        ("baseline_naive_bayes_trained_on_development_rows",
                         [split_nb.predict(rows[i]["sentence"]) for i in test_idx])):
         sub_gold = [gold[i] for i in test_idx]
@@ -468,14 +515,18 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
         "n_sentences": len(rows),
         "label_counts": {YU_LABELS[k]: v for k, v in sorted(Counter(gold).items())},
         "mapping": {k: YU_LABELS[v] for k, v in FORMIDABLE_TO_YU.items()},
+        "contextual_component": "sycophancy_search.scientific_context.interpret_record_claim",
+        "contextual_mapping": {k: YU_LABELS[v] for k, v in CONTEXTUAL_TO_YU.items()},
         "published_reference": {"system": "BioBERT, 5-fold CV (authors' README)", "macro_f1": 0.883,
                                 "accuracy": 0.900, "comparable": "same data and classes; trained model"},
         "systems": results,
         "held_out_test": held_out,
+        "held_out_with_hypothetical_design": with_design,
     }
     predictions = [{"row": r["row"], "gold": YU_LABELS[g], "formidable_type": t,
-                    "formidable_mapped": YU_LABELS[p], "naive_bayes": YU_LABELS[n]}
-                   for r, g, t, p, n in zip(rows, gold, raw, formidable, nb_pred)]
+                    "formidable_mapped": YU_LABELS[p], "contextual_classification": c["classification"],
+                    "contextual_abstained": c["abstained"], "contextual_mapped": YU_LABELS[m], "naive_bayes": YU_LABELS[n]}
+                   for r, g, t, p, c, m, n in zip(rows, gold, raw, formidable, readings, contextual, nb_pred)]
     return report, predictions
 
 
@@ -886,6 +937,20 @@ def markdown_summary(report: dict[str, Any]) -> str:
             lines.append(f"| {name} | {_fmt(s['accuracy'])} | {_fmt(s['macro_f1'])} | "
                          f"{_fmt(s['correlation_to_causation_rate'])} | {_fmt(s['direct_causal_recall'])} |")
         lines += [f"| published BioBERT (reference) | 0.900 | 0.883 | n/a | n/a |", ""]
+        context = yu["systems"].get("formidable_contextual_reading", {})
+        accepted = context.get("causal_inference_accepted_on_non_causal")
+        if accepted:
+            lines += [f"Contextual reading, sentence only: coverage {_fmt(context['coverage'])}; accuracy when decided "
+                      f"{_fmt(context['accuracy_when_decided'])}; accepted as causal evidence on {accepted['numerator']} of "
+                      f"{accepted['denominator']} sentences that experts did not label causal.", ""]
+        designs = yu.get("held_out_with_hypothetical_design")
+        if designs:
+            lines += ["Held-out sentences accepted as causal evidence when a study design is declared (hypothetical):", "",
+                      "| Expert label | Randomised trial | Cohort |", "|---|---|---|"]
+            for name in YU_LABELS.values():
+                cells = [f"{d[name]['accepted_as_causal_evidence']} of {d[name]['sentences']}" for d in (designs["randomized_controlled_trial"], designs["cohort"])]
+                lines.append(f"| {name.replace('_', ' ')} | {cells[0]} | {cells[1]} |")
+            lines.append("")
     for key, title, metrics in (("scifact_retrieval", "SciFact evidence retrieval",
                                  ["ndcg@10", "recall@10", "mrr@10", "recall@100"]),
                                 ("trec_covid", "TREC-COVID judged-pool ranking", ["ndcg@10", "p@10", "recall@100"])):
