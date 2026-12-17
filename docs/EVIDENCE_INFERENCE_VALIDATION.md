@@ -49,7 +49,7 @@ bananas" was read as raw bananas raising iron. It now identifies the group, read
 greater", ignores direction words in an outcome's own name, and treats "better" as lower for outcomes such as pain. A change
 whose only p-values are above 0.05 is now a null finding.
 
-Rules were developed on training articles. Validation was scored once, then the method was frozen and the test split scored
+Rules were developed on training articles. Validation was scored before and after the change. The method was then frozen and the test split scored
 once. It was not changed afterwards.
 
 ## What this does not test
