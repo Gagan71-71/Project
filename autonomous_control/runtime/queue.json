@@ -131,11 +131,23 @@
       "seq": 11,
       "status": "running",
       "task_id": "ENG-c8f016a4ba7c"
+    },
+    {
+      "at": 1797520596,
+      "attempt": 1,
+      "detail": "base_sha, phase",
+      "event": "updated",
+      "hash": "2bc71010994eaae1841f0690a05ad69d98821aee55d6c70c3e599dce5f151a6e",
+      "prev": "1328c44fa64abc8c12e05c90919ef0389cf39193b7aff3c7e81d561dbb13e3d4",
+      "run_id": "50086073953",
+      "seq": 12,
+      "status": "running",
+      "task_id": "ENG-c8f016a4ba7c"
     }
   ],
-  "execution_ledger_seq": 11,
+  "execution_ledger_seq": 12,
   "queue_id": "project-cloud-autonomy",
-  "revision": 27,
+  "revision": 28,
   "schema_version": 2,
   "tasks": [
     {
@@ -534,7 +546,7 @@
       ],
       "attempts": 1,
       "base_branch": "main",
-      "base_sha": null,
+      "base_sha": "4c46782dd3852cea9aed3d468278affec78ac7f8",
       "blocked_reason": null,
       "blocker": null,
       "branch": "project/task-eng-c8f016a4ba7c",
@@ -561,6 +573,11 @@
           "at": 1797520595,
           "detail": "run 50086073953, attempt 1",
           "event": "claimed"
+        },
+        {
+          "at": 1797520596,
+          "detail": "base_sha, phase",
+          "event": "updated"
         }
       ],
       "id": "ENG-c8f016a4ba7c",
@@ -583,7 +600,7 @@
       },
       "objective": "Complete Causal Evidence Intelligence (#215)",
       "patch_sha256": null,
-      "phase": "planning",
+      "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -678,7 +695,7 @@
         }
       },
       "title": "Complete Causal Evidence Intelligence (#215)",
-      "updated_at": 1797520595
+      "updated_at": 1797520596
     },
     {
       "acceptance_criteria": [
