@@ -47,11 +47,23 @@
       "seq": 4,
       "status": "queued",
       "task_id": "ENG-22708abbac55"
+    },
+    {
+      "at": 1797520512,
+      "attempt": 0,
+      "detail": "issue #221",
+      "event": "enqueued",
+      "hash": "190737f830c34d7c8181abe520f4fdfb63d0a7277d5efc5698e21464ff53722d",
+      "prev": "fefb51ac169173a8b9d3f235b1a0bc120e4ff33b7a295c71d3b453fcdf4b3ea7",
+      "run_id": null,
+      "seq": 5,
+      "status": "queued",
+      "task_id": "ENG-27b3b379cdb4"
     }
   ],
-  "execution_ledger_seq": 4,
+  "execution_ledger_seq": 5,
   "queue_id": "project-cloud-autonomy",
-  "revision": 20,
+  "revision": 21,
   "schema_version": 2,
   "tasks": [
     {
@@ -711,6 +723,166 @@
         }
       },
       "title": "Implement Reproducible Scientific Benchmark Programme (#217)",
+      "updated_at": null
+    },
+    {
+      "acceptance_criteria": [
+        "Implement the deliverables and acceptance criteria in #214 in repository code, tests and relevant docs; not just a plan.",
+        "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+        "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+        "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+        "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+        "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+        "Static checks (compileall, git diff --check) pass on the exact patch.",
+        "The full pytest regression suite passes on the exact patch.",
+        "Required CI workflows pass on the exact PR head SHA.",
+        "No secrets, credentials or unrelated personal data are added."
+      ],
+      "allowed_paths": [
+        "api_server.py",
+        "app.py",
+        "docs/",
+        "mcp_server.py",
+        "src/",
+        "tests/"
+      ],
+      "attempts": 0,
+      "base_branch": "main",
+      "base_sha": null,
+      "blocked_reason": null,
+      "blocker": null,
+      "branch": "project/task-eng-27b3b379cdb4",
+      "checkpoints": [],
+      "classification": "code_change",
+      "context": [
+        {
+          "content": "https://github.com/Gagan71-71/Project/issues/214 \u2014 use the full deliverables and acceptance gates in this issue as authoritative.",
+          "label": "Authoritative acceptance issue"
+        }
+      ],
+      "created_at": 1797520512,
+      "dependencies": [],
+      "disposition": null,
+      "evidence": {},
+      "head_sha": null,
+      "history": [
+        {
+          "at": 1797520512,
+          "detail": "issue #221",
+          "event": "enqueued"
+        }
+      ],
+      "id": "ENG-27b3b379cdb4",
+      "idempotency_key": "27b3b379cdb41b0e7d568c9da38b60237e1e9a5bd9a2a7a1ac65197d0e2beb8d",
+      "judge": {},
+      "kind": "engineering_prompt",
+      "last_error": null,
+      "lease": null,
+      "max_attempts": 2,
+      "notification": {
+        "attempts": 0,
+        "delivered_at": null,
+        "key": null,
+        "status": "none",
+        "url": null
+      },
+      "objective": "Implement Contextual Scientific Reasoning (#214)",
+      "patch_sha256": null,
+      "phase": "queued",
+      "pr_number": null,
+      "pr_url": null,
+      "priority": "medium",
+      "prompt": "Implement issue #214 as a coherent feature on top of the existing repository architecture. Build structured context packets using surrounding passages, section, study design, population, intervention/exposure, comparator, outcomes, timeframe, limitations and exact provenance. Implement distinctions among causal assertion/evidence, temporal and observational association, prediction, mechanism/hypothesis, null/equivalence and insufficient context. Correctly parse absolute/relative risk, baseline risk, effect measures and units, denominators, confidence intervals, p-values, sample sizes, and clinical versus statistical significance. Preserve negation, hedging, conditionality, subgroup/exploratory status, primary outcomes and direction; nonsignificance must not become proof of no effect. Abstain when full context or methods are unavailable.\n\nAdd pre-registered counterfactual/context test pairs, quote/locator checks, prompt-injection tests, regression coverage and a reproducible evaluation harness that supports DOI-grouped held-out data. Do not fabricate gold labels, scientific accuracy, calibration or expert adjudication. Keep changes within feature source, tests and relevant docs; no protected workflow/controller/dependency changes. Report precisely which evaluations are synthetic versus expert-labelled and which cannot yet be run. No merge or deployment.",
+      "reevaluations": 0,
+      "repository": "Gagan71-71/Project",
+      "required_checks": [
+        "patch_guard",
+        "static_checks",
+        "diff_check",
+        "regression_tests"
+      ],
+      "requirements": [
+        "Implement issue #214 as a coherent feature on top of the existing repository architecture. Build structured context packets using surrounding passages, section, study design, population, intervention/exposure, comparator, outcomes, timeframe, limitations and exact provenance. Implement distinctions among causal assertion/evidence, temporal and observational association, prediction, mechanism/hypot"
+      ],
+      "resource_budget": {
+        "max_attempts": 2,
+        "max_changed_files": 40,
+        "max_model_requests": 6,
+        "max_patch_bytes": 400000,
+        "max_runtime_seconds": 7200
+      },
+      "risk": "high",
+      "scope": {
+        "in_scope": [
+          "Implement Contextual Scientific Reasoning (#214)"
+        ],
+        "out_of_scope": [
+          "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+        ]
+      },
+      "status": "queued",
+      "submission": {
+        "content_sha256": "963d7039d213e3fbd56f282b785da755401dbcb24f471dca520336c16efb04eb",
+        "issue_number": 221,
+        "issue_url": "https://github.com/Gagan71-71/Project/issues/221",
+        "mode": "engineering",
+        "source": "manual",
+        "submission_id": "chatgpt-20261217-context214",
+        "submitted_at": "2026-12-17T15:14:49Z",
+        "submitted_by": "Gagan71-71"
+      },
+      "task_spec": {
+        "acceptance_criteria": [
+          "Implement the deliverables and acceptance criteria in #214 in repository code, tests and relevant docs; not just a plan.",
+          "Add focused tests that fail without the requested behavior; never weaken or skip existing tests.",
+          "Run static checks, full regression and required CI on the exact PR head; report exact evidence and failures.",
+          "Keep work isolated in a draft PR; do not merge or deploy; leave party branch untouched.",
+          "Report unimplemented or unverifiable criteria honestly with concrete blockers.",
+          "No change to .github/, autonomous_control/, agent instructions or dependency metadata.",
+          "Static checks (compileall, git diff --check) pass on the exact patch.",
+          "The full pytest regression suite passes on the exact patch.",
+          "Required CI workflows pass on the exact PR head SHA.",
+          "No secrets, credentials or unrelated personal data are added."
+        ],
+        "allowed_paths": [
+          "api_server.py",
+          "app.py",
+          "docs/",
+          "mcp_server.py",
+          "src/",
+          "tests/"
+        ],
+        "dependencies": [],
+        "id": "chatgpt-20261217-context214",
+        "objective": "Implement Contextual Scientific Reasoning (#214)",
+        "priority": "medium",
+        "required_checks": [
+          "patch_guard",
+          "static_checks",
+          "diff_check",
+          "regression_tests"
+        ],
+        "requirements": [
+          "Implement issue #214 as a coherent feature on top of the existing repository architecture. Build structured context packets using surrounding passages, section, study design, population, intervention/exposure, comparator, outcomes, timeframe, limitations and exact provenance. Implement distinctions among causal assertion/evidence, temporal and observational association, prediction, mechanism/hypot"
+        ],
+        "resource_budget": {
+          "max_attempts": 2,
+          "max_changed_files": 40,
+          "max_model_requests": 6,
+          "max_patch_bytes": 400000,
+          "max_runtime_seconds": 7200
+        },
+        "schema": "project.engineering-task/v1",
+        "scope": {
+          "in_scope": [
+            "Implement Contextual Scientific Reasoning (#214)"
+          ],
+          "out_of_scope": [
+            "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
+          ]
+        }
+      },
+      "title": "Implement Contextual Scientific Reasoning (#214)",
       "updated_at": null
     }
   ]
