@@ -251,11 +251,23 @@
       "seq": 21,
       "status": "running",
       "task_id": "ENG-27b3b379cdb4"
+    },
+    {
+      "at": 1797520761,
+      "attempt": 1,
+      "detail": "base_sha, phase",
+      "event": "updated",
+      "hash": "fa3c7729fc672439d711b85402d9e0431f483319d6b23625b575510494d5ee6a",
+      "prev": "84c660a38a3c1e600500dde4124d44d4917e05c2fa6c90d7f16dd9d0685b8750",
+      "run_id": "50086695161",
+      "seq": 22,
+      "status": "running",
+      "task_id": "ENG-27b3b379cdb4"
     }
   ],
-  "execution_ledger_seq": 21,
+  "execution_ledger_seq": 22,
   "queue_id": "project-cloud-autonomy",
-  "revision": 37,
+  "revision": 38,
   "schema_version": 2,
   "tasks": [
     {
@@ -1060,7 +1072,7 @@
       ],
       "attempts": 1,
       "base_branch": "main",
-      "base_sha": null,
+      "base_sha": "4c46782dd3852cea9aed3d468278affec78ac7f8",
       "blocked_reason": null,
       "blocker": null,
       "branch": "project/task-eng-27b3b379cdb4",
@@ -1087,6 +1099,11 @@
           "at": 1797520760,
           "detail": "run 50086695161, attempt 1",
           "event": "claimed"
+        },
+        {
+          "at": 1797520761,
+          "detail": "base_sha, phase",
+          "event": "updated"
         }
       ],
       "id": "ENG-27b3b379cdb4",
@@ -1109,7 +1126,7 @@
       },
       "objective": "Implement Contextual Scientific Reasoning (#214)",
       "patch_sha256": null,
-      "phase": "planning",
+      "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -1204,7 +1221,7 @@
         }
       },
       "title": "Implement Contextual Scientific Reasoning (#214)",
-      "updated_at": 1797520760
+      "updated_at": 1797520761
     },
     {
       "acceptance_criteria": [
