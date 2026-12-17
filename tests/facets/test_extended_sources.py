@@ -1,4 +1,4 @@
-"""Extended research sources: CORE, Wikidata, Wikipedia, EPO OPS, Lens, OpenCorporates,
+"""Extended research sources: CORE, Wikidata (entity resolution only), EPO OPS, Lens, OpenCorporates,
 GovInfo, Chronicling America, SEC EDGAR, Internet Archive, DocumentCloud and MuckRock.
 
 Every response here is synthetic and inline. The real ``providers._request``
@@ -76,7 +76,9 @@ def _no_secret_in(text):
 
 def test_openalex_stays_first_and_every_new_source_is_registered():
     assert list(FACET_PROVIDERS["articles"])[0] == "OpenAlex"
-    assert {"CORE", "Wikidata", "Wikipedia"} <= set(FACET_PROVIDERS["articles"])
+    assert {"CORE", "Wikidata"} <= set(FACET_PROVIDERS["articles"])
+    # Owner directive 2026-12-17: Wikipedia is not a research provider in any facet.
+    assert not any("wikipedia" in name.lower() for names in FACET_PROVIDERS.values() for name in names)
     assert {"EPO OPS", "Lens.org Patents", "OpenCorporates"} <= set(FACET_PROVIDERS["patents_ip"])
     assert {"GovInfo", "Chronicling America (Library of Congress)", "SEC EDGAR", "Internet Archive",
             "DocumentCloud", "MuckRock"} <= set(FACET_PROVIDERS["primary_sources"])
@@ -122,24 +124,20 @@ def test_core_malformed_body_is_an_error_not_zero_results(session):
     assert diag["records_returned"] == 0
 
 
-# ---------------------------------------------------------------- Wikidata / Wikipedia
+# ---------------------------------------------------------------- Wikidata (entity resolution only)
 
-def test_wikidata_and_wikipedia_are_discovery_only(session):
+def test_wikidata_is_discovery_only_and_wikipedia_has_no_adapter(session):
     session.get.side_effect = [
         FakeResponse({"search": [{"id": "Q42", "label": "Douglas Adams", "description": "English writer"},
                                  {"id": "P31", "label": "instance of"}]}),
-        FakeResponse({"query": {"search": [{"title": "Sycophancy", "pageid": 99,
-                                            "snippet": "<span class=\"searchmatch\">Sycophancy</span> is &amp; was",
-                                            "timestamp": "2026-01-01T00:00:00Z"}]}}),
     ]
     wd = ref.search_wikidata("douglas adams", 5)
-    wp = ref.search_wikipedia("sycophancy", 5)
     assert [i.identifiers for i in wd] == [{"wikidata_qid": "Q42"}]
-    assert wp[0].summary == "Sycophancy is & was"
-    assert wp[0].source_url == "https://en.wikipedia.org/wiki/Sycophancy"
-    for item in wd + wp:
+    for item in wd:
         assert item.verification["status"] == ref.DISCOVERY_ONLY
         assert item.extension["evidence_role"] == ref.DISCOVERY_ONLY
+    assert not hasattr(ref, "search_wikipedia") and not hasattr(ref, "WIKIPEDIA_ENDPOINT")
+    assert "en.wikipedia.org" not in providers.EXTENDED_SOURCE_HOSTS | providers.ALLOWED_PROVIDER_HOSTS
     assert "Authorization" not in _sent_headers(session.get.call_args_list[0])
 
 
@@ -333,7 +331,7 @@ def test_third_party_archives_are_never_presented_as_official(session):
 
 def test_every_new_endpoint_host_is_on_the_fixed_allowlist():
     hosts = {urlsplit(u).hostname for u in (
-        ref.CORE_SEARCH_ENDPOINT, ref.WIKIDATA_ENDPOINT, ref.WIKIPEDIA_ENDPOINT, pat.EPO_SEARCH_ENDPOINT,
+        ref.CORE_SEARCH_ENDPOINT, ref.WIKIDATA_ENDPOINT, pat.EPO_SEARCH_ENDPOINT,
         pat.LENS_PATENT_ENDPOINT, pat.OPENCORPORATES_ENDPOINT, arch.GOVINFO_SEARCH_ENDPOINT, arch.CHRONAM_ENDPOINT,
         arch.SEC_TICKERS_ENDPOINT, arch.SEC_SUBMISSIONS_ENDPOINT, arch.IA_SEARCH_ENDPOINT,
         arch.DOCUMENTCLOUD_ENDPOINT, arch.MUCKROCK_ENDPOINT)}

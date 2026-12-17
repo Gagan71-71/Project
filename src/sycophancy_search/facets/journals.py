@@ -63,6 +63,15 @@ def _journal_item(*, provider: str, endpoint: str, query: str, native_id: str, t
     return UnifiedResearchItem.from_native(record, facet="journals", provider=provider)
 
 
+def doaj_journal_page(bib: Mapping[str, Any]) -> str:
+    """DOAJ's own page for a listed journal, addressed by its ISSN (electronic first)."""
+    for key in ("eissn", "pissn"):
+        issn = normalize_issn(bib.get(key, ""))
+        if issn:
+            return f"https://doaj.org/toc/{issn}"
+    return ""
+
+
 def search_doaj_journals(query: str, per_page: int = 25) -> list[UnifiedResearchItem]:
     # DOAJ v4 puts the query in the path; the transport percent-encodes it.
     from urllib.parse import quote
@@ -70,6 +79,7 @@ def search_doaj_journals(query: str, per_page: int = 25) -> list[UnifiedResearch
     out = []
     for row in (data.get("results") or []) if isinstance(data, Mapping) else []:
         bib = row.get("bibjson") or {}
+        journal_homepage = str((bib.get("ref") or {}).get("journal", "") or "")
         item = _journal_item(
             provider="DOAJ", endpoint=DOAJ_ENDPOINT, query=query, native_id=str(row.get("id") or ""),
             title=bib.get("title", ""), aliases=[bib.get("alternative_title", "")] if bib.get("alternative_title") else [],
@@ -79,8 +89,12 @@ def search_doaj_journals(query: str, per_page: int = 25) -> list[UnifiedResearch
             # Inclusion in DOAJ is DOAJ's own statement that the journal is open access.
             open_access="open_access_per_doaj", doaj_status="listed_in_doaj",
             licence_entries=[{"type": l.get("type", ""), "url": l.get("url", "")} for l in bib.get("license") or [] if isinstance(l, Mapping)],
-            homepage=(bib.get("ref") or {}).get("journal", ""), works_count=None,
-            extra={"apc": (bib.get("apc") or {}).get("has_apc", UNKNOWN),
+            # The record we retrieved is DOAJ's own journal page (always https); the publisher's
+            # homepage is kept as a field because many are still plain http://.
+            homepage=doaj_journal_page(bib) or (journal_homepage if journal_homepage.startswith("https://") else ""),
+            works_count=None,
+            extra={"journal_homepage": journal_homepage or UNKNOWN,
+                   "apc": (bib.get("apc") or {}).get("has_apc", UNKNOWN),
                    "languages": list(bib.get("language") or []),
                    "doaj_last_updated": row.get("last_updated", UNKNOWN)})
         if item:
