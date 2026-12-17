@@ -107,11 +107,23 @@
       "seq": 9,
       "status": "blocked",
       "task_id": "ENG-b8c8e282dd86"
+    },
+    {
+      "at": 1797520571,
+      "attempt": 1,
+      "detail": "c50c5d99289a4de0",
+      "event": "notification_delivered",
+      "hash": "3cc35755d1c8a1c5cddd7dfc5196f28833cda866b6df513d4b6dd01638a4f0a4",
+      "prev": "591b495fe91695733ba0b9c1ee9dd89894cc8c21948d2c98bc9c0815334ad676",
+      "run_id": null,
+      "seq": 10,
+      "status": "blocked",
+      "task_id": "ENG-b8c8e282dd86"
     }
   ],
-  "execution_ledger_seq": 9,
+  "execution_ledger_seq": 10,
   "queue_id": "project-cloud-autonomy",
-  "revision": 25,
+  "revision": 26,
   "schema_version": 2,
   "tasks": [
     {
@@ -367,6 +379,11 @@
           "at": 1797520565,
           "detail": "blocked by run 50085773148: Claude subscription OAuth unavailable (claude_credential_invalid)",
           "event": "finished"
+        },
+        {
+          "at": 1797520571,
+          "detail": "c50c5d99289a4de0",
+          "event": "notification_delivered"
         }
       ],
       "id": "ENG-b8c8e282dd86",
@@ -377,10 +394,10 @@
       "lease": null,
       "max_attempts": 2,
       "notification": {
-        "attempts": 0,
-        "delivered_at": null,
-        "key": null,
-        "status": "none",
+        "attempts": 1,
+        "delivered_at": 1797520571,
+        "key": "c50c5d99289a4de0d5bc102596adda75cc7fb543f808d6e7471ef4ee6259d80a",
+        "status": "delivered",
         "url": null
       },
       "objective": "Implement Saved Research Collections (#213)",
