@@ -18,6 +18,7 @@ from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.claim_verification import verify_claim_checked
+from sycophancy_search.scientific_context import interpret_record_claim
 from sycophancy_search.local_claim_verifier import local_verifier_status
 from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, assign_source_evidence_ids, extract_causal_propositions
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
@@ -1095,6 +1096,22 @@ elif page=="Evidence Lab":
             st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
             st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
             st.json(checked,expanded=False)
+        st.markdown("#### Read a claim in its paper's context")
+        st.caption("Paste the paper text and one sentence from it. The reading uses the stated design, comparator, uncertainty and analysis status, and abstains when they are missing. It is a rule-based aid, not expert review.")
+        context_text=st.text_area("Paper text (abstract or full text)",key="context_paper_text",height=160)
+        context_claim=st.text_input("Exact sentence from the paper",key="context_claim")
+        if st.button("Read claim in context",key="context_read_submit"):
+            if not context_text.strip() or not context_claim.strip(): st.warning("Enter the paper text and one sentence from it.")
+            else: st.session_state["context_reading"]=interpret_record_claim({"title":"Pasted text","full_text":context_text},context_claim)
+        reading=st.session_state.get("context_reading")
+        if reading:
+            st.write("Reading:",reading["classification"].replace("_"," ")+(" (abstained)" if reading["abstained"] else ""))
+            for why in reading["abstention_reasons"]: st.warning(why)
+            st.dataframe([{"side":side,"reason":r["detail"],"quote":" | ".join(x["quote"] for x in r["locators"])}
+                for side,rows in (("for",reading["evidence_for"]),("against",reading["evidence_against"])) for r in rows],use_container_width=True,hide_index=True)
+            if reading["missing_context"]: st.caption("Not found in the text: "+", ".join(x.replace("_"," ").replace(":",": ") for x in reading["missing_context"]))
+            for step in reading["verification_requirements"]: st.write("• "+step)
+            st.json(reading,expanded=False)
 
 elif page=="Scientific Assurance":
     st.title("Scientific Assurance")
