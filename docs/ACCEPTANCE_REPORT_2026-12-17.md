@@ -1,14 +1,14 @@
 # Acceptance report, 2026-12-17
 
 Covers issues #213 to #217 and a status review of #218. Baseline: `main` at `4c46782d`.
-Nothing here is merged. Statuses: PASS, FAIL, BLOCKED, NOT RUN, NOT IMPLEMENTED, PARTIAL.
+The owner authorised merging on 2026-12-17. All nine pull requests below are merged. Statuses: PASS, FAIL, BLOCKED, NOT RUN, NOT IMPLEMENTED, PARTIAL.
 
 **Decision: `PARTIALLY READY — SPECIFIC BLOCKERS REMAIN`.** The software for #213, #214 and #215 is built, joined up and
 passes its tests. Its scientific accuracy on full papers has not been measured. The 25-case programme has no human labels.
 
 ## 1. Pull requests
 
-All are drafts. Merge in this order; later ones contain the earlier commits.
+All are merged. The heads below are the ones first reviewed. #228 and #229 were later updated with `main`; their files did not change.
 
 | Order | PR | Issue | Head | Depends on | Hosted CI on that head |
 |---|---|---|---|---|---|
@@ -17,8 +17,8 @@ All are drafts. Merge in this order; later ones contain the earlier commits.
 | 3 | #225 Saved collections | #213 | `8e37fe31` | | 20 passed |
 | 4 | #228 Analysis and exports | #213 | `4404d72b` | #225, #227 | 31 passed |
 | 5 | #229 REST routes **(owner approval)** | #213 | `70dee7a4` | #228 | 20 passed |
-| after #227 | #234 Group comparisons, tested on doctor-labelled trials | #215 | `1f6dcf03` | #227 | Running when this was written |
-| any | #230 Benchmarks | #217 | `2c545b24` | #226 | 20 passed; expert scoring job still running when this was written |
+| after #227 | #234 Group comparisons, tested on doctor-labelled trials | #215 | `1f6dcf03` | #227 | 20 passed |
+| any | #230 Benchmarks | #217 | `2c545b24` | #226 | 21 passed, including the expert scoring job |
 | any | #231 Facet suggestions | #216 | `95133db5` | | 31 passed |
 
 One branch-audit job is skipped on every pull request by design. Counts include repeated runs of the same workflow.
@@ -43,9 +43,9 @@ root. #206 and #207 were not included. #234 came later; it was merged with #225 
 | Security | PASS | Symlink, traversal, injection, restricted-text and cross-workspace tests pass |
 | Integration | PASS | Search, save, reopen, read, judge, synthesise, export |
 | Regression | PASS | No new failures against `main` |
-| CI | PARTIAL | Green on all heads, except the one job still running on #230 |
+| CI | PASS | Green on all heads |
 | Documentation | PASS | One guide per feature, plus this report |
-| Delivery | PASS | Draft pull requests only. Nothing merged or deployed |
+| Delivery | PASS | Merged with the owner's permission. No workflow deployed anything |
 
 ## 3. Workstreams
 
@@ -114,8 +114,6 @@ Reviewed only. Nothing was changed or switched on.
 
 | Priority | Item | Blocker | Who |
 |---|---|---|---|
-| P1 | Review and merge in the order above | Approval | Owner |
-| P1 | Merge #229 if wanted. The owner approved the change on 2026-12-17 | Merge | Owner |
 | P1 | Label the acceptance cases. The owner asked for AI labels first; those are reported as LLM-judge results and do not meet the human-label gate | Retrieval output file, then human reviewers | Owner |
 | P1 | Reduce wrong-direction readings in #215 | Engineering. Needs new unseen data to confirm, because the test split has been used | Engineering |
 | P2 | One working patent provider | `USPTO_ODP_API_KEY` or EPO credentials (free registration) | Owner |
