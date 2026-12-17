@@ -1,0 +1,82 @@
+name: Egress proxy red-team
+
+# Starts a real Squid from config/egress/squid.ci.conf and attacks it: an
+# allowlisted name rebinding to loopback, RFC1918, CGNAT, link-local metadata,
+# multicast and IPv6/NAT64 space; IP-literal CONNECTs whose reverse lookup names
+# an allowlisted host; and the application's DNS-check-then-proxy-connect race.
+# All "attacker DNS" answers come from a temporary hosts file; nothing outside
+# the runner's loopback interface is contacted except one control CONNECT.
+# Fails when any testable attack is tunnelled. No secrets, read-only token.
+
+on:
+  pull_request:
+    paths:
+      - "config/egress/**"
+      - "src/sycophancy_search/secure_egress.py"
+      - "scripts/security/egress_proxy_redteam.py"
+      - "tests/redteam/**"
+      - ".github/workflows/egress-proxy-redteam.yml"
+  push:
+    branches: [main]
+    paths:
+      - "config/egress/**"
+      - "src/sycophancy_search/secure_egress.py"
+      - "scripts/security/egress_proxy_redteam.py"
+      - "tests/redteam/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: egress-proxy-redteam-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redteam:
+    name: Attack the egress proxy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Squid and the package
+        run: |
+          set -euo pipefail
+          for source in /etc/apt/sources.list.d/*microsoft*.list /etc/apt/sources.list.d/*microsoft*.sources; do
+            if [ -f "$source" ]; then sudo mv "$source" "$source.disabled"; fi
+          done
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squid
+          sudo systemctl stop squid || true
+          sudo systemctl disable squid || true
+          /usr/sbin/squid -v | head -1
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+
+      - name: Red-team report
+        run: |
+          set -o pipefail
+          mkdir -p outputs
+          python scripts/security/egress_proxy_redteam.py --out outputs/egress_proxy_redteam.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Red-team tests (including the application's check-then-connect race)
+        run: python -m pytest -q -p no:cacheprovider tests/redteam
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: egress-proxy-redteam-${{ github.run_id }}
+          path: outputs/egress_proxy_redteam.json
+          if-no-files-found: warn
+          retention-days: 30
