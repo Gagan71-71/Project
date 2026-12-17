@@ -197,6 +197,12 @@ def evaluate_source(source: dict[str, Any], adapters: dict[str, dict[str, Callab
     result: dict[str, Any] = {"id": source["id"], "name": source["official_name"], "category": source["category"],
                               "access_class": source["access_class"], "credentials": _credential_state(source),
                               "status": "NOT_TESTED", "reasons": []}
+    if source["access_class"] == "restricted_unavailable" and source.get("live_acceptance_status") == \
+            "BLOCKED_ACCESS_APPROVAL":
+        # A free source the provider has paused (PatentsView): waiting on the provider, not paywalled.
+        result.update(status="BLOCKED_ACCESS_APPROVAL",
+                      reasons=["Not called: " + (source.get("notes") or "access is paused by the provider.")])
+        return result, []
     if source["access_class"] == "restricted_unavailable":
         result.update(status="RESTRICTED", reasons=["Subscription or terms-restricted: recorded only, never called."])
         return result, []

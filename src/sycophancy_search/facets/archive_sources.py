@@ -156,7 +156,8 @@ def search_chronicling_america(query: str, per_page: int = 20) -> list[UnifiedRe
     terms = _plain(query)
     params = {"q": terms, "fo": "json", "c": max(1, min(int(per_page), 100)), "dl": "page",
               "at": "results,pagination"}
-    return parse_chronam(_transport._get(CHRONAM_ENDPOINT, params), terms)
+    # loc.gov search answers slowly; one cloud run timed out at the default 25 s.
+    return parse_chronam(_transport._get(CHRONAM_ENDPOINT, params, timeout=45), terms)
 
 
 # ---------------------------------------------------------------------------

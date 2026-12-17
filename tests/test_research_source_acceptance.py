@@ -210,3 +210,16 @@ def test_claim_stage_unavailable_verifier_must_abstain():
         raise VerifierUnavailable("no model")
     sc = acc.claim_verification_stage(_live_openalex(), down, {"status": "configured"})["scenarios"]
     assert sc["supported"]["status"] == "BLOCKED_NETWORK" and sc["supported"]["outcome"] == "unverified"
+
+
+def test_paused_free_source_is_blocked_on_the_provider_not_restricted():
+    from sycophancy_search.source_registry import load_registry
+    rows = {s["id"]: s for s in load_registry()["sources"]}
+    calls = []
+    result, items = acc.evaluate_source(rows["patentsview"],
+                                        {"patents_ip": {"USPTO PatentsView": lambda q, n: calls.append(q) or []}},
+                                        live=True, size=5)
+    assert result["status"] == "BLOCKED_ACCESS_APPROVAL" and items == [] and calls == []
+    assert "Paused" in result["reasons"][0]
+    restricted, _ = acc.evaluate_source(rows["jstor"], {}, live=True, size=5)
+    assert restricted["status"] == "RESTRICTED"
