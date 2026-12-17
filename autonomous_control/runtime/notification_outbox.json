@@ -1,10 +1,10 @@
 {
   "items": [
     {
-      "attempts": 0,
+      "attempts": 1,
       "created_at": 1797520567,
       "dedup_key": "58dfebd03b02ce6442395aeedea74fc66eadfb2889b37a391afdc32f5d2f9ba9",
-      "delivered_at": null,
+      "delivered_at": 1797520570,
       "delivery_key": "c50c5d99289a4de0d5bc102596adda75cc7fb543f808d6e7471ef4ee6259d80a",
       "kind": "human_intervention",
       "last_error": null,
@@ -16,8 +16,8 @@
         "what": "Claude Code rejected the subscription credential before doing any work.",
         "why": "The agent and judge cannot run; the system will not fall back to paid API billing."
       },
-      "receipt": null,
-      "status": "pending",
+      "receipt": "https://github.com/Gagan71-71/Project/issues/220#issuecomment-7810584130",
+      "status": "delivered",
       "targets": [
         220
       ],
