@@ -203,11 +203,23 @@
       "seq": 17,
       "status": "running",
       "task_id": "ENG-22708abbac55"
+    },
+    {
+      "at": 1797520735,
+      "attempt": 1,
+      "detail": "evidence, patch_sha256",
+      "event": "updated",
+      "hash": "eccc52be4046dc6aeb070945bae529b1df63d523119efded9ab2971f69e47f35",
+      "prev": "6b3ac20212cebbc1aa78a0abef6941f1947fe787907c31fdce0bc7f77ff65c66",
+      "run_id": "50086373849",
+      "seq": 18,
+      "status": "running",
+      "task_id": "ENG-22708abbac55"
     }
   ],
-  "execution_ledger_seq": 17,
+  "execution_ledger_seq": 18,
   "queue_id": "project-cloud-autonomy",
-  "revision": 33,
+  "revision": 34,
   "schema_version": 2,
   "tasks": [
     {
@@ -824,7 +836,12 @@
       "created_at": 1797520509,
       "dependencies": [],
       "disposition": null,
-      "evidence": {},
+      "evidence": {
+        "change_summary": "0 file(s): ",
+        "gates": {},
+        "regression_summary": "not run",
+        "run_url": "https://github.com/Gagan71-71/Project/actions/runs/50086373849"
+      },
       "head_sha": null,
       "history": [
         {
@@ -840,6 +857,11 @@
         {
           "at": 1797520676,
           "detail": "base_sha, phase",
+          "event": "updated"
+        },
+        {
+          "at": 1797520735,
+          "detail": "evidence, patch_sha256",
           "event": "updated"
         }
       ],
@@ -862,7 +884,7 @@
         "url": null
       },
       "objective": "Implement Reproducible Scientific Benchmark Programme (#217)",
-      "patch_sha256": null,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "phase": "implementing",
       "pr_number": null,
       "pr_url": null,
@@ -958,7 +980,7 @@
         }
       },
       "title": "Implement Reproducible Scientific Benchmark Programme (#217)",
-      "updated_at": 1797520676
+      "updated_at": 1797520735
     },
     {
       "acceptance_criteria": [
