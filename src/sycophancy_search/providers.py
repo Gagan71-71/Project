@@ -2,6 +2,7 @@
 from __future__ import annotations
 from collections.abc import Mapping
 from contextlib import contextmanager
+import base64
 import email.utils
 import hashlib
 import json
@@ -36,6 +37,24 @@ ALLOWED_PROVIDER_HOSTS = {"api.openalex.org", "api.crossref.org", "api.semantics
 FACET_PROVIDER_HOSTS = {"api.datacite.org", "zenodo.org", "doaj.org",
                         "search.patentsview.org", "www.federalregister.gov",
                         "clinicaltrials.gov", "www.courtlistener.com", "api.uspto.gov"}
+# Sources added by the research-source expansion (see source_registry.v1.json and
+# config/egress/research_providers_domains.txt). Exact hosts only: each is the
+# documented API origin of one provider, never a parent domain.
+EXTENDED_SOURCE_HOSTS = {
+    "api.core.ac.uk",              # CORE v3
+    "www.wikidata.org",            # Wikidata Action API
+    "en.wikipedia.org",            # Wikipedia Action API
+    "ops.epo.org",                 # EPO Open Patent Services 3.2 (token + REST)
+    "api.lens.org",                # Lens.org patent API
+    "api.opencorporates.com",      # OpenCorporates v0.4
+    "archive.org",                 # Internet Archive advanced search + metadata
+    "api.www.documentcloud.org",   # DocumentCloud
+    "www.muckrock.com",            # MuckRock FOIA requests
+    "www.loc.gov",                 # Library of Congress / Chronicling America
+    "api.govinfo.gov",             # GovInfo (GPO)
+    "www.sec.gov",                 # SEC EDGAR company ticker index
+    "data.sec.gov",                # SEC EDGAR submissions API
+}
 
 
 class ProviderRequestError(RuntimeError):
@@ -477,6 +496,34 @@ _CREDENTIAL_PROFILES = {
                       "origin": "www.courtlistener.com", "format": "Token {}"},
     "uspto_odp": {"env": "USPTO_ODP_API_KEY", "header": "X-API-KEY",
                   "origin": "api.uspto.gov", "format": "{}"},
+    # Research-source expansion. Same rules: one env var, one header, bound to
+    # its documented origin(s), never logged.
+    "core": {"env": "CORE_API_KEY", "header": "Authorization",
+             "origin": "api.core.ac.uk", "format": "Bearer {}"},
+    "lens": {"env": "LENS_API_TOKEN", "header": "Authorization",
+             "origin": "api.lens.org", "format": "Bearer {}"},
+    # MuckRock answered an anonymous API request with HTTP 401 on 2026-12-17,
+    # so a token is sent when one is configured (Django REST "Token" scheme).
+    "muckrock": {"env": "MUCKROCK_API_TOKEN", "header": "Authorization",
+                 "origin": "www.muckrock.com", "format": "Token {}"},
+    "opencorporates": {"env": "OPENCORPORATES_API_TOKEN", "header": "X-API-TOKEN",
+                       "origin": "api.opencorporates.com", "format": "{}"},
+    # api.data.gov key (GovInfo). DEMO_KEY is api.data.gov's published public
+    # demonstration key with a low hourly limit; it is used only when no key is
+    # configured, and the request event records that it was the demo key.
+    "govinfo": {"env": "GOVINFO_API_KEY", "header": "X-Api-Key",
+                "origin": "api.govinfo.gov", "format": "{}", "public_fallback": "DEMO_KEY"},
+    # SEC EDGAR fair access: a declared User-Agent naming the requester and a
+    # contact address. Not a secret, but it is personal contact data, so it is
+    # handled like one (never logged). Spaces are allowed in this value only.
+    "sec_edgar": {"env": "SEC_EDGAR_USER_AGENT", "header": "User-Agent",
+                  "origins": ("www.sec.gov", "data.sec.gov"), "format": "{}", "allow_spaces": True},
+    # EPO OPS: OAuth 2 client credentials. The transport exchanges the consumer
+    # key/secret for a short-lived bearer token at ops.epo.org and sends only the
+    # token, only to ops.epo.org.
+    "epo_ops": {"oauth": True, "env": "EPO_OPS_CONSUMER_KEY", "secret_env": "EPO_OPS_CONSUMER_SECRET",
+                "header": "Authorization", "origin": "ops.epo.org", "format": "Bearer {}",
+                "token_url": "https://ops.epo.org/3.2/auth/accesstoken"},
 }
 
 
@@ -490,17 +537,119 @@ def _credential_header(profile_name, host, *, required):
     profile = _CREDENTIAL_PROFILES.get(profile_name)
     if profile is None:
         raise ValueError("Provider request names an unknown credential profile.")
-    if host != profile["origin"]:
+    origins = tuple(profile.get("origins") or (profile["origin"],))
+    if host not in origins:
         raise ValueError("Provider credential may only be sent to its fixed provider origin.")
+    if profile.get("oauth"):
+        return {profile["header"]: profile["format"].format(_oauth_bearer_token(profile_name, profile))}
     value = os.getenv(profile["env"], "")
+    if not value and profile.get("public_fallback"):
+        value = profile["public_fallback"]
     if not value:
         if required:
             raise MissingProviderCredential(
                 f"{profile['env']} is not configured; this provider requires a key.")
         return {}
-    if len(value) > 4096 or any(ord(char) < 33 or ord(char) > 126 for char in value):
+    low = 32 if profile.get("allow_spaces") else 33
+    if (len(value) > 4096 or value != value.strip()
+            or any(ord(char) < low or ord(char) > 126 for char in value)):
         raise ValueError("Provider credential is malformed; value withheld.")
     return {profile["header"]: profile["format"].format(value)}
+
+
+def credential_profile_status(profile_name):
+    """Presence-only view of a credential profile: never the value.
+
+    Returns ``configured`` / ``public_fallback`` / ``missing`` and the env names.
+    """
+    profile = _CREDENTIAL_PROFILES.get(profile_name)
+    if profile is None:
+        raise ValueError("Unknown credential profile.")
+    names = [profile["env"]] + ([profile["secret_env"]] if profile.get("secret_env") else [])
+    present = all(bool(os.getenv(n, "")) for n in names)
+    if present:
+        state = "configured"
+    elif profile.get("public_fallback") and not os.getenv(profile["env"], ""):
+        state = "public_fallback"
+    else:
+        state = "missing"
+    return {"profile": profile_name, "env": names, "state": state}
+
+
+# In-process cache of OAuth bearer tokens: profile -> (token, expires_monotonic).
+_OAUTH_TOKENS = {}
+_OAUTH_LOCK = threading.Lock()
+MAX_OAUTH_RESPONSE_BYTES = 64_000
+
+
+def _oauth_bearer_token(profile_name, profile):
+    """Exchange client credentials for a bearer token at the profile's token URL.
+
+    Same egress rules as provider requests: configured proxy only, ambient proxy
+    variables ignored, public DNS check, no redirects, bounded response. Neither
+    the client secret nor the token ever reaches an event, error or cache.
+    """
+    key = os.getenv(profile["env"], "")
+    secret = os.getenv(profile.get("secret_env", ""), "")
+    if not key or not secret:
+        raise MissingProviderCredential(
+            f"{profile['env']} and {profile['secret_env']} are not configured; this provider requires them.")
+    for value in (key, secret):
+        if len(value) > 4096 or any(ord(char) < 33 or ord(char) > 126 for char in value):
+            raise ValueError("Provider credential is malformed; value withheld.")
+    with _OAUTH_LOCK:
+        cached = _OAUTH_TOKENS.get(profile_name)
+        if cached and cached[1] > time.monotonic() + 30:
+            return cached[0]
+    token_url = profile["token_url"]
+    parts = _strict_urlsplit(token_url)
+    host = _normalize_host_or_ip(parts.hostname or "")
+    if parts.scheme != "https" or host != profile["origin"] or parts.port not in (None, 443):
+        raise ValueError("OAuth token URL must be HTTPS on the provider's own origin.")
+    proxy = configured_public_egress_proxy()
+    validate_public_host(host, 443)
+    basic = base64.b64encode(f"{key}:{secret}".encode("utf-8")).decode("ascii")
+    session = requests.Session()
+    session.trust_env = False
+    response = None
+    try:
+        response = session.post(token_url, data={"grant_type": "client_credentials"},
+                                headers={"User-Agent": UA, "Authorization": f"Basic {basic}",
+                                         "Content-Type": "application/x-www-form-urlencoded"},
+                                timeout=25, proxies={"https": proxy}, allow_redirects=False, stream=True)
+        status = getattr(response, "status_code", 0)
+        if 300 <= status < 400:
+            raise ProviderRequestError("Token endpoint redirect blocked.", error_class="redirect_blocked")
+        if status in (400, 401, 403):
+            raise ProviderRequestError(f"Token request refused (HTTP {status}); details redacted.",
+                                       error_class="invalid_credential")
+        if status >= 400:
+            raise ProviderRequestError(f"Token request failed (HTTP {status}); details redacted.",
+                                       error_class=_http_error_class(status))
+        _buffer_provider_response(response, max_bytes=MAX_OAUTH_RESPONSE_BYTES)
+        try:
+            payload = response.json()
+        except ValueError:
+            raise ProviderResponseError("Token endpoint returned a response that is not valid JSON.") from None
+        token = payload.get("access_token") if isinstance(payload, Mapping) else None
+        if not isinstance(token, str) or not token or len(token) > 4096 or any(
+                ord(char) < 33 or ord(char) > 126 for char in token):
+            raise ProviderResponseError("Token endpoint returned no usable access token.")
+        try:
+            lifetime = max(60, min(int(payload.get("expires_in") or 1200), 3600))
+        except (TypeError, ValueError):
+            lifetime = 1200
+    except (requests.Timeout, requests.ConnectionError) as exc:
+        raise ProviderRequestError(f"Token request failed ({type(exc).__name__}); details redacted.",
+                                   error_class="proxy_tunnel_refused" if _proxy_refused_tunnel(exc)
+                                   else "timeout" if isinstance(exc, requests.Timeout) else "connection_error") from None
+    finally:
+        if response is not None:
+            response.close()
+        session.close()
+    with _OAUTH_LOCK:
+        _OAUTH_TOKENS[profile_name] = (token, time.monotonic() + lifetime)
+    return token
 
 
 def _validated_provider_headers(headers):
@@ -598,7 +747,7 @@ def _sends_credential(request_url, headers):
     Used only to tell "the provider rejected the key we sent" apart from "the
     provider refused an anonymous request"; the value itself is never read here.
     """
-    if any(name.casefold() in {_API_KEY_HEADER, "authorization", "x-api-key"} for name in headers):
+    if any(name.casefold() in {_API_KEY_HEADER, "authorization", "x-api-key", "x-api-token"} for name in headers):
         return True
     try:
         query = parse_qsl(urlsplit(request_url).query, keep_blank_values=False)
@@ -615,7 +764,8 @@ def _refusal_error_class(status, credential_sent):
 
 
 def _request(url, params=None, headers=None, timeout=25, expect="json", cache=True,
-             credential=None, credential_required=False, validate=None, classify_error=None):
+             credential=None, credential_required=False, validate=None, classify_error=None,
+             method="GET", json_body=None):
     """Fetch one provider response through the secure egress transport.
 
     ``validate`` (optional) checks the decoded payload's shape. A payload that
@@ -629,6 +779,18 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     """
     if validate is None:
         validate = getattr(_SHAPE, "validator", None)
+    if method not in ("GET", "POST"):
+        raise ValueError("Provider requests are GET, or POST with a JSON search body.")
+    if method == "GET" and json_body is not None:
+        raise ValueError("A JSON body is only sent with POST.")
+    if method == "POST":
+        if not isinstance(json_body, Mapping):
+            raise ValueError("A provider POST needs a JSON object body.")
+        body_bytes = json.dumps(json_body, sort_keys=True, ensure_ascii=True).encode("utf-8")
+        if len(body_bytes) > 64_000:
+            raise ValueError("Provider POST body is too large.")
+    else:
+        body_bytes = b""
     # Header policy is enforced before any cache lookup, DNS check or socket.
     h = _validated_provider_headers(headers)
     # Reject ambiguous raw authorities before Requests can normalize them.
@@ -665,7 +827,8 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
         raw_host = _normalize_host_or_ip(raw_parts.hostname)
         if host != raw_host:
             raise ValueError("provider authority changed during URL preparation")
-        if host not in ALLOWED_PROVIDER_HOSTS and host not in FACET_PROVIDER_HOSTS:
+        if (host not in ALLOWED_PROVIDER_HOSTS and host not in FACET_PROVIDER_HOSTS
+                and host not in EXTENDED_SOURCE_HOSTS):
             raise ValueError("provider origin is not allowlisted")
         # Use the same canonical ASCII host for the cache identity and the
         # eventual request, not a separately interpreted Unicode spelling.
@@ -690,6 +853,13 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     except MissingProviderCredential:
         _fail_event(event, started, "MissingProviderCredential", "missing_credential")
         raise
+    except ProviderRequestError as exc:
+        # OAuth token exchange failed (refused, unavailable or malformed).
+        _fail_event(event, started, type(exc).__name__, getattr(exc, "error_class", "") or "provider_error")
+        raise
+    except SecureEgressError:
+        _fail_event(event, started, "SecureEgressError: credential exchange blocked", "egress_not_configured")
+        raise
     except ValueError as exc:
         _fail_event(event, started, "ProviderRequestError: credential refused", "credential_refused")
         raise ValueError(str(exc)) from None
@@ -699,7 +869,14 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
     credential_sent = _sends_credential(request_url, h)
     event["credential_sent"] = credential_sent
 
-    key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
+    event["method"] = method
+    if credential and credential_headers and _CREDENTIAL_PROFILES.get(credential, {}).get("public_fallback"):
+        configured = bool(os.getenv(_CREDENTIAL_PROFILES[credential]["env"], ""))
+        event["credential_mode"] = "configured" if configured else "public_demo_key"
+    key = hashlib.sha256((expect + "|" + method + "|" + request_url + "|").encode() + body_bytes).hexdigest()
+    if method == "GET":
+        # Keep historical cache keys for GET so existing caches still hit.
+        key = hashlib.sha256((expect + "|" + request_url).encode()).hexdigest()
     if cache:
         hit = _cache_get(key, expect=expect)
         if hit is not None and validate is not None:
@@ -733,8 +910,14 @@ def _request(url, params=None, headers=None, timeout=25, expect="json", cache=Tr
             _pace_semantic_scholar_request(host)
             _pace_ncbi_request(host)
             # Send the exact Requests-prepared URL whose hostname was checked above.
-            response = session.get(request_url, headers=h, timeout=timeout,
-                                   proxies={"https":proxy}, allow_redirects=False, stream=True)
+            if method == "POST":
+                response = session.post(request_url, data=body_bytes,
+                                        headers=dict(h, **{"Content-Type": "application/json"}),
+                                        timeout=timeout, proxies={"https": proxy},
+                                        allow_redirects=False, stream=True)
+            else:
+                response = session.get(request_url, headers=h, timeout=timeout,
+                                       proxies={"https":proxy}, allow_redirects=False, stream=True)
             status = getattr(response, "status_code", 200)
             event["http_status"] = status
             if 300 <= status < 400:
@@ -836,8 +1019,18 @@ def _get(url, params=None, headers=None, timeout=25, credential=None, credential
                     credential=credential, credential_required=credential_required, validate=validate, **extra)
 
 
-def _get_text(url, params=None, headers=None, timeout=35, validate=None, classify_error=None):
+def _post_json(url, body, params=None, timeout=25, credential=None, credential_required=False,
+               validate=None, cache=True):
+    """POST a JSON search body (for search APIs that only take POST, such as GovInfo)."""
+    return _request(url, params=params, timeout=timeout, expect="json", cache=cache, credential=credential,
+                    credential_required=credential_required, validate=validate, method="POST", json_body=body)
+
+
+def _get_text(url, params=None, headers=None, timeout=35, validate=None, classify_error=None,
+              credential=None, credential_required=False):
     extra = {"classify_error": classify_error} if classify_error is not None else {}
+    if credential is not None:
+        extra.update(credential=credential, credential_required=credential_required)
     return _request(url, params=params, headers=headers, timeout=timeout, expect="text", validate=validate,
                     **extra)
 
@@ -1147,7 +1340,9 @@ def search_arxiv(query, per_page=50):
             published = entry.findtext("a:published", default="", namespaces=ns)
             categories = [c.attrib.get("term", "") for c in entry.findall("a:category", ns)]
             out.append(_normalized({"title": title, "doi": doi, "arxiv_id": arxiv_id, "abstract": abstract,
-                        "year": _year(published), "authors": authors, "source": "arXiv", "url": ident,
+                        "year": _year(published), "authors": authors, "source": "arXiv",
+                        # The Atom id is an http:// URI; arXiv serves the same page over HTTPS.
+                        "url": ("https://" + ident[len("http://"):]) if ident.startswith("http://arxiv.org/") else ident,
                         "publication_type": "preprint", "keywords": categories}))
         total = root.findtext("opensearch:totalResults", default="", namespaces=ns).strip()
         more = not total.isdigit() or offset + len(entries) < int(total)

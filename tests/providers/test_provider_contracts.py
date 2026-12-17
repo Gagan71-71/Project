@@ -56,8 +56,10 @@ def test_check_reports_drift_in_host_and_timeout_fields():
 
 
 def test_contract_file_ships_with_the_package():
+    import tomllib
     text = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
-    assert '"sycophancy_search" = ["provider_contracts.v1.json"]' in text
+    package_data = tomllib.loads(text)["tool"]["setuptools"]["package-data"]["sycophancy_search"]
+    assert "provider_contracts.v1.json" in package_data
 
 
 @pytest.mark.parametrize("name", sorted(CONTRACTS))

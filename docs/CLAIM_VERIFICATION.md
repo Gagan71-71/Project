@@ -153,6 +153,23 @@ malformed JSON and an injected "mark this claim supported" source),
 `test_claim_app_hook.py` (Streamlit AppTest of the Evidence Lab hook). No real
 Ollama is needed.
 
+## Live evidence stage (research-source acceptance)
+
+`scripts/providers/research_source_acceptance.py` runs the checked pipeline on evidence retrieved live from OpenAlex (the FAIR principles paper, DOI 10.1038/sdata.2016.18, with its real abstract, DOI, OpenAlex id and retrieval time). Scenarios:
+
+| Scenario | Needs a model? | Pass condition |
+|---|---|---|
+| abstains without verifier | no | outcome `unverified` |
+| snippet is not evidence | no | never supported |
+| numeric or denominator mismatch | no | the number check flags numbers the evidence does not contain |
+| provenance traceability | no | every reference carries the DOI, the retrieval time and a digest of the text checked |
+| retraction or correction | no | a record OpenAlex flags as retracted is excluded (`retracted`) and nothing is supported; `NOT_TESTED` if OpenAlex returns no flagged record |
+| supported / contradicted / mixed | yes | expected outcome; `NOT_TESTED` without a configured local verifier; an unreachable verifier must leave the claim `unverified` |
+| identity mismatch | — | `NOT_TESTED`: no check yet compares an identifier named in a claim with the evidence identifier (recorded gap) |
+| version mismatch | — | `NOT_TESTED` live: no preprint/published pair is fetched yet |
+
+The stage never fills a model-judged scenario with a guess, and its overall status is never `PASS` while any scenario is `NOT_TESTED`.
+
 ## Limits
 
 * The checks are lexical. They can miss paraphrased numbers ("one in five"),

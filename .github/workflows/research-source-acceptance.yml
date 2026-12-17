@@ -1,0 +1,162 @@
+name: Research source acceptance (cloud, OpenAlex baseline)
+
+# Runs every research source in src/sycophancy_search/research_source_registry.v1.json
+# through the application's own adapters and secure transport on a GitHub-hosted
+# runner. It does NOT use the Mac: the runner starts its own Squid on 127.0.0.1,
+# built from config/egress/squid.ci.conf and allowlisted only by
+# config/egress/research_providers_domains.txt (applied with the same
+# scripts/ops/configure_research_egress.sh the Mac uses). Everything else is refused.
+#
+# Pull requests get the credential-free sources only: no secret is passed to a
+# pull_request job, so keyed sources report BLOCKED_CREDENTIAL there by design.
+# A manual run (workflow_dispatch) also passes the provider keys, as environment
+# variables of the one step that runs the harness; only "set"/"not set" is reported.
+#
+# The job fails only when the OpenAlex baseline does not pass. Every other source is
+# reported one by one in the job summary and the uploaded report.
+
+on:
+  pull_request:
+    paths:
+      - src/sycophancy_search/providers.py
+      - src/sycophancy_search/facets/**
+      - src/sycophancy_search/research_source_registry.v1.json
+      - src/sycophancy_search/source_registry.py
+      - config/egress/**
+      - scripts/ops/configure_research_egress.sh
+      - scripts/ops/research_egress_acl.py
+      - scripts/providers/research_source_acceptance.py
+      - .github/workflows/research-source-acceptance.yml
+  workflow_dispatch:
+    inputs:
+      size:
+        description: "Records requested per source (1-50)"
+        required: false
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: research-source-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: Every research source through a runner-local Squid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ENABLE_CLAUDE_REPAIR: "false"
+      RESULTS_DIR: ${{ github.workspace }}/research-acceptance
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Install Squid (the packaged service is stopped; this job runs its own)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squid
+          sudo systemctl stop squid || true
+          sudo systemctl disable squid || true
+          /usr/sbin/squid -v | head -1
+
+      - name: Build the runner's Squid settings from the manifest
+        env:
+          SQUID_BIN: /usr/sbin/squid
+        run: |
+          set -euo pipefail
+          SQUID_DIR="$RUNNER_TEMP/squid"
+          echo "SQUID_DIR=$SQUID_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SQUID_DIR/run"
+          sed "s#__RUNDIR__#$SQUID_DIR/run#g" config/egress/squid.ci.conf > "$SQUID_DIR/squid.conf"
+          bash scripts/ops/configure_research_egress.sh --apply --conf "$SQUID_DIR/squid.conf" --no-network --no-reload
+          grep -c 'acl research_domains dstdomain' "$SQUID_DIR/squid.conf"
+
+      - name: Start Squid on 127.0.0.1:3128
+        run: |
+          set -euo pipefail
+          /usr/sbin/squid -f "$SQUID_DIR/squid.conf"
+          # Squid answers a plain-HTTP request with 403 (only HTTPS CONNECT is allowed) once it listens.
+          for _ in $(seq 1 20); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 --proxy http://127.0.0.1:3128 http://example.com/ || true)"
+            [ "$code" = 403 ] && break
+            sleep 1
+          done
+          [ "$code" = 403 ] || { echo "::error::Squid did not start listening on 127.0.0.1:3128"; exit 1; }
+
+      - name: Check the allowlist through the proxy (allowed hosts tunnel; example.com is refused)
+        env:
+          SQUID_BIN: /usr/sbin/squid
+          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+        run: bash scripts/ops/configure_research_egress.sh --check --conf "$SQUID_DIR/squid.conf"
+
+      - name: Run acceptance (pull request, no secrets)
+        if: github.event_name == 'pull_request'
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+          DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
+        run: python scripts/providers/research_source_acceptance.py --live --size 10 --out-dir "$RESULTS_DIR"
+
+      - name: Run acceptance (manual run, with provider keys)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+          DISABLE_EMBEDDINGS: "1"
+          DISABLE_RERANKER: "1"
+          SIZE: ${{ inputs.size }}
+          OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
+          CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NCBI_EMAIL: ${{ secrets.NCBI_EMAIL }}
+          CORE_API_KEY: ${{ secrets.CORE_API_KEY }}
+          USPTO_ODP_API_KEY: ${{ secrets.USPTO_ODP_API_KEY }}
+          EPO_OPS_CONSUMER_KEY: ${{ secrets.EPO_OPS_CONSUMER_KEY }}
+          EPO_OPS_CONSUMER_SECRET: ${{ secrets.EPO_OPS_CONSUMER_SECRET }}
+          LENS_API_TOKEN: ${{ secrets.LENS_API_TOKEN }}
+          OPENCORPORATES_API_TOKEN: ${{ secrets.OPENCORPORATES_API_TOKEN }}
+          COURTLISTENER_API_TOKEN: ${{ secrets.COURTLISTENER_API_TOKEN }}
+          MUCKROCK_API_TOKEN: ${{ secrets.MUCKROCK_API_TOKEN }}
+          GOVINFO_API_KEY: ${{ secrets.GOVINFO_API_KEY }}
+          SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
+        run: |
+          case "$SIZE" in ''|*[!0-9]*) SIZE=10 ;; esac
+          python scripts/providers/research_source_acceptance.py --live --size "$SIZE" --out-dir "$RESULTS_DIR"
+
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f "$RESULTS_DIR/research_source_acceptance.md" ]; then
+            cat "$RESULTS_DIR/research_source_acceptance.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No acceptance report was written." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Stop Squid
+        if: always()
+        run: /usr/sbin/squid -k shutdown -f "$SQUID_DIR/squid.conf" 2>/dev/null || true
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: research-source-acceptance
+          path: research-acceptance/
+          if-no-files-found: warn
+          retention-days: 14

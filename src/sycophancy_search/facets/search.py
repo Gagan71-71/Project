@@ -11,7 +11,7 @@ import time
 
 from .. import providers as _transport
 from ..unified_research_item import UnifiedResearchItem, FACETS
-from . import datasets, journals, patents, primary_sources, uspto_odp
+from . import archive_sources, datasets, journals, patent_sources, patents, primary_sources, reference_sources, uspto_odp
 from .ranking import rank_items
 from .schema import RESTRICTED_ACCESS_CLASSES, normalize_doi
 
@@ -44,17 +44,31 @@ def _scholarly(name: str) -> Callable[[str, int], list[UnifiedResearchItem]]:
 
 
 FACET_PROVIDERS: dict[str, dict[str, Callable[[str, int], list[UnifiedResearchItem]]]] = {
-    "articles": {name: _scholarly(name) for name in ("OpenAlex", "Crossref", "Semantic Scholar", "arXiv", "Europe PMC",
-                                                       "PubMed")},
+    # OpenAlex is first: it is the primary validation baseline. CORE widens open-access
+    # coverage; Wikidata and Wikipedia are discovery-only reference sources.
+    "articles": {**{name: _scholarly(name) for name in ("OpenAlex", "Crossref", "Semantic Scholar", "arXiv",
+                                                        "Europe PMC", "PubMed")},
+                 reference_sources.CORE_PROVIDER: reference_sources.search_core,
+                 reference_sources.WIKIDATA_PROVIDER: reference_sources.search_wikidata,
+                 reference_sources.WIKIPEDIA_PROVIDER: reference_sources.search_wikipedia},
     "datasets": {"DataCite": datasets.search_datacite, "Zenodo": datasets.search_zenodo},
     "journals": {"DOAJ": journals.search_doaj_journals, "Crossref Journals": journals.search_crossref_journals,
                  "OpenAlex Sources": journals.search_openalex_sources},
     # ODP is searched first; PatentsView stays listed so its pause is reported, not hidden.
     "patents_ip": {uspto_odp.PROVIDER: uspto_odp.search_uspto_odp,
-                   "USPTO PatentsView": patents.search_patentsview},
+                   "USPTO PatentsView": patents.search_patentsview,
+                   patent_sources.EPO_PROVIDER: patent_sources.search_epo_ops,
+                   patent_sources.LENS_PROVIDER: patent_sources.search_lens_patents,
+                   patent_sources.OPENCORPORATES_PROVIDER: patent_sources.search_opencorporates},
     "primary_sources": {"Federal Register": primary_sources.search_federal_register,
                         "ClinicalTrials.gov": primary_sources.search_clinicaltrials,
-                        "CourtListener": primary_sources.search_courtlistener},
+                        "CourtListener": primary_sources.search_courtlistener,
+                        archive_sources.GOVINFO_PROVIDER: archive_sources.search_govinfo,
+                        archive_sources.CHRONAM_PROVIDER: archive_sources.search_chronicling_america,
+                        archive_sources.SEC_PROVIDER: archive_sources.search_sec_edgar,
+                        archive_sources.IA_PROVIDER: archive_sources.search_internet_archive,
+                        archive_sources.DOCUMENTCLOUD_PROVIDER: archive_sources.search_documentcloud,
+                        archive_sources.MUCKROCK_PROVIDER: archive_sources.search_muckrock},
 }
 assert set(FACET_PROVIDERS) == set(FACETS)
 

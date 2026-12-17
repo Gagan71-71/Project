@@ -1,0 +1,1520 @@
+{
+ "schema": "formidable.research_source_registry",
+ "version": 1,
+ "baseline_provider": "openalex",
+ "statuses": [
+  "PASS",
+  "PARTIAL",
+  "BLOCKED_CREDENTIAL",
+  "BLOCKED_NETWORK",
+  "BLOCKED_ACCESS_APPROVAL",
+  "MANUAL_ONLY",
+  "RESTRICTED",
+  "FAIL",
+  "NOT_TESTED"
+ ],
+ "access_classes": {
+  "official_public_api": "Official public API",
+  "free_api_registration_key": "Free API with registration or key",
+  "free_limited_research_use": "Free limited or research-use access",
+  "bulk_download": "Bulk download",
+  "web_only_manual": "Web-only manual lookup",
+  "restricted_unavailable": "Restricted or unavailable"
+ },
+ "source_note": "Built from the source list in the project owner's 2026-12-16 directive; the PDF Research_IP_and_Primary_Sources_Directory.pdf was not available to this change.",
+ "sources": [
+  {
+   "id": "openalex",
+   "category": "scholarly",
+   "official_name": "OpenAlex",
+   "access_class": "official_public_api",
+   "auth_type": "none_or_optional_key",
+   "endpoint": "https://api.openalex.org/works",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "OPENALEX_API_KEY"
+   ],
+   "config_vars": [
+    "OPENALEX_MAILTO"
+   ],
+   "rate_limit_policy": "Free without a key; a free key raises the daily budget. Key sent as the api_key query parameter.",
+   "egress_hosts": [
+    "api.openalex.org"
+   ],
+   "search_operations": [
+    "works search",
+    "sources search"
+   ],
+   "retrieval_operations": [
+    "work by OpenAlex ID or DOI"
+   ],
+   "document_types": [
+    "article",
+    "preprint",
+    "book chapter",
+    "dataset",
+    "journal (source)"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "openalex_id",
+    "pmid",
+    "pmcid"
+   ],
+   "licensing": "Metadata CC0 (declared by OpenAlex).",
+   "adapter": {
+    "facet": "articles",
+    "provider": "OpenAlex"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://help.openalex.org/api",
+   "notes": "Primary validation baseline for research acceptance."
+  },
+  {
+   "id": "crossref",
+   "category": "scholarly",
+   "official_name": "Crossref REST API",
+   "access_class": "official_public_api",
+   "auth_type": "none (polite pool via mailto)",
+   "endpoint": "https://api.crossref.org/works",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [
+    "CROSSREF_MAILTO"
+   ],
+   "rate_limit_policy": "Public pool; the polite pool is used when a mailto is sent.",
+   "egress_hosts": [
+    "api.crossref.org"
+   ],
+   "search_operations": [
+    "works query"
+   ],
+   "retrieval_operations": [
+    "work by DOI"
+   ],
+   "document_types": [
+    "article",
+    "book",
+    "chapter",
+    "dataset"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query"
+   ],
+   "licensing": "Metadata facts; licence fields as deposited by publishers.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "Crossref"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://api.crossref.org/swagger-ui/index.html",
+   "notes": ""
+  },
+  {
+   "id": "semantic_scholar",
+   "category": "scholarly",
+   "official_name": "Semantic Scholar Academic Graph API",
+   "access_class": "free_api_registration_key",
+   "auth_type": "api_key_header (optional)",
+   "endpoint": "https://api.semanticscholar.org/graph/v1/paper/search",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "SEMANTIC_SCHOLAR_API_KEY"
+   ],
+   "config_vars": [],
+   "rate_limit_policy": "Shared unauthenticated pool; a free key gives a dedicated rate.",
+   "egress_hosts": [
+    "api.semanticscholar.org"
+   ],
+   "search_operations": [
+    "paper search"
+   ],
+   "retrieval_operations": [
+    "paper by ID"
+   ],
+   "document_types": [
+    "article",
+    "preprint"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "semantic_scholar_id"
+   ],
+   "licensing": "Semantic Scholar API licence terms.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "Semantic Scholar"
+   },
+   "live_acceptance_status": "FAIL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: FAIL (HTTP 429 rate limit without an API key)",
+   "documentation": "https://www.semanticscholar.org/product/api",
+   "notes": ""
+  },
+  {
+   "id": "arxiv",
+   "category": "scholarly",
+   "official_name": "arXiv API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://export.arxiv.org/api/query",
+   "access_method": "https_atom_xml_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "arXiv asks for no more than one request every three seconds.",
+   "egress_hosts": [
+    "export.arxiv.org"
+   ],
+   "search_operations": [
+    "Atom query"
+   ],
+   "retrieval_operations": [
+    "entry by arXiv ID"
+   ],
+   "document_types": [
+    "preprint"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "arxiv_id"
+   ],
+   "licensing": "Per-paper licence chosen by the author.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "arXiv"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49943584234, 2026-12-17, PR job with no keys, runner-local Squid: PASS (after the https link fix)",
+   "documentation": "https://info.arxiv.org/help/api/index.html",
+   "notes": ""
+  },
+  {
+   "id": "europe_pmc",
+   "category": "scholarly",
+   "official_name": "Europe PMC REST API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "www.ebi.ac.uk"
+   ],
+   "search_operations": [
+    "search"
+   ],
+   "retrieval_operations": [
+    "article by PMID/PMCID"
+   ],
+   "document_types": [
+    "article",
+    "preprint"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "pmid",
+    "pmcid"
+   ],
+   "licensing": "Open-access subset licences as declared.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "Europe PMC"
+   },
+   "live_acceptance_status": "FAIL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: FAIL (HTTP 503 from Europe PMC (same outage pattern as incident #191))",
+   "documentation": "https://europepmc.org/RestfulWebService",
+   "notes": "Issue #191: HTTP 503 seen through the Mac tunnel while Crossref answered 200."
+  },
+  {
+   "id": "pubmed",
+   "category": "scholarly",
+   "official_name": "PubMed / NCBI E-utilities",
+   "access_class": "official_public_api",
+   "auth_type": "api_key_param (optional)",
+   "endpoint": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/",
+   "access_method": "https_json_and_xml_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "NCBI_API_KEY"
+   ],
+   "config_vars": [
+    "NCBI_EMAIL"
+   ],
+   "rate_limit_policy": "3 requests/second without a key, 10 with one (enforced in the transport).",
+   "egress_hosts": [
+    "eutils.ncbi.nlm.nih.gov"
+   ],
+   "search_operations": [
+    "esearch"
+   ],
+   "retrieval_operations": [
+    "esummary",
+    "efetch"
+   ],
+   "document_types": [
+    "article citation"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "pmid"
+   ],
+   "licensing": "NLM terms; abstracts may be copyrighted.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "PubMed"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://www.ncbi.nlm.nih.gov/books/NBK25497/",
+   "notes": ""
+  },
+  {
+   "id": "core",
+   "category": "scholarly",
+   "official_name": "CORE API v3",
+   "access_class": "free_api_registration_key",
+   "auth_type": "bearer_token",
+   "endpoint": "https://api.core.ac.uk/v3/search/works/",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "CORE_API_KEY"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Free key; CORE applies per-key token-bucket limits.",
+   "egress_hosts": [
+    "api.core.ac.uk"
+   ],
+   "search_operations": [
+    "works search"
+   ],
+   "retrieval_operations": [
+    "work by CORE ID"
+   ],
+   "document_types": [
+    "repository copy of article"
+   ],
+   "provenance_fields": [
+    "doi",
+    "provider_native_id",
+    "endpoint",
+    "retrieved_at",
+    "query",
+    "core_id",
+    "data_providers"
+   ],
+   "licensing": "Licence as stated by the hosting repository.",
+   "adapter": {
+    "facet": "articles",
+    "provider": "CORE"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (CORE_API_KEY not set)",
+   "documentation": "https://api.core.ac.uk/docs/v3",
+   "notes": "Repository copies are never treated as the version of record."
+  },
+  {
+   "id": "wikidata",
+   "category": "scholarly",
+   "official_name": "Wikidata API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://www.wikidata.org/w/api.php",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Wikimedia API etiquette: descriptive User-Agent, maxlag, honour 429/Retry-After.",
+   "egress_hosts": [
+    "www.wikidata.org"
+   ],
+   "search_operations": [
+    "wbsearchentities"
+   ],
+   "retrieval_operations": [
+    "entity by QID (not implemented)"
+   ],
+   "document_types": [
+    "reference entity"
+   ],
+   "provenance_fields": [
+    "wikidata_qid",
+    "endpoint",
+    "retrieved_at",
+    "query"
+   ],
+   "licensing": "CC0 (declared by Wikidata).",
+   "adapter": {
+    "facet": "articles",
+    "provider": "Wikidata"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://www.wikidata.org/wiki/Wikidata:Data_access",
+   "notes": "Discovery only; never evidence on its own."
+  },
+  {
+   "id": "wikipedia",
+   "category": "scholarly",
+   "official_name": "Wikipedia (MediaWiki Action API)",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://en.wikipedia.org/w/api.php",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Wikimedia API etiquette as for Wikidata.",
+   "egress_hosts": [
+    "en.wikipedia.org"
+   ],
+   "search_operations": [
+    "list=search"
+   ],
+   "retrieval_operations": [
+    "page by page ID (not implemented)"
+   ],
+   "document_types": [
+    "encyclopedia entry"
+   ],
+   "provenance_fields": [
+    "wikipedia_pageid",
+    "endpoint",
+    "retrieved_at",
+    "query"
+   ],
+   "licensing": "CC BY-SA 4.0 (declared by Wikipedia).",
+   "adapter": {
+    "facet": "articles",
+    "provider": "Wikipedia"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://www.mediawiki.org/wiki/API:Search",
+   "notes": "Tertiary source; discovery only."
+  },
+  {
+   "id": "uspto_odp",
+   "category": "patent_ip",
+   "official_name": "USPTO Open Data Portal (patent file wrapper API)",
+   "access_class": "free_api_registration_key",
+   "auth_type": "api_key_header",
+   "endpoint": "https://api.uspto.gov/api/v1/patent/applications/search",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "USPTO_ODP_API_KEY"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Per-key limits set by USPTO.",
+   "egress_hosts": [
+    "api.uspto.gov"
+   ],
+   "search_operations": [
+    "application search"
+   ],
+   "retrieval_operations": [
+    "file wrapper by application number"
+   ],
+   "document_types": [
+    "patent application",
+    "granted patent",
+    "continuity"
+   ],
+   "provenance_fields": [
+    "application_number",
+    "patent_number",
+    "publication_number",
+    "request_identifier",
+    "endpoint",
+    "retrieved_at"
+   ],
+   "licensing": "USPTO public data.",
+   "adapter": {
+    "facet": "patents_ip",
+    "provider": "USPTO Open Data Portal"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (USPTO_ODP_API_KEY not set)",
+   "documentation": "https://data.uspto.gov/apis/getting-started",
+   "notes": "Drawings, claims and assignments are separate ODP datasets and are not fetched by the search adapter."
+  },
+  {
+   "id": "patentsview",
+   "category": "patent_ip",
+   "official_name": "USPTO PatentsView PatentSearch API",
+   "access_class": "restricted_unavailable",
+   "auth_type": "api_key_header",
+   "endpoint": "https://search.patentsview.org/api/v1/patent/",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "PATENTSVIEW_API_KEY"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "search.patentsview.org"
+   ],
+   "search_operations": [
+    "patent search"
+   ],
+   "retrieval_operations": [],
+   "document_types": [
+    "granted patent"
+   ],
+   "provenance_fields": [
+    "patent_number"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "patents_ip",
+    "provider": "USPTO PatentsView"
+   },
+   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: not called (provider paused)",
+   "documentation": "https://patentsview.org",
+   "notes": "Paused by USPTO since 2026-03-20; reported as provider_paused, never as zero results."
+  },
+  {
+   "id": "epo_ops",
+   "category": "patent_ip",
+   "official_name": "EPO Open Patent Services (OPS) v3.2",
+   "access_class": "free_api_registration_key",
+   "auth_type": "oauth2_client_credentials",
+   "endpoint": "https://ops.epo.org/3.2/rest-services/published-data/search/biblio",
+   "access_method": "https_xml_api",
+   "credential_env": [
+    "EPO_OPS_CONSUMER_KEY",
+    "EPO_OPS_CONSUMER_SECRET"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Fair-use throttling per IP and weekly free volume; not for bulk download.",
+   "egress_hosts": [
+    "ops.epo.org"
+   ],
+   "search_operations": [
+    "CQL bibliographic search"
+   ],
+   "retrieval_operations": [
+    "biblio, abstract (search)",
+    "images and claims (separate services, not implemented)"
+   ],
+   "document_types": [
+    "patent publication",
+    "family (DOCDB family ID)"
+   ],
+   "provenance_fields": [
+    "publication_number_with_kind",
+    "application_number",
+    "family_id",
+    "endpoint",
+    "retrieved_at"
+   ],
+   "licensing": "EPO OPS terms of use.",
+   "adapter": {
+    "facet": "patents_ip",
+    "provider": "EPO OPS"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (EPO OPS consumer key and secret not set)",
+   "documentation": "https://www.epo.org/en/searching-for-patents/data/web-services/ops",
+   "notes": "Registration at the EPO developer portal gives the consumer key and secret."
+  },
+  {
+   "id": "lens",
+   "category": "patent_ip",
+   "official_name": "Lens.org Patent API",
+   "access_class": "free_limited_research_use",
+   "auth_type": "bearer_token",
+   "endpoint": "https://api.lens.org/patent/search",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "LENS_API_TOKEN"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Plan-dependent; access is requested per API on the Lens user page.",
+   "egress_hosts": [
+    "api.lens.org"
+   ],
+   "search_operations": [
+    "patent search (GET)"
+   ],
+   "retrieval_operations": [
+    "by lens_id (not implemented)"
+   ],
+   "document_types": [
+    "patent publication",
+    "simple family",
+    "reported legal status"
+   ],
+   "provenance_fields": [
+    "publication_number_with_kind",
+    "lens_id",
+    "family_id",
+    "endpoint",
+    "retrieved_at"
+   ],
+   "licensing": "Lens terms; scholarly and patent APIs are separate access grants.",
+   "adapter": {
+    "facet": "patents_ip",
+    "provider": "Lens.org Patents"
+   },
+   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_ACCESS_APPROVAL (token not set; not called)",
+   "documentation": "https://docs.api.lens.org/",
+   "notes": "Needs an approved access request; the scholarly API (api.lens.org/scholarly/search) uses the same token type but is a separate grant."
+  },
+  {
+   "id": "opencorporates",
+   "category": "patent_ip",
+   "official_name": "OpenCorporates API v0.4",
+   "access_class": "free_limited_research_use",
+   "auth_type": "api_token_header",
+   "endpoint": "https://api.opencorporates.com/v0.4/companies/search",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "OPENCORPORATES_API_TOKEN"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Token required; free access is limited to approved public-benefit use, otherwise paid plans.",
+   "egress_hosts": [
+    "api.opencorporates.com"
+   ],
+   "search_operations": [
+    "company search"
+   ],
+   "retrieval_operations": [
+    "company by jurisdiction and number (not implemented)"
+   ],
+   "document_types": [
+    "company register record"
+   ],
+   "provenance_fields": [
+    "company_number",
+    "jurisdiction_code",
+    "endpoint",
+    "retrieved_at"
+   ],
+   "licensing": "OpenCorporates licence (share-alike, attribution).",
+   "adapter": {
+    "facet": "patents_ip",
+    "provider": "OpenCorporates"
+   },
+   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_ACCESS_APPROVAL (token not set; not called)",
+   "documentation": "https://api.opencorporates.com/documentation/API-Reference",
+   "notes": "Used to resolve applicants/assignees to registered companies; never asserts patent ownership."
+  },
+  {
+   "id": "wipo_global_brand_db",
+   "category": "patent_ip",
+   "official_name": "WIPO Global Brand Database / Global Design Database",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://branddb.wipo.int",
+   "notes": "No free public API used here; not scraped."
+  },
+  {
+   "id": "google_patents",
+   "category": "patent_ip",
+   "official_name": "Google Patents",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://patents.google.com",
+   "notes": "No public search API; not scraped. The BigQuery public patents dataset is a separate, billed Google Cloud product and is not used."
+  },
+  {
+   "id": "uspto_trademark_search",
+   "category": "patent_ip",
+   "official_name": "USPTO Trademark Search / TSDR",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://tmsearch.uspto.gov",
+   "notes": "Trademark search is web-only. TSDR has a keyed status API by serial number, not integrated here."
+  },
+  {
+   "id": "euipo_designview",
+   "category": "patent_ip",
+   "official_name": "EUIPO DesignView / TMview",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://www.tmdn.org/tmdsview-web/",
+   "notes": "Web lookup; not scraped."
+  },
+  {
+   "id": "freepatentsonline",
+   "category": "patent_ip",
+   "official_name": "FreePatentsOnline",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://www.freepatentsonline.com",
+   "notes": "Third-party web mirror of patent documents; no API; not scraped."
+  },
+  {
+   "id": "federal_register",
+   "category": "primary_source",
+   "official_name": "Federal Register API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://www.federalregister.gov/api/v1/documents.json",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "www.federalregister.gov"
+   ],
+   "search_operations": [
+    "documents search"
+   ],
+   "retrieval_operations": [
+    "document by number"
+   ],
+   "document_types": [
+    "rule",
+    "proposed rule",
+    "notice"
+   ],
+   "provenance_fields": [
+    "document_number",
+    "citation",
+    "agencies",
+    "publication_date"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "Federal Register"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://www.federalregister.gov/developers/documentation/api/v1",
+   "notes": ""
+  },
+  {
+   "id": "clinicaltrials_gov",
+   "category": "primary_source",
+   "official_name": "ClinicalTrials.gov API v2",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://clinicaltrials.gov/api/v2/studies",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "clinicaltrials.gov"
+   ],
+   "search_operations": [
+    "studies search"
+   ],
+   "retrieval_operations": [
+    "study by NCT ID"
+   ],
+   "document_types": [
+    "trial registry record"
+   ],
+   "provenance_fields": [
+    "nct_id",
+    "last_update_posted"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "ClinicalTrials.gov"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://clinicaltrials.gov/data-api/api",
+   "notes": ""
+  },
+  {
+   "id": "courtlistener",
+   "category": "primary_source",
+   "official_name": "CourtListener REST API v4",
+   "access_class": "free_api_registration_key",
+   "auth_type": "token_header",
+   "endpoint": "https://www.courtlistener.com/api/rest/v4/search/",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "COURTLISTENER_API_TOKEN"
+   ],
+   "config_vars": [],
+   "rate_limit_policy": "Authenticated default 5/min, 50/hour, 125/day per the Free Law Project wiki.",
+   "egress_hosts": [
+    "www.courtlistener.com"
+   ],
+   "search_operations": [
+    "opinion search"
+   ],
+   "retrieval_operations": [
+    "cluster by ID (not implemented)"
+   ],
+   "document_types": [
+    "court opinion"
+   ],
+   "provenance_fields": [
+    "cluster_id",
+    "docket_number",
+    "court",
+    "date_filed"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "CourtListener"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49943584234, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (HTTP 401 to an anonymous request)",
+   "documentation": "https://www.courtlistener.com/help/api/rest/",
+   "notes": "Free Law Project archive, not the issuing court (mirror). Anonymous v4 search answered HTTP 401 in the 2026-12-17 cloud run; set COURTLISTENER_API_TOKEN."
+  },
+  {
+   "id": "govinfo",
+   "category": "primary_source",
+   "official_name": "GovInfo API (U.S. GPO)",
+   "access_class": "free_api_registration_key",
+   "auth_type": "api_key_header (api.data.gov; DEMO_KEY fallback)",
+   "endpoint": "https://api.govinfo.gov/search",
+   "access_method": "https_json_api (POST search)",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "GOVINFO_API_KEY"
+   ],
+   "config_vars": [],
+   "rate_limit_policy": "api.data.gov limits; DEMO_KEY is heavily rate-limited.",
+   "egress_hosts": [
+    "api.govinfo.gov"
+   ],
+   "search_operations": [
+    "full-text search (POST)"
+   ],
+   "retrieval_operations": [
+    "package and granule summaries (download links)"
+   ],
+   "document_types": [
+    "public law",
+    "congressional record",
+    "federal register",
+    "court opinion",
+    "CFR"
+   ],
+   "provenance_fields": [
+    "package_id",
+    "granule_id",
+    "collection",
+    "date_issued"
+   ],
+   "licensing": "U.S. government works.",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "GovInfo"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS (DEMO_KEY fallback)",
+   "documentation": "https://api.govinfo.gov/docs/",
+   "notes": ""
+  },
+  {
+   "id": "chronicling_america",
+   "category": "primary_source",
+   "official_name": "Chronicling America via the loc.gov API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://www.loc.gov/collections/chronicling-america/",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "loc.gov API rate limits apply; the legacy chroniclingamerica.loc.gov API was retired.",
+   "egress_hosts": [
+    "www.loc.gov"
+   ],
+   "search_operations": [
+    "collection search (fo=json, dl=page)"
+   ],
+   "retrieval_operations": [
+    "page resource (full text, images)"
+   ],
+   "document_types": [
+    "historic newspaper page"
+   ],
+   "provenance_fields": [
+    "resource_id",
+    "lccn",
+    "issue_date",
+    "page"
+   ],
+   "licensing": "Library of Congress: generally no known restrictions for these newspapers; check each item's rights statement.",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "Chronicling America (Library of Congress)"
+   },
+   "live_acceptance_status": "PARTIAL",
+   "last_acceptance_evidence": "GitHub Actions runs 49941052119, 49941885326 and 49943584234, 2026-12-17, runner-local Squid: failed, passed, then timed out at 25 s (intermittent; timeout raised to 45 s after the third run)",
+   "documentation": "https://www.loc.gov/apis/json-and-yaml/",
+   "notes": ""
+  },
+  {
+   "id": "sec_edgar",
+   "category": "primary_source",
+   "official_name": "SEC EDGAR (data.sec.gov submissions API)",
+   "access_class": "official_public_api",
+   "auth_type": "declared_user_agent (fair access)",
+   "endpoint": "https://data.sec.gov/submissions/",
+   "access_method": "https_json_api",
+   "credential_env": [
+    "SEC_EDGAR_USER_AGENT"
+   ],
+   "credential_required": true,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "SEC fair access: at most 10 requests/second and a User-Agent naming the requester and a contact address.",
+   "egress_hosts": [
+    "www.sec.gov",
+    "data.sec.gov"
+   ],
+   "search_operations": [
+    "company lookup (company_tickers.json)"
+   ],
+   "retrieval_operations": [
+    "recent filings by CIK"
+   ],
+   "document_types": [
+    "company filing"
+   ],
+   "provenance_fields": [
+    "cik",
+    "accession_number",
+    "form",
+    "filing_date",
+    "primary_document"
+   ],
+   "licensing": "Public filings.",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "SEC EDGAR"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (SEC_EDGAR_USER_AGENT not set)",
+   "documentation": "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+   "notes": "Full-text search is a web UI (efts) and is not used. SEC_EDGAR_USER_AGENT is a contact string, stored as a secret so it never appears in logs."
+  },
+  {
+   "id": "internet_archive",
+   "category": "primary_source",
+   "official_name": "Internet Archive (advanced search and metadata APIs)",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://archive.org/advancedsearch.php",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "No published hard limit; keep requests modest.",
+   "egress_hosts": [
+    "archive.org"
+   ],
+   "search_operations": [
+    "advancedsearch"
+   ],
+   "retrieval_operations": [
+    "item metadata (archive.org/metadata)"
+   ],
+   "document_types": [
+    "third-party archive copy"
+   ],
+   "provenance_fields": [
+    "item_identifier",
+    "mediatype",
+    "date"
+   ],
+   "licensing": "As stated per item (licenseurl).",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "Internet Archive"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://archive.org/developers/",
+   "notes": "File downloads redirect to per-item data nodes (ia*.us.archive.org) that cannot be listed exactly, so downloads are not allowed through egress; search and metadata only."
+  },
+  {
+   "id": "documentcloud",
+   "category": "primary_source",
+   "official_name": "DocumentCloud API",
+   "access_class": "official_public_api",
+   "auth_type": "none for public search (account token optional)",
+   "endpoint": "https://api.www.documentcloud.org/api/documents/search/",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "Anonymous access is rate-limited (documented at about 10 requests/second and a daily cap).",
+   "egress_hosts": [
+    "api.www.documentcloud.org"
+   ],
+   "search_operations": [
+    "documents search"
+   ],
+   "retrieval_operations": [
+    "document metadata; assets via asset_url (separate host, not allowed)"
+   ],
+   "document_types": [
+    "third-party archive copy"
+   ],
+   "provenance_fields": [
+    "document_id",
+    "uploader_stated_source",
+    "created_at",
+    "page_count"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "DocumentCloud"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://www.documentcloud.org/help/api/",
+   "notes": "Uploaded by newsrooms and researchers; the stated source is the uploader's claim."
+  },
+  {
+   "id": "muckrock",
+   "category": "primary_source",
+   "official_name": "MuckRock API",
+   "access_class": "free_api_registration_key",
+   "auth_type": "token_header (Authorization: Token)",
+   "endpoint": "https://www.muckrock.com/api_v1/foia/",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [
+    "MUCKROCK_API_TOKEN"
+   ],
+   "config_vars": [],
+   "rate_limit_policy": "One request per second on average (bursts to 20).",
+   "egress_hosts": [
+    "www.muckrock.com"
+   ],
+   "search_operations": [
+    "FOIA request list filtered by title"
+   ],
+   "retrieval_operations": [
+    "request by ID (not implemented)"
+   ],
+   "document_types": [
+    "FOIA request record",
+    "released files (links)"
+   ],
+   "provenance_fields": [
+    "request_id",
+    "status",
+    "agency",
+    "dates"
+   ],
+   "licensing": "",
+   "adapter": {
+    "facet": "primary_sources",
+    "provider": "MuckRock"
+   },
+   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49943584234, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (HTTP 401 to an anonymous request)",
+   "documentation": "https://www.muckrock.com/api/",
+   "notes": "Endpoint path and filter to be confirmed by the first live run; MuckRock announced a newer API version. Anonymous API request answered HTTP 401 in the 2026-12-17 cloud run; a token is sent when MUCKROCK_API_TOKEN is set."
+  },
+  {
+   "id": "cia_foia_reading_room",
+   "category": "primary_source",
+   "official_name": "CIA FOIA Electronic Reading Room",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://www.cia.gov/readingroom/",
+   "notes": "Official agency release site; no public API; not scraped."
+  },
+  {
+   "id": "fbi_vault",
+   "category": "primary_source",
+   "official_name": "FBI Records: The Vault",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://vault.fbi.gov",
+   "notes": "Official; no API; not scraped."
+  },
+  {
+   "id": "national_security_archive",
+   "category": "primary_source",
+   "official_name": "National Security Archive (GWU)",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://nsarchive.gwu.edu",
+   "notes": "Independent non-governmental archive of declassified records (third-party). No API; not scraped."
+  },
+  {
+   "id": "black_vault",
+   "category": "primary_source",
+   "official_name": "The Black Vault",
+   "access_class": "web_only_manual",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "web_manual_lookup",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "MANUAL_ONLY",
+   "last_acceptance_evidence": null,
+   "documentation": "https://www.theblackvault.com",
+   "notes": "Private third-party archive of FOIA releases; never treated as the official record. No API; not scraped."
+  },
+  {
+   "id": "google_scholar",
+   "category": "restricted",
+   "official_name": "Google Scholar",
+   "access_class": "restricted_unavailable",
+   "auth_type": "n/a",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://scholar.google.com",
+   "notes": "No public API; automated querying is not permitted. Not scraped, not in egress."
+  },
+  {
+   "id": "jstor",
+   "category": "restricted",
+   "official_name": "JSTOR",
+   "access_class": "restricted_unavailable",
+   "auth_type": "institutional",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://www.jstor.org",
+   "notes": "Subscription; no free API. Not in egress."
+  },
+  {
+   "id": "scopus",
+   "category": "restricted",
+   "official_name": "Scopus (Elsevier)",
+   "access_class": "restricted_unavailable",
+   "auth_type": "institutional_api_key",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://dev.elsevier.com",
+   "notes": "Requires an institutional subscription and Elsevier API key; not a free provider."
+  },
+  {
+   "id": "web_of_science",
+   "category": "restricted",
+   "official_name": "Web of Science (Clarivate)",
+   "access_class": "restricted_unavailable",
+   "auth_type": "institutional_api_key",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://developer.clarivate.com",
+   "notes": "Subscription API; not a free provider."
+  },
+  {
+   "id": "consensus",
+   "category": "restricted",
+   "official_name": "Consensus",
+   "access_class": "restricted_unavailable",
+   "auth_type": "commercial",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://consensus.app",
+   "notes": "Commercial AI search product; no free research API used."
+  },
+  {
+   "id": "elicit",
+   "category": "restricted",
+   "official_name": "Elicit",
+   "access_class": "restricted_unavailable",
+   "auth_type": "commercial",
+   "endpoint": null,
+   "access_method": "none",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
+   "document_types": [],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": null,
+   "live_acceptance_status": "RESTRICTED",
+   "last_acceptance_evidence": null,
+   "documentation": "https://elicit.com",
+   "notes": "Commercial AI research assistant; no free research API used."
+  },
+  {
+   "id": "datacite",
+   "category": "supporting",
+   "official_name": "DataCite REST API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://api.datacite.org/dois",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "api.datacite.org"
+   ],
+   "search_operations": [
+    "dois search"
+   ],
+   "retrieval_operations": [],
+   "document_types": [
+    "dataset"
+   ],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": {
+    "facet": "datasets",
+    "provider": "DataCite"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://support.datacite.org/docs/api",
+   "notes": ""
+  },
+  {
+   "id": "zenodo",
+   "category": "supporting",
+   "official_name": "Zenodo REST API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://zenodo.org/api/records",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "zenodo.org"
+   ],
+   "search_operations": [
+    "records search"
+   ],
+   "retrieval_operations": [],
+   "document_types": [
+    "dataset",
+    "software"
+   ],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": {
+    "facet": "datasets",
+    "provider": "Zenodo"
+   },
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "documentation": "https://developers.zenodo.org",
+   "notes": ""
+  },
+  {
+   "id": "doaj",
+   "category": "supporting",
+   "official_name": "DOAJ API",
+   "access_class": "official_public_api",
+   "auth_type": "none",
+   "endpoint": "https://doaj.org/api/search/journals/",
+   "access_method": "https_json_api",
+   "credential_env": [],
+   "credential_required": false,
+   "optional_credential_env": [],
+   "config_vars": [],
+   "rate_limit_policy": "",
+   "egress_hosts": [
+    "doaj.org"
+   ],
+   "search_operations": [
+    "journal search"
+   ],
+   "retrieval_operations": [],
+   "document_types": [
+    "journal"
+   ],
+   "provenance_fields": [],
+   "licensing": "",
+   "adapter": {
+    "facet": "journals",
+    "provider": "DOAJ"
+   },
+   "live_acceptance_status": "PARTIAL",
+   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PARTIAL (2 of 10 journal homepages are http://)",
+   "documentation": "https://doaj.org/api/docs",
+   "notes": ""
+  }
+ ]
+}

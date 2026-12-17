@@ -1,0 +1,33 @@
+# Research provider egress allowlist for Squid (generated from
+# src/sycophancy_search/research_source_registry.v1.json; do not edit by hand).
+#
+# One exact host per line, followed by the registry ids that need it.
+# No wildcards, no leading dots, no restricted or web-only sources.
+# Regenerate: python -m sycophancy_search.source_registry manifest > config/egress/research_providers_domains.txt
+# Apply:      bash scripts/ops/configure_research_egress.sh --check | --dry-run | --apply
+api.core.ac.uk             # core
+api.crossref.org           # crossref
+api.datacite.org           # datacite
+api.govinfo.gov            # govinfo
+api.lens.org               # lens
+api.openalex.org           # openalex
+api.opencorporates.com     # opencorporates
+api.semanticscholar.org    # semantic_scholar
+api.uspto.gov              # uspto_odp
+api.www.documentcloud.org  # documentcloud
+archive.org                # internet_archive
+clinicaltrials.gov         # clinicaltrials_gov
+data.sec.gov               # sec_edgar
+doaj.org                   # doaj
+en.wikipedia.org           # wikipedia
+eutils.ncbi.nlm.nih.gov    # pubmed
+export.arxiv.org           # arxiv
+ops.epo.org                # epo_ops
+www.courtlistener.com      # courtlistener
+www.ebi.ac.uk              # europe_pmc
+www.federalregister.gov    # federal_register
+www.loc.gov                # chronicling_america
+www.muckrock.com           # muckrock
+www.sec.gov                # sec_edgar
+www.wikidata.org           # wikidata
+zenodo.org                 # zenodo
