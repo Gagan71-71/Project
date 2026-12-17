@@ -60,7 +60,6 @@ the standard library, so no dependency was added.
 Slides were opened, edited and saved with `python-pptx` 1.0.2, and rendered with LibreOffice. Opening them in Microsoft
 PowerPoint and Keynote: NOT RUN. Audio with a real speech program: NOT RUN; tests use a stand-in program.
 
-## Not included
+## REST API
 
-REST endpoints need new entries in the access-control permission table. That file is protected, so the change is
-proposed separately for the owner's approval.
+See [API_INTEGRATION.md](../API_INTEGRATION.md#saved-collections).

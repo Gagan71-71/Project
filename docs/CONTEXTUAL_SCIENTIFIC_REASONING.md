@@ -36,8 +36,7 @@ and left as written.
 - `claim_verification.verify_claim_checked` reads the decisive quote in context. The reading can lower an
   outcome (`context_does_not_support_causal_claim`, `subgroup_result_generalised`). It can never raise one.
 - Evidence Lab has a panel, "Read a claim in its paper's context".
-- A REST route is not included. Routes must be listed in the access-control permission table, which is a
-  protected file, so that change is proposed separately.
+- `POST /v1/evidence/context` returns the same reading over the REST API.
 
 ## Validation
 
