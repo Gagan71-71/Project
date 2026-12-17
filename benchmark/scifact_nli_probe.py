@@ -23,7 +23,7 @@ def claims_split(data: bytes, name: str) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache-dir", type=Path, default=ROOT / ".cache" / "expert_datasets")
-    parser.add_argument("--models", default="cross-encoder/nli-deberta-v3-small,cross-encoder/nli-deberta-v3-base,"
+    parser.add_argument("--models", default="cross-encoder/nli-deberta-v3-small,"
                                             "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli")
     parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
@@ -55,13 +55,17 @@ def main() -> int:
         id2label = {int(k): str(v).lower() for k, v in model.config.id2label.items()}
         order = [next(i for i, l in id2label.items() if l.startswith(x)) for x in ("entail", "neutral", "contra")]
         def probs(premises, hyps):
-            res = []
-            for i in range(0, len(premises), 32):
-                enc = tok(premises[i:i+32], hyps[i:i+32], truncation=True, max_length=512, padding=True,
-                          return_tensors="pt")
+            # Batch by length so short sentences are not padded to abstract length.
+            idx = sorted(range(len(premises)), key=lambda k: len(premises[k]) + len(hyps[k]))
+            res = [None] * len(premises)
+            for i in range(0, len(idx), 32):
+                chunk = idx[i:i+32]
+                enc = tok([premises[k] for k in chunk], [hyps[k] for k in chunk], truncation=True,
+                          max_length=512, padding=True, return_tensors="pt")
                 with torch.no_grad():
                     p = torch.softmax(model(**enc).logits, dim=-1).tolist()
-                res += [[round(r[j], 4) for j in order] for r in p]
+                for k, r in zip(chunk, p):
+                    res[k] = [round(r[j], 4) for j in order]
             return res
         prem, hyp, index = [], [], []
         for n, p in enumerate(pairs):
@@ -79,12 +83,17 @@ def main() -> int:
         out["models"][name] = {"order": ["entailment", "neutral", "contradiction"], "sentences": sent_probs,
                                "abstract": abstract_probs, "seconds": round(time.time() - started, 1)}
         print(f"{name}: {len(flat)} pairs in {time.time() - started:.0f}s", flush=True)
+        _dump(out)
+    return 0
+
+
+def _dump(out):
+    # Printed after every model so a later timeout does not lose earlier results.
     blob = base64.b64encode(gzip.compress(json.dumps(out, separators=(",", ":")).encode())).decode()
     print("NLI_PROBE_BEGIN")
     for i in range(0, len(blob), 4000):
         print(blob[i:i+4000])
-    print("NLI_PROBE_END")
-    return 0
+    print("NLI_PROBE_END", flush=True)
 
 
 if __name__ == "__main__":
