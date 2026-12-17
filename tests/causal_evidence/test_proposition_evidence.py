@@ -29,6 +29,11 @@ def test_proposition_ids_are_stable_and_content_bound():
         Proposition.from_dict(tampered)
 
 
+def test_default_wording_is_grammatical_for_any_exposure():
+    assert PROP.text == "Lower stroke in adults is caused by statins"
+    assert Proposition("smoking", "asthma", "increase", claim_type="association").text == "Higher asthma is associated with smoking"
+
+
 @pytest.mark.parametrize("bad", [{"exposure": "", "outcome": "x", "direction": "increase"},
                                  {"exposure": "a1", "outcome": "stroke", "direction": "up"},
                                  {"exposure": "stroke", "outcome": "stroke", "direction": "increase"},
