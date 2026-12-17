@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "attempts": 0,
+      "created_at": 1797520567,
+      "dedup_key": "58dfebd03b02ce6442395aeedea74fc66eadfb2889b37a391afdc32f5d2f9ba9",
+      "delivered_at": null,
+      "delivery_key": "c50c5d99289a4de0d5bc102596adda75cc7fb543f808d6e7471ef4ee6259d80a",
+      "kind": "human_intervention",
+      "last_error": null,
+      "next_attempt_at": 1797520567,
+      "payload": {
+        "after": "Re-run or resubmit the task; it restarts from its durable queue record.",
+        "can_continue": false,
+        "exact_need": "Regenerate the token with `claude setup-token` and replace the repository secret CLAUDE_CODE_OAUTH_TOKEN. Then re-run the task's engineering workflow.",
+        "what": "Claude Code rejected the subscription credential before doing any work.",
+        "why": "The agent and judge cannot run; the system will not fall back to paid API billing."
+      },
+      "receipt": null,
+      "status": "pending",
+      "targets": [
+        220
+      ],
+      "task_id": "ENG-b8c8e282dd86"
+    }
+  ],
+  "schema": "project.notification-outbox/v1"
+}
