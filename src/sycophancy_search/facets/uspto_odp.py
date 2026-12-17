@@ -228,3 +228,54 @@ def search_uspto_odp(query: str, per_page: int = 25) -> list[UnifiedResearchItem
     params = build_odp_params(query, per_page)
     data = _transport._get(ODP_SEARCH_ENDPOINT, params, credential=CREDENTIAL_PROFILE, credential_required=True)
     return parse_odp_response(data, params["q"])
+
+
+# ---- patent drawings (separate capability; listing only, nothing is downloaded)
+#
+# ODP lists an application's file-wrapper documents at
+# ``GET /api/v1/patent/applications/{applicationNumberText}/documents``. The drawings are the
+# document with code ``DRW``; each listed document carries download options (PDF and others)
+# with a URL on the API host. This only locates drawings so the evidence layer can say where
+# they are; downloading them and any visual comparison are separate steps that are not done here.
+DRAWING_DOCUMENT_CODE = "DRW"
+_ALLOWED_DOWNLOAD_HOSTS = frozenset({"api.uspto.gov"})
+
+
+def documents_endpoint(application_number: str) -> str:
+    number = re.sub(r"[^0-9A-Za-z]", "", str(application_number or ""))
+    if not number:
+        raise ValueError("An application number is required to list documents.")
+    return f"{ODP_RECORD_ENDPOINT}{number}/documents"
+
+
+def parse_drawing_documents(data: Any) -> list[dict[str, Any]]:
+    """Drawings documents (code DRW) with their download hosts; raise rather than guess."""
+    from urllib.parse import urlsplit
+    if not isinstance(data, Mapping):
+        raise MalformedProviderResponse("USPTO ODP document list is not a JSON object.")
+    bag = data.get("documentBag")
+    if not isinstance(bag, list):
+        raise MalformedProviderResponse("USPTO ODP document list has no documentBag.")
+    out: list[dict[str, Any]] = []
+    for doc in bag:
+        if not isinstance(doc, Mapping) or _text(doc.get("documentCode")).upper() != DRAWING_DOCUMENT_CODE:
+            continue
+        hosts, formats = set(), []
+        for option in doc.get("downloadOptionBag") or []:
+            if not isinstance(option, Mapping):
+                continue
+            parts = urlsplit(_text(option.get("downloadUrl")))
+            if parts.scheme == "https" and parts.hostname in _ALLOWED_DOWNLOAD_HOSTS:
+                hosts.add(parts.hostname)
+                formats.append(_text(option.get("mimeTypeIdentifier")) or "unknown")
+        out.append({"document_identifier": _text(doc.get("documentIdentifier")),
+                    "official_date": _date(doc.get("officialDate")),
+                    "description": _text(doc.get("documentCodeDescriptionText")),
+                    "formats": formats, "download_hosts": sorted(hosts)})
+    return out
+
+
+def list_drawing_documents(application_number: str) -> list[dict[str, Any]]:
+    data = _transport._get(documents_endpoint(application_number), None, credential=CREDENTIAL_PROFILE,
+                           credential_required=True)
+    return parse_drawing_documents(data)

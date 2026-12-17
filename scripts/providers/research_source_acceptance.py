@@ -1,38 +1,45 @@
 #!/usr/bin/env python3
 """Live acceptance for every research source in the registry, with OpenAlex as the baseline.
 
-Every source in ``src/sycophancy_search/research_source_registry.v1.json`` gets its
-own status; nothing is rolled up into a single percentage:
+Every source in ``src/sycophancy_search/research_source_registry.v1.json`` gets its own
+result. Each result names the provider, the capability tested, the environment, the
+time, the endpoint category, one status, sanitized evidence, whether it is retryable,
+a remediation line, whether the owner must act, the next test and whether the Mac's
+Squid (a second network path) could legitimately help. Statuses
+(:mod:`sycophancy_search.provider_acceptance_status`):
 
-  PASS                     real records came back through the application's own adapter
-                           and secure transport, and every record check held
-  PARTIAL                  records came back but a check did not hold, or (patents) only
-                           some data types are retrievable; the reasons are listed
-  BLOCKED_CREDENTIAL       the source needs a key or declared identity that is not set, or
-                           rejected the one that is set
-  BLOCKED_NETWORK          the egress proxy is missing, refused the host, or DNS failed
-  BLOCKED_ACCESS_APPROVAL  access needs approval from the provider (or it paused the service)
-  MANUAL_ONLY              web-only source: recorded, never scraped
-  RESTRICTED               subscription or terms-restricted source: recorded, never called
-  FAIL                     the provider answered wrongly, timed out, was unavailable, rate
-                           limited, or returned nothing for a query that must have results
-  NOT_TESTED               not run (offline mode, or not selected)
+  PASS                      real records came back through the application's own adapter
+                            and secure transport, and every record check held
+  TEMPORARILY_UNAVAILABLE   provider outage, server error, timeout or paused service
+  RATE_LIMITED              the provider asked us to slow down (HTTP 429)
+  QUOTA_EXHAUSTED           the quota for the period is used up (long Retry-After)
+  CREDENTIAL_REQUIRED       a key the source needs (or that it asked for) is not configured
+  AUTHENTICATION_FAILED     the provider rejected the configured key
+  ACCESS_APPROVAL_REQUIRED  access needs approval from the provider
+  EGRESS_BLOCKED            our egress proxy refused, is missing or did not answer
+  DNS_FAILURE / TLS_FAILURE the network path to the provider failed
+  ADAPTER_ERROR             our adapter is wrong for what the provider returned, or returned
+                            records that fail the record checks, or nothing for a query that
+                            must have results
+  POLICY_BLOCKED            not called by design: web-only, subscription-restricted or
+                            excluded by project policy (Wikipedia), or the provider refuses
+                            anonymous programmatic access
+  NOT_TESTED                not run (offline mode, or not selected)
 
-OpenAlex runs first and gets the full validation suite: a known record, metadata and
-identifier completeness, provenance, pagination, an empty-result query, and a repeat run.
-Every other scholarly source that returns records is compared with OpenAlex on the same
-query: DOI overlap, metadata completeness, duplicates and abstract availability.
+Two separate results come out of a live run:
 
-The claim verifier is then run on evidence retrieved live from OpenAlex (skip with
---no-claims): it must abstain without a verifier model, treat snippets as pointers,
-flag numbers the evidence does not contain, exclude a record OpenAlex flags as
-retracted, and keep the DOI and retrieval time on every reference. Scenarios that need
-a model's judgment (supported, contradicted, mixed) run only when the local verifier
-is configured (SYCO_LOCAL_VERIFIER_*); otherwise they are NOT_TESTED, never guessed.
+* **Engineering QA** (gates the exit code): fails on any ADAPTER_ERROR or EGRESS_BLOCKED,
+  on an OpenAlex baseline that does not pass, and on a deterministic claim-verifier
+  safeguard that does not hold. These are defects in this repository.
+* **Live provider coverage** (reported, never folded into a green result): counts of
+  every status. Coverage is COMPLETE only when every callable source passed; a run in
+  which only OpenAlex passed is reported as INCOMPLETE however the job ends.
+  ``--strict-coverage`` also fails the run when coverage is incomplete.
 
-Exit code: 0 when the OpenAlex baseline is PASS (or --offline); 3 when the baseline is
-blocked by the network or a credential; 1 when the baseline fails. Other sources never
-change the exit code: they are reported one by one.
+Exit codes: 0 engineering QA passed (and, with --strict-coverage, coverage complete);
+1 engineering QA failed; 2 engineering QA passed but --strict-coverage found coverage
+incomplete; 3 the OpenAlex baseline could not be reached at all (egress or DNS), so no
+engineering verdict is possible.
 
 Credentials are read from the environment by the adapters and reported only as
 "set" / "not set". Nothing secret is printed or written.
@@ -54,7 +61,10 @@ from typing import Any, Callable, Iterable
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-SCHEMA = "research-source-acceptance/1"
+from sycophancy_search import provider_acceptance_status as pas  # noqa: E402
+from sycophancy_search.source_registry import PROGRAMMATIC_ACCESS  # noqa: E402
+
+SCHEMA = "research-source-acceptance/2"
 BASELINE = "openalex"
 
 # Known record used by the OpenAlex baseline and the scholarly comparison (stable, widely indexed).
@@ -66,14 +76,16 @@ EMPTY_QUERY = "qzxvjw kfqpzm xqjvzk"  # must come back as zero results, not as a
 DEFAULT_QUERIES = {"scholarly": KNOWN_QUERY, "patent_ip": "lithium ion battery electrode",
                    "primary_source": "stroke", "supporting": "stroke"}
 PROVIDER_QUERIES = {"opencorporates": "Apple Inc", "sec_edgar": "Apple", "wikidata": "FAIR data principles",
-                    "wikipedia": "FAIR data", "chronicling_america": "apoplexy",
-                    "courtlistener": "Medicare stroke rehabilitation"}
+                    "chronicling_america": "apoplexy", "courtlistener": "Medicare stroke rehabilitation"}
 
 PATENT_DATA_TYPES = ("metadata", "identifiers", "inventors", "assignees_or_applicants", "assignments",
                      "families", "legal_status", "claims_or_descriptions", "drawings", "trademarks",
                      "designs", "patent_literature_links")
 
-BLOCKED = {"BLOCKED_CREDENTIAL", "BLOCKED_NETWORK", "BLOCKED_ACCESS_APPROVAL"}
+# Where a run happened; set by the workflow (cloud_pr, cloud_trusted, cloud_manual, mac_fallback).
+ENVIRONMENT_ENV = "ACCEPTANCE_ENVIRONMENT"
+
+NETWORK_UNREACHABLE = {pas.EGRESS_BLOCKED, pas.DNS_FAILURE, pas.TLS_FAILURE}
 
 
 def _redact(text: str) -> str:
@@ -81,40 +93,18 @@ def _redact(text: str) -> str:
     return transport._redact_text(str(text))[:300]
 
 
-# ------------------------------------------------------------------ status mapping
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-def status_for_failure(exc: Exception, events: list[dict[str, Any]], *, credential_set: bool,
-                       registry_status: str) -> tuple[str, str]:
-    """Map an adapter failure to (acceptance status, transport status)."""
-    from sycophancy_search import providers as transport
-    from sycophancy_search.facets import patents
-    if isinstance(exc, patents.ProviderPaused):
-        return "BLOCKED_ACCESS_APPROVAL", "provider_paused"
-    if isinstance(exc, transport.MissingProviderCredential):
-        return ("BLOCKED_ACCESS_APPROVAL" if registry_status == "BLOCKED_ACCESS_APPROVAL"
-                else "BLOCKED_CREDENTIAL"), "blocked_missing_credential"
-    status, _ = transport.classify_provider_failure(exc, events)
-    if any(e.get("error") == "ProxyTunnelRefused" for e in events):
-        status = "blocked_egress_host_not_allowed"
-    if status.startswith("blocked_egress"):
-        return "BLOCKED_NETWORK", status
-    if status in {"blocked_invalid_credential", "blocked_missing_credential"}:
-        return "BLOCKED_CREDENTIAL", status
-    if not credential_set and any(e.get("http_status") == 401 for e in events):
-        # The provider asked for authentication and no token was configured:
-        # that is a missing credential, not a broken free source.
-        return "BLOCKED_CREDENTIAL", "blocked_missing_credential"
-    if status == "blocked_provider_refused":
-        if credential_set:
-            return "BLOCKED_CREDENTIAL", status
-        return ("BLOCKED_ACCESS_APPROVAL" if registry_status == "BLOCKED_ACCESS_APPROVAL" else "FAIL"), status
-    return "FAIL", status
+
+def environment() -> str:
+    return os.getenv(ENVIRONMENT_ENV, "").strip() or "local"
 
 
 # ------------------------------------------------------------------ record checks
 
 def record_checks(items: list[Any]) -> dict[str, Any]:
-    """Checks every returned record; a failed check makes the source PARTIAL, never PASS."""
+    """Checks every returned record; a failed check makes the source ADAPTER_ERROR, never PASS."""
     n = len(items)
     has = lambda pred: sum(1 for i in items if pred(i))  # noqa: E731
     persistent = lambda i: any(v for k, v in i.identifiers.items() if k != "url")  # noqa: E731
@@ -166,6 +156,7 @@ def patent_data_types(items: list[Any]) -> dict[str, str]:
     }
 
 
+
 # ------------------------------------------------------------------ running one source
 
 def _credential_state(source: dict[str, Any]) -> dict[str, str]:
@@ -192,65 +183,151 @@ def run_adapter(adapter: Callable[[str, int], list[Any]], query: str, size: int)
     return out
 
 
+def _evidence(run: dict[str, Any]) -> dict[str, Any]:
+    """Sanitized request evidence: statuses, retries, timings, allowlisted response headers."""
+    requests_ = []
+    for e in run.get("events") or []:
+        requests_.append({k: e.get(k) for k in ("host", "http_status", "attempts", "retries", "retry_reasons",
+                                                "retry_after_s", "backoff_s", "elapsed_ms", "error_class",
+                                                "proxy_tunnel_status", "credential_sent", "cache_hit")
+                          if e.get(k) not in (None, "", [], 0.0) or k in {"http_status", "attempts"}})
+        if e.get("response_headers"):
+            requests_[-1]["response_headers"] = dict(e["response_headers"])
+    return {"request_count": run.get("request_count", 0), "http_statuses": run.get("http_statuses") or [],
+            "elapsed_ms": run.get("elapsed_ms"), "requests": requests_[-6:]}
+
+
+def _finish(result: dict[str, Any]) -> dict[str, Any]:
+    """Attach the status profile (retryability, remediation, owner action, fallback advice)."""
+    status = result["status"]
+    prof = pas.profile(status)
+    result.update(failure_kind=prof["failure_kind"], retryable=prof["retryable"],
+                  owner_action_required=prof["owner_action_required"],
+                  remediation=result.get("remediation") or prof["remediation"],
+                  next_test=prof["next_test"])
+    result["mac_fallback"] = pas.mac_fallback_assessment(result)
+    return result
+
+
+def _base_result(source: dict[str, Any], capability: str = "search_metadata") -> dict[str, Any]:
+    return {"id": source["id"], "name": source["official_name"], "category": source["category"],
+            "access_class": source["access_class"], "capability": capability, "environment": environment(),
+            "endpoint_category": "search_api", "endpoint": source.get("endpoint", ""), "tested_at": _now(),
+            "credentials": _credential_state(source), "status": pas.NOT_TESTED, "reasons": []}
+
+
 def evaluate_source(source: dict[str, Any], adapters: dict[str, dict[str, Callable]], *, live: bool,
                     size: int, query: str | None = None) -> tuple[dict[str, Any], list[Any]]:
-    result: dict[str, Any] = {"id": source["id"], "name": source["official_name"], "category": source["category"],
-                              "access_class": source["access_class"], "credentials": _credential_state(source),
-                              "status": "NOT_TESTED", "reasons": []}
-    if source["access_class"] == "restricted_unavailable" and source.get("live_acceptance_status") == \
-            "BLOCKED_ACCESS_APPROVAL":
+    result = _base_result(source)
+    approval = source.get("live_acceptance_status") == pas.ACCESS_APPROVAL_REQUIRED
+    access = source["access_class"]
+    if access == "restricted_unavailable" and source.get("live_acceptance_status") == pas.TEMPORARILY_UNAVAILABLE:
         # A free source the provider has paused (PatentsView): waiting on the provider, not paywalled.
-        result.update(status="BLOCKED_ACCESS_APPROVAL",
-                      reasons=["Not called: " + (source.get("notes") or "access is paused by the provider.")])
-        return result, []
-    if source["access_class"] == "restricted_unavailable":
-        result.update(status="RESTRICTED", reasons=["Subscription or terms-restricted: recorded only, never called."])
-        return result, []
-    if source["access_class"] == "web_only_manual":
-        result.update(status="MANUAL_ONLY", reasons=["Web-only: no programmatic access is used and nothing is scraped."])
-        return result, []
+        result.update(status=pas.TEMPORARILY_UNAVAILABLE, transport_status="provider_paused",
+                      reasons=["Not called: " + (source.get("notes") or "access is paused by the provider.")],
+                      remediation="Paused by the provider for everyone; nothing to fix here. Its replacement "
+                                  "is listed separately.")
+        return _finish(result), []
+    if access in {"restricted_unavailable", "web_only_manual", "excluded_by_policy"}:
+        why = {"restricted_unavailable": "Subscription or terms-restricted: recorded only, never called.",
+               "web_only_manual": "Web-only: no programmatic access is used and nothing is scraped.",
+               "excluded_by_policy": "Excluded by project policy: " + (source.get("notes") or "not a research "
+                                                                        "provider.")}[access]
+        result.update(status=pas.POLICY_BLOCKED, policy_reason=access, reasons=[why])
+        return _finish(result), []
     adapter_ref = source.get("adapter")
     adapter = adapters.get(adapter_ref["facet"], {}).get(adapter_ref["provider"]) if adapter_ref else None
     if adapter is None:
-        result["reasons"] = ["No adapter in this repository yet."]
-        return result, []
+        result.update(status=pas.ADAPTER_ERROR if live else pas.NOT_TESTED,
+                      reasons=["The registry lists a programmatic source with no adapter in this repository."])
+        return _finish(result), []
     if not live:
         result["reasons"] = ["Offline run: no network request was made."]
-        return result, []
+        return _finish(result), []
     missing = [n for n in source.get("credential_env") or [] if not os.getenv(n, "").strip()]
     if source.get("credential_required") and missing:
-        status = ("BLOCKED_ACCESS_APPROVAL" if source.get("live_acceptance_status") == "BLOCKED_ACCESS_APPROVAL"
-                  else "BLOCKED_CREDENTIAL")
-        result.update(status=status, reasons=["Not called: " + ", ".join(missing) + " not set."])
-        return result, []
+        result.update(status=pas.ACCESS_APPROVAL_REQUIRED if approval else pas.CREDENTIAL_REQUIRED,
+                      transport_status="missing_credential",
+                      reasons=["Not called: " + ", ".join(missing) + " not set."])
+        return _finish(result), []
     q = query or PROVIDER_QUERIES.get(source["id"]) or DEFAULT_QUERIES.get(source["category"], TOPIC_QUERY)
     run = run_adapter(adapter, q, size)
-    result.update({k: run[k] for k in ("query", "request_count", "http_statuses", "cache_hits", "elapsed_ms")})
+    result.update(query=q, request_count=run["request_count"], http_statuses=run["http_statuses"],
+                  cache_hits=run["cache_hits"], elapsed_ms=run["elapsed_ms"], evidence=_evidence(run))
     items = run["items"]
     if run["exception"] is not None:
-        status, transport_status = status_for_failure(
-            run["exception"], run["events"], credential_set=any(v == "set" for v in result["credentials"].values()),
-            registry_status=source.get("live_acceptance_status", "NOT_TESTED"))
-        result.update(status=status, transport_status=transport_status,
+        creds = result["credentials"]
+        status, error_class = pas.classify_failure(
+            run["exception"], run["events"], credential_supported=bool(creds),
+            credential_set=any(v == "set" for v in creds.values()), approval_required=approval)
+        result.update(status=status, transport_status=error_class,
                       reasons=[_redact(f"{type(run['exception']).__name__}: {run['exception']}")])
-        return result, []
+        return _finish(result), []
     checks = record_checks(items)
     result["checks"] = checks
     if not items:
-        result.update(status="FAIL", reasons=[f"No records for a query that must have results: {q!r}."])
-        return result, []
-    result["status"] = "PARTIAL" if checks["problems"] else "PASS"
-    result["reasons"] = list(checks["problems"])
+        result.update(status=pas.ADAPTER_ERROR, transport_status="empty_for_known_query",
+                      reasons=[f"No records for a query that must have results: {q!r}."])
+        return _finish(result), []
+    if checks["problems"]:
+        result.update(status=pas.ADAPTER_ERROR, transport_status="record_checks_failed",
+                      reasons=list(checks["problems"]))
+        return _finish(result), items
+    result["status"] = pas.PASS
     if source["category"] == "patent_ip" and source["id"] != "opencorporates":
-        types = patent_data_types(items)
-        result["patent_data_types"] = types
-        result["status"] = "PARTIAL"
-        result["reasons"].append("Patent metadata only: drawings, assignments and claims are not retrieved, "
-                                 "so the source is not accepted for those data types.")
+        result["patent_data_types"] = patent_data_types(items)
+        result["reasons"].append("Accepted for search and bibliographic metadata only. Drawings, assignments "
+                                 "and claims are separate capabilities and are not accepted by this check.")
     verification = {str((i.verification or {}).get("status")) for i in items}
     if "discovery_only_not_evidence" in verification:
         result["reasons"].append("Discovery only: records point to sources and are never used as evidence.")
-    return result, items
+    return _finish(result), items
+
+
+def drawing_acceptance(source: dict[str, Any], *, live: bool, items: list[Any]) -> dict[str, Any] | None:
+    """Separate capability row: can patent drawings be located through USPTO ODP?
+
+    Lists the application's file-wrapper documents and looks for the drawings document
+    (code DRW) with a download location on the allowlisted API host. Nothing is downloaded.
+    """
+    if source["id"] != "uspto_odp":
+        return None
+    result = _base_result(source, capability="patent_drawings")
+    result["endpoint_category"] = "document_listing_api"
+    if not live:
+        result["reasons"] = ["Offline run: no network request was made."]
+        return _finish(result)
+    if not os.getenv("USPTO_ODP_API_KEY", "").strip():
+        result.update(status=pas.CREDENTIAL_REQUIRED, transport_status="missing_credential",
+                      reasons=["Not called: USPTO_ODP_API_KEY not set."])
+        return _finish(result)
+    numbers = [i.identifiers.get("application_number") for i in items if i.identifiers.get("application_number")]
+    if not numbers:
+        result.update(status=pas.NOT_TESTED, reasons=["The search step returned no application number to list "
+                                                      "documents for."])
+        return _finish(result)
+    from sycophancy_search.facets import uspto_odp
+    run = run_adapter(lambda q, n: uspto_odp.list_drawing_documents(q), numbers[0], 1)
+    result.update(query=numbers[0], request_count=run["request_count"], http_statuses=run["http_statuses"],
+                  evidence=_evidence(run))
+    if run["exception"] is not None:
+        status, error_class = pas.classify_failure(run["exception"], run["events"], credential_supported=True,
+                                                   credential_set=True, approval_required=False)
+        result.update(status=status, transport_status=error_class,
+                      reasons=[_redact(f"{type(run['exception']).__name__}: {run['exception']}")])
+        return _finish(result)
+    found = [d for d in run["items"] if d.get("download_hosts")]
+    if not run["items"]:
+        result.update(status=pas.ADAPTER_ERROR, transport_status="no_drawing_document",
+                      reasons=["The application's document list has no drawings document (DRW)."])
+    elif not found:
+        result.update(status=pas.ADAPTER_ERROR, transport_status="no_download_location",
+                      reasons=["Drawings document listed without a download location on an allowlisted host."])
+    else:
+        result.update(status=pas.PASS, checks={"drawing_documents": len(run["items"])},
+                      reasons=["Drawings are located (listed with a download location); downloading and "
+                               "visual similarity are separate, licence-dependent steps."])
+    return _finish(result)
 
 
 # ------------------------------------------------------------------ OpenAlex baseline
@@ -418,7 +495,7 @@ def claim_verification_stage(openalex: Callable[[str, int], list[Any]], verifier
         res = verify_claim_checked(CLAIMS[name], [row], verifier=verifier)
         if res["verifier"]["status"] == "unavailable":
             ok = res["outcome"] == "unverified"
-            sc[name] = {"outcome": res["outcome"], "status": "BLOCKED_NETWORK" if ok else "FAIL",
+            sc[name] = {"outcome": res["outcome"], "status": "TEMPORARILY_UNAVAILABLE" if ok else "FAIL",
                         "detail": "Verifier unavailable; the pipeline abstained." if ok else "Did not abstain."}
         else:
             sc[name] = {"outcome": res["outcome"], "misleading": res["misleading"],
@@ -428,19 +505,85 @@ def claim_verification_stage(openalex: Callable[[str, int], list[Any]], verifier
     return out
 
 
+
+# ------------------------------------------------------------------ gates and summary
+
+def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts for the coverage report. Policy-blocked rows are not providers we call."""
+    provider_rows = [r for r in results if r["capability"] == "search_metadata"]
+    # Callable = a programmatic access class in the registry, whatever happened in this run, so a
+    # source that refuses us at run time still counts against coverage.
+    callable_rows = [r for r in provider_rows if r["access_class"] in PROGRAMMATIC_ACCESS]
+    count = lambda *statuses: sum(1 for r in provider_rows if r["status"] in statuses)  # noqa: E731
+    tested = [r for r in callable_rows if r["status"] != pas.NOT_TESTED]
+    return {
+        "registered": len(provider_rows),
+        "callable": len(callable_rows),
+        "tested": len(tested),
+        "passed": count(pas.PASS),
+        "temporarily_unavailable": count(pas.TEMPORARILY_UNAVAILABLE),
+        "rate_limited": count(pas.RATE_LIMITED),
+        "quota_exhausted": count(pas.QUOTA_EXHAUSTED),
+        "credentials_required": count(pas.CREDENTIAL_REQUIRED, pas.AUTHENTICATION_FAILED),
+        "approval_required": count(pas.ACCESS_APPROVAL_REQUIRED),
+        "network_path_failures": count(pas.DNS_FAILURE, pas.TLS_FAILURE),
+        "engineering_defects": sum(1 for r in results if r["status"] in pas.ENGINEERING_FAILURES),
+        "policy_blocked": count(pas.POLICY_BLOCKED),
+        "not_tested": count(pas.NOT_TESTED),
+        "capability_rows": len(results) - len(provider_rows),
+    }
+
+
+def engineering_verdict(report: dict[str, Any]) -> dict[str, Any]:
+    defects = [f"{r['name']} ({r['capability']}): {r['status']}" for r in report["sources"]
+               if r["status"] in pas.ENGINEERING_FAILURES]
+    baseline = report.get("baseline") or {}
+    if report["mode"] == "live" and baseline.get("status") != pas.PASS:
+        defects.append(f"OpenAlex baseline: {baseline.get('status')} {baseline.get('reason') or ''}".strip())
+    claims = report.get("claim_verification") or {}
+    failed = [n for n, sc in (claims.get("scenarios") or {}).items() if sc.get("status") == "FAIL"]
+    if failed:
+        defects.append("Claim-verifier safeguards did not hold: " + ", ".join(sorted(failed)))
+    return {"status": "FAIL" if defects else "PASS", "defects": defects}
+
+
+def coverage_verdict(summary: dict[str, Any]) -> str:
+    return "COMPLETE" if summary["callable"] and summary["passed"] == summary["callable"] else "INCOMPLETE"
+
+
 # ------------------------------------------------------------------ report
 
+def _row_detail(r: dict[str, Any]) -> str:
+    bits = list(r.get("reasons") or [])
+    if r["status"] not in {pas.PASS, pas.POLICY_BLOCKED, pas.NOT_TESTED}:
+        bits.append("Next: " + r.get("remediation", ""))
+    return "; ".join(bits).replace("|", "/").replace("\n", " ")[:400]
+
+
 def render_markdown(report: dict[str, Any]) -> str:
+    s, eng = report["summary"], report["engineering_qa"]
     lines = ["# Research source acceptance", "",
-             f"Mode: {report['mode']}. Started {report['started_at']}. Baseline: OpenAlex "
-             f"({report['baseline']['status']}).", "",
-             "Each source is listed on its own; there is no overall percentage.", "",
-             "| Source | Category | Status | Records | HTTP | Reasons |", "|---|---|---|---|---|---|"]
+             f"Mode: {report['mode']}. Environment: {report['environment']}. Started {report['started_at']}. "
+             f"Egress proxy configured: {report['egress_proxy_configured']}.", "",
+             f"**Engineering QA: {eng['status']}**" + ("" if not eng["defects"] else
+                                                       " - " + "; ".join(eng["defects"])), "",
+             f"**Live provider coverage: {report['coverage']}** - {s['passed']} of {s['callable']} callable "
+             f"sources passed ({s['registered']} registered, {s['tested']} tested). OpenAlex baseline: "
+             f"{report['baseline']['status']}.", "",
+             "| Count | Value |", "|---|---|"]
+    for key in ("registered", "callable", "tested", "passed", "temporarily_unavailable", "rate_limited",
+                "quota_exhausted", "credentials_required", "approval_required", "network_path_failures",
+                "engineering_defects", "policy_blocked", "not_tested"):
+        lines.append(f"| {key.replace('_', ' ')} | {s[key]} |")
+    lines += ["", "Each source is listed on its own; there is no overall percentage.", "",
+              "| Source | Capability | Status | Records | HTTP | Retryable | Owner action | Mac fallback | Detail |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for r in report["sources"]:
         records = (r.get("checks") or {}).get("records", "")
-        reasons = "; ".join(r.get("reasons") or []).replace("|", "/")
-        lines.append(f"| {r['name']} | {r['category']} | {r['status']} | {records} | "
-                     f"{','.join(str(s) for s in r.get('http_statuses') or [])} | {reasons} |")
+        lines.append(f"| {r['name']} | {r['capability']} | {r['status']} | {records} | "
+                     f"{','.join(str(x) for x in r.get('http_statuses') or [])} | {'yes' if r['retryable'] else 'no'} | "
+                     f"{'yes' if r['owner_action_required'] else 'no'} | {r['mac_fallback']['recommendation']} | "
+                     f"{_row_detail(r)} |")
     b = report["baseline"]
     if b.get("checks"):
         lines += ["", "## OpenAlex baseline checks", "", "```json", json.dumps(b["checks"], indent=2), "```"]
@@ -478,6 +621,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-claims", dest="claims", action="store_false",
                         help="skip the claim-verifier stage on live OpenAlex evidence")
     parser.add_argument("--only", default="", help="comma-separated source ids to run (default: all)")
+    parser.add_argument("--strict-coverage", action="store_true",
+                        help="also fail (exit 2) when any callable source did not pass")
     args = parser.parse_args(argv)
     size = max(1, min(50, args.size))
     out_dir = Path(args.out_dir)
@@ -492,41 +637,54 @@ def main(argv: list[str] | None = None) -> int:
     from sycophancy_search.source_registry import load_registry
     registry = load_registry()
     only = {s.strip() for s in args.only.split(",") if s.strip()}
+    unknown = sorted(only - {s["id"] for s in registry["sources"]})
+    if unknown:
+        parser.error("unknown source id(s): " + ", ".join(unknown))
     sources = [s for s in registry["sources"] if not only or s["id"] in only or s["id"] == BASELINE]
     sources.sort(key=lambda s: s["id"] != BASELINE)  # OpenAlex first
 
     report: dict[str, Any] = {"schema": SCHEMA, "mode": "live" if args.live else "offline",
-                              "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                              "environment": environment(), "started_at": _now(),
+                              "selected": sorted(only) if only else "all",
                               "egress_proxy_configured": bool(os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "").strip()),
                               "sources": [], "comparisons": []}
     collected: dict[str, list[Any]] = {}
     for source in sources:
         result, items = evaluate_source(source, FACET_PROVIDERS, live=args.live, size=size)
-        report["sources"].append(result)
+        rows = [result]
+        drawings = drawing_acceptance(source, live=args.live, items=items if result["status"] == pas.PASS else [])
+        if drawings is not None:
+            rows.append(drawings)
+        for row in rows:
+            report["sources"].append(row)
+            print(f"{row['status']:<25} {row['name']} [{row['capability']}]", flush=True)
+            if row["status"] not in {pas.PASS, pas.POLICY_BLOCKED, pas.NOT_TESTED}:
+                # The step log is the one place a reviewer can always read, so say why (already redacted).
+                codes = ",".join(str(c) for c in row.get("http_statuses") or [])
+                if codes:
+                    print(f"{'':<25}   HTTP: {codes}", flush=True)
+                for reason in row.get("reasons") or []:
+                    print(f"{'':<25}   {str(reason)[:300]}", flush=True)
+                for req in (row.get("evidence") or {}).get("requests") or []:
+                    if req.get("response_headers"):
+                        print(f"{'':<25}   headers: {json.dumps(req['response_headers'], sort_keys=True)[:300]}",
+                              flush=True)
         collected[source["id"]] = items
-        print(f"{result['status']:<24} {source['official_name']}", flush=True)
-        if result["status"] not in {"PASS", "RESTRICTED", "MANUAL_ONLY"}:
-            # The step log is the one place a reviewer can always read, so say why (already redacted).
-            codes = ",".join(str(c) for c in result.get("http_statuses") or [])
-            if codes:
-                print(f"{'':<24}   HTTP: {codes}", flush=True)
-            for reason in result.get("reasons") or []:
-                print(f"{'':<24}   {str(reason)[:300]}", flush=True)
 
     baseline_result = report["sources"][0]
     baseline: dict[str, Any] = {"status": baseline_result["status"]}
-    if args.live and baseline_result["status"] in {"PASS", "PARTIAL"}:
+    if args.live and baseline_result["status"] == pas.PASS:
         suite = openalex_baseline(FACET_PROVIDERS["articles"]["OpenAlex"], size)
         baseline["checks"] = suite.get("checks")
         if not suite.get("ran"):
-            baseline["status"] = "FAIL"
+            baseline["status"] = pas.ADAPTER_ERROR
             baseline["reason"] = suite.get("reason")
         elif not suite["passed"]:
-            baseline["status"] = "FAIL"
+            baseline["status"] = pas.ADAPTER_ERROR
             baseline["reason"] = "One or more baseline checks did not hold (see checks)."
-        else:
-            baseline["status"] = "PASS"
-        baseline_result["status"] = baseline["status"] if baseline["status"] == "FAIL" else baseline_result["status"]
+        if baseline["status"] != pas.PASS:
+            baseline_result.update(status=baseline["status"], reasons=[baseline["reason"]])
+            _finish(baseline_result)
         if args.claims:
             from sycophancy_search.local_claim_verifier import local_verifier_status
             verifier, vstatus = local_verifier_status()
@@ -538,16 +696,27 @@ def main(argv: list[str] | None = None) -> int:
                 report["comparisons"].append(compare_with_baseline(base_items, source["official_name"],
                                                                    collected[source["id"]]))
     report["baseline"] = baseline
-    report["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    report["summary"] = summarize(report["sources"])
+    report["coverage"] = coverage_verdict(report["summary"]) if args.live else "NOT_RUN"
+    report["engineering_qa"] = engineering_verdict(report) if args.live else {"status": "NOT_RUN", "defects": []}
+    report["finished_at"] = _now()
 
     (out_dir / "research_source_acceptance.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     (out_dir / "research_source_acceptance.md").write_text(render_markdown(report))
     print(f"\nOpenAlex baseline: {baseline['status']}")
+    print(f"Engineering QA: {report['engineering_qa']['status']}")
+    print(f"Live provider coverage: {report['coverage']} ({report['summary']['passed']} of "
+          f"{report['summary']['callable']} callable sources passed)")
     if not args.live:
         return 0
-    if baseline["status"] == "PASS":
-        return 0
-    return 3 if baseline["status"] in BLOCKED else 1
+    if baseline["status"] in NETWORK_UNREACHABLE and baseline_result.get("transport_status") in {
+            "egress_not_configured", "proxy_unreachable", "dns_validation_failed"}:
+        return 3
+    if report["engineering_qa"]["status"] != "PASS":
+        return 1
+    if args.strict_coverage and report["coverage"] != "COMPLETE":
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
