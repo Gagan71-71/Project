@@ -59,10 +59,8 @@ The last line goes back to `main` after the check. The updater was tested agains
 
 ## Cloud acceptance (no Mac)
 
-The workflow installs Squid on the runner, stops the packaged service, builds `config/egress/squid.ci.conf` (listen on 127.0.0.1 only, HTTPS `CONNECT` only, everything else denied), applies the same manifest with the same updater, starts Squid, checks the allowlist through it, then runs the harness with `SYCO_PUBLIC_EGRESS_PROXY=http://127.0.0.1:3128`.
-
-* Pull requests: no secret is passed. Keyed sources report `BLOCKED_CREDENTIAL` by design.
-* Manual run (Actions → Research source acceptance → Run workflow, after the workflow is on `main`): the provider keys are passed as environment variables of the one step that runs the harness. Only "set"/"not set" is reported.
-* The job fails only when the OpenAlex baseline fails. Every other source is listed on its own in the job summary and the uploaded `research-source-acceptance` artifact.
-
-A Mac self-hosted runner is never used for this acceptance, and a Mac run is never reported as cloud acceptance.
+Superseded by `docs/RESEARCH_EGRESS_RUNBOOK.md`, which describes the current contract: cloud
+runners are the primary path with a job-scoped Squid on 127.0.0.1 plus the shared policy
+(`config/egress/squid.policy.conf`), the harness runs as an isolated user that cannot bypass
+Squid, pull requests get no secrets, trusted runs on `main` get the provider keys, and the Mac
+is a fallback that only the owner activates (`scripts/ops/mac_squid_*.sh`).

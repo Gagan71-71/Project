@@ -183,11 +183,11 @@ Names are final: they match the transport's credential profiles (`src/sycophancy
 | `USPTO_ODP_API_KEY` | USPTO Open Data Portal | Required for ODP | See `docs/PATENT_DATA_SOURCES.md` §6 (MyUSPTO account with identity verification). |
 | `SEMANTIC_SCHOLAR_API_KEY`, `OPENALEX_API_KEY`, `NCBI_API_KEY` | existing | Optional | As in §1. |
 
-No key is needed for OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Wikidata, Wikipedia, Federal Register, ClinicalTrials.gov, Chronicling America (loc.gov), Internet Archive search, DocumentCloud public search or MuckRock public requests.
+No key is needed for OpenAlex, Crossref, arXiv, Europe PMC, PubMed, Wikidata (entity resolution only), Federal Register, ClinicalTrials.gov, Chronicling America (loc.gov), Internet Archive search, DocumentCloud public search or MuckRock public requests.
 
-Sources that are **not** set up as API providers, by design: Google Scholar, JSTOR, Scopus, Web of Science, Consensus and Elicit (restricted; recorded only), and the web-only sources listed as `MANUAL_ONLY` in `docs/RESEARCH_SOURCE_INVENTORY.md` (never scraped).
+Sources that are **not** set up as API providers, by design: Google Scholar, JSTOR, Scopus, Web of Science, Consensus and Elicit (restricted; recorded only), and the web-only sources listed as `POLICY_BLOCKED` in `docs/RESEARCH_SOURCE_INVENTORY.md` (never scraped). Wikipedia is excluded by policy and is not a research provider; Wikidata is used only to resolve entity names.
 
-The research-source acceptance workflow passes these secrets only to a manual run, never to a pull-request job. Its report shows each one as "set" or "not set".
+The research-source acceptance workflow passes these secrets only to trusted runs on `main` (push, the daily schedule, or a manual run on `main`), never to a pull-request job or a run on another branch. Its report shows each one as "set" or "not set". See `docs/RESEARCH_EGRESS_RUNBOOK.md` for the run modes and for what each status means.
 
 ## Current status boundary
 
