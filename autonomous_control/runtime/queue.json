@@ -119,11 +119,23 @@
       "seq": 10,
       "status": "blocked",
       "task_id": "ENG-b8c8e282dd86"
+    },
+    {
+      "at": 1797520595,
+      "attempt": 1,
+      "detail": "run 50086073953, attempt 1",
+      "event": "claimed",
+      "hash": "1328c44fa64abc8c12e05c90919ef0389cf39193b7aff3c7e81d561dbb13e3d4",
+      "prev": "3cc35755d1c8a1c5cddd7dfc5196f28833cda866b6df513d4b6dd01638a4f0a4",
+      "run_id": "50086073953",
+      "seq": 11,
+      "status": "running",
+      "task_id": "ENG-c8f016a4ba7c"
     }
   ],
-  "execution_ledger_seq": 10,
+  "execution_ledger_seq": 11,
   "queue_id": "project-cloud-autonomy",
-  "revision": 26,
+  "revision": 27,
   "schema_version": 2,
   "tasks": [
     {
@@ -520,7 +532,7 @@
         "src/",
         "tests/"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "base_branch": "main",
       "base_sha": null,
       "blocked_reason": null,
@@ -544,6 +556,11 @@
           "at": 1797520505,
           "detail": "issue #222",
           "event": "enqueued"
+        },
+        {
+          "at": 1797520595,
+          "detail": "run 50086073953, attempt 1",
+          "event": "claimed"
         }
       ],
       "id": "ENG-c8f016a4ba7c",
@@ -551,7 +568,11 @@
       "judge": {},
       "kind": "engineering_prompt",
       "last_error": null,
-      "lease": null,
+      "lease": {
+        "expires_at": 1797527795,
+        "run_id": "50086073953",
+        "timeout_at": 1797527795
+      },
       "max_attempts": 2,
       "notification": {
         "attempts": 0,
@@ -562,7 +583,7 @@
       },
       "objective": "Complete Causal Evidence Intelligence (#215)",
       "patch_sha256": null,
-      "phase": "queued",
+      "phase": "planning",
       "pr_number": null,
       "pr_url": null,
       "priority": "medium",
@@ -594,7 +615,7 @@
           "Protected paths: .github/, autonomous_control/, agent instructions, dependency metadata"
         ]
       },
-      "status": "queued",
+      "status": "running",
       "submission": {
         "content_sha256": "345bd5602e015c9003b5a767a6a7f26a2c7adb469f94d6755d65c78f03221477",
         "issue_number": 222,
@@ -657,7 +678,7 @@
         }
       },
       "title": "Complete Causal Evidence Intelligence (#215)",
-      "updated_at": null
+      "updated_at": 1797520595
     },
     {
       "acceptance_criteria": [
