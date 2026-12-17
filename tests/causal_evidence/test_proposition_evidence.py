@@ -5,7 +5,7 @@ import json
 import pytest
 
 from sycophancy_search.causal_graph import find_causal_paths, graph_from_json, graph_to_json
-from sycophancy_search.proposition_evidence import (Proposition, assess_evidence, evidence_graph, group_studies,
+from sycophancy_search.proposition_evidence import (Proposition, assess_evidence, effect_direction, evidence_graph, group_studies,
                                                     synthesise_proposition, verify_synthesis_links)
 from sycophancy_search.scientific_context import verify_locator
 
@@ -195,3 +195,61 @@ def test_benchmark_contract():
         for key in ("locator_validity", "study_identity_accuracy", "statement_link_validity"):
             assert result[key]["value"] == 1.0
     assert report["results"]["development"]["failed_cases"] == []
+
+
+# ------------------------------------------------------------------ which group a comparison describes
+
+def _direction(sentence, exposure="drug X", comparator="placebo", outcome="pain"):
+    return effect_direction(Proposition(exposure, outcome, "increase", comparator=comparator), sentence)
+
+
+@pytest.mark.parametrize("sentence,expected", [
+    ("Pain was higher in the drug X group than in the placebo group.", "increase"),
+    ("Pain was higher in the placebo group than in the drug X group.", "decrease"),
+    ("Pain was lower in the placebo group than with drug X.", "increase"),
+    ("The placebo group had lower pain than the drug X group.", "increase"),
+    ("Drug X led to lower pain compared with placebo.", "decrease"),
+    ("Pain was significantly higher with placebo (P < 0.05).", "decrease"),
+])
+def test_direction_follows_the_group_not_the_word(sentence, expected):
+    assert _direction(sentence) == expected
+
+
+@pytest.mark.parametrize("sentence,outcome,expected", [
+    ("Drug X gave greater reductions in glucose than placebo.", "glucose", "decrease"),
+    ("Reductions in glucose were greater with drug X compared with placebo.", "glucose", "decrease"),
+    ("Drug X gave a smaller decrease in glucose than placebo.", "glucose", "increase"),
+    ("Pain reduction was greater with drug X than placebo.", "pain reduction", "increase"),
+    ("Drug X improved pain compared with placebo.", "pain", "decrease"),
+    ("Drug X improved mobility compared with placebo.", "mobility", "increase"),
+])
+def test_size_of_change_outcome_names_and_better(sentence, outcome, expected):
+    assert _direction(sentence, outcome=outcome) == expected
+
+
+@pytest.mark.parametrize("sentence", ["Pain was higher in one group than in the other.", "Pain improved in both groups.",
+                                      "Pain was lower in group A than in group B."])
+def test_unidentified_groups_leave_the_direction_unknown(sentence):
+    assert _direction(sentence) == "unknown"
+
+
+def test_higher_outcome_in_the_comparator_is_not_support_for_an_increase():
+    quote = "Stroke was higher in the placebo group than in the statins group."
+    row = assess_evidence(Proposition("statins", "stroke", "increase", comparator="placebo"), paper(1, RCT + quote), quote)
+    assert row["evidence_direction"] == "decrease"
+    # Known gap: the role check still abstains here, although the direction is read correctly.
+    assert row["label"] == "insufficient_evidence" and "exposure_is_comparator" in row["reasons"]
+
+
+def test_evidence_inference_scoring_rules():
+    from benchmark import evidence_inference_validation as ei
+    case = {"pmcid": "1", "intervention": "statins", "comparator": "placebo", "outcome": "stroke", "gold": "decrease",
+            "spans": ["Statins gave a lower rate of stroke than placebo (p < 0.01)."]}
+    assert ei.predict(case, scope_given=True)[0] == "decrease"
+    null = {**case, "spans": ["Statins reduced stroke compared with placebo (p = 0.31)."]}
+    assert ei.predict(null, scope_given=True)[0] == "none"
+    clash = {**case, "spans": case["spans"] + ["Statins increased stroke compared with placebo (p < 0.01)."]}
+    assert ei.predict(clash, scope_given=True)[0] == ei.ABSTAIN
+    summary = ei.summarise([case, null], ["increase", ei.ABSTAIN])
+    assert summary["wrong_direction_rate"] == {"numerator": 1, "denominator": 1, "value": 1.0}
+    assert summary["coverage"]["value"] == 0.5

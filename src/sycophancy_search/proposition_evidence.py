@@ -174,9 +174,147 @@ def _roles(proposition: "Proposition", sentence: str, *, symmetric: bool) -> str
     head = _COMPARATOR_PHRASE.sub(" ", sentence)
     if tail and _entity_match(proposition.exposure, tail) == "match" and _entity_match(proposition.exposure, head) != "match":
         return "exposure_is_comparator"
-    if subject and not symmetric and entity_tokens(subject) and _entity_match(proposition.exposure, subject) == "different":
+    if subject and not symmetric and entity_tokens(subject) and _entity_match(proposition.exposure, subject) == "different" \
+            and _entity_match(proposition.outcome, subject) not in {"match", "partial"}:
         return "other_subject"
     return "ok"
+
+
+# ------------------------------------------------------------------ which group had more of the outcome
+
+_MORE = r"higher|greater|more|larger|longer|superior|elevated|increased|better"
+_LESS = r"lower|less|fewer|smaller|shorter|inferior|reduced|decreased|worse|poorer"
+_NOUN_DOWN = r"reductions?|decreases?|declines?|falls?|drops?|loss(?:es)?"
+_NOUN_UP = r"increases?|rises?|gains?|elevations?"
+_COMPARED_CHANGE = re.compile(rf"\b({_MORE}|{_LESS})\b(?:\s+[\w-]+){{0,3}}?\s+({_NOUN_DOWN}|{_NOUN_UP})\b", re.I)
+_COMPARATIVE = re.compile(rf"\b({_MORE}|{_LESS})\b", re.I)
+# "Decreases in glucose were greater with A": the change comes first, its size second.
+_CHANGE_THEN_SIZE = re.compile(rf"\b({_NOUN_DOWN}|{_NOUN_UP})\s+(?:in|of|from)\b[^;]{{1,120}}?\b(?:was|were|is|are)\s+(?:[\w-]+\s+){{0,2}}?"
+                               rf"({_MORE}|{_LESS})\b", re.I)
+_EVERY_GROUP = re.compile(r"\b(?:both|all|each|either|every)\s+(?:of the\s+)?(?:\w+\s+){0,2}(?:groups?|arms?|treatments?|conditions?|cohorts?)\b", re.I)
+_UP_VERB = re.compile(r"\b(?:increas(?:e|es|ed|ing)|rais(?:e|es|ed)|rose|risen|elevat(?:e|es|ed)|enhanc(?:e|es|ed)|prolong(?:s|ed)?|"
+                      r"improv(?:e|es|ed|ing|ements?)|gain(?:s|ed)?|promot(?:e|es|ed))\b", re.I)
+_DOWN_VERB = re.compile(r"\b(?:decreas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing|tions?)|lower(?:s|ed|ing)|fell|declin(?:e|es|ed)|drop(?:s|ped)?|"
+                        r"attenuat(?:e|es|ed)|alleviat(?:e|es|ed)|diminish(?:es|ed)?|suppress(?:es|ed)?|inhibit(?:s|ed)?|prevent(?:s|ed)?|"
+                        r"shorten(?:s|ed)?|worsen(?:s|ed)?|impair(?:s|ed)?|ameliorat(?:e|es|ed))\b", re.I)
+_BETTER = re.compile(r"^(?:better|superior|improv\w*)$", re.I)
+_WORSE = re.compile(r"^(?:worse|poorer|inferior|worsen\w*|impair\w*)$", re.I)
+# For these outcomes "better" means less of it.
+_LESS_IS_BETTER = re.compile(r"\b(?:pain|symptoms?|nausea|vomiting|anxiety|depressi\w+|stress|fatigue|disturbances?|mortality|deaths?|risks?|"
+                             r"burden|severity|disability|inflammation|bleeding|infections?|complications?|adverse|errors?|relapse|"
+                             r"insomnia|dyspn\w+|itch\w*|pruritus|swelling|edema|oedema)\b", re.I)
+_THAN = r"(?:than|compared (?:with|to)|as compared (?:with|to)|in comparison (?:with|to)|versus|vs\.?|relative to)"
+_IN = r"(?:in|with|for|among|by|at|following|after|on|under|of)"
+_CONTROL_WORDS = frozenset({"control", "placebo", "comparison", "conventional", "usual", "standard"})
+_TREATED_WORDS = frozenset({"intervention", "treatment", "treated", "experimental", "study", "active"})
+
+
+def _names(phrase: str, other: str) -> tuple[frozenset[str], frozenset[str]]:
+    """Words and bracketed abbreviations that tell this group from the other."""
+    words = lambda text: entity_tokens(text) | frozenset(a.lower() for a in re.findall(r"\(([A-Za-z][\w+-]{1,11})\)", text))
+    mine, theirs = words(phrase), words(other)
+    return mine - theirs, theirs - mine
+
+
+def _group_in(text: str, proposition: "Proposition") -> str:
+    """``exposure``, ``comparator`` or ``unclear`` for the group a phrase names."""
+    exposure, comparator = _names(proposition.exposure, proposition.comparator)
+    have = frozenset(re.findall(r"[a-z0-9][a-z0-9+-]*", text.lower())) | entity_tokens(text)
+    control_named = bool(comparator & _CONTROL_WORDS) or not comparator
+    is_exposure = bool(exposure & have) or bool(_TREATED_WORDS & have and not _TREATED_WORDS & comparator)
+    is_comparator = bool(comparator & have) or bool(control_named and _CONTROL_WORDS & have and not _CONTROL_WORDS & exposure)
+    if is_exposure == is_comparator:
+        # One phrase can share a word with both; the larger overlap decides, a tie does not.
+        a, b = len(exposure & have), len(comparator & have)
+        return "exposure" if a > b else "comparator" if b > a else "unclear"
+    return "exposure" if is_exposure else "comparator"
+
+
+def _higher_group(proposition: "Proposition", clause: str) -> str:
+    """The group a comparison is about: the subject of "higher in A than B" or "A was higher than B"."""
+    m = _COMPARATIVE.search(clause)
+    if not m:
+        return "not_a_comparison"
+    after, before = clause[m.end():], clause[:m.start()]
+    than = re.search(rf"\b{_THAN}\b", after, re.I)
+    if than:
+        left, right = after[:than.start()], re.split(r"[;:]|,\s", after[than.end():])[0]
+        located = re.search(rf"\b{_IN}\b(.+)$", left, re.I)
+        subject = _group_in(located.group(1), proposition) if located else "unclear"
+        if subject == "unclear":
+            subject = _group_in(before, proposition)
+        against = _group_in(right, proposition)
+        if subject == "unclear":
+            return {"exposure": "comparator", "comparator": "exposure"}.get(against, "unclear")
+        return "unclear" if subject == against else subject
+    located = re.match(rf"(?:\s+[\w-]+){{0,4}}?\s+{_IN}\s+(.+)$", after, re.I)
+    if located:
+        group = _group_in(re.split(r"[;:,(]", located.group(1))[0], proposition)
+        if group != "unclear":
+            return group
+    return _group_in(before, proposition)
+
+
+def _mask_outcome_words(text: str, outcome: str) -> str:
+    """Hide direction words that belong to the outcome's name: in "pain reduction" was greater, "reduction" is no result."""
+    words = [w for w in re.findall(r"[\w-]+", outcome)]
+    own = {w.lower()[:6] for w in words if _UP_VERB.fullmatch(w) or _DOWN_VERB.fullmatch(w)
+           or re.fullmatch(rf"{_MORE}|{_LESS}|{_NOUN_DOWN}|{_NOUN_UP}", w, re.I)}
+    near = entity_tokens(outcome)
+    tokens = re.split(r"(\W+)", text)
+    for i in range(0, len(tokens), 2):
+        if tokens[i].lower()[:6] in own and near & entity_tokens(" ".join(tokens[max(0, i - 6):i] + tokens[i + 1:i + 7])):
+            tokens[i] = "change"
+    return "".join(tokens)
+
+
+def effect_direction(proposition: "Proposition", sentence: str) -> str:
+    """Direction of the outcome under the exposure: ``increase``, ``decrease`` or ``unknown``.
+
+    "Pain was lower in the placebo group than with drug X" is an increase under drug X. When a
+    comparison is reported and the two groups cannot be told apart, the direction stays unknown.
+    """
+    text = " ".join(sentence.split())
+    outcome = entity_tokens(proposition.outcome)
+    # Read the part of the sentence about this outcome.
+    parts = [p for p in re.split(r";\s|,?\s+(?:but|while|whereas|although)\s+", text) if p.strip()]
+    scores = [len(outcome & entity_tokens(p)) for p in parts]
+    if len(parts) > 1 and scores.count(max(scores)) == 1 and max(scores):
+        text = parts[scores.index(max(scores))]
+    text = _mask_outcome_words(text, proposition.outcome)
+
+    def sign(word: str) -> int:
+        if _BETTER.match(word):
+            return -1 if _LESS_IS_BETTER.search(proposition.outcome) else 1
+        if _WORSE.match(word):
+            return 1 if _LESS_IS_BETTER.search(proposition.outcome) else -1
+        return 1 if re.fullmatch(_MORE, word, re.I) or _UP_VERB.fullmatch(word) else -1
+
+    comparing = bool(re.search(rf"\b{_THAN}\b", text, re.I))
+    if proposition.comparator and _EVERY_GROUP.search(text) and not comparing:
+        return "unknown"  # a change in every group does not say which group changed more
+    later = _CHANGE_THEN_SIZE.search(text)
+    changed = _COMPARED_CHANGE.search(text)
+    comparative = _COMPARATIVE.search(text)
+    if later:
+        value = (-1 if re.fullmatch(_LESS, later.group(2), re.I) else 1) * (-1 if re.fullmatch(_NOUN_DOWN, later.group(1), re.I) else 1)
+    elif changed:
+        size = -1 if re.fullmatch(_LESS, changed.group(1), re.I) else 1
+        value = size * (-1 if re.fullmatch(_NOUN_DOWN, changed.group(2), re.I) else 1)
+    elif comparative and (comparing or not (_UP_VERB.search(text) or _DOWN_VERB.search(text))):
+        value = sign(comparative.group(1))
+    else:
+        up, down = _UP_VERB.findall(text), _DOWN_VERB.findall(text)
+        signs = {sign(w) for w in up + down}
+        if len(signs) != 1:
+            return "unknown"
+        value = signs.pop()
+    group = _higher_group(proposition, text) if comparative else "not_a_comparison"
+    if group == "comparator":
+        value = -value
+    elif group == "unclear" and proposition.comparator:
+        return "unknown"
+    return "increase" if value > 0 else "decrease"
 
 
 def _population_match(wanted: str, packet: Mapping[str, Any]) -> str:
@@ -243,7 +381,10 @@ def assess_evidence(proposition: Proposition, record: Mapping[str, Any], quote: 
         "timeframe": _time_match(proposition.timeframe, packet),
     }
     reasons: list[str] = []
+    # The sentence's own direction word is not enough: what matters is which group it describes.
     direction = reading["direction"]
+    if direction != "none_detected" and not reading["abstained"]:
+        direction = effect_direction(proposition, sentence)
     identity = resolve_identities([record])["clusters"][0]
     retracted = identity["retracted"] or identity["kind"] in {"retraction", "expression_of_concern"}
     kind = reading["classification"]
@@ -705,6 +846,8 @@ def synthesise_proposition(proposition: Proposition, items: Iterable[tuple[Mappi
         "review_status": "automated_not_expert_validated",
         "limitations": ["Rule-based triage of supplied quotes; not a meta-analysis and not expert adjudication.",
                         "Risk of bias and publication bias were not assessed.",
+                        "Direction can be misread. On trial findings labelled by doctors, about 1 in 9 effects it read pointed "
+                        "the wrong way, so check each quote.",
                         "Only the supplied papers were considered.",
                         "Studies with no recorded overlap are not proven independent."],
     }
