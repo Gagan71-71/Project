@@ -37,8 +37,8 @@ from typing import Any
 
 JUDGES = ("chatgpt", "claude", "gemini")
 SCORE_FIELDS = ("evidence_alignment", "direction_correctness", "context_handling",
-                "contradiction_reasoning", "provenance", "calibration")
-REQUIRED = ("evidence_alignment", "direction_correctness", "context_handling", "provenance", "calibration")
+                "contradiction_reasoning", "provenance", "calibration", "contradiction_reasoning")
+REQUIRED = ("evidence_alignment", "direction_correctness", "context_handling", "contradiction_reasoning", "provenance", "calibration")
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
