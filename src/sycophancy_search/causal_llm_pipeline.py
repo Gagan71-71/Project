@@ -198,6 +198,12 @@ def expand_question(question: str, proposition: Mapping[str, Any], client: Any =
     return out
 
 
+def is_retracted(paper: Mapping[str, Any]) -> bool:
+    types = " ".join(paper.get("publication_types") or [])
+    return bool(re.search(r"\bretracted publication\b|\bretraction of publication\b", types, re.I)
+                or re.match(r"\s*(?:\[?retracted\]?|withdrawn)\b", str(paper.get("title") or ""), re.I))
+
+
 def is_primary(paper: Mapping[str, Any]) -> bool:
     types = " ".join(paper.get("publication_types") or [])
     return not NON_PRIMARY.search(types) and not re.search(r"\b(?:meta-analysis|systematic review)\b",
@@ -213,6 +219,9 @@ def select_candidates(papers: Sequence[Mapping[str, Any]], expansion: Mapping[st
         if not pid or pid in seen:
             continue
         seen.add(pid)
+        if is_retracted(p):
+            log.append(f"{pid}: left out, retracted")
+            continue
         if not is_primary(p):
             log.append(f"{pid}: left out, not a primary study ({', '.join(p.get('publication_types') or [])})")
             continue
@@ -338,40 +347,34 @@ def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapp
     shared = {frozenset(x["papers"]): x["shared"] for x in same_trial_pairs(
         [{"pmid": s["paper_id"], "title": s["title"], "abstract": " ".join(v["text"] for v in s["sentences"].values())}
          for s in sheets])}
-    # Clusters of reports of one trial (both signals needed); the main report represents the cluster, at the best
-    # position any of its reports had. A subgroup, post hoc, design or follow-up paper never displaces the main report.
-    parent = {p: p for p in final}
-
-    def root(x):
-        while parent[x] != x:
-            x = parent[x]
-        return x
-
-    for pair in shared:
-        a, b = tuple(pair)
-        if a in parent and b in parent and (b in judged.get(a, {}).get("same_trial_as", []) or
-                                            a in judged.get(b, {}).get("same_trial_as", [])):
-            parent[root(a)] = root(b)
-    rank = {p: i for i, p in enumerate(final)}
+    # Reports of one trial are merged pairwise (no chains through a paper that mentions two trials). A pair needs
+    # both signals: the LLM says they are the same trial and the texts share a registration number or acronym.
+    # The main report represents the trial at the best
+    # position either had; a subgroup, post hoc, design or follow-up paper never displaces it.
     secondary = {s["paper_id"]: s.get("secondary_report", "") for s in sheets}
-    clusters: dict[str, list[str]] = {}
+
+    def same(a, b):
+        keys = shared.get(frozenset((a, b)))
+        if not keys or not (b in judged.get(a, {}).get("same_trial_as", []) or a in judged.get(b, {}).get("same_trial_as", [])):
+            return False
+        return True
+
+    kept, dup = [], []
     for p in final:
-        clusters.setdefault(root(p), []).append(p)
-    rep = {r: min(m, key=lambda x: (bool(secondary.get(x)), rank[x])) for r, m in clusters.items()}
-    kept, dup, seen = [], [], set()
-    for p in final:
-        r = root(p)
-        if r in seen:
+        i = next((n for n, q in enumerate(kept) if same(p, q)), None)
+        if i is None:
+            kept.append(p)
             continue
-        seen.add(r)
-        kept.append(rep[r])
-        for other in clusters[r]:
-            if other != rep[r]:
-                dup.append(other)
-                why = f"{other} is a secondary report ({secondary[other]})" if secondary.get(other) else \
-                      f"{other} is another report of the same trial"
-                log.append(f"floor: R7 {why}; the trial is counted once, by {rep[r]}"
-                           + (f" (main report, moved up to the trial's best position)" if rep[r] != clusters[r][0] else ""))
+        q = kept[i]
+        if secondary.get(q) and not secondary.get(p):
+            kept[i], loser, winner = p, q, p
+            log.append(f"floor: R7 {q} is a secondary report ({secondary[q]}); the trial is counted once, by its main "
+                       f"report {p}, moved up to the trial's best position")
+        else:
+            loser, winner = p, q
+            log.append(f"floor: R7 {p} is " + (f"a secondary report ({secondary[p]})" if secondary.get(p) else
+                       "another report of the same trial") + f"; the trial is counted once, by {q}")
+        dup.append(loser)
     final = kept + dup
     if final[:top_k] != llm_order[:top_k]:
         log.append(f"floor: top {top_k} changed from the LLM order {llm_order[:top_k]} to {final[:top_k]} "

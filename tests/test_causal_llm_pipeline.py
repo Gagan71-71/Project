@@ -168,3 +168,27 @@ def test_post_hoc_paper_with_unknown_metadata_is_not_ranked_as_a_randomised_tria
     ph = {"pmid": "30", "title": "Drugzumab in beta-blocker users", "abstract": "In this post hoc analysis of a "
           "randomized trial, heart failure patients ...", "design": "unknown", "publication_types": ["Journal Article"]}
     assert clp.paper_sheet(ph)["tier"] not in ("rct", "meta_rct", "prespecified_subgroup")
+
+
+def test_retracted_papers_never_enter_the_candidates():
+    r = dict(PAPER, pmid="40", publication_types=["Randomized Controlled Trial", "Retracted Publication"])
+    r2 = dict(PAPER, pmid="41", title="RETRACTED: Drugzumab in heart failure")
+    picked, log = clp.select_candidates([PAPER, r, r2], EXP)
+    assert [p["pmid"] for p in picked] == ["1"]
+    assert sum("retracted" in x for x in log) == 2
+
+
+def test_a_paper_that_mentions_two_trials_does_not_chain_them_into_one():
+    a = {"pmid": "50", "title": "Linaglumab vs placebo: the ALPHA trial", "abstract": "Heart failure patients were "
+         "randomized to linaglumab or placebo in ALPHA.", "publication_types": ["Randomized Controlled Trial"]}
+    b = {"pmid": "51", "title": "Linaglumab vs active drug: the BETA trial", "abstract": "Heart failure patients were "
+         "randomized to linaglumab or placebo in BETA.", "publication_types": ["Randomized Controlled Trial"]}
+    c = {"pmid": "52", "title": "Hypoglycaemia in ALPHA and BETA: a secondary analysis", "abstract": "Heart failure "
+         "patients on linaglumab or placebo in ALPHA and BETA.", "publication_types": ["Journal Article"]}
+    sheets = [clp.paper_sheet(x) for x in (a, b, c)]
+    ids = lambda p: {f: [f"{p}:s0"] for f in clp.FIELDS}
+    raw = {"papers": [{"paper_id": "50", **_fit(ids("50"))}, {"paper_id": "51", **_fit(ids("51"))},
+                      {"paper_id": "52", **_fit(ids("52")), "same_trial_as": ["50", "51"]}], "order": ["52", "50", "51"]}
+    rr = clp.rerank(sheets, "q", PROP, dict(EXP, exposure_terms=["linaglumab"], outcome_terms=["heart failure"]),
+                    Fake([raw]), top_k=2)
+    assert rr["top"] == ["50", "51"]          # both trials kept; the secondary paper gives way to the main report
