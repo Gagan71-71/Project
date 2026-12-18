@@ -237,8 +237,15 @@ def test_higher_outcome_in_the_comparator_is_not_support_for_an_increase():
     quote = "Stroke was higher in the placebo group than in the statins group."
     row = assess_evidence(Proposition("statins", "stroke", "increase", comparator="placebo"), paper(1, RCT + quote), quote)
     assert row["evidence_direction"] == "decrease"
-    # Known gap: the role check still abstains here, although the direction is read correctly.
-    assert row["label"] == "insufficient_evidence" and "exposure_is_comparator" in row["reasons"]
+    # Formerly a known gap (the role check abstained). The comparator is stated first, so the sentence is
+    # read for statins: stroke was lower with statins, which is evidence against "statins increase stroke".
+    assert row["label"] == "contradiction" and "exposure_is_comparator" not in row["reasons"]
+
+
+def test_another_drug_as_comparator_still_abstains():
+    quote = "Stroke was higher with aspirin than with statins."
+    row = assess_evidence(Proposition("aspirin", "stroke", "decrease", comparator="placebo"), paper(1, RCT + quote), quote)
+    assert row["label"] != "direct_support"
 
 
 def test_evidence_inference_scoring_rules():

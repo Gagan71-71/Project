@@ -229,7 +229,7 @@ _GENERIC = frozenset((
     "prevalence level levels odds hazard number numbers likelihood probability chance occurrence frequency "
     "overall total all any significantly significant statistically substantially markedly modestly slightly "
     "daily weekly oral high low higher lower dose-dependent was were is are been be has have had also both "
-    "in on at by for to from as compared"
+    "in on at by for to from as compared or and"
 ).split())
 _SYNONYMS = (
     frozenset({"mortality", "death", "deaths", "died", "dying", "survival"}),
@@ -258,9 +258,9 @@ def _stem(word: str) -> str:
 # reporting "stroke" reports "incident stroke over 3 years"; matching must not require these words.
 _QUALIFIER_NOTES = re.compile(r"\([^)]*\)|\b(?:at|over|within|after|during|by|for)\s+(?:the\s+)?(?:first\s+)?"
                               r"\d+(?:\.\d+)?\s*(?:-\s*)?(?:days?|weeks?|months?|years?|hours?)\b", re.I)
-QUALIFIER_NORMALISATION = False  # experiment E1 switch; see docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md
+QUALIFIER_NORMALISATION = True   # experiment E1 switch; see docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md
 _QUALIFIERS = frozenset("incident new new-onset first all-cause major score scores scale change changes mean "
-                        "consumption intake programme program course".split())
+                        "consumption intake programme program course compound agent product".split())
 
 
 def entity_tokens(phrase: str) -> frozenset[str]:
