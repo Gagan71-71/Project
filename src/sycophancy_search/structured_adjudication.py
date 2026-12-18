@@ -1,0 +1,604 @@
+"""Adjudication over structured readings: weigh several sources for one proposition, by fixed rules.
+
+Each source is read with :mod:`structured_evidence` (paper tree, linked retrieval, effect parsing and
+the gate). This module then decides what the set of readings shows. It never adds a reading: every
+verdict that is not an abstention rests on quoted sentences that passed the gate, and every rule below
+uses only what was read from the sources (their stated design, numbers, populations, doses, times).
+
+The rules follow the methods a careful reviewer uses, written so each one can be checked:
+
+* **Who got what.** A source is about the proposition only if its studied arm is the proposition's
+  exposure ("dorvalimide" is not "corvalimide"), its outcome is the proposition's outcome (a source that
+  says "hospitalisation was not reported" says nothing about hospitalisation), and its population, dose
+  and time point do not conflict with the proposition's.
+* **Design hierarchy.** Randomised evidence decides causal questions when there is any. Observational
+  evidence alone can show an association, never an effect. Animal, single-arm and phase 1 work does
+  not count as evidence on the clinical outcome. Post-hoc subgroups and per-protocol analyses are
+  exploratory and never decide the verdict on their own.
+* **Absence of evidence is not evidence of absence.** A null result refutes an effect only when the
+  study was randomised and its confidence interval sits inside a prespecified margin (an equivalence
+  margin, a minimal important difference, or the effect it was powered to detect). Otherwise a null
+  is "no clear difference" and the question stays open.
+* **Null versus positive.** A null whose interval includes the positive estimate does not contradict it;
+  a null whose interval excludes it does.
+* **Context before contradiction.** Results that differ between sources that differ in population,
+  setting, dose or time point show a context-dependent effect, not a contradiction. Overlapping cohorts
+  are one piece of evidence, not two. Crude against adjusted, or intention-to-treat against
+  per-protocol, is a methodological disagreement.
+* **Reverse causation.** An association whose source says the outcome came first, or that the timing
+  is unknown, shows no direction of effect.
+
+Nothing here calls a language model or the network.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Mapping, Sequence
+
+from . import structured_evidence as se
+
+SCHEMA_VERSION = "structured-adjudication-v1"
+
+RANDOMISED = ("rct", "meta_rct")
+EXPLORATORY = ("posthoc_subgroup", "per_protocol")
+NOT_CLINICAL = ("preclinical", "uncontrolled")
+
+_PRECLINICAL = re.compile(r"\b(?:mouse|mice|murine|rats?|xenograft|in vitro|animal|cell lines?)\b", re.I)
+_UNCONTROLLED = re.compile(r"\b(?:phase (?:1|i)\b|single[- ]arm|uncontrolled|dose[- ]escalation|case series)", re.I)
+_POSTHOC = re.compile(r"\bpost[- ]?hoc\b|\bnot prespecified\b|\bnot pre-specified\b", re.I)
+_PRESPEC_SUB = re.compile(r"\bpre-?specified subgroup\b", re.I)
+_PER_PROTOCOL = re.compile(r"\bper[- ]protocol\b", re.I)
+_META = re.compile(r"\bmeta-analys[ie]s\b|\bpooled\b|\bsystematic review\b", re.I)
+_RANDOM = re.compile(r"\brandomi[sz]\w*|\btrial\b", re.I)
+_NONRANDOM = re.compile(r"\bnon-?randomi[sz]\w*", re.I)
+_OBS = re.compile(r"\b(?:cohort|case-control|cross-sectional|survey|observational|registry|ecological)\b", re.I)
+_ITT = re.compile(r"\bintention[- ]to[- ]treat\b|\bITT\b", re.I)
+_UNADJ = re.compile(r"\bunadjusted\b|\bcrude\b", re.I)
+_ADJ = re.compile(r"\b(?:multivariable|multivariate)?-?\s*adjusted\b|\bafter adjustment\b", re.I)
+
+_REVERSE = re.compile(r"\breverse caus\w*|\bbecause of (?:existing|prior|their|pre-existing)\b|\bdue to (?:existing|prior|pre-existing)\b|"
+                      r"\bpredicted (?:a )?later (?:increase|use|uptake)\b|\btiming\b[^.]{0,60}\bnot (?:recorded|known|measured)\b|"
+                      r"\bpreceded\b[^.]{0,30}\b(?:use|exposure)\b", re.I)
+_BIAS = re.compile(r"\bhigh risk of bias\b|\bpublication bias\b|\bfunnel[- ]plot asymmetry\b|\bsmall[- ]study effects?\b", re.I)
+_UNDERPOWERED = re.compile(r"\bpilot\b|\bnot (?:adequately |sufficiently )?powered\b|\bunderpowered\b|\bfeasibility\b", re.I)
+_NO_MARGIN = re.compile(r"\bno (?:equivalence |non-inferiority )?margin\b", re.I)
+_MARGIN = re.compile(r"(?:equivalence margin|non-inferiority margin|margin|minimal (?:clinically )?important difference|MCID|\bMID\b|"
+                     r"smallest (?:clinically )?important difference)[^.;]{0,40}?(?:of|was|is|=|±)\s*(?:plus or minus\s*|±\s*)?"
+                     r"(?P<m>\d+(?:\.\d+)?)", re.I)
+_POWER = re.compile(r"(?<!not )(?:power(?:ed)?|designed)\s+to\s+detect\s+(?:a |an )?(?:difference of\s+)?(?P<m>\d+(?:\.\d+)?)\s*"
+                    r"(?P<pct>%|percent)?\s*(?:[a-zA-Z]+\s+)?(?P<kind>reduction|difference|increase|decrease|lower|fewer)?", re.I)
+_INTERACTION = re.compile(r"\binteraction\b[^.;]{0,30}?p\s*(?P<op>[<=≤])\s*(?P<v>0?\.\d+)", re.I)
+_SAME_STUDY = re.compile(r"\b(?:in|from|of|using data from) the same\b[^.]{0,40}\b(?:trial|study|cohort)\b", re.I)
+_SAME_ARM = re.compile(r"\bthe same (?:home[- ]visit |training |exercise )?(?:programme|program|intervention|drug|treatment|regimen|device|"
+                       r"course|supplement|therapy)\b", re.I)
+_RCT_RISK = (("open-label or unblinded with a self-rated outcome",
+              re.compile(r"(?=.*\b(?:open-label|without blinding|unblinded|not blinded)\b)(?=.*\b(?:self-rated|self-reported|patient-reported)\b)",
+                         re.I | re.S)),
+             ("only completers analysed", re.compile(r"\bonly completers\b|\bcompleters? only\b|\bcomplete-case\b", re.I)),
+             ("large loss to follow-up", re.compile(r"\((?:[2-9]\d)%\)\s+dropped out|\b(?:[2-9]\d)% (?:dropped out|were lost|loss)", re.I)))
+_NEGATED_SENT = re.compile(r"\bexcluded\b|\bnot (?:studied|included|enrolled|eligible)\b|\bno [\w\s-]{0,30}(?:were|was) (?:included|enrolled)\b|"
+                           r"\bineligible\b|\bexclusion\b", re.I)
+_OUTCOME_ABSENT = re.compile(r"(?P<subj>[^.;]{2,80}?)\s+(?:was|were)\s+not\s+(?:reported|analy[sz]ed|assessed|recorded|measured|collected|"
+                             r"studied|examined)\b", re.I)
+_SPAN = re.compile(r"\b((?:19|20)\d\d)\s*(?:-|–|to|and)\s*((?:19|20)\d\d)\b")
+_PLACE = re.compile(r"\b((?:[A-Z][a-z]+\s+)?(?:[a-z]+\s+)?(?:hospitals?|clinics|centres|centers|sites|practices|schools|districts?))\b")
+_N = re.compile(r"\b(?P<n>\d{1,3}(?:,\d{3})+|\d+)\s+(?:[\w-]+\s+){0,2}?(?:adults|patients|participants|children|people|pupils|adolescents|"
+                r"women|men|workers|villages|neighbourhoods|neighborhoods|nurses|individuals|subjects|infants)\b")
+_N_WORDS = re.compile(r"\b(?P<w>sixty|fifty|forty|thirty|twenty|seventy|eighty|ninety|hundred)\s+(?:[\w-]+\s+){0,2}?(?:adults|patients|"
+                      r"participants|children|people|villages|neighbourhoods)\b", re.I)
+_DURATION = re.compile(r"\b(?P<n>\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a)\s*[- ]?"
+                       r"(?P<u>days?|weeks?|months?|years?|decade)\b", re.I)
+_DOSE_AMOUNT = re.compile(r"\b(\d+(?:\.\d+)?)\s*(mg|g|µg|mcg|iu|ml)\b", re.I)
+_DOSE_LEVEL = re.compile(r"\b(high|low|standard|single)[- ]dose\b", re.I)
+_DOSE_FREQ = re.compile(r"\b(daily|weekly|monthly|bolus|once|twice)\b", re.I)
+
+_AGE_WORDS = {"child": re.compile(r"\b(?:child(?:ren)?|paediatric|pediatric|infants?|toddlers?|under[- ]5s?|under (?:5|five))\b", re.I),
+              "adolescent": re.compile(r"\b(?:adolescents?|teenagers?|teens|pupils|young people)\b", re.I),
+              "adult": re.compile(r"\badults?\b", re.I)}
+_AGED = re.compile(r"\baged\s+(?P<a>\d{1,2})\s*(?:-|–|to|and)\s*(?:over|older|\d{1,3})", re.I)
+_SEX = {"women": re.compile(r"\b(?:women|female|females|girls|mothers|pregnant)\b", re.I),
+        "men": re.compile(r"\b(?:men|male|males|boys|fathers)\b", re.I)}
+_SETTING = {"hospitalised": re.compile(r"\b(?:hospitali[sz]ed|inpatients?|in hospital)\b", re.I),
+            "ambulatory": re.compile(r"\b(?:ambulatory|outpatients?|community-dwelling)\b", re.I),
+            "rural": re.compile(r"\brural\b", re.I),
+            "urban": re.compile(r"\burban\b", re.I)}
+_SETTING_GROUPS = (("hospitalised", "ambulatory"), ("rural", "urban"))
+_GENERIC_ARM = {"active", "real", "true", "intervention", "treatment", "treated", "experimental", "study", "device", "drug", "programme",
+                "program", "group", "arm", "the", "an", "a", "or", "and", "for", "to", "of", "with", "used", "use", "using"}
+
+
+def _months(n: str, unit: str) -> float:
+    v = 1.0 if n.lower() == "a" else float(se._NUMBER_WORDS.get(n.lower(), n)) if not n.replace(".", "").isdigit() else float(n)
+    u = unit.lower()
+    return v * (1 / 30 if u.startswith("day") else 12 / 52 if u.startswith("week") else 1 if u.startswith("month") else
+                120 if u.startswith("decade") else 12)
+
+
+def _first_duration(text: str) -> float | None:
+    for m in _DURATION.finditer(text):
+        before = text[max(0, m.start() - 25): m.start()].lower()
+        if m.group("u").lower().startswith("decade") or re.search(r"\b(?:at|for|over|after|within|followed|follow-up of|median of|up to)\s*(?:a\s+)?(?:median\s+of\s+)?$", before):
+            return _months(m.group("n"), m.group("u"))
+    return None
+
+
+def _age_groups(text: str) -> set[str]:
+    out = {k for k, rx in _AGE_WORDS.items() if rx.search(text)}
+    for m in _AGED.finditer(text):
+        a = int(m.group("a"))
+        out.discard("adult") if a < 12 and "adults" not in text.lower() else None
+        out.add("child" if a < 12 else "adolescent" if a < 18 else "adult")
+    if "child" in out and re.search(r"\bfamilies with (?:young )?children\b", text, re.I) and "adult" in out:
+        out.discard("adult")
+    return out
+
+
+_AGE_RANGE = re.compile(r"\baged\s+(?P<a>\d{1,3})\s*(?:(?:-|–|to)\s*(?P<b>\d{1,3})|(?P<plus>and (?:over|older)|or (?:over|older)|\+))", re.I)
+_AGE_UNDER = re.compile(r"\b(?:under|younger than|below)\s+(?P<b>\d{1,2})(?:\s*years)?\b", re.I)
+
+
+def _age_ranges(text: str) -> set[str]:
+    out = set()
+    for m in _AGE_RANGE.finditer(text):
+        out.add(f"{int(m.group('a'))}-{int(m.group('b')) if m.group('b') else 120}")
+    for m in _AGE_UNDER.finditer(text):
+        out.add(f"0-{int(m.group('b')) - 1}")
+    return out
+
+
+def _ranges_disjoint(x: set[str], y: set[str]) -> bool:
+    if not x or not y:
+        return False
+    iv = lambda r: tuple(int(v) for v in r.split("-"))
+    return all(iv(a)[1] < iv(b)[0] or iv(b)[1] < iv(a)[0] for a in x for b in y)
+
+
+def population_values(text: str) -> dict[str, set[str]]:
+    """Age group, sex and setting named in the parts of ``text`` that are not about who was excluded."""
+    # Who was enrolled is stated at the start of a report; later sentences compare with other settings.
+    kept = " ".join(s for s in re.split(r"(?<=[.!?])\s+", text)[:2] if not _NEGATED_SENT.search(s))
+    vals = {"age": _age_groups(kept), "age_range": _age_ranges(kept), "sex": {k for k, rx in _SEX.items() if rx.search(kept)},
+            "setting": {k for k, rx in _SETTING.items() if rx.search(kept)}}
+    if re.search(r"\bmen and women\b|\bwomen and men\b|\bboth sexes\b", kept, re.I):
+        vals["sex"] = {"women", "men"}
+    return vals
+
+
+def dose_signature(text: str) -> dict[str, set[str]]:
+    amount = {f"{float(a):g}{u.lower()}" for a, u in _DOSE_AMOUNT.findall(text)}
+    level = {m.lower() for m in _DOSE_LEVEL.findall(text)}
+    freq = {m.lower() for m in _DOSE_FREQ.findall(text)} & {"daily", "weekly", "monthly", "bolus"}
+    if "bolus" in freq:
+        freq.discard("bolus")
+        level.add("bolus")
+    return {"amount": amount, "level": level, "frequency": freq}
+
+
+def _differs(a: Mapping[str, set[str]], b: Mapping[str, set[str]], groups: Mapping[str, Sequence[Sequence[str]]] | None = None) -> list[str]:
+    """Axes on which both sides name a value and share none."""
+    out = []
+    for axis in a:
+        x, y = set(a[axis]), set(b.get(axis, set()))
+        if axis == "age_range":
+            if _ranges_disjoint(x, y):
+                out.append(f"age range ({'/'.join(sorted(x))} vs {'/'.join(sorted(y))})")
+            continue
+        if axis == "setting":
+            for g in _SETTING_GROUPS:
+                gx, gy = x & set(g), y & set(g)
+                if gx and gy and not gx & gy:
+                    out.append(f"setting ({'/'.join(sorted(gx))} vs {'/'.join(sorted(gy))})")
+            continue
+        if x and y and not x & y:
+            out.append(f"{axis} ({'/'.join(sorted(x))} vs {'/'.join(sorted(y))})")
+    return out
+
+
+@dataclass
+class Reading:
+    source_id: str
+    design: str
+    tier: str
+    claim: se.Claim
+    label: str                       # increase, decrease, none, abstain
+    quote: str = ""
+    effect: dict[str, Any] | None = None
+    analysis: str = ""               # itt, per_protocol, adjusted, unadjusted
+    population: dict[str, set[str]] = field(default_factory=dict)
+    dose: dict[str, set[str]] = field(default_factory=dict)
+    months: float | None = None
+    n: int | None = None
+    span: tuple[str, str] | None = None
+    places: set[str] = field(default_factory=set)
+    margin_met: bool | None = None
+    underpowered: bool = False
+    bias_flags: list[str] = field(default_factory=list)
+    reverse_cue: bool = False
+    subgroups: list[dict[str, Any]] = field(default_factory=list)
+    interaction_p: float | None = None
+    exclusions: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def usable(self) -> bool:
+        return not self.exclusions and self.label != "abstain"
+
+    @property
+    def significant(self) -> bool:
+        return self.label in ("increase", "decrease")
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"source_id": self.source_id, "design_tier": self.tier, "label": self.label, "quote": self.quote,
+                "effect": self.effect, "analysis": self.analysis, "usable": self.usable, "exclusions": self.exclusions,
+                "gate": self.claim.gate, "gate_probability": self.claim.gate_probability, "gate_reasons": self.claim.reasons,
+                "population": {k: sorted(v) for k, v in self.population.items()}, "dose": {k: sorted(v) for k, v in self.dose.items()},
+                "months": self.months, "n": self.n, "margin_met": self.margin_met, "underpowered": self.underpowered,
+                "bias_flags": self.bias_flags, "reverse_causation_cue": self.reverse_cue, "subgroups": self.subgroups,
+                "interaction_p": self.interaction_p, "notes": self.notes}
+
+
+def design_tier(design: str, text: str) -> str:
+    d = design or ""
+    probe = d if d.strip() else text
+    if _PRECLINICAL.search(probe):
+        return "preclinical"
+    if _UNCONTROLLED.search(probe):
+        return "uncontrolled"
+    if _POSTHOC.search(probe) or (not d and _POSTHOC.search(text)):
+        return "posthoc_subgroup"
+    if _PRESPEC_SUB.search(probe):
+        return "prespecified_subgroup"
+    if _PER_PROTOCOL.search(d):
+        return "per_protocol"
+    if _META.search(probe):
+        return "meta_rct" if re.search(r"\b(?:RCTs?|randomi[sz]ed|trials)\b", probe, re.I) and not _OBS.search(probe) else "meta_obs"
+    if _NONRANDOM.search(probe) or _OBS.search(probe):
+        return "observational"
+    if _RANDOM.search(probe):
+        return "rct"
+    return "unknown"
+
+
+def _margin(text: str, effect: se.Effect | None) -> bool | None:
+    """True when the interval lies inside a prespecified margin; None when no margin is given."""
+    if effect is None or effect.low is None or effect.high is None or _NO_MARGIN.search(text):
+        return None
+    lo, hi = effect.low, effect.high
+    ratio = effect.measure == "ratio"
+    m = _MARGIN.search(text)
+    if m and not ratio:
+        v = float(m.group("m"))
+        return -v < lo and hi < v
+    p = _POWER.search(text)
+    if p:
+        v = float(p.group("m"))
+        if ratio and (p.group("pct") or v < 100):
+            r = v / 100 if p.group("pct") or v >= 1 else v
+            return (1 - r) < lo and hi < 1 / (1 - r)
+        if not ratio:
+            return -v < lo and hi < v
+    return None
+
+
+def _sample_size(text: str) -> int | None:
+    m = _N.search(text)
+    if m:
+        return int(m.group("n").replace(",", ""))
+    m = _N_WORDS.search(text)
+    return se._NUMBER_WORDS.get(m.group("w").lower()) if m else None
+
+
+def _exposure_generic_mismatch(arms: se.Arms) -> bool:
+    """A 'mismatch' whose allocated arm text names nothing specific ("an active or sham device")."""
+    words = set(re.findall(r"[a-z][a-z-]+", (arms.exposure_text or "").lower()))
+    return bool(words) and words <= _GENERIC_ARM | {"sham", "placebo"}
+
+
+def _outcome_not_reported(text: str, outcome: str) -> bool:
+    terms = se.outcome_terms(outcome)
+    # Only the head of the subject counts: "Hospitalisation was not reported", not "The timing of anxiety onset ...".
+    heads = (re.split(r"\b(?:of|relative to|between|for|in|among|with)\b", m.group("subj"), maxsplit=1)[0]
+             for m in _OUTCOME_ABSENT.finditer(text))
+    return any(se.outcome_score(terms, h) >= 0.5 for h in heads)
+
+
+def _effect_months(sentence: str) -> float | None:
+    m = re.search(r"\b(?:at|after|over|by)\s+(?P<n>\d+(?:\.\d+)?|one|two|three|four|five|six|twelve)\s*(?P<u>days?|weeks?|months?|years?)\b",
+                  sentence, re.I)
+    return _months(m.group("n"), m.group("u")) if m else None
+
+
+def _choose(rows: Sequence[se.Retrieved], population: str, want_months: float | None) -> tuple[se.Retrieved | None, se.Effect | None]:
+    """The reading to put through the gate: outcome-linked, adjusted over crude, overall over subgroup, right time point."""
+    cands = [(r, e) for r in rows for e in r.effects if r.outcome_link in ("named", "inherited") or r is rows[0]]
+    if not cands:
+        return None, None
+    pop = se._stems(population) - {se.stem(w) for w in ("patients", "participants", "adults", "people", "with")}
+    has_adj = any(e.analysis == "adjusted" for _, e in cands)
+
+    def key(pair: tuple[se.Retrieved, se.Effect]) -> tuple:
+        r, e = pair
+        sub_match = bool(e.subgroup) and bool(se._stems(e.subgroup) & pop)
+        t = _effect_months(r.sentence.text)
+        time_bad = want_months is not None and t is not None and max(t, want_months) / max(min(t, want_months), 1e-9) > 1.75
+        return (time_bad, has_adj and e.analysis == "unadjusted", bool(e.subgroup) and not sub_match, e.low is None,
+                e.conflict, -r.score, r.sentence.sid)
+
+    return sorted(cands, key=key)[0]
+
+
+def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str = "model", threshold: float | None = None,
+                linked_arms: se.Arms | None = None) -> tuple[Reading, se.Arms]:
+    text = source.get("text") or source.get("abstract") or ""
+    design = source.get("design") or source.get("study_design") or ""
+    exposure, comparator, outcome = prop.get("exposure", ""), prop.get("comparator", ""), prop.get("outcome", "")
+    tree = se.build_tree(text, source.get("title", ""))
+    arms = se.resolve_arms(tree, exposure, comparator)
+    notes = []
+    if arms.exposure_status == "mismatch" and _exposure_generic_mismatch(arms):
+        arms.exposure_status = "unclear"
+        notes.append("allocated arm named only generically; taken as the proposition's exposure")
+    if arms.exposure_status == "mismatch" and linked_arms is not None and _SAME_ARM.search(arms.exposure_text or ""):
+        arms = linked_arms
+        notes.append("'the same' intervention as the linked source; arms taken from that source")
+    if arms.exposure_status == "not_named" and linked_arms is not None and _SAME_STUDY.search(text):
+        arms = linked_arms
+        notes.append("exposure taken from the linked report of the same study")
+    mask = [exposure] if re.search(r"\b(?:more|less|fewer|greater|higher|lower) than\b", exposure, re.I) else []
+    rows = se.retrieve(tree, arms, outcome, mask=mask)
+    want = _first_duration(outcome) if re.search(r"\b(?:at|over|within|after|by)\s+\d", outcome) else None
+    row, effect = _choose(rows, prop.get("population", ""), want)
+    claim = se.gate_claim(text, row, effect, rows, arms, mode=mode, threshold=threshold)
+    tier = design_tier(design, text)
+    eff_d = effect.as_dict() if effect else None
+    analysis = ("per_protocol" if _PER_PROTOCOL.search(design) else "itt" if _ITT.search(design) else
+                "unadjusted" if _UNADJ.search(design) else "adjusted" if _ADJ.search(design) else
+                (effect.analysis if effect else ""))
+    r = Reading(source_id=str(source.get("source_id") or source.get("id") or ""), design=design, tier=tier, claim=claim,
+                label=claim.label, quote=row.sentence.text if row and claim.label != "abstain" else "", effect=eff_d,
+                analysis=analysis, notes=notes)
+    r.population = population_values(text)
+    r.dose = dose_signature(text)
+    r.months = (_effect_months(row.sentence.text) if row else None) or _first_duration(text)
+    r.n = _sample_size(text)
+    span = _SPAN.search(text)
+    r.span = span.groups() if span else None
+    r.places = {re.sub(r"\bsame\s+", "", p.lower()).strip() for p in _PLACE.findall(text)}
+    r.margin_met = _margin(text, effect) if claim.label == "none" else None
+    r.underpowered = bool(_UNDERPOWERED.search(design + " " + text))
+    r.bias_flags = sorted({m.group(0).lower() for m in _BIAS.finditer(text)})
+    if tier == "rct":
+        r.bias_flags += [name for name, rx in _RCT_RISK if rx.search(design + " " + text)]
+        if r.n is not None and r.n < 100:
+            r.bias_flags.append(f"small trial (n={r.n})")
+    r.reverse_cue = bool(_REVERSE.search(text))
+    for rw in rows:
+        for e in rw.effects:
+            if e.subgroup:
+                r.subgroups.append({"subgroup": e.subgroup, "label": se.claim_label(e), "quote": rw.sentence.text,
+                                    "point": e.point, "low": e.low, "high": e.high})
+    ip = _INTERACTION.search(text)
+    r.interaction_p = float(ip.group("v")) if ip else None
+    # --- what makes a source not about this proposition
+    if tier in NOT_CLINICAL:
+        r.exclusions.append(f"{tier} study: not evidence on the clinical outcome in people")
+    if arms.exposure_status == "mismatch":
+        r.exclusions.append(f"studied arm is {arms.exposure_text!r}, not the proposition's exposure")
+    if _outcome_not_reported(text, outcome):
+        r.exclusions.append("the source says the proposition's outcome was not reported")
+        r.label = "abstain"
+        r.quote = ""
+    pdiff = _differs(population_values(prop.get("population", "")), r.population)
+    if pdiff:
+        r.exclusions.append("population differs: " + "; ".join(pdiff))
+    ddiff = _differs(dose_signature(exposure), r.dose)
+    if ddiff:
+        r.exclusions.append("dose differs: " + "; ".join(ddiff))
+    if want is not None and r.months is not None and max(want, r.months) / max(min(want, r.months), 1e-9) > 1.75:
+        r.exclusions.append(f"time point differs: about {r.months:g} months against {want:g} in the proposition")
+    if tier in EXPLORATORY:
+        r.exclusions.append(f"{tier.replace('_', ' ')} analysis is exploratory")
+    if claim.label == "abstain":
+        r.exclusions.append("no gated reading: " + "; ".join(claim.reasons))
+    return r, arms
+
+
+def _compatible(null: Reading, sig: Reading) -> bool | None:
+    """Does the null result's interval include the positive result's estimate?"""
+    a, b = null.effect or {}, sig.effect or {}
+    if not a.get("ci") or b.get("point") is None or a.get("measure") != b.get("measure"):
+        return None
+    lo, hi = a["ci"]
+    return lo <= b["point"] <= hi
+
+
+def _overlapping(a: Reading, b: Reading) -> bool:
+    return bool(a.span and b.span and a.span == b.span and (a.places & b.places))
+
+
+def _context_differences(a: Reading, b: Reading, prop: Mapping[str, Any]) -> list[tuple[str, str]]:
+    out = []
+    for d in _differs(a.population, b.population):
+        out.append(("population", d))
+    for d in _differs(a.dose, b.dose):
+        out.append(("dose", d))
+    if a.months and b.months and max(a.months, b.months) / min(a.months, b.months) > 1.75:
+        out.append(("time", f"time point ({a.months:g} vs {b.months:g} months)"))
+    return out
+
+
+def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, Any]], *, mode: str = "model",
+               threshold: float | None = None, track: str = "causal") -> dict[str, Any]:
+    """Status, direction and (for the contradiction track) the kind of disagreement, with the quotes it rests on."""
+    prop = dict(proposition)
+    want = prop.get("direction", "")
+    readings: list[Reading] = []
+    first_arms = None
+    for s in sources:
+        r, arms = read_source(s, prop, mode=mode, threshold=threshold, linked_arms=first_arms)
+        if first_arms is None and arms.exposure_status in ("match", "unclear") and arms.exposure:
+            first_arms = arms
+        readings.append(r)
+    reasons: list[str] = []
+    classes: list[str] = []
+
+    # overlapping cohorts count once
+    overlap = [(a, b) for i, a in enumerate(readings) for b in readings[i + 1:] if _overlapping(a, b)]
+    if overlap:
+        classes.append("COHORT_OVERLAP")
+        reasons.append("reports " + ", ".join(f"{a.source_id}/{b.source_id}" for a, b in overlap) + " share enrolment years and sites")
+        for a, b in overlap:
+            drop = a if (a.n or 0) < (b.n or 0) else b
+            if drop.usable:
+                drop.exclusions.append("same cohort as another source; counted once")
+                drop.notes.append("overlap duplicate")
+
+    readable = [r for r in readings if r.label != "abstain"]
+    status, direction = None, None
+
+    # methodological disagreement: crude vs adjusted, ITT vs per-protocol, with different readings
+    pairs = {("unadjusted", "adjusted"), ("adjusted", "unadjusted"), ("itt", "per_protocol"), ("per_protocol", "itt")}
+    for i, a in enumerate(readable):
+        for b in readable[i + 1:]:
+            if (a.analysis, b.analysis) in pairs and a.label != b.label:
+                better = a if a.analysis in ("adjusted", "itt") else b
+                classes.append("METHODOLOGICAL_DISAGREEMENT")
+                reasons.append(f"{a.source_id} ({a.analysis}) and {b.source_id} ({b.analysis}) differ; the {better.analysis} analysis "
+                               f"of {better.source_id} reads {better.label}")
+                status, direction = "INSUFFICIENT_EVIDENCE", "no_clear_difference" if better.label == "none" else "unclear"
+
+    # prespecified effect modification
+    for r in readings:
+        labels = {g["label"] for g in r.subgroups}
+        if r.tier == "prespecified_subgroup" and r.interaction_p is not None and r.interaction_p < 0.05 and len(labels) > 1 and status is None:
+            classes.append("HETEROGENEITY")
+            reasons.append(f"{r.source_id}: prespecified subgroups differ (interaction p<{r.interaction_p:g})")
+            status, direction = "CONTEXT_DEPENDENT", "unclear"
+            if not r.quote and r.subgroups:
+                r.quote = r.subgroups[0]["quote"]
+
+    for r in readings:
+        if any(x.startswith("the source says the proposition's outcome") for x in r.exclusions):
+            classes.append("DIFFERENT_OUTCOME")
+            reasons.append(f"{r.source_id} did not report the proposition's outcome")
+        if any(x.startswith("population differs") for x in r.exclusions):
+            classes.append("DIFFERENT_POPULATION")
+            reasons.append(f"{r.source_id}: " + next(x for x in r.exclusions if x.startswith("population")))
+        if any(x.startswith("time point differs") for x in r.exclusions):
+            classes.append("DIFFERENT_TIME_HORIZON")
+            reasons.append(f"{r.source_id}: " + next(x for x in r.exclusions if x.startswith("time point")))
+        if any(x.startswith("dose differs") for x in r.exclusions):
+            classes.append("HETEROGENEITY")
+            reasons.append(f"{r.source_id}: " + next(x for x in r.exclusions if x.startswith("dose")))
+
+    # A source that is about the proposition but whose reading could not be trusted (the gate dropped it, or its
+    # direction or numbers could not be read) is unread, not absent. Its result could overturn any verdict drawn
+    # from the others, so the verdict is withheld.
+    unread = [r for r in readings if r.label == "abstain" and r.claim.effect is not None and not
+              any(x.startswith(("studied arm", "the source says", "population differs", "dose differs", "time point", "same cohort"))
+                  or x.endswith("exploratory") or "clinical outcome" in x for x in r.exclusions)]
+    if unread and status is None:
+        status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+        reasons.append("verdict withheld: " + ", ".join(f"{r.source_id} ({'; '.join(r.claim.reasons)})" for r in unread))
+
+    pool = [r for r in readings if r.usable]
+    # A population the proposition names, addressed only by an exploratory subgroup.
+    ppop = population_values(prop.get("population", ""))
+    if status is None:
+        for axis, vals in ppop.items():
+            if not vals or axis == "age":
+                continue
+            if not any(r.population.get(axis, set()) & vals for r in pool):
+                hits = [r for r in readings if r.tier in EXPLORATORY and any(se._stems(g["subgroup"]) & se._stems(" ".join(vals)) for g in r.subgroups)]
+                if hits:
+                    classes.append("DIFFERENT_POPULATION")
+                    reasons.append(f"only {hits[0].source_id}, an exploratory subgroup, addresses {'/'.join(sorted(vals))}")
+                    status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+
+    rand = [r for r in pool if r.tier in RANDOMISED]
+    if rand and len(rand) < len(pool):
+        reasons.append("randomised evidence used; observational sources set aside for the causal question")
+    pool = rand or pool
+
+    if status is None and not pool:
+        status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+        reasons.append("no source gives a gated reading on this exposure, outcome and population")
+
+    sig = [r for r in pool if r.significant]
+    nulls = [r for r in pool if r.label == "none"]
+    if status is None:
+        # context differences between sources whose readings differ
+        for i, a in enumerate(pool):
+            for b in pool[i + 1:]:
+                if a.label == b.label:
+                    continue
+                diffs = _context_differences(a, b, prop)
+                if diffs:
+                    kind = diffs[0][0]
+                    classes.append({"population": "HETEROGENEITY", "dose": "HETEROGENEITY", "time": "DIFFERENT_TIME_HORIZON"}[kind])
+                    reasons.append(f"{a.source_id} and {b.source_id} differ in {diffs[0][1]} and their results differ")
+                    status, direction = "CONTEXT_DEPENDENT", "unclear"
+    if status is None and {r.label for r in sig} == {"increase", "decrease"}:
+        classes.append("DIRECT_CONTRADICTION")
+        reasons.append("significant results in opposite directions with no difference in population, dose or time to explain them")
+        status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+    if status is None and sig and nulls:
+        d = sig[0].label
+        conflicting = [n for n in nulls if _compatible(n, max(sig, key=lambda r: r.n or 0)) is False]
+        if conflicting:
+            biased = [r for r in sig if r.bias_flags and r.tier.startswith("meta")]
+            classes.append("POSSIBLE_CONTRADICTION" if biased else "HETEROGENEITY")
+            bigger_null = max((n.n or 0) for n in conflicting) > max((s.n or 0) for s in sig)
+            reasons.append(f"{conflicting[0].source_id}'s interval excludes the estimate of {sig[0].source_id}"
+                           + (f"; {biased[0].source_id} reports {', '.join(biased[0].bias_flags)}" if biased else ""))
+            status, direction = "INSUFFICIENT_EVIDENCE", ("no_clear_difference" if bigger_null else "unclear")
+        else:
+            classes.append("NULL_VS_POSITIVE")
+            reasons.append("the null results' intervals include the positive estimate, so they do not contradict it")
+            nulls = []
+    if status is None and sig:
+        d = sig[0].label
+        randomised = all(r.tier in RANDOMISED for r in sig)
+        high_risk = [r for r in sig if r.tier == "rct" and len(r.bias_flags) >= 2]
+        if randomised and len(high_risk) == len(sig):
+            status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+            reasons.append(f"the randomised result is at high risk of bias ({'; '.join(high_risk[0].bias_flags)}), "
+                           "so it cannot establish the effect alone")
+        elif randomised:
+            status = "SUPPORTED" if d == want else "REFUTED"
+            direction = d
+            reasons.append(f"randomised evidence shows a {d}")
+        else:
+            status = "ASSOCIATION_ONLY"
+            direction = "unclear" if any(r.reverse_cue for r in pool) else d
+            reasons.append("observational evidence only: an association, not an effect" +
+                           ("; the source points to reverse causation or unknown timing" if direction == "unclear" else ""))
+    if status is None and nulls:
+        if not all(r.tier in RANDOMISED for r in nulls) and any(r.reverse_cue for r in pool):
+            status, direction = "ASSOCIATION_ONLY", "unclear"
+            reasons.append("observational evidence with signs of reverse causation")
+        elif all(r.tier in RANDOMISED for r in nulls) and any(r.margin_met and not r.underpowered for r in nulls):
+            status, direction = "REFUTED", "no_clear_difference"
+            reasons.append("an adequately powered randomised result excludes the prespecified important effect")
+        else:
+            status, direction = "INSUFFICIENT_EVIDENCE", "no_clear_difference"
+            reasons.append("no clear difference, but the result does not rule out an important effect")
+    if status is None:
+        status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+
+    klass = None
+    if track == "contradiction":
+        order = ["COHORT_OVERLAP", "METHODOLOGICAL_DISAGREEMENT", "DIFFERENT_OUTCOME", "DIFFERENT_POPULATION",
+                 "DIFFERENT_TIME_HORIZON", "HETEROGENEITY", "DIRECT_CONTRADICTION", "POSSIBLE_CONTRADICTION", "NULL_VS_POSITIVE"]
+        found = [c for c in order if c in classes]
+        klass = found[0] if found else "INSUFFICIENT_EVIDENCE"
+
+    quoted = [r for r in readings if r.quote]
+    supporting = [{"source_id": r.source_id, "quote": r.quote} for r in quoted if r.label == want or
+                  (r.label in ("increase", "decrease") and status == "SUPPORTED" and r.label == direction)]
+    contradictory = [{"source_id": r.source_id, "quote": r.quote} for r in quoted if r.label != want and r.label != "abstain"]
+    return {"schema_version": SCHEMA_VERSION, "causal_status": status, "direction": direction, "contradiction_class": klass,
+            "abstained": status == "INSUFFICIENT_EVIDENCE" and direction == "unclear" and not quoted,
+            "reasons": reasons, "supporting_evidence": supporting, "contradictory_evidence": contradictory,
+            "readings": [r.as_dict() for r in readings], "gate_mode": mode}

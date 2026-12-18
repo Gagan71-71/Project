@@ -1,0 +1,203 @@
+"""Structure-aware reader, gate and rule-based adjudicator (structured_evidence, structured_adjudication)."""
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from sycophancy_search import structured_adjudication as sa  # noqa: E402
+from sycophancy_search import structured_evidence as se  # noqa: E402
+from sycophancy_search.collection_analysis import analyse_collection  # noqa: E402
+
+TRIAL = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo for 3 years. "
+         "Stroke occurred in 2.1% of the treatment group and 3.4% of the placebo group "
+         "(hazard ratio 0.61, 95% CI 0.48 to 0.78).")
+
+
+def read(text, exposure="zelvoratide", comparator="placebo", outcome="stroke", mode="rules", threshold=None):
+    return se.read_paper(text, exposure, comparator, outcome, mode=mode, threshold=threshold)
+
+
+def test_tree_offsets_give_verbatim_quotes():
+    raw = "ABSTRACT.RESULTS: First sentence here. Second one, with 2.5 mg.\n\nNew paragraph."
+    tree = se.build_tree(raw)
+    assert len(tree["sentences"]) == 3
+    for sent in tree["sentences"]:
+        assert raw[sent.start:sent.end] == sent.text
+    out = read(TRIAL)
+    row = out["claim"].retrieved
+    assert TRIAL[row.sentence.start:row.sentence.end] == row.sentence.text
+    assert out["claim"].checks["quote_verbatim"]
+
+
+def test_treatment_group_is_linked_to_the_allocated_drug():
+    out = read(TRIAL)
+    assert out["arms"].exposure_status == "match"
+    assert out["claim"].label == "decrease"
+    e = out["claim"].effect
+    assert (e.measure, e.point, e.low, e.high, e.significant) == ("ratio", 0.61, 0.48, 0.78, True)
+
+
+def test_a_different_compound_is_not_the_exposure():
+    text = "We randomised 300 adults with angina to dorvalimide or placebo. Weekly angina episodes were fewer with dorvalimide (rate ratio 0.68, 95% CI 0.58 to 0.80)."
+    out = read(text, exposure="corvalimide", outcome="weekly angina episodes")
+    assert out["arms"].exposure_status == "mismatch"
+    assert out["claim"].label == "abstain"
+    assert "exposure_is_studied_arm" in out["claim"].reasons
+
+
+def test_unsigned_difference_reversed_order_and_null_interval():
+    lower = "We randomised 400 adults to travosine or placebo. At 12 weeks, systolic pressure was 6 mmHg lower with travosine than placebo (95% CI -8 to -4)."
+    assert read(lower, exposure="travosine", outcome="systolic pressure")["claim"].label == "decrease"
+    reverse = ("We randomised 640 adults to QX-7 or placebo. Participants receiving placebo had higher mean HbA1c at 26 weeks "
+               "than those receiving QX-7 (difference 0.6 percentage points, 95% CI 0.4 to 0.8).")
+    assert read(reverse, exposure="QX-7", outcome="HbA1c")["claim"].label == "decrease"
+    null = "We randomised 900 adults to sorvatide or placebo. Hospitalisation risk ratio was 0.85 (95% CI 0.55 to 1.31)."
+    assert read(null, exposure="sorvatide", outcome="hospitalisation")["claim"].label == "none"
+
+
+def test_stats_only_sentence_inherits_the_outcome_and_adjusted_beats_crude():
+    text = ("This cohort followed 24,000 adults aged 40 to 80 for 10 years. Daily kavrin tea drinkers were less likely to smoke "
+            "than non-drinkers. In the unadjusted analysis, daily drinkers had lower "
+            "all-cause mortality (hazard ratio 0.70, 95% CI 0.63 to 0.78). After adjustment for smoking, income and physical "
+            "activity, the hazard ratio was 0.98 (95% CI 0.85 to 1.13).")
+    r, _ = sa.read_source({"source_id": "S1", "design": "prospective cohort", "text": text},
+                          {"exposure": "daily kavrin tea consumption", "outcome": "all-cause mortality", "direction": "decrease"},
+                          mode="rules")
+    assert r.label == "none"
+    assert r.effect["analysis"] == "adjusted"
+
+
+def test_p_value_wording_is_read_as_significant():
+    text = ("We randomised 300 adults to zelvoratide or placebo. "
+            "Stroke was less frequent in the zelvoratide group than in the placebo group (p < 0.05).")
+    out = read(text)
+    assert out["claim"].effect.significant is True
+    assert out["claim"].label == "decrease"
+
+
+TINY_MODEL = """tree
+version=v4
+num_class=1
+num_tree_per_iteration=1
+label_index=0
+max_feature_idx=1
+objective=binary sigmoid:1
+feature_names=a b
+feature_infos=[0:1] [0:1]
+tree_sizes=100
+
+Tree=0
+num_leaves=2
+num_cat=0
+split_feature=0
+split_gain=1
+threshold=0.5
+decision_type=2
+left_child=-1
+right_child=-2
+leaf_value=-1 1
+leaf_weight=1 1
+leaf_count=1 1
+internal_value=0
+internal_weight=0
+internal_count=2
+is_linear=0
+shrinkage=1
+
+
+end of trees
+"""
+
+
+def test_pure_python_tree_model_matches_a_known_model():
+    m = se.TreeModel(TINY_MODEL)
+    import math
+    assert m.probability([0.0, 0.0]) == pytest.approx(1 / (1 + math.exp(1)))
+    assert m.probability([1.0, 0.0]) == pytest.approx(1 / (1 + math.exp(-1)))
+
+
+def test_gate_can_only_turn_a_claim_into_an_abstention():
+    rules = read(TRIAL, mode="rules")["claim"]
+    strict = read(TRIAL, mode="model", threshold=1.01)["claim"]
+    assert rules.label == "decrease"
+    assert strict.label == "abstain" and strict.effect is not None
+    model, meta = se.load_gate()
+    if model is not None:
+        assert set(meta) >= {"threshold", "model_sha256"}
+        assert len(se.FEATURES) == 30
+
+
+def _case(prop, *sources, track="causal"):
+    srcs = [{"source_id": f"S{i + 1}", "design": d, "text": t} for i, (d, t) in enumerate(sources)]
+    return sa.adjudicate(prop, srcs, mode="rules", track=track)
+
+
+P = {"population": "adults with hypertension", "exposure": "zelvoratide", "comparator": "placebo", "outcome": "stroke",
+     "direction": "decrease"}
+
+
+def test_randomised_effect_is_supported_with_a_verbatim_quote():
+    out = _case(P, ("double-blind randomised controlled trial", TRIAL))
+    assert (out["causal_status"], out["direction"]) == ("SUPPORTED", "decrease")
+    assert out["supporting_evidence"][0]["quote"] in TRIAL
+
+
+def test_observational_effect_is_association_only():
+    text = ("We followed 18,400 adults for 8 years. After adjustment for age and sex, zelvoratide users had a lower rate of stroke "
+            "than non-users (hazard ratio 0.72, 95% CI 0.60 to 0.86).")
+    out = _case(P, ("prospective cohort", text))
+    assert out["causal_status"] == "ASSOCIATION_ONLY"
+
+
+def test_opposite_significant_trials_are_a_direct_contradiction():
+    other = TRIAL.replace("hazard ratio 0.61, 95% CI 0.48 to 0.78", "hazard ratio 1.45, 95% CI 1.20 to 1.75").replace("2.1%", "4.9%")
+    out = _case(P, ("randomised controlled trial", TRIAL), ("randomised controlled trial", other), track="contradiction")
+    assert (out["causal_status"], out["direction"], out["contradiction_class"]) == ("INSUFFICIENT_EVIDENCE", "unclear",
+                                                                                    "DIRECT_CONTRADICTION")
+
+
+def test_imprecise_null_is_not_evidence_of_no_effect_but_a_powered_one_is():
+    pilot = ("Sixty adults with hypertension were randomised to zelvoratide or placebo. The trial was not powered to detect small "
+             "differences. Stroke risk ratio was 0.80 (95% CI 0.40 to 1.60).")
+    assert _case(P, ("pilot randomised controlled trial", pilot))["causal_status"] == "INSUFFICIENT_EVIDENCE"
+    powered = ("We randomised 9,000 adults with hypertension to zelvoratide or placebo. The trial had 90% power to detect a 20% "
+               "reduction. Stroke risk ratio was 0.99 (95% CI 0.90 to 1.09).")
+    out = _case(P, ("randomised controlled trial", powered))
+    assert (out["causal_status"], out["direction"]) == ("REFUTED", "no_clear_difference")
+
+
+def test_wrong_population_and_unreported_outcome_are_set_aside():
+    kids = {**P, "population": "children aged 6-11 with hypertension"}
+    out = _case(kids, ("randomised controlled trial", TRIAL.replace("1,200 adults", "1,200 adults aged 18 to 65")))
+    assert out["causal_status"] == "INSUFFICIENT_EVIDENCE" and out["direction"] == "unclear"
+    no_outcome = "We randomised 500 adults to zelvoratide or placebo. Blood pressure fell more with zelvoratide. Stroke was not reported."
+    out = _case(P, ("randomised controlled trial", TRIAL), ("randomised controlled trial", no_outcome), track="contradiction")
+    assert out["contradiction_class"] == "DIFFERENT_OUTCOME"
+    assert out["causal_status"] == "SUPPORTED"
+
+
+def test_unread_source_withholds_the_verdict():
+    other = "We randomised 800 adults to zelvoratide or placebo. Stroke risk ratio was 0.95 (95% CI 0.70 to 1.29)."
+    srcs = [{"source_id": "S1", "design": "randomised controlled trial", "text": TRIAL},
+            {"source_id": "S2", "design": "randomised controlled trial", "text": other}]
+    out = sa.adjudicate(P, srcs, mode="model", threshold=1.01, track="causal")
+    assert out["causal_status"] == "INSUFFICIENT_EVIDENCE" and out["direction"] == "unclear"
+    assert any("withheld" in r for r in out["reasons"])
+
+
+def test_high_risk_randomised_trial_cannot_establish_an_effect_alone():
+    text = ("Forty adults with hypertension were randomised to zelvoratide or placebo without blinding. Stroke was self-reported. "
+            "Twelve of 40 participants (30%) dropped out and only completers were analysed. Stroke risk ratio was 0.50 (95% CI 0.30 to 0.85).")
+    out = _case(P, ("small open-label randomised trial", text))
+    assert out["causal_status"] == "INSUFFICIENT_EVIDENCE"
+
+
+def test_collection_analysis_default_is_unchanged_and_structured_is_opt_in():
+    coll = {"records": [{"id": "S1", "title": "t", "abstract": TRIAL, "facet": "articles", "study_design": "randomised controlled trial"}]}
+    plain = analyse_collection(coll, P)
+    assert "structured_adjudication" not in plain
+    both = analyse_collection(coll, P, structured="rules")
+    assert both["structured_adjudication"]["causal_status"] == "SUPPORTED"
+    assert {k: v for k, v in both.items() if k != "structured_adjudication"} == plain
