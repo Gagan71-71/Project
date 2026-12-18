@@ -279,12 +279,15 @@ _CONTROL_RE = re.compile(r"\b(?:placebo|controls?|usual care|standard care|sham|
 _TREATED_RE = re.compile(r"\b(?:intervention|active|treatment|treated|experimental|exposed|users?|recipients?|"
                          r"those (?:receiving|allocated|assigned|taking|given)|allocated to|assigned to)\b", re.I)
 _VALUE = re.compile(r"(?<![\w.])([-−]?\d+(?:[.·]\d+)?)(\s*%)?")
-_SKIP_AFTER = re.compile(r"^\s*(?:%\s*)?(?:participants|patients|adults|people|children|pupils|women|men|subjects|individuals|"
+_SKIP_AFTER = re.compile(r"^-(?:day|week|month|year|hour)s?\b|^\s*\(\s*(?:95|90|99)\s*%|^\s*(?:%\s*)?(?:participants|patients|adults|people|children|pupils|women|men|subjects|individuals|"
                          r"years?(?: old| of age)?|weeks?|months?|days?|hours?|mg|g\b|ml|sites?|centres?|centers?|clusters?|schools?)\b", re.I)
-_INVERTED_OUTCOME = re.compile(r"\b(?:free (?:of|from)|without|event-free|remained free|avoided|alive)\b", re.I)
+_INVERTED_OUTCOME = re.compile(r"\b(?:free (?:of|from)|without(?!\s*(?:[.,;:)]|$|(?:the |any )?(?:treatment|therapy|it|them|exposure)\b))|event-free|remained free|avoided|alive)\b", re.I)
 _ORDER = re.compile(r"([\w -]{1,50}?)\s+(?:vs\.?|versus|compared (?:with|to)|relative to)\s+(?:the\s+)?([\w -]{1,50})", re.I)
 _LOOSE_RATIO = re.compile(r"\b(hazard|odds|risk|rate|incidence rate|relative risk)\s+ratios?\b(?:[^0-9;]|\d+[- ](?:day|week|month|year|hour)s?\b){0,80}?"
-                         r"(\d+(?:\.\d+)?)(?![\d.]|[- ]?(?:day|week|month|year|hour)s?\b)", re.I)
+                         r"(\d+(?:\.\d+)?)(?![\d.]|[- ]?(?:day|week|month|year|hour)s?\b)|"
+                         # "The odds of readmission in the usual-care group compared with the telephone group were 0.80 (95% CI ...)"
+                         r"\b(?:the\s+)?(odds|hazard|risk)\s+of\b(?:[^0-9;.]|\d+[- ](?:day|week|month|year|hour)s?\b){0,100}?\b(?:compared|relative|versus|vs)\b"
+                         r"(?:[^0-9;.]|\d+[- ](?:day|week|month|year|hour)s?\b){0,60}?\b(?:were|was|is)\s+(\d+(?:\.\d+)?)(?=\s*\(\s*(?:95|90|99)\s*%)", re.I)
 _LOOSE_DIFF = re.compile(r"\b(?:mean |absolute |risk )?difference\b[^0-9;-]{0,30}?([-−]?\d+(?:\.\d+)?)", re.I)
 _ANY_CI = re.compile(r"\b\d{2}\s*%\s*(?:CI|confidence interval)\s*[,:]?\s*([-−]?\d+(?:\.\d+)?)\s*(?:to|–|-|,)\s*([-−]?\d+(?:\.\d+)?)", re.I)
 _MINUS = re.compile(r"([\w-]+(?:\s+[\w-]+)?)\s+minus\s+([\w-]+(?:\s+[\w-]+)?)", re.I)
@@ -296,7 +299,9 @@ _NAME_STOP = frozenset({"standa", "therap", "treatm", "progra", "intens", "routi
 
 def _name_stems(phrase: str) -> set[str]:
     """Six-letter stems of the longer words in a name, so "supplemented" matches "supplement"."""
-    return {w[:6] for w in re.findall(r"[a-z][a-z-]{5,}", (phrase or "").lower())} - _NAME_STOP
+    words = re.findall(r"[a-z][a-z-]{5,}", (phrase or "").lower())
+    words += [p for w in words if "-" in w for p in w.split("-") if len(p) >= 6]  # "impregnated-mesh" names "antibiotic-impregnated mesh"
+    return {w[:6] for w in words} - _NAME_STOP
 
 
 def _arm_of(text: str, proposition: "Proposition") -> str:
@@ -306,7 +311,14 @@ def _arm_of(text: str, proposition: "Proposition") -> str:
         # Inflected names ("the supplemented group" for "protein supplement"): a distinctive word sharing its stem.
         want = _name_stems(proposition.exposure)
         exp = bool(want & _name_stems(text)) and not (proposition.comparator and want & _name_stems(proposition.comparator))
+        if not exp and proposition.comparator:  # a word only the exposure's name has
+            exp = bool((want - _name_stems(proposition.comparator)) & _name_stems(text))
     comp = bool(proposition.comparator) and _entity_match(proposition.comparator, text) == "match"
+    if not comp and proposition.comparator and not exp:
+        # "with standard mesh" for "standard polypropylene mesh": a word only the comparator's name has
+        words = lambda x: set(re.findall(r"[a-z]{4,}", (x or "").lower())) - {"with", "group", "arm", "the", "those", "patients"}
+        only_comp = words(proposition.comparator) - words(proposition.exposure)
+        comp = bool(only_comp & words(text)) and not (words(proposition.exposure) - words(proposition.comparator)) & words(text)
     if re.search(r"\bnon-?(?:users?|exposed|drinkers?|smokers?)\b", text, re.I):
         return "comparator"
     if _CONTROL_RE.search(text) or comp:
@@ -324,8 +336,15 @@ def arm_values(proposition: "Proposition", sentence: str) -> dict[str, float] | 
     are skipped. Returns None unless exactly one value is found for each group.
     """
     text = " ".join(sentence.split())
+    if "%" not in text:  # "12/100 with X and 20/90 with placebo": compare the proportions, not the counts
+        def _share(m: re.Match) -> str:
+            a, b = float(m.group(1).replace(",", "")), float(m.group(2).replace(",", ""))
+            return f"{100 * a / b:.4g}%" if 0 < b and a <= b else m.group(0)
+        text = re.sub(r"\b(\d[\d,]*)\s*(?:of|out of|/)\s*(\d[\d,]*)\b", _share, text)
     blocked = [(e["char_start"], e["char_end"]) for e in sc.extract_effects(text)]
     blocked += [(m.start(), m.end()) for m in re.finditer(r"\(\s*\d{2}\s*%\s*CI[^)]*\)|\bCI\b[^;)]*|\bp\s*[<=>]\s*0?\.\d+", text, re.I)]
+    if "%" in text:  # "176 of 930 patients (18.9%)": the percentage is the group's value, not the count or its denominator
+        blocked += [(m.start(), m.end()) for m in re.finditer(r"\b\d[\d,]*\s*(?:of|out of|/)\s*\d[\d,]*\b", text, re.I)]
     values = []
     for m in _VALUE.finditer(text):
         if any(a <= m.start() < b for a, b in blocked) or _SKIP_AFTER.match(text[m.end():]):
@@ -341,6 +360,9 @@ def arm_values(proposition: "Proposition", sentence: str) -> dict[str, float] | 
         left_start = values[i - 1].end() if i else max(0, m.start() - 70)
         right = re.split(r"\b(?:and|vs\.?|versus|while|whereas|compared)\b|[;,(]", text[m.end():right_end])[0]
         left = re.split(r"\b(?:and|vs\.?|versus|while|whereas|compared)\b|[;,()]", text[left_start:m.start()])[-1]
+        if not left.strip() and text[left_start:m.start()].rstrip().endswith("("):
+            # "176 of 930 patients receiving X (18.9%)": the group is named just before the parenthesis
+            left = re.split(r"\b(?:and|vs\.?|versus|while|whereas|compared)\b|[;,()]", text[left_start:m.start()].rstrip()[:-1])[-1]
         arm = _arm_of(right, proposition) or _arm_of(left, proposition)
         if arm:
             if arm in found:
@@ -392,6 +414,7 @@ def _values_are_reductions(text: str) -> bool:
 
 _DEATH = re.compile(r"\b(?:mortality|deaths?|died|dying|fatal(?:ity|ities)?|case[- ]fatality)\b", re.I)
 _SURVIVAL = re.compile(r"\b(?:surviv\w*|alive)\b", re.I)
+_RATIO_FOR_DEATH = re.compile(r"\b(?:hazard|odds|risk|rate)\s+ratios?\s+(?:\(\w+\)\s+)?(?:for|of)\s+(?:[\w-]+\s+or\s+)?(?:death|dying|mortality)\b", re.I)
 
 
 def _survival_against_death(outcome: str, text: str) -> bool:
@@ -428,15 +451,26 @@ def _counts_opposite_of_outcome(proposition: "Proposition", text: str) -> bool:
     return _counts_absence_of_outcome(proposition, text)
 
 
+_STOPPING_OUTCOME = re.compile(r"\b(?:abstinen\w*|abstain\w*|cessation|quit\w*|stopp?\w*|remission)\b", re.I)
+_STILL_DOING = re.compile(r"\b(?:still|continued|continuing|persistent|ongoing)\s+(?:to\s+)?[a-z]{3,}(?:ing\b|\b(?=\s+(?:at|by|after|beyond)\b))", re.I)
+
+
 def _counts_absence_of_outcome(proposition: "Proposition", text: str) -> bool:
-    """The sentence counts people free of the outcome ("relapse free", "seizure-free", "failure to quit")."""
+    """The sentence counts people free of the outcome ("relapse free", "seizure-free", "failure to quit").
+
+    An outcome of stopping (abstinence, cessation, quitting) is also counted by its absence when the
+    sentence counts people still doing it ("proportion still smoking", "risk ratio for continued smoking").
+    """
     want = entity_tokens(proposition.outcome)
     if re.search(r"\bfree\b|\bfailure to\b", proposition.outcome, re.I):
         return False
+    if _STOPPING_OUTCOME.search(proposition.outcome) and _STILL_DOING.search(text) and not _STILL_DOING.search(proposition.outcome):
+        return True
     if re.search(r"\b\w+[- ]free (?:survival|interval)\b", text, re.I) and not re.search(r"\bsurviv", proposition.outcome, re.I):
         return True  # disease-free survival counts people without the event
     stems = {w[:5] for w in want}
-    for m in re.finditer(r"\b([a-z]+)[- ]free\b|\bfailure to (?:\w+ly )?([a-z]+)|\bnot (?:\w+ly )?([a-z]+ing)\b|\bnon-?([a-z]+)", text, re.I):
+    for m in re.finditer(r"\b([a-z]+)[- ]free\b|\bfailure to (?:\w+ly )?([a-z]+)|\bnot (?:\w+ly )?([a-z]+ing)\b|\bnon-?([a-z]+)|"
+                         r"\b(?:did not|didn't|failed to|failing to|fail to|not)\s+(?:achieve|attain|reach|obtain)\s+(?:a\s+|an\s+|the\s+)?([a-z]+)", text, re.I):
         word = next(g for g in m.groups() if g)
         if entity_tokens(word) & want or word.lower()[:5] in stems:
             return True
@@ -484,6 +518,9 @@ def numeric_direction(proposition: "Proposition", sentence: str) -> dict[str, An
         sign, basis = (1 if arms["exposure"] > arms["comparator"] else -1), "group_values"
         if _values_are_reductions(text):
             sign, basis = -sign, "group_values_as_reductions"
+        elif arms["exposure"] < 0 and arms["comparator"] < 0 and re.search(r"\b(?:loss|lost)\b", proposition.outcome, re.I) \
+                and re.search(r"\bchange\b", text, re.I) and not re.search(r"\b(?:loss|lost|losing)\b", text, re.I):
+            sign, basis = -sign, "group_changes_against_a_loss_outcome"  # "-6.8 kg" is a 6.8 kg loss
     elif effects:
         # A difference with no stated order ("difference 0.6") does not say which group is subtracted.
         if all(e.get("scale") == "difference" or e.get("measure", "").endswith("difference") for e in effects if "scale" in e) \
@@ -501,6 +538,9 @@ def numeric_direction(proposition: "Proposition", sentence: str) -> dict[str, An
             basis = "estimate_comparator_first" if inverted else "estimate"
     if not sign:
         return {"direction": "unknown", "significant": significant, "basis": ""}
+    if basis.startswith("estimate") and not invert_outcome and _RATIO_FOR_DEATH.search(text) \
+            and _SURVIVAL.search(proposition.outcome) and not _DEATH.search(proposition.outcome):
+        invert_outcome = True  # "hazard ratio for progression or death 0.61" is longer progression-free survival
     if invert_outcome:
         sign, basis = -sign, basis + "+inverse_outcome_wording"
     if significant is False:

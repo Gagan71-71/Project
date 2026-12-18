@@ -28,7 +28,7 @@ SUPPORTED, REFUTED, ASSOCIATION_ONLY, INSUFFICIENT, CONTEXT_DEPENDENT = (
 
 _DOSE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(mg|µg|mcg|g|iu|ml|units?)\b(?:\s*(?:daily|weekly|monthly|per day|/day|once|twice))?|"
                    r"\b(low|high|standard|double)[- ]dose\b", re.I)
-_TIME = re.compile(r"\b(?:for|over|at|after|within|first|median follow-up (?:of|was)|followed (?:up )?for(?: a median of)?|up to)\s+"
+_TIME = re.compile(r"\b(?:for|over|at|after|within|first|median follow-up (?:of|was)|followed (?:up )?for(?: a median of)?|up to|(?:over|after|for) (?:a )?(?:median|mean)(?: of)?)\s+"
                    r"(\d+(?:\.\d+)?)\s*(days?|weeks?|months?|years?)\b", re.I)
 _SAMPLE = re.compile(r"\b(\d{1,3}(?:,\d{3})+|\d{2,6})\s+(?:[a-z-]+\s+){0,2}?(?:adults?|children|patients|participants|people|women|men|pupils|"
                      r"infants|individuals|residents|workers|smokers|students|subjects|older adults|community)", re.I)
@@ -63,6 +63,30 @@ _DESIGN_CAVEAT = re.compile(
     r"(?:large|substantial|marked)|"
     r"\b(?:differential|high|heavy|substantial) (?:loss to follow-?up|attrition|drop-?out)|\b(?:[4-9]\d)\s*% (?:were )?lost to follow-?up|"
     r"\brandomi[sz]ation (?:was )?(?:broken|compromised|subverted)|\ballocation (?:was )?not concealed", re.I)
+# Flaws in a randomised trial that leave its estimate unconfirmed rather than observational.
+_NO_ITT = re.compile(r"\b(?:no|without(?: an?)?|not (?:an? )?|nor (?:an? )?)\s*(?:\w+\s+){0,2}?intention[- ]to[- ]treat\b[^.]{0,40}|"
+                     r"\bintention[- ]to[- ]treat (?:analys\w+ )?(?:was|were) not (?:\w+ )?(?:presented|reported|performed|done|available)", re.I)
+_UNBLINDED = re.compile(r"\b(?:open[- ]label|unblinded|not blinded|no (?:sham|placebo) (?:device|procedure|control|was used)|"
+                        r"no sham\b|knew (?:their|the|which) (?:allocation|assignment|group|treatment)|"
+                        r"aware of (?:their |the )?(?:allocation|assignment|group))", re.I)
+_SUBJECTIVE = re.compile(r"\b(?:self-?report\w*|patient-?reported|self-?rated|rated their|questionnaire|visual analogue|"
+                         r"numerical rating scale|pain (?:intensity|score)|quality[- ]of[- ]life|satisfaction|perceived|wellbeing|well-being)\b", re.I)
+_STOPPED_FOR_BENEFIT = re.compile(r"\bstop\w*\b[^.]{0,80}\b(?:benefit|efficacy)\b|\b(?:terminated|halted|ended) early\b[^.]{0,60}\b(?:benefit|efficacy)\b|"
+                                  r"\bboundary for (?:benefit|efficacy)\b", re.I)
+_FUTILITY = re.compile(r"\b(?:futility|harm)\b", re.I)
+
+
+def _trial_flaw(text: str) -> str:
+    """A reason a randomised estimate is not trustworthy as it stands, or ''."""
+    if _UNBLINDED.search(text) and _SUBJECTIVE.search(text):
+        return "unblinded_trial_with_subjective_outcome"
+    m = _STOPPED_FOR_BENEFIT.search(text)
+    if m and not _FUTILITY.search(m.group(0)):
+        return "stopped_early_for_benefit_overestimates"
+    return ""
+
+
+_ALL_CAUSE = re.compile(r"\b(?:overall survival|all[- ]cause|any cause|all causes|total mortality|overall mortality)\b", re.I)
 _DETAILS_MISSING = re.compile(r"\b(?:blinding|dose|doses|route|severity|time ?point|follow-up|eligibility|criteria|allocation|proportion|"
                               r"composition|formulation|definition)\b[^.]{0,60}\b(?:(?:were|was) not (?:reported|stated|described|given|specified)|"
                               r"not reported|unclear|unknown)\b|\(\s*blinding not reported\s*\)|\bdescribed only as\b", re.I)
@@ -145,7 +169,11 @@ def _reports_other_outcome(record: Mapping[str, Any], proposition: Mapping[str, 
 
 
 _RANDOM_SEQUENCE = re.compile(r"\b(?:allocated|assigned)\b[^.]{0,40}\b(?:computer-generated|random)\s+(?:allocation\s+)?(?:sequence|list|numbers?)\b|"
-                              r"\brandomi[sz]ed by computer\b|\brandom(?:ly)? (?:allocated|assigned)\b", re.I)
+                              r"\brandomi[sz]ed by computer\b|\brandom(?:ly)? (?:allocated|assigned)\b|"
+                              r"\b(?:allocated|assigned)\b[^.]{0,40}\b(?:through|by|via|using)\s+(?:an?\s+|the\s+)?(?:concealed\s+|central\s+|web-based\s+|telephone\s+|online\s+){0,3}randomi[sz]ation\b", re.I)
+
+
+_RANDOMISED_HERE = re.compile(r"\b(?:we|were|was)\s+(?:individually\s+|cluster[- ]|randomly\s+)?(?:randomi[sz]ed|randomly assigned|randomly allocated)\b", re.I)
 
 
 _NO_CARRYOVER = re.compile(r"\b(?:no|without)\s+(?:evidence of\s+|significant\s+)?carry-?over\b[^.]*|"
@@ -158,6 +186,8 @@ def study_profile(record: Mapping[str, Any]) -> dict[str, Any]:
     text = " ".join(s for s in re.split(r"(?<=[.!?])\s+", text) if not _INJECTION.search(s))
     declared = sc.canonical_design(record.get("study_design") or record.get("design") or "")
     design = declared
+    if declared in {"pragmatic_trial", "trial"} and _RANDOMISED_HERE.search(text):
+        design = "randomized_controlled_trial"  # "a pragmatic trial" whose methods say participants were randomised
     if not design or design == "clinical_study":  # a generic label: the methods say what kind of study it was
         for name, pattern in sc._DESIGN_RE:
             if pattern.search(text):
@@ -181,7 +211,8 @@ def study_profile(record: Mapping[str, Any]) -> dict[str, Any]:
         "sites": sorted({m.group(1).lower() for m in _SITE.finditer(text)}),
         "same_participants_language": bool(_SAME_PARTICIPANTS.search(text)),
         "adjusted": bool(_ADJUSTED.search(text)), "unadjusted": bool(_UNADJUSTED.search(text)),
-        "itt": bool(_ITT.search(text)), "per_protocol": bool(_PP.search(text)),
+        "itt": bool(_ITT.search(_NO_ITT.sub(" ", text))), "per_protocol": bool(_PP.search(text)),
+        "trial_flaw": _trial_flaw(text),
         "subgroup": bool(_SUBGROUP.search(text)), "non_human": bool(_NONHUMAN.search(text)),
         "retracted": bool(_RETRACTED.search(text)),
         "design_caveat": bool(_DESIGN_CAVEAT.search(_NO_CARRYOVER.sub(" ", text))),
@@ -229,6 +260,25 @@ def _population_differs(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
     return bool(ra and rb) and _ranges_disjoint(ra, rb)
 
 
+_NON_CARRIER = re.compile(r"\bnon-?\s?carriers?\b", re.I)
+_CARRIER = re.compile(r"(?<!non-)(?<!non)(?<!non )\bcarriers?\b", re.I)
+
+
+def _marker_status_differs(want: str, text: str) -> bool:
+    """The proposition is about carriers (or marker-positive people) and the study enrolled only
+    non-carriers (or marker-negative people), or the reverse. A study naming both is stratified."""
+    if _CARRIER.search(want) and not _NON_CARRIER.search(want):
+        return bool(_NON_CARRIER.search(text)) and not _CARRIER.search(text)
+    if _NON_CARRIER.search(want):
+        return bool(_CARRIER.search(text)) and not _NON_CARRIER.search(text)
+    for m in re.finditer(r"\b([A-Za-z0-9]{2,})[- ](positive|negative)\b", want):
+        other = "negative" if m.group(2).lower() == "positive" else "positive"
+        mark = re.escape(m.group(1))
+        if re.search(rf"\b{mark}[- ]{other}\b", text, re.I) and not re.search(rf"\b{mark}[- ]{m.group(2)}\b", text, re.I):
+            return True
+    return False
+
+
 def _proposition_population_mismatch(proposition: Mapping[str, Any], p: Mapping[str, Any]) -> bool:
     want = str(proposition.get("population") or "").lower()
     if not want:
@@ -237,6 +287,8 @@ def _proposition_population_mismatch(proposition: Mapping[str, Any], p: Mapping[
     if len(wanted_setting) == 1 and p.get("setting") and wanted_setting.isdisjoint(p["setting"]):
         return True  # inpatients with severe disease versus outpatients with mild disease, or the reverse
     if p["non_human"] and not _NONHUMAN.search(want):
+        return True
+    if _marker_status_differs(want, str(p.get("text") or "")):
         return True
     wanted = study_profile({"abstract": want})
     if not (_age_class(wanted) or wanted["age_range"]):
@@ -255,6 +307,32 @@ def _measurement_differs(proposition: Mapping[str, Any], text: str) -> bool:
     """The proposition's outcome is verified or objectively measured, but the paper's is self-reported or unverified."""
     return bool(_STRICT_MEASURE.search(str(proposition.get("outcome") or "")) and _LOOSE_MEASURE.search(text)
                 and not re.search(r"\b(?:verified|confirmed|adjudicated) (?:by|with|through|using)\b", text, re.I))
+
+
+_SURVIVAL_KIND = re.compile(r"\b(?i:(overall)|(progression|disease|event|relapse|recurrence|metastasis|distant[- ]metastasis|failure)[- ]free)\s+(?i:survival)\b"
+                            r"|\b(PFS|DFS|EFS|RFS|MFS)\b|\b(OS)\b")
+
+
+def _survival_kinds(text: str) -> set[str]:
+    kinds = set()
+    for m in _SURVIVAL_KIND.finditer(text):
+        if m.group(1) or m.group(4):
+            kinds.add("overall")
+        else:
+            kinds.add((m.group(2) or m.group(3)[0]).lower()[:1])
+    return kinds
+
+
+def _survival_endpoint_differs(proposition: Mapping[str, Any], text: str) -> bool:
+    """The proposition names overall survival (or one kind of event-free survival), but every numbered
+    finding in the paper is about another kind ("progression-free survival" for "overall survival")."""
+    outcome = str(proposition.get("outcome") or "")
+    if not re.search(r"\bsurviv", outcome, re.I):
+        return False
+    want = _survival_kinds(outcome) or {"overall"}
+    numbered = [x for x in re.split(r"(?<=[.!?])\s+", text) if re.search(r"\d", x)]
+    seen = set().union(*(_survival_kinds(x) for x in numbered)) if numbered else set()
+    return bool(seen) and want.isdisjoint(seen)
 
 
 def _comparator_differs(proposition: Mapping[str, Any], p: Mapping[str, Any]) -> bool:
@@ -334,6 +412,10 @@ def _study_finding(rows: list[Mapping[str, Any]], proposition: Mapping[str, Any]
         if any(x in {"different_outcome", "outcome_partial"} for x in why):
             return {"use": "off_scope", "direction": "unclear", "reasons": ["outcome_differs", *why]}
         return {"use": "unread", "direction": "unclear", "reasons": why or ["no_finding_read"]}
+    # An all-cause outcome is read from the all-cause sentence, not from cause-specific deaths beside it.
+    if _ALL_CAUSE.search(str(proposition.get("outcome") or "")):
+        whole = [r for r in usable if _ALL_CAUSE.search(r.get("exact_quote") or "")]
+        usable = whole or usable
     # Prefer findings the context reader accepted; then the primary or first-listed.
     usable.sort(key=lambda r: (r["label"] == "insufficient_evidence", r["reading"]["classification"] == sc.INSUFFICIENT_CONTEXT))
     row = usable[0]
@@ -346,6 +428,23 @@ def _study_finding(rows: list[Mapping[str, Any]], proposition: Mapping[str, Any]
     if significant is None and read.get("significant") is not None:
         significant = read["significant"]
         reasons.append("significance_from_paper_estimate")
+    if numbers.get("direction") in (None, "unknown") and direction in {"increase", "decrease"}:
+        from .proposition_evidence import Proposition, _counts_opposite_of_outcome
+        try:
+            prop = Proposition.from_dict({k: proposition[k] for k in ("exposure", "outcome", "direction", "comparator", "population")
+                                          if proposition.get(k)})
+        except (ValueError, TypeError, KeyError):
+            prop = None
+        quote = row.get("exact_quote") or ""
+        bare = re.sub(r"\b(?:" + "|".join(re.escape(w) for w in re.findall(r"[a-z]{4,}", str(proposition.get("outcome") or "").lower()))
+                      + r")\w*\b", " ", quote, flags=re.I) if re.search(r"[a-z]{4,}", str(proposition.get("outcome") or "").lower()) else quote
+        worded = re.search(r"\b(?:lower|higher|fewer|more|less|greater|reduc\w*|increas\w*|lowered|raised|decreas\w*|improv\w*|worse\w*|"
+                           r"rose|fell|declin\w*|halved|doubled)\b", bare, re.I)
+        if prop and not worded and _counts_opposite_of_outcome(prop, quote):
+            # "the proportion free from failure was higher": the words describe the outcome's absence
+            direction = "decrease" if direction == "increase" else "increase"
+            point = direction
+            reasons.append("outcome_counted_as_its_absence")
     better = _governing_direction(read, row.get("exact_quote") or "", proposition)
     if better and direction in {"increase", "decrease"} and better[0] != direction:
         direction = better[0]
@@ -366,8 +465,11 @@ def _study_finding(rows: list[Mapping[str, Any]], proposition: Mapping[str, Any]
             use = "association"
             reasons.append("design_assumption_not_met")
         if use == "causal" and profile["per_protocol"] and not profile["itt"]:
-            use = "association"
+            use = "unconfirmed"
             reasons.append("per_protocol_only_randomisation_not_preserved")
+        if use == "causal" and profile.get("trial_flaw"):
+            use = "unconfirmed"
+            reasons.append(profile["trial_flaw"])
         if significant is False:
             use, direction = "inconclusive", "none_detected"
             reasons.append("interval_includes_no_effect")
@@ -389,6 +491,9 @@ def _study_finding(rows: list[Mapping[str, Any]], proposition: Mapping[str, Any]
     elif _measurement_differs(proposition, profile.get("text", "")):
         reasons += ["outcome_differs", "outcome_measured_differently_from_proposition"]
         use = "off_scope"
+    elif _survival_endpoint_differs(proposition, profile.get("text", "")):
+        use = "off_scope"
+        reasons += ["outcome_differs", "survival_endpoint_differs_from_proposition"]
     if row["scope"].get("outcome") == "partial":
         reasons.append("outcome_named_in_part")
     if profile["subgroup"] and use in {"causal", "association"}:
@@ -430,12 +535,12 @@ def _studies_exposure(text: str, proposition: Mapping[str, Any]) -> bool:
         return True
     # An assigned arm carrying the exposure's proper name ("the 10-session Lanternstep programme").
     names = {w.lower() for w in re.findall(r"[A-Za-z]{5,}", exposure)
-             if re.search(r"[a-z,;]\s+" + w.capitalize() + r"\b", text)}  # capitalised mid-sentence: a proper name
+             if re.search(r"[a-z,;]\s+" + (w if re.search(r"[A-Z]", w[1:]) else w.capitalize()) + r"\b", text)}  # capitalised mid-sentence: a proper name ("CleanStart" kept as written)
     if names and any(names & {w.lower() for w in re.findall(r"[A-Za-z]+", arm)} for arm in named):
         return True
     # The exposure's leading name ("inhavorin" in "inhavorin maintenance bronchodilator") used throughout
     # a paper that assigns no other named arm.
-    lead = (re.findall(r"[A-Za-z][a-z-]+", exposure) or [""])[0].lower()
+    lead = (re.findall(r"[A-Za-z][A-Za-z-]+", exposure) or [""])[0].lower()
     if len(lead) >= 6 and lead not in _COMMON_LEAD and not [a for a in named if lead not in a.lower()] \
             and len(re.findall(r"\b" + re.escape(lead) + r"\b", text, re.I)) >= 2:
         return True
@@ -456,7 +561,7 @@ def _paper_finding(text: str, proposition: Mapping[str, Any], profile: Mapping[s
     stated order; significance from the estimate that belongs to it.
     """
     from .proposition_evidence import Proposition, numeric_direction
-    defined = stats.aliases(text) + list(defined or [])  # short names this paper or another in the set defines
+    defined = stats.aliases(text) + stats.primary_outcome_aliases(text) + list(defined or [])  # short names this paper or another in the set defines
     if _outcome_coverage(str(proposition.get("outcome") or ""), stats.expand(text, defined)) < 0.6 or not _studies_exposure(text, proposition):
         return None
     try:
@@ -541,6 +646,25 @@ def _paper_finding(text: str, proposition: Mapping[str, Any], profile: Mapping[s
     return None
 
 
+_LACKED = re.compile(r"\b(?:lack(?:ed|ing)|without|had no|with no)\s+((?:[a-z-]+\s+){0,2}([a-z-]{5,}s))\b", re.I)
+_NOT_RESOURCE = frozenset("differences effects events symptoms changes increases reductions complications problems concerns "
+                          "exclusions losses deaths infections restrictions".split())
+
+
+def _resource_differs(lacking: str, other: str) -> bool:
+    """One study's setting lacked a resource ("district hospitals that lacked oxygen blenders") that the
+    other study's setting had ("units with oxygen blenders"): the settings differ, not the effect."""
+    for m in _LACKED.finditer(lacking):
+        noun = m.group(2).lower()
+        if noun in _NOT_RESOURCE:
+            continue
+        phrase = re.escape(m.group(1).strip())
+        had = re.search(r"\b(?:with|had|having|equipped with)\s+(?:[a-z-]+\s+){0,3}?" + phrase + r"\b", other, re.I)
+        if had and not any(x.group(2).lower() == noun for x in _LACKED.finditer(other)):
+            return True
+    return False
+
+
 def relationship(a: Mapping[str, Any], b: Mapping[str, Any], pa: Mapping[str, Any], pb: Mapping[str, Any],
                  proposition: Mapping[str, Any]) -> tuple[str, str]:
     """How two studies' findings relate, with the reason. Explanations are tried before contradiction."""
@@ -557,12 +681,16 @@ def relationship(a: Mapping[str, Any], b: Mapping[str, Any], pa: Mapping[str, An
         return "DIFFERENT_ESTIMAND", "The studies compare against different comparators."
     if ("outcome_differs" in a["reasons"]) != ("outcome_differs" in b["reasons"]):
         return "DIFFERENT_OUTCOME", "The studies measure different outcomes."
+    if ("population_differs_from_proposition" in a["reasons"]) != ("population_differs_from_proposition" in b["reasons"]):
+        return "DIFFERENT_POPULATION", "One population differs from the proposition's."
     if _severity_differs(pa, pb):
         return "DIFFERENT_POPULATION", "The studies enrolled different severity strata."
     if _population_differs(pa, pb):
         off = _proposition_population_mismatch(proposition, pa) or _proposition_population_mismatch(proposition, pb)
         return ("DIFFERENT_POPULATION" if off else "HETEROGENEITY",
                 "One population differs from the proposition's." if off else "Effects differ between populations within the proposition's scope.")
+    if _resource_differs(pa.get("text") or "", pb.get("text") or "") or _resource_differs(pb.get("text") or "", pa.get("text") or ""):
+        return "DIFFERENT_POPULATION", "The settings differ in a resource one of them lacked."
     ta, tb = pa["follow_up_months"], pb["follow_up_months"]
     if ta and tb and max(ta, tb) >= 3 * min(ta, tb) and max(ta, tb) - min(ta, tb) >= 6:
         return "DIFFERENT_TIME_HORIZON", "Follow-up differs substantially."
@@ -579,7 +707,7 @@ def relationship(a: Mapping[str, Any], b: Mapping[str, Any], pa: Mapping[str, An
         if pa["details_missing"] or pb["details_missing"]:
             return "POSSIBLE_CONTRADICTION", "Opposite directions, but key details needed to compare the studies are not reported."
         return "POSSIBLE_CONTRADICTION", "Opposite directions, but the designs differ or an effect is not shown to exclude none."
-    pts = {a.get("point_direction"), b.get("point_direction")}
+    pts = {a.get("point_direction") or a["direction"], b.get("point_direction") or b["direction"]}  # the effect's side has no point_direction
     null_side = a if a["use"] == "inconclusive" else b
     if pts == dirs and {a["use"], b["use"]} == {"causal", "inconclusive"} and pa["causal_design"] and pb["causal_design"] \
             and _clearly_off_null(null_side):
@@ -606,8 +734,14 @@ def _larger_null(effects: list[dict[str, Any]], nulls: list[dict[str, Any]]) -> 
 def _from_paper(f: dict[str, Any], text: str, proposition: Mapping[str, Any], prof: Mapping[str, Any],
                 defined: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     got = _paper_finding(text, proposition, prof, defined)
-    if not got or _proposition_population_mismatch(proposition, prof) or prof["retracted"]:
+    if not got or prof["retracted"]:
         return f
+    if _proposition_population_mismatch(proposition, prof):
+        out = dict(f)
+        out.update(use="off_scope", direction=got["direction"], significant=got["significant"], point_direction=got["point"],
+                   reasons=["read_from_paper_numbers_outcome_worded_differently", "population_differs_from_proposition"],
+                   estimate=got["read"].get("estimate"))
+        return out
     reasons = ["read_from_paper_numbers_outcome_worded_differently"]
     direction, significant = got["direction"], got["significant"]
     if direction == "none_detected":
@@ -619,8 +753,11 @@ def _from_paper(f: dict[str, Any], text: str, proposition: Mapping[str, Any], pr
             use = "association"
             reasons.append("design_assumption_not_met")
         if use == "causal" and prof["per_protocol"] and not prof["itt"]:
-            use = "association"
+            use = "unconfirmed"
             reasons.append("per_protocol_only_randomisation_not_preserved")
+        if use == "causal" and prof.get("trial_flaw"):
+            use = "unconfirmed"
+            reasons.append(prof["trial_flaw"])
         if use == "causal" and significant is None:
             use = "unconfirmed"
             reasons.append("no_estimate_shows_the_effect_excludes_none")
@@ -633,6 +770,9 @@ def _from_paper(f: dict[str, Any], text: str, proposition: Mapping[str, Any], pr
     elif _measurement_differs(proposition, text):
         use = "off_scope"
         reasons += ["outcome_differs", "outcome_measured_differently_from_proposition"]
+    elif _survival_endpoint_differs(proposition, text):
+        use = "off_scope"
+        reasons += ["outcome_differs", "survival_endpoint_differs_from_proposition"]
     out = dict(f)
     out.update(use=use, direction=direction, significant=significant, reasons=reasons, point_direction=got["point"],
                estimate=got["read"].get("estimate"))

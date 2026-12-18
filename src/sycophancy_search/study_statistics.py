@@ -341,15 +341,32 @@ def aliases(text: str) -> list[dict[str, Any]]:
         abbr = m.group(1)
         letters = [c.lower() for c in abbr if c.isupper()]
         before = re.findall(r"[A-Za-z][\w-]*", text[max(0, m.start() - 120):m.start()])
-        for n in range(len(letters), min(len(before), len(letters) + 3) + 1):
+        stop = {"of", "and", "the", "on", "in", "for", "with", "to"}
+        for n in range(1, min(len(before), len(letters) + 3) + 1):
             words = before[-n:]
-            initials = [w[0].lower() for w in words if w.lower() not in {"of", "and", "the", "on", "in", "for", "with", "to"}]
-            if initials == letters:
+            initials = [w[0].lower() for w in words if w.lower() not in stop]
+            # "surgical-site infection (SSI)": each part of a hyphenated word may give a letter
+            parts = [p[0].lower() for w in words if w.lower() not in stop for p in w.split("-") if p]
+            if n >= len(letters) and initials == letters or parts == letters:
                 out.append({"alias": abbr, "phrase": " ".join(words), "absence": False})
                 break
     for m in _ABSENCE_ALIAS.finditer(text):
         out.append({"alias": m.group(2).strip(), "phrase": m.group(1).strip(), "absence": True})
     return out
+
+
+def primary_outcome_aliases(text: str) -> list[dict[str, Any]]:
+    """"The primary outcome was first hospitalisation for heart failure ... A primary-outcome event occurred in ...":
+    later mentions of the primary outcome stand for the phrase that defined it."""
+    defined = _PRIMARY_DEFINED.search(text)
+    if not defined:
+        return []
+    return [{"alias": alias, "phrase": defined.group(2).strip(), "absence": False}
+            for alias in ("primary-outcome", "primary outcome", "primary endpoint", "primary end point", "primary end-point")]
+
+
+_PRIMARY_DEFINED = re.compile(r"\b(?:the\s+)?(primary\s+(?:efficacy\s+)?(?:outcome|end[- ]?point))\s+(?:was|were|is)\s+(?:the\s+|an?\s+)?"
+                              r"([a-z][^.;:]{3,120}?)(?=,\s|\.\s|\.$|;|\s+\(|$)", re.I)
 
 
 def expand(sentence: str, defined: list[dict[str, Any]]) -> str:
