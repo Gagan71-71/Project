@@ -180,7 +180,7 @@ def build_tree(text: str, title: str = "") -> dict[str, Any]:
 # --------------------------------------------------------------------------- effects
 
 _NUM = r"[-−–]?\d+(?:[.·]\d+)?"
-_CI = re.compile(rf"(?:9[05]\s*%\s*(?:CI|confidence interval)|CI|confidence interval)\s*[:,=]?\s*\[?\(?\s*(?P<lo>{_NUM})\s*%?\s*"
+_CI = re.compile(rf"(?:9[05]\s*%\s*(?:CI|confidence interval)(?:\s*\[CI\])?|CI|confidence interval)\s*[:,=]?\s*\[?\(?\s*(?P<lo>{_NUM})\s*%?\s*"
                  rf"(?:to|–|—|-|,|;|\.\.)\s*(?P<hi>{_NUM})", re.I)
 _P = re.compile(r"\bp\s*(?:value\s*)?(?P<op>[<>=≤≥]|&lt;|&gt;)\s*(?P<v>0?[.·]\d+|1(?:\.0+)?)", re.I)
 _RATIO = re.compile(r"\b(?:(?i:hazard ratios?|risk ratios?|relative risks?|odds ratios?|rate ratios?|incidence rate ratios?|ratio)|"
@@ -584,6 +584,18 @@ _NAMED_OTHER = ("blood", "pressure", "marker", "biomarker", "level", "levels", "
 _OTHER_OUTCOME = re.compile(r"\b(?:secondary|other|another|safety|adverse)\b", re.I)
 
 
+_OUTCOME_NOUNS = re.compile(r"\b(?:mortality|death|deaths|stroke|strokes|infarction|fractures?|hospitali[sz]ations?|admissions?|"
+                            r"readmissions?|falls?|dialysis|relapse|remission|survival|progression|hypotension|syncope|"
+                            r"adverse|bleeding|infections?|exacerbations?)\b", re.I)
+_OUTCOME_SYNONYMS = {"death": "mortal", "deaths": "mortal", "mortality": "mortal", "survival": "mortal",
+                     "admission": "hospit", "admissions": "hospit", "hospitalization": "hospit",
+                     "hospitalisation": "hospit", "hospitalizations": "hospit", "hospitalisations": "hospit"}
+
+
+def _outcome_nouns(text: str) -> set[str]:
+    return {_OUTCOME_SYNONYMS.get(w.lower(), stem(w)) for w in _OUTCOME_NOUNS.findall(text)}
+
+
 _PRIMARY_REF = re.compile(r"\bthe primary (?:outcome|end ?point|composite)\b", re.I)
 # "events were more frequent", "had a higher risk": a generic outcome word right after the sentence that named it
 _GENERIC_REF = re.compile(r"\b(?:events?|risk|incidence|rates?|hazard|odds|(?-i:a?HR|RR|a?OR|IRR))\b", re.I)
@@ -595,6 +607,9 @@ def _refers_to_outcome(text: str, terms: Sequence[str], outcome: str, named: str
         return False
     if _PRIMARY_REF.search(text) and re.search(r"\bprimary\b", named, re.I):
         return True
+    # "All-cause mortality was also lower ..." names an outcome of its own: it does not refer back
+    if _outcome_nouns(text) - _outcome_nouns(outcome) - _stems(outcome):
+        return False
     if _GENERIC_REF.search(text) and not any(stem(w) in _stems(text) for w in _NAMED_OTHER) and \
             not re.search(r"\b(?:outcome|end ?point)\b", text, re.I):
         return True
@@ -620,8 +635,10 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
     primary = None
     by_sid = {s.sid: s for s in sents}
     for s in sents:
-        if re.search(r"\bprimary (?:\w+ )?(?:outcome|end ?point|composite)\b", s.text, re.I) and outcome_score(terms, s.text) >= 0.5:
-            primary = (s.sid, outcome_score(terms, s.text))
+        if re.search(r"\bprimary (?:\w+ )?(?:outcome|end ?point|composite)\b", s.text, re.I) and (
+                outcome_score(terms, s.text) >= 0.5 or (primary is None and re.search(r"\bprimary\b", outcome, re.I))):
+            # the proposition asks about the primary outcome: the sentence that defines it is the outcome's name
+            primary = (s.sid, max(outcome_score(terms, s.text), 0.5))
     for s in sents:
         osc = outcome_score(terms, s.text)
         absent = bool(_OUTCOME_ABSENT.search(s.text)) and osc >= 0.5
@@ -630,7 +647,10 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
             continue
         link = "named" if osc >= 0.5 else ""
         linked = []
-        if not link and _STATS_ONLY.search(s.text):
+        own_outcome = _outcome_nouns(s.text) - _outcome_nouns(outcome) - _stems(outcome)
+        if not link and own_outcome:
+            pass  # names an outcome of its own ("The annual rates of death from any cause ..."): not inherited
+        elif not link and _STATS_ONLY.search(s.text):
             prev = last_outcome.get(s.paragraph)
             if prev:
                 link, linked, osc = "inherited", [prev[0]], prev[1]
