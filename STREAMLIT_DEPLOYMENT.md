@@ -37,6 +37,11 @@ Push code changes to the selected GitHub branch. Community Cloud detects reposit
 
 ## Deployment cautions
 
+- `requirements.txt` includes the local ranking models (`sentence-transformers`, which pulls in
+  PyTorch). The first deploy after this takes longer, and the first search downloads the two
+  models (about 100 MB) from Hugging Face. If the app runs out of memory, untick the two model
+  boxes under **Search controls**, or remove those two lines from `requirements.txt`.
+
 - Community Cloud runs in a hosted Linux environment with outbound network restrictions/rate limits imposed by external scholarly providers.
 - Uploaded PDFs are processed during the app session; do not treat the hosted instance as durable or confidential document storage.
 - Do not upload copyrighted or restricted full text unless you have the right to process it.
