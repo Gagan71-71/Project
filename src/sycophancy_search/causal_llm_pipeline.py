@@ -239,9 +239,29 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
             {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
              "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]}
     design = str(paper.get("design") or "")
+    # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
+    probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
     return {"paper_id": pid, "title": paper.get("title", ""), "design": design,
             "publication_types": list(paper.get("publication_types") or []),
-            "tier": sa.design_tier(design, text), "sentences": sentences}
+            "tier": sa.design_tier(probe, f"{paper.get('title') or ''} {text}"), "secondary_report": secondary_report(paper),
+            "sentences": sentences}
+
+
+_SECONDARY = re.compile(r"\b(?:sub-?group|post[- ]hoc|secondary analys[ie]s|sub-?stud(?:y|ies)|pre-?specified analys[ie]s|"
+                        r"exploratory analys[ie]s|pooled analys[ie]s|design and baseline|rationale and design|"
+                        r"baseline characteristics|extended follow-up|follow-up of|long-term follow-up|"
+                        r"according to|by (?:severity|baseline|age|sex)|across (?:the )?(?:\w+ )?(?:trials|subgroups))\b", re.I)
+
+
+def secondary_report(paper: Mapping[str, Any]) -> str:
+    """Why a paper reads as a secondary report of a trial (subgroup, post hoc, design paper, follow-up), else ''."""
+    title = str(paper.get("title") or "")
+    m = _SECONDARY.search(title)
+    if m:
+        return f"title: {m.group(0)}"
+    head = " ".join(str(paper.get("abstract") or paper.get("text") or "").split()[:60])
+    m = re.search(r"\b(?:post[- ]hoc|secondary analys[ie]s|sub-?group analys[ie]s|exploratory analys[ie]s)\b", head, re.I)
+    return f"opening: {m.group(0)}" if m else ""
 
 
 def _sheet_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
@@ -318,15 +338,40 @@ def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapp
     shared = {frozenset(x["papers"]): x["shared"] for x in same_trial_pairs(
         [{"pmid": s["paper_id"], "title": s["title"], "abstract": " ".join(v["text"] for v in s["sentences"].values())}
          for s in sheets])}
-    kept, dup = [], []
+    # Clusters of reports of one trial (both signals needed); the main report represents the cluster, at the best
+    # position any of its reports had. A subgroup, post hoc, design or follow-up paper never displaces the main report.
+    parent = {p: p for p in final}
+
+    def root(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    for pair in shared:
+        a, b = tuple(pair)
+        if a in parent and b in parent and (b in judged.get(a, {}).get("same_trial_as", []) or
+                                            a in judged.get(b, {}).get("same_trial_as", [])):
+            parent[root(a)] = root(b)
+    rank = {p: i for i, p in enumerate(final)}
+    secondary = {s["paper_id"]: s.get("secondary_report", "") for s in sheets}
+    clusters: dict[str, list[str]] = {}
     for p in final:
-        twin = next((q for q in kept if frozenset((p, q)) in shared and
-                     (q in judged.get(p, {}).get("same_trial_as", []) or p in judged.get(q, {}).get("same_trial_as", []))),
-                    None)
-        (dup if twin else kept).append(p)
-        if twin:
-            log.append(f"floor: R7 {p} is another report of the trial in {twin} (shared {shared[frozenset((p, twin))]}); "
-                       "counted once, moved below the top")
+        clusters.setdefault(root(p), []).append(p)
+    rep = {r: min(m, key=lambda x: (bool(secondary.get(x)), rank[x])) for r, m in clusters.items()}
+    kept, dup, seen = [], [], set()
+    for p in final:
+        r = root(p)
+        if r in seen:
+            continue
+        seen.add(r)
+        kept.append(rep[r])
+        for other in clusters[r]:
+            if other != rep[r]:
+                dup.append(other)
+                why = f"{other} is a secondary report ({secondary[other]})" if secondary.get(other) else \
+                      f"{other} is another report of the same trial"
+                log.append(f"floor: R7 {why}; the trial is counted once, by {rep[r]}"
+                           + (f" (main report, moved up to the trial's best position)" if rep[r] != clusters[r][0] else ""))
     final = kept + dup
     if final[:top_k] != llm_order[:top_k]:
         log.append(f"floor: top {top_k} changed from the LLM order {llm_order[:top_k]} to {final[:top_k]} "

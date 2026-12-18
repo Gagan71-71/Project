@@ -134,7 +134,8 @@ def test_same_trial_reports_are_counted_once_only_when_llm_and_text_agree():
            "order": ["11", "10"]}
     exp = dict(EXP, outcome_terms=["heart failure"])
     rr = clp.rerank(sheets, "q", PROP, exp, Fake([raw]), top_k=1)
-    assert rr["final_order"] == ["11", "10"] or rr["final_order"][-1] == "10"
+    # 11 is an extended follow-up (a secondary report), so the main report 10 represents the trial
+    assert rr["final_order"] == ["10", "11"]
     assert any("counted once" in x for x in rr["floor_log"])
 
 
@@ -143,3 +144,27 @@ def test_skew_audit_uses_representation_audit_with_sensitivity():
              "finding_direction": ["positive", "null"][i % 2], "population": "matches the proposition"} for i in range(12)]
     out = clp.skew_audit(recs, by=["study_design"])
     assert "error" not in out and out["sensitivity"][0]["leave_out_dimension"] == "study_design"
+
+
+def test_main_trial_report_represents_the_trial_over_a_higher_ranked_subgroup_paper():
+    main = {"pmid": "20", "title": "Effect of drugzumab vs placebo in heart failure: the ZEPHYR randomized trial",
+            "abstract": "Adults with heart failure were randomly assigned to drugzumab or placebo in ZEPHYR (NCT07654321).",
+            "design": "unknown", "publication_types": ["Journal Article"]}
+    sub = {"pmid": "21", "title": "Drugzumab in older adults: a subgroup analysis of the randomized ZEPHYR trial",
+           "abstract": "In this subgroup analysis of ZEPHYR (NCT07654321), heart failure patients on drugzumab or placebo.",
+           "design": "randomized controlled trial", "publication_types": ["Randomized Controlled Trial"]}
+    sheets = [clp.paper_sheet(main), clp.paper_sheet(sub)]
+    assert sheets[0]["tier"] == "rct"                      # "unknown" metadata: the text decides
+    assert sheets[1]["secondary_report"].startswith("title")
+    ids = lambda p: {f: [f"{p}:s0"] for f in clp.FIELDS}
+    raw = {"papers": [{"paper_id": "20", **_fit(ids("20"))}, {"paper_id": "21", **_fit(ids("21")), "same_trial_as": ["20"]}],
+           "order": ["21", "20"]}
+    rr = clp.rerank(sheets, "q", PROP, dict(EXP, outcome_terms=["heart failure"]), Fake([raw]), top_k=1)
+    assert rr["top"] == ["20"]
+    assert any("secondary report" in x for x in rr["floor_log"])
+
+
+def test_post_hoc_paper_with_unknown_metadata_is_not_ranked_as_a_randomised_trial():
+    ph = {"pmid": "30", "title": "Drugzumab in beta-blocker users", "abstract": "In this post hoc analysis of a "
+          "randomized trial, heart failure patients ...", "design": "unknown", "publication_types": ["Journal Article"]}
+    assert clp.paper_sheet(ph)["tier"] not in ("rct", "meta_rct", "prespecified_subgroup")
