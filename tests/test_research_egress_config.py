@@ -18,6 +18,8 @@ SCRIPT = ROOT / "scripts" / "ops" / "configure_research_egress.sh"
 HELPER_PATH = ROOT / "scripts" / "ops" / "research_egress_acl.py"
 MANIFEST = ROOT / "config" / "egress" / "research_providers_domains.txt"
 CI_CONF = ROOT / "config" / "egress" / "squid.ci.conf"
+# The CI settings include the shared policy; the workflow fills in its path.
+POLICY_CONF = ROOT / "config" / "egress" / "squid.policy.conf"
 
 spec = importlib.util.spec_from_file_location("research_egress_acl", HELPER_PATH)
 acl = importlib.util.module_from_spec(spec)
@@ -128,7 +130,7 @@ def test_unterminated_managed_block_is_refused(tmp_path):
 
 
 def test_real_manifest_and_ci_template_produce_a_complete_allowlist(tmp_path):
-    conf = write(tmp_path, CI_CONF.read_text().replace("__RUNDIR__", str(tmp_path)))
+    conf = write(tmp_path, CI_CONF.read_text().replace("__RUNDIR__", str(tmp_path)).replace("__POLICY__", str(POLICY_CONF)))
     p, new = acl.render(str(conf), str(MANIFEST))
     assert p["covered_hosts"] == ["api.openalex.org"]
     conf.write_text(new)
@@ -161,7 +163,7 @@ needs_squid = pytest.mark.skipif(not SQUID, reason="squid is not installed here"
 
 @needs_squid
 def test_script_check_dry_run_and_apply_end_to_end(tmp_path):
-    conf = write(tmp_path, CI_CONF.read_text().replace("__RUNDIR__", str(tmp_path)))
+    conf = write(tmp_path, CI_CONF.read_text().replace("__RUNDIR__", str(tmp_path)).replace("__POLICY__", str(POLICY_CONF)))
     original = conf.read_text()
     secret_proxy = "http://user:hunter2-secret@10.9.8.7:3128"
     env = {"SYCO_PUBLIC_EGRESS_PROXY": secret_proxy, "CORE_API_KEY": "core-secret-value"}

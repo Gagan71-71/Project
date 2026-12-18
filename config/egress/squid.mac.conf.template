@@ -1,0 +1,26 @@
+# Reference Squid settings for the owner's Mac fallback proxy (secondary path only).
+#
+# Not installed automatically. The owner compares this with /opt/homebrew/etc/squid.conf and
+# adopts it (see docs/RESEARCH_EGRESS_RUNBOOK.md, "Mac hardening"). Replace:
+#   __TAILSCALE_ADDRESS__  the Mac's own Tailscale IPv4 address, from `tailscale ip -4` on the Mac
+#   __REPO__               the absolute path of this repository on the Mac
+# Never use 0.0.0.0 or a bare port: 3128 must not be reachable from any other network.
+http_port __TAILSCALE_ADDRESS__:3128
+
+# Only this Mac (its runner connects to the Tailscale address) may use the proxy.
+acl formidable_clients src 127.0.0.1/32 __TAILSCALE_ADDRESS__/32
+acl SSL_ports port 443
+acl CONNECT method CONNECT
+# Kept in step with config/egress/research_providers_domains.txt by
+#   bash scripts/ops/configure_research_egress.sh --apply
+acl research_domains dstdomain api.openalex.org
+
+http_access deny !formidable_clients
+http_access deny !CONNECT
+http_access deny CONNECT !SSL_ports
+include __REPO__/config/egress/squid.policy.conf
+http_access allow CONNECT research_domains
+http_access deny all
+
+cache deny all
+access_log stdio:/opt/homebrew/var/logs/squid/access.log formidable_research

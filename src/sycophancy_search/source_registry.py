@@ -11,8 +11,10 @@ and checked against it in tests:
 * the fail-closed transport allowlist in :mod:`sycophancy_search.providers`.
 
 Restricted sources (Google Scholar, JSTOR, Scopus, Web of Science, Consensus,
-Elicit) are recorded as ``RESTRICTED``. They are never free providers and never
-count as failed ones.
+Elicit), web-only sources and sources excluded by project policy (Wikipedia) are
+recorded as ``POLICY_BLOCKED``: never called, never free providers and never
+counted as failed ones. Statuses are those of
+:mod:`sycophancy_search.provider_acceptance_status`.
 """
 from __future__ import annotations
 
@@ -22,11 +24,13 @@ from typing import Any, Iterable
 import json
 import re
 
+from . import provider_acceptance_status as _pas
+
 REGISTRY_FILE = "research_source_registry.v1.json"
 PROGRAMMATIC_ACCESS = frozenset({"official_public_api", "free_api_registration_key", "free_limited_research_use"})
-NON_PROGRAMMATIC_ACCESS = frozenset({"web_only_manual", "restricted_unavailable", "bulk_download"})
-STATUSES = ("PASS", "PARTIAL", "BLOCKED_CREDENTIAL", "BLOCKED_NETWORK", "BLOCKED_ACCESS_APPROVAL",
-            "MANUAL_ONLY", "RESTRICTED", "FAIL", "NOT_TESTED")
+NON_PROGRAMMATIC_ACCESS = frozenset({"web_only_manual", "restricted_unavailable", "bulk_download",
+                                     "excluded_by_policy"})
+STATUSES = _pas.STATUSES
 _HOST = re.compile(r"^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$")
 _ENV = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 REQUIRED_FIELDS = ("id", "category", "official_name", "access_class", "auth_type", "endpoint", "access_method",
@@ -82,13 +86,15 @@ def validate_registry(registry: dict[str, Any]) -> None:
         for name in [*row["credential_env"], *row["optional_credential_env"], *row["config_vars"]]:
             if not _ENV.match(name):
                 raise RegistryError(f"{sid}: bad variable name")
-        if access in {"web_only_manual"} and (row["egress_hosts"] or row["adapter"]):
-            raise RegistryError(f"{sid}: web-only sources get no egress host and no adapter")
+        if access in {"web_only_manual", "excluded_by_policy"} and (row["egress_hosts"] or row["adapter"]):
+            raise RegistryError(f"{sid}: web-only and policy-excluded sources get no egress host and no adapter")
         if row["category"] == "restricted":
-            if row["egress_hosts"] or row["adapter"] or row["live_acceptance_status"] != "RESTRICTED":
-                raise RegistryError(f"{sid}: restricted sources are recorded only, as RESTRICTED")
-        if access == "web_only_manual" and row["live_acceptance_status"] != "MANUAL_ONLY":
-            raise RegistryError(f"{sid}: web-only sources are MANUAL_ONLY")
+            if row["egress_hosts"] or row["adapter"] or row["live_acceptance_status"] != "POLICY_BLOCKED":
+                raise RegistryError(f"{sid}: restricted sources are recorded only, as POLICY_BLOCKED")
+        if access in {"web_only_manual", "excluded_by_policy"} and row["live_acceptance_status"] != "POLICY_BLOCKED":
+            raise RegistryError(f"{sid}: web-only and policy-excluded sources are POLICY_BLOCKED")
+        if access == "excluded_by_policy" and row["category"] != "restricted" and "polic" not in row["notes"].lower():
+            raise RegistryError(f"{sid}: say which policy excludes the source")
 
 
 def egress_sources() -> list[dict[str, Any]]:
@@ -138,7 +144,7 @@ def parse_manifest(text: str) -> list[str]:
 
 
 _ACCESS_ORDER = ("official_public_api", "free_api_registration_key", "free_limited_research_use", "bulk_download",
-                 "web_only_manual", "restricted_unavailable")
+                 "web_only_manual", "restricted_unavailable", "excluded_by_policy")
 _CATEGORY_TITLES = {"scholarly": "A. Scholarly and article sources", "patent_ip": "B. Patent and IP sources",
                     "primary_source": "C. Primary sources", "restricted": "D. Restricted sources (recorded, never used as free providers)",
                     "supporting": "E. Supporting facet sources already in the product"}
@@ -174,7 +180,16 @@ def render_inventory(results: Iterable[dict[str, Any]] | None = None) -> str:
             out.append(f"| {link} | {labels[s['access_class']]} | {_cell(s['auth_type'])} | {_cell(creds)} | "
                        f"{_cell(s['egress_hosts'])} | {_cell(adapter)} | {s['live_acceptance_status']} | {_cell(s['notes'])} |")
         out.append("")
-    out += ["## Status vocabulary", ""] + [f"- `{s}`" for s in STATUSES] + [""]
+    out += ["## Status vocabulary", "",
+            "Each status, what it means for the owner, and whether the Mac's Squid (a second network",
+            "path) can legitimately help. Quota, rate limits, credentials, approvals and policy are",
+            "never worked around with another network path.", "",
+            "| Status | Kind | Retryable | Owner action | Mac fallback | Remediation |", "|---|---|---|---|---|---|"]
+    for status in STATUSES:
+        p = _pas.profile(status)
+        out.append(f"| `{status}` | {p['failure_kind']} | {'yes' if p['retryable'] else 'no'} | "
+                   f"{'yes' if p['owner_action_required'] else 'no'} | {p['mac_fallback']} | {_cell(p['remediation'])} |")
+    out.append("")
     return "\n".join(out)
 
 

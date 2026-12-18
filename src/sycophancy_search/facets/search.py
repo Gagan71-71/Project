@@ -45,12 +45,11 @@ def _scholarly(name: str) -> Callable[[str, int], list[UnifiedResearchItem]]:
 
 FACET_PROVIDERS: dict[str, dict[str, Callable[[str, int], list[UnifiedResearchItem]]]] = {
     # OpenAlex is first: it is the primary validation baseline. CORE widens open-access
-    # coverage; Wikidata and Wikipedia are discovery-only reference sources.
+    # coverage; Wikidata is used only for entity resolution. Wikipedia is excluded by project policy.
     "articles": {**{name: _scholarly(name) for name in ("OpenAlex", "Crossref", "Semantic Scholar", "arXiv",
                                                         "Europe PMC", "PubMed")},
                  reference_sources.CORE_PROVIDER: reference_sources.search_core,
-                 reference_sources.WIKIDATA_PROVIDER: reference_sources.search_wikidata,
-                 reference_sources.WIKIPEDIA_PROVIDER: reference_sources.search_wikipedia},
+                 reference_sources.WIKIDATA_PROVIDER: reference_sources.search_wikidata},
     "datasets": {"DataCite": datasets.search_datacite, "Zenodo": datasets.search_zenodo},
     "journals": {"DOAJ": journals.search_doaj_journals, "Crossref Journals": journals.search_crossref_journals,
                  "OpenAlex Sources": journals.search_openalex_sources},

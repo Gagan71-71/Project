@@ -162,7 +162,7 @@ identity.
 | EPO Open Patent Services | `facets/patent_sources.py` `search_epo_ops` | `EPO_OPS_CONSUMER_KEY` + `EPO_OPS_CONSUMER_SECRET` (OAuth client credentials) | publication number with kind code, application number, title, applicants, inventors, IPC/CPC classes, DOCDB family id (source-declared), Espacenet link | legal status, claims, descriptions, drawings, assignments |
 | Lens.org Patent API | `search_lens_patents` | `LENS_API_TOKEN` (needs Lens approval) | lens id, jurisdiction + doc number + kind, family id, applicants, inventors, classes, Lens's own reported patent status (shown as reported, not assessed) | claims, drawings, assignments |
 | OpenCorporates | `search_opencorporates` | `OPENCORPORATES_API_TOKEN` (needs approval) | company registry records (jurisdiction, company number, status) | any link to patents: a company record never shows ownership of a patent |
-| WIPO Global Brand/Design databases, Google Patents, USPTO trademark search, EUIPO DesignView, FreePatentsOnline | none | — | `MANUAL_ONLY`: web-only, never scraped | — |
+| WIPO Global Brand/Design databases, Google Patents, USPTO trademark search, EUIPO DesignView, FreePatentsOnline | none | — | `POLICY_BLOCKED`: web-only, never scraped | — |
 
 Every patent record keeps `legal_status = unknown_not_assessed`; the kind code decides only whether a document is labelled granted or an application publication. The acceptance harness reports patent sources as `PARTIAL` at best and lists each data type (metadata, identifiers, inventors, assignees/applicants, assignments, families, legal status, claims/descriptions, drawings, trademarks, designs, patent-literature links) separately, so a source is never accepted for drawings because its metadata works.
 

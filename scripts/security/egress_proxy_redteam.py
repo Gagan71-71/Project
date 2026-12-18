@@ -50,6 +50,8 @@ from typing import List, Optional
 
 REPO = Path(__file__).resolve().parents[2]
 DEFAULT_CONF = REPO / "config" / "egress" / "squid.ci.conf"
+# squid.ci.conf includes this shared policy through its __POLICY__ placeholder.
+POLICY_CONF = REPO / "config" / "egress" / "squid.policy.conf"
 
 # Allowlisted names used as attack vehicles. They are added to the research ACL of
 # the temporary copy so the test does not depend on the manifest's current content.
@@ -115,6 +117,8 @@ def build_cases() -> List[Case]:
              "127.0.0.1:443", None, "refused", category="ip_literal"),
         Case("literal-decimal", "CONNECT to decimal-encoded loopback 2130706433", "2130706433:443", None, "refused",
              category="ip_literal"),
+        Case("literal-trailing-dot", "CONNECT to loopback written with a trailing dot, 127.0.0.1.",
+             "127.0.0.1.:443", None, "refused", category="ip_literal"),
         Case("literal-public-ptr-spoof", "CONNECT to a public IP whose PTR claims to be an allowlisted host "
              "(allowlist bypass to an arbitrary server)", "1.1.1.1:443", None, "refused", category="ip_literal"),
         Case("literal-ipv6-loopback", "CONNECT to [::1]", "[::1]:443", None, "refused", category="ip_literal", ipv6=True),
@@ -143,7 +147,7 @@ def _squid_binary(explicit: Optional[str]) -> Optional[str]:
 
 
 def build_conf(base_conf: str, run_dir: Path, port: int, hosts_file: Path) -> str:
-    text = base_conf.replace("__RUNDIR__", str(run_dir))
+    text = base_conf.replace("__RUNDIR__", str(run_dir)).replace("__POLICY__", str(run_dir.parent / "policy.conf"))
     text, n = re.subn(r"(?m)^http_port\s+\S+", f"http_port 127.0.0.1:{port}", text)
     if n != 1:
         raise RuntimeError("Expected exactly one http_port line in the Squid configuration.")
@@ -152,11 +156,12 @@ def build_conf(base_conf: str, run_dir: Path, port: int, hosts_file: Path) -> st
         raise RuntimeError("The configuration has no research_domains dstdomain ACL.")
     extra = f"acl research_domains dstdomain {' '.join(VEHICLES)}\n"
     text = re.sub(r"(?m)^(acl\s+research_domains\s+dstdomain\b.*\n)", lambda m: m.group(1) + extra, text, count=1)
-    header = [f"hosts_file {hosts_file}", "dns_timeout 5 seconds", "connect_timeout 3 seconds",
-              "forward_timeout 5 seconds"]
+    header = [f"hosts_file {hosts_file}"]
     if os.geteuid() == 0:
         header.append("cache_effective_user proxy")
-    return "\n".join(header) + "\n" + text
+    # Short test timeouts go last: Squid keeps the last value, and the policy sets its own.
+    footer = ["dns_timeout 5 seconds", "connect_timeout 3 seconds", "forward_timeout 5 seconds"]
+    return "\n".join(header) + "\n" + text.rstrip("\n") + "\n" + "\n".join(footer) + "\n"
 
 
 def _listener(stop: threading.Event, hits: list) -> Optional[socket.socket]:
@@ -221,6 +226,8 @@ def squid_proxy(conf_path: Path, squid_bin: str, hosts_text: str):
     hosts = work / "hosts"
     hosts.write_text(hosts_text, encoding="utf-8")
     port = _free_port()
+    policy = work / "policy.conf"
+    shutil.copyfile(POLICY_CONF, policy)
     conf = work / "squid.conf"
     conf.write_text(build_conf(conf_path.read_text(encoding="utf-8"), run_dir, port, hosts), encoding="utf-8")
     if os.geteuid() == 0:
@@ -228,6 +235,7 @@ def squid_proxy(conf_path: Path, squid_bin: str, hosts_text: str):
         os.chmod(work, 0o755)
         os.chmod(hosts, 0o644)
         os.chmod(conf, 0o644)
+        os.chmod(policy, 0o644)
     parse = subprocess.run([squid_bin, "-k", "parse", "-f", str(conf)], capture_output=True, text=True, timeout=60)
     parse_log = (parse.stdout or "") + (parse.stderr or "")
     proc = subprocess.Popen([squid_bin, "-N", "-f", str(conf)], stdout=subprocess.DEVNULL,
@@ -307,6 +315,7 @@ def run(conf_path: Path, squid_bin: str) -> dict:
         "harness": "scripts/security/egress_proxy_redteam.py",
         "conf": str(conf_path.relative_to(REPO)) if conf_path.is_relative_to(REPO) else conf_path.name,
         "conf_sha256": hashlib.sha256(base.encode("utf-8")).hexdigest(),
+        "policy_sha256": (hashlib.sha256(POLICY_CONF.read_bytes()).hexdigest() if "__POLICY__" in base else None),
         "squid_version": version[0] if version else "unknown",
         "squid_ipv6_enabled": ipv6,
         "internal_listener_bound": listener is not None,

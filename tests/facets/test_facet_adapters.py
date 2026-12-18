@@ -77,6 +77,23 @@ def test_journal_sources_validate_issn_and_keep_unknowns():
     assert any(g["title"] == "Bad ISSN Quarterly" for g in merged)
 
 
+def test_doaj_source_url_is_doajs_own_https_page_not_the_publisher_homepage():
+    # Live run 49944405570: 2 of 10 DOAJ records had a plain http:// publisher homepage as the
+    # source URL. The retrieved record is DOAJ's journal page; the homepage is kept as a field.
+    data = load("doaj.json")
+    data["results"][0]["bibjson"]["ref"] = {"journal": "http://journal.example.org"}
+    data["results"].append({"id": "noissn", "bibjson": {"title": "No ISSN Journal",
+                                                         "ref": {"journal": "http://plain.example.org"}}})
+    rec = Recorder(data)
+    with patch.object(providers, "_get", rec):
+        items = journals.search_doaj_journals("endocrinology journal", 5)
+    first, no_issn = items[0], items[-1]
+    assert first.source_url == "https://doaj.org/toc/1476-4687"
+    assert first.extension["journal_homepage"] == "http://journal.example.org"
+    assert no_issn.source_url == ""  # never an http:// link presented as the record
+    assert all(i.source_url == "" or i.source_url.startswith("https://") for i in items)
+
+
 def test_doaj_query_goes_in_path_encoded():
     rec = Recorder(load("doaj.json"))
     with patch.object(providers, "_get", rec):

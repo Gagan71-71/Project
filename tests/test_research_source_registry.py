@@ -40,16 +40,39 @@ def test_openalex_is_the_baseline_and_first_article_provider():
 @pytest.mark.parametrize("sid", ["google_scholar", "jstor", "scopus", "web_of_science", "consensus", "elicit"])
 def test_restricted_sources_are_recorded_never_used(sid):
     row = sr.source(sid)
-    assert row["live_acceptance_status"] == "RESTRICTED"
+    assert row["live_acceptance_status"] == "POLICY_BLOCKED"
     assert row["egress_hosts"] == [] and row["adapter"] is None
     assert row["access_class"] == "restricted_unavailable"
 
 
-def test_web_only_sources_are_manual_and_have_no_egress():
+def test_web_only_sources_are_policy_blocked_and_have_no_egress():
     for row in sr.sources():
         if row["access_class"] == "web_only_manual":
-            assert row["live_acceptance_status"] == "MANUAL_ONLY"
+            assert row["live_acceptance_status"] == "POLICY_BLOCKED"
             assert not row["egress_hosts"] and not row["adapter"]
+
+
+def test_wikipedia_is_excluded_by_policy_and_wikidata_only_resolves_entities():
+    wp = sr.source("wikipedia")
+    assert wp["access_class"] == "excluded_by_policy" and wp["live_acceptance_status"] == "POLICY_BLOCKED"
+    assert wp["egress_hosts"] == [] and wp["adapter"] is None
+    assert "en.wikipedia.org" not in MANIFEST.read_text()
+    assert "en.wikipedia.org" not in sr.egress_hosts()
+    assert "entity resolution" in sr.source("wikidata")["notes"].lower()
+
+
+def test_registry_statuses_are_the_acceptance_taxonomy():
+    from sycophancy_search import provider_acceptance_status as pas
+    assert tuple(sr.load_registry()["statuses"]) == pas.STATUSES == sr.STATUSES
+    assert {row["live_acceptance_status"] for row in sr.sources()} <= set(pas.STATUSES)
+
+
+def test_policy_excluded_source_with_hosts_is_rejected():
+    reg = json.loads(json.dumps(sr.load_registry()))
+    row = next(r for r in reg["sources"] if r["id"] == "wikipedia")
+    row["egress_hosts"] = ["en.wikipedia.org"]
+    with pytest.raises(sr.RegistryError):
+        sr.validate_registry(reg)
 
 
 def test_every_registered_adapter_exists_and_every_adapter_is_registered():

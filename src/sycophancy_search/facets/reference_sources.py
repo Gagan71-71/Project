@@ -1,4 +1,4 @@
-"""Supplemental article and reference discovery: CORE, Wikidata and Wikipedia.
+"""Supplemental article and reference discovery: CORE and Wikidata (entity resolution only).
 
 These sources widen discovery. None of them replaces OpenAlex, which stays the
 primary validation baseline (see docs/RESEARCH_SOURCE_INVENTORY.md).
@@ -7,9 +7,11 @@ primary validation baseline (see docs/RESEARCH_SOURCE_INVENTORY.md).
   copy of a work, so its DOI (when stated) is the identity used for
   de-duplication, and the repository copy is never presented as the version of
   record.
-* Wikidata and Wikipedia are reference works. Their records are marked
-  ``discovery_only_not_evidence``: they can point to a source, but a claim is
-  never supported by a Wikipedia article or a Wikidata statement alone.
+* Wikidata is used only for entity resolution (names and identifiers). Its
+  records are marked ``discovery_only_not_evidence``: a claim is never supported
+  by a Wikidata statement.
+* Wikipedia is excluded by project policy (owner directive, 2026-12-17): it is not
+  a research provider, has no adapter and no egress host.
 
 Every request goes through the shared fail-closed transport; this module never
 reads a credential. CORE's key is attached by the ``core`` credential profile.
@@ -19,6 +21,7 @@ from __future__ import annotations
 from html import unescape
 from typing import Any, Mapping
 import re
+import time
 
 from .. import providers as _transport
 from ..unified_research_item import UnifiedResearchItem
@@ -26,11 +29,9 @@ from .schema import classify_access, classify_licence, normalize_doi, provenance
 
 CORE_PROVIDER = "CORE"
 WIKIDATA_PROVIDER = "Wikidata"
-WIKIPEDIA_PROVIDER = "Wikipedia"
 
 CORE_SEARCH_ENDPOINT = "https://api.core.ac.uk/v3/search/works/"
 WIKIDATA_ENDPOINT = "https://www.wikidata.org/w/api.php"
-WIKIPEDIA_ENDPOINT = "https://en.wikipedia.org/w/api.php"
 
 DISCOVERY_ONLY = "discovery_only_not_evidence"
 _TAG = re.compile(r"<[^>]+>")
@@ -114,7 +115,7 @@ def search_core(query: str, per_page: int = 20) -> list[UnifiedResearchItem]:
 
 
 # ---------------------------------------------------------------------------
-# Wikidata (entity search) and Wikipedia (full-text search)
+# Wikidata (entity search; entity resolution only)
 # ---------------------------------------------------------------------------
 
 def parse_wikidata_response(data: Any, query: str) -> list[UnifiedResearchItem]:
@@ -146,45 +147,35 @@ def parse_wikidata_response(data: Any, query: str) -> list[UnifiedResearchItem]:
     return out
 
 
+# MediaWiki answers some refusals with HTTP 200 and {"error": {"code": ...}}. These codes mean
+# the wiki is busy for everyone (replication lag above our maxlag, rate limit, read-only).
+MEDIAWIKI_BUSY_CODES = frozenset({"maxlag", "ratelimited", "readonly"})
+MEDIAWIKI_BUSY_WAIT_SECONDS = 5.0
+_MEDIAWIKI_CODE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def check_mediawiki_payload(data: Any) -> None:
+    """Raise on a MediaWiki error body, so it is classified (and never cached) instead of parsed."""
+    if not isinstance(data, Mapping) or not isinstance(data.get("error"), Mapping):
+        return
+    code = str(data["error"].get("code") or "")
+    code = code if _MEDIAWIKI_CODE.fullmatch(code) else "unrecognised"
+    if code in MEDIAWIKI_BUSY_CODES:
+        raise _transport.ProviderRequestError(
+            f"{WIKIDATA_PROVIDER} is busy (MediaWiki error '{code}'); try again later.", error_class="provider_busy")
+    raise MalformedProviderResponse(f"{WIKIDATA_PROVIDER} returned MediaWiki error '{code}'.",
+                                    error_class="provider_error_entry")
+
+
 def search_wikidata(query: str, per_page: int = 20) -> list[UnifiedResearchItem]:
     params = {"action": "wbsearchentities", "search": query, "language": "en", "uselang": "en",
               "type": "item", "format": "json", "limit": max(1, min(int(per_page), 50)), "maxlag": 5}
-    return parse_wikidata_response(_transport._get(WIKIDATA_ENDPOINT, params), query)
-
-
-def parse_wikipedia_response(data: Any, query: str) -> list[UnifiedResearchItem]:
-    if not isinstance(data, Mapping) or not isinstance(data.get("query"), Mapping):
-        raise MalformedProviderResponse("Wikipedia response has no 'query' object.")
-    rows = _require(data["query"], "search", WIKIPEDIA_PROVIDER)
-    out = []
-    for row in rows:
-        if not isinstance(row, Mapping):
-            continue
-        title, pageid = _text(row.get("title")), _text(row.get("pageid"))
-        if not title or not pageid.isdigit():
-            continue
-        licence = classify_licence([{"uri": "https://creativecommons.org/licenses/by-sa/4.0/",
-                                     "text": "Wikipedia text is published under CC BY-SA 4.0"}],
-                                   source="Wikipedia licensing statement")
-        snippet = _strip_html(row.get("snippet"))
-        record = {
-            "record_id": stable_record_id("articles", WIKIPEDIA_PROVIDER, {"wikipedia_pageid": pageid}, title),
-            "record_type": "encyclopedia_entry", "title": title, "summary": snippet,
-            "identifiers": {"wikipedia_pageid": pageid},
-            "dates": {"last_revised": _text(row.get("timestamp")) or None},
-            "source_url": "https://en.wikipedia.org/wiki/" + title.replace(" ", "_"),
-            "access_status": classify_access(has_abstract=bool(snippet))["status"],
-            "license_status": licence["status"], "license_evidence": licence,
-            "provenance": provenance(WIKIPEDIA_PROVIDER, WIKIPEDIA_ENDPOINT, native_id=pageid, query=query),
-            "verification": {"status": DISCOVERY_ONLY, "identifier": "wikipedia_pageid"},
-            "extension": {"kind": "reference", "evidence_role": DISCOVERY_ONLY,
-                          "note": "Wikipedia is a tertiary source. Follow its citations to the primary or peer-reviewed source."},
-        }
-        out.append(UnifiedResearchItem.from_native(record, facet="articles", provider=WIKIPEDIA_PROVIDER))
-    return out
-
-
-def search_wikipedia(query: str, per_page: int = 20) -> list[UnifiedResearchItem]:
-    params = {"action": "query", "list": "search", "srsearch": query, "format": "json", "utf8": 1,
-              "srlimit": max(1, min(int(per_page), 50)), "srprop": "snippet|timestamp", "maxlag": 5}
-    return parse_wikipedia_response(_transport._get(WIKIPEDIA_ENDPOINT, params), query)
+    try:
+        data = _transport._get(WIKIDATA_ENDPOINT, params, validate=check_mediawiki_payload)
+    except _transport.ProviderRequestError as exc:
+        if getattr(exc, "error_class", "") != "provider_busy":
+            raise
+        # One polite second try, as MediaWiki asks for maxlag; then report it as unavailable.
+        time.sleep(MEDIAWIKI_BUSY_WAIT_SECONDS)
+        data = _transport._get(WIKIDATA_ENDPOINT, params, validate=check_mediawiki_payload)
+    return parse_wikidata_response(data, query)

@@ -19,7 +19,6 @@ archive.org                # internet_archive
 clinicaltrials.gov         # clinicaltrials_gov
 data.sec.gov               # sec_edgar
 doaj.org                   # doaj
-en.wikipedia.org           # wikipedia
 eutils.ncbi.nlm.nih.gov    # pubmed
 export.arxiv.org           # arxiv
 ops.epo.org                # epo_ops

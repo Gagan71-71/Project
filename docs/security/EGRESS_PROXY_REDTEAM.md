@@ -54,7 +54,8 @@ own checks did not prevent either, because they run before Squid's lookup.
 
 ## Fix
 
-`config/egress/squid.ci.conf` now refuses, before the allowlist rule:
+The shared policy `config/egress/squid.policy.conf`, which `config/egress/squid.ci.conf`
+includes, refuses before the allowlist rule:
 
 - every CONNECT to an IP literal (`dstdom_regex -n`, no reverse lookup), and
 - every CONNECT whose resolved address is in loopback, RFC1918, CGNAT,

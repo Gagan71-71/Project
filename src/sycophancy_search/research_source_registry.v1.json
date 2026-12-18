@@ -4,13 +4,17 @@
  "baseline_provider": "openalex",
  "statuses": [
   "PASS",
-  "PARTIAL",
-  "BLOCKED_CREDENTIAL",
-  "BLOCKED_NETWORK",
-  "BLOCKED_ACCESS_APPROVAL",
-  "MANUAL_ONLY",
-  "RESTRICTED",
-  "FAIL",
+  "TEMPORARILY_UNAVAILABLE",
+  "RATE_LIMITED",
+  "QUOTA_EXHAUSTED",
+  "CREDENTIAL_REQUIRED",
+  "AUTHENTICATION_FAILED",
+  "ACCESS_APPROVAL_REQUIRED",
+  "EGRESS_BLOCKED",
+  "DNS_FAILURE",
+  "TLS_FAILURE",
+  "ADAPTER_ERROR",
+  "POLICY_BLOCKED",
   "NOT_TESTED"
  ],
  "access_classes": {
@@ -19,7 +23,8 @@
   "free_limited_research_use": "Free limited or research-use access",
   "bulk_download": "Bulk download",
   "web_only_manual": "Web-only manual lookup",
-  "restricted_unavailable": "Restricted or unavailable"
+  "restricted_unavailable": "Restricted or unavailable",
+  "excluded_by_policy": "Excluded by project policy"
  },
  "source_note": "Built from the source list in the project owner's 2026-12-16 directive; the PDF Research_IP_and_Primary_Sources_Directory.pdf was not available to this change.",
  "sources": [
@@ -165,8 +170,8 @@
     "facet": "articles",
     "provider": "Semantic Scholar"
    },
-   "live_acceptance_status": "FAIL",
-   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: FAIL (HTTP 429 rate limit without an API key)",
+   "live_acceptance_status": "RATE_LIMITED",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: HTTP 429 (no API key; shared anonymous pool)",
    "documentation": "https://www.semanticscholar.org/product/api",
    "notes": ""
   },
@@ -253,8 +258,8 @@
     "facet": "articles",
     "provider": "Europe PMC"
    },
-   "live_acceptance_status": "FAIL",
-   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: FAIL (HTTP 503 from Europe PMC (same outage pattern as incident #191))",
+   "live_acceptance_status": "TEMPORARILY_UNAVAILABLE",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: HTTP 503 from the provider through an established tunnel",
    "documentation": "https://europepmc.org/RestfulWebService",
    "notes": "Issue #191: HTTP 503 seen through the Mac tunnel while Crossref answered 200."
   },
@@ -347,7 +352,7 @@
     "facet": "articles",
     "provider": "CORE"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (CORE_API_KEY not set)",
    "documentation": "https://api.core.ac.uk/docs/v3",
    "notes": "Repository copies are never treated as the version of record."
@@ -391,13 +396,13 @@
    "live_acceptance_status": "PASS",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
    "documentation": "https://www.wikidata.org/wiki/Wikidata:Data_access",
-   "notes": "Discovery only; never evidence on its own."
+   "notes": "Entity resolution only (names and identifiers); never evidence and never a substantive research provider."
   },
   {
    "id": "wikipedia",
    "category": "scholarly",
    "official_name": "Wikipedia (MediaWiki Action API)",
-   "access_class": "official_public_api",
+   "access_class": "excluded_by_policy",
    "auth_type": "none",
    "endpoint": "https://en.wikipedia.org/w/api.php",
    "access_method": "https_json_api",
@@ -406,15 +411,9 @@
    "optional_credential_env": [],
    "config_vars": [],
    "rate_limit_policy": "Wikimedia API etiquette as for Wikidata.",
-   "egress_hosts": [
-    "en.wikipedia.org"
-   ],
-   "search_operations": [
-    "list=search"
-   ],
-   "retrieval_operations": [
-    "page by page ID (not implemented)"
-   ],
+   "egress_hosts": [],
+   "search_operations": [],
+   "retrieval_operations": [],
    "document_types": [
     "encyclopedia entry"
    ],
@@ -425,14 +424,11 @@
     "query"
    ],
    "licensing": "CC BY-SA 4.0 (declared by Wikipedia).",
-   "adapter": {
-    "facet": "articles",
-    "provider": "Wikipedia"
-   },
-   "live_acceptance_status": "PASS",
-   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
+   "adapter": null,
+   "live_acceptance_status": "POLICY_BLOCKED",
+   "last_acceptance_evidence": "Not called: excluded by project policy (owner directive, 2026-12-17).",
    "documentation": "https://www.mediawiki.org/wiki/API:Search",
-   "notes": "Tertiary source; discovery only."
+   "notes": "Excluded by project policy: not a substantive research provider. Wikidata is used only for entity resolution."
   },
   {
    "id": "uspto_odp",
@@ -476,7 +472,7 @@
     "facet": "patents_ip",
     "provider": "USPTO Open Data Portal"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (USPTO_ODP_API_KEY not set)",
    "documentation": "https://data.uspto.gov/apis/getting-started",
    "notes": "Drawings, claims and assignments are separate ODP datasets and are not fetched by the search adapter."
@@ -514,7 +510,7 @@
     "facet": "patents_ip",
     "provider": "USPTO PatentsView"
    },
-   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "live_acceptance_status": "TEMPORARILY_UNAVAILABLE",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: not called (provider paused)",
    "documentation": "https://patentsview.org",
    "notes": "Paused by USPTO since 2026-03-20; reported as provider_paused, never as zero results."
@@ -561,7 +557,7 @@
     "facet": "patents_ip",
     "provider": "EPO OPS"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (EPO OPS consumer key and secret not set)",
    "documentation": "https://www.epo.org/en/searching-for-patents/data/web-services/ops",
    "notes": "Registration at the EPO developer portal gives the consumer key and secret."
@@ -607,7 +603,7 @@
     "facet": "patents_ip",
     "provider": "Lens.org Patents"
    },
-   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "live_acceptance_status": "ACCESS_APPROVAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_ACCESS_APPROVAL (token not set; not called)",
    "documentation": "https://docs.api.lens.org/",
    "notes": "Needs an approved access request; the scholarly API (api.lens.org/scholarly/search) uses the same token type but is a separate grant."
@@ -650,7 +646,7 @@
     "facet": "patents_ip",
     "provider": "OpenCorporates"
    },
-   "live_acceptance_status": "BLOCKED_ACCESS_APPROVAL",
+   "live_acceptance_status": "ACCESS_APPROVAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_ACCESS_APPROVAL (token not set; not called)",
    "documentation": "https://api.opencorporates.com/documentation/API-Reference",
    "notes": "Used to resolve applicants/assignees to registered companies; never asserts patent ownership."
@@ -675,7 +671,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://branddb.wipo.int",
    "notes": "No free public API used here; not scraped."
@@ -700,7 +696,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://patents.google.com",
    "notes": "No public search API; not scraped. The BigQuery public patents dataset is a separate, billed Google Cloud product and is not used."
@@ -725,7 +721,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://tmsearch.uspto.gov",
    "notes": "Trademark search is web-only. TSDR has a keyed status API by serial number, not integrated here."
@@ -750,7 +746,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://www.tmdn.org/tmdsview-web/",
    "notes": "Web lookup; not scraped."
@@ -775,7 +771,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://www.freepatentsonline.com",
    "notes": "Third-party web mirror of patent documents; no API; not scraped."
@@ -900,8 +896,8 @@
     "facet": "primary_sources",
     "provider": "CourtListener"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
-   "last_acceptance_evidence": "GitHub Actions run 49943584234, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (HTTP 401 to an anonymous request)",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: HTTP 401 without a token",
    "documentation": "https://www.courtlistener.com/help/api/rest/",
    "notes": "Free Law Project archive, not the issuing court (mirror). Anonymous v4 search answered HTTP 401 in the 2026-12-17 cloud run; set COURTLISTENER_API_TOKEN."
   },
@@ -988,8 +984,8 @@
     "facet": "primary_sources",
     "provider": "Chronicling America (Library of Congress)"
    },
-   "live_acceptance_status": "PARTIAL",
-   "last_acceptance_evidence": "GitHub Actions runs 49941052119, 49941885326 and 49943584234, 2026-12-17, runner-local Squid: failed, passed, then timed out at 25 s (intermittent; timeout raised to 45 s after the third run)",
+   "live_acceptance_status": "PASS",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: PASS",
    "documentation": "https://www.loc.gov/apis/json-and-yaml/",
    "notes": ""
   },
@@ -1033,7 +1029,7 @@
     "facet": "primary_sources",
     "provider": "SEC EDGAR"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
    "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (SEC_EDGAR_USER_AGENT not set)",
    "documentation": "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
    "notes": "Full-text search is a web UI (efts) and is not used. SEC_EDGAR_USER_AGENT is a contact string, stored as a secret so it never appears in logs."
@@ -1158,8 +1154,8 @@
     "facet": "primary_sources",
     "provider": "MuckRock"
    },
-   "live_acceptance_status": "BLOCKED_CREDENTIAL",
-   "last_acceptance_evidence": "GitHub Actions run 49943584234, 2026-12-17, PR job with no keys, runner-local Squid: BLOCKED_CREDENTIAL (HTTP 401 to an anonymous request)",
+   "live_acceptance_status": "CREDENTIAL_REQUIRED",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: HTTP 401 without a token",
    "documentation": "https://www.muckrock.com/api/",
    "notes": "Endpoint path and filter to be confirmed by the first live run; MuckRock announced a newer API version. Anonymous API request answered HTTP 401 in the 2026-12-17 cloud run; a token is sent when MUCKROCK_API_TOKEN is set."
   },
@@ -1183,7 +1179,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://www.cia.gov/readingroom/",
    "notes": "Official agency release site; no public API; not scraped."
@@ -1208,7 +1204,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://vault.fbi.gov",
    "notes": "Official; no API; not scraped."
@@ -1233,7 +1229,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://nsarchive.gwu.edu",
    "notes": "Independent non-governmental archive of declassified records (third-party). No API; not scraped."
@@ -1258,7 +1254,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "MANUAL_ONLY",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://www.theblackvault.com",
    "notes": "Private third-party archive of FOIA releases; never treated as the official record. No API; not scraped."
@@ -1283,7 +1279,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://scholar.google.com",
    "notes": "No public API; automated querying is not permitted. Not scraped, not in egress."
@@ -1308,7 +1304,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://www.jstor.org",
    "notes": "Subscription; no free API. Not in egress."
@@ -1333,7 +1329,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://dev.elsevier.com",
    "notes": "Requires an institutional subscription and Elsevier API key; not a free provider."
@@ -1358,7 +1354,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://developer.clarivate.com",
    "notes": "Subscription API; not a free provider."
@@ -1383,7 +1379,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://consensus.app",
    "notes": "Commercial AI search product; no free research API used."
@@ -1408,7 +1404,7 @@
    "provenance_fields": [],
    "licensing": "",
    "adapter": null,
-   "live_acceptance_status": "RESTRICTED",
+   "live_acceptance_status": "POLICY_BLOCKED",
    "last_acceptance_evidence": null,
    "documentation": "https://elicit.com",
    "notes": "Commercial AI research assistant; no free research API used."
@@ -1511,8 +1507,8 @@
     "facet": "journals",
     "provider": "DOAJ"
    },
-   "live_acceptance_status": "PARTIAL",
-   "last_acceptance_evidence": "GitHub Actions run 49941885326, 2026-12-17, PR job with no keys, runner-local Squid: PARTIAL (2 of 10 journal homepages are http://)",
+   "live_acceptance_status": "ADAPTER_ERROR",
+   "last_acceptance_evidence": "GitHub Actions run 49944405570, 2026-12-17, PR job with no keys, runner-local Squid: 2 of 10 records had an http:// source URL (publisher homepage); fixed to DOAJ's own https journal page, not yet re-run live",
    "documentation": "https://doaj.org/api/docs",
    "notes": ""
   }
