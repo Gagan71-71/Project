@@ -187,8 +187,8 @@ _RATIO = re.compile(r"\b(?:hazard ratios?|risk ratios?|relative risks?|odds rati
                     r"[a]?HRs?|RRs?|a?ORs?|IRRs?|ratio)\b", re.I)
 _DIFF = re.compile(r"\b(?:mean differences?|differences?|risk differences?|MDs?|SMDs?|changes?|beta|β|coefficients?)\b", re.I)
 _CORR = re.compile(r"\br\s*=", re.I)
-_UP_WORDS = r"higher|greater|more|larger|longer|increased|increase[sd]?|elevated|raised|rose|worse|frequent|likelier"
-_DOWN_WORDS = r"lower|less|fewer|smaller|shorter|reduced|reduction|reduces|reduce|decreased|decrease[sd]?|fell|declined|lowered"
+_UP_WORDS = r"higher|greater|more|larger|longer|faster|increased|increase[sd]?|elevated|raised|rose|worse|frequent|likelier"
+_DOWN_WORDS = r"lower|less|fewer|smaller|shorter|slower|reduced|reduction|reduces|reduce|decreased|decrease[sd]?|fell|declined|lowered"
 _COMPARATIVE = re.compile(rf"\b(?P<w>{_UP_WORDS}|{_DOWN_WORDS})\b", re.I)
 _UP_RE = re.compile(rf"^(?:{_UP_WORDS})$", re.I)
 _SIG_WORDS = re.compile(r"\bsignificant(?:ly)?\b", re.I)
@@ -334,12 +334,29 @@ fell declined lowered lowers""".split())
 _QUANTITY_AFTER = re.compile(r"\s+than\s+(?:\d|a |an |one|two|three|four|five|six|seven|eight|nine|ten|half|twice|once)", re.I)
 
 
+_CHANGE_BY = re.compile(rf"\b(?P<v>fell|dropped|declined|decreased|rose|increased|grew)\s+(?:by\s+)?(?:an average of\s+|on average\s+)?"
+                        rf"{_NUM}\s*(?:[\w%-]+\s+){{0,3}}?(?P<c>more|less|further|fewer)\b(?P<rest>.{{0,90}})", re.I)
+
+
 def verbal_direction(sentence: str, arms: Arms, mask: Sequence[str] = ()) -> tuple[str, str]:
     """Direction of the exposure arm relative to the comparator from comparative wording, with arm order.
 
     Returns (direction, basis). ``unclear`` when the arms or the wording cannot be placed.
     """
     text = _mask(sentence, mask)
+    # "Scores fell by 8 points more with X than placebo": the change verb carries the direction, "more"/"less"
+    # only says which arm changed further.
+    cb = _CHANGE_BY.search(text)
+    if cb:
+        prep = re.match(r"\s*(?:with|in|among|for|on)\s+(?:the\s+)?(?P<g>[^,;()]{1,60}?)(?:\s+than\b|[,;().]|$)", cb.group("rest"))
+        holder = _which_arm(prep.group("g"), arms) if prep else ""
+        if holder in ("exposure", "comparator"):
+            d = cb.group("v").lower() in ("rose", "increased", "grew")
+            if cb.group("c").lower() in ("less", "fewer"):
+                d = not d
+            if holder == "comparator":
+                d = not d
+            return ("increase" if d else "decrease"), f"comparative:{cb.group('v').lower()}-{cb.group('c').lower()}:{holder}"
     for m in _COMPARATIVE.finditer(text):
         word = m.group("w").lower()
         up = bool(_UP_RE.match(word))
@@ -541,6 +558,36 @@ class Retrieved:
     linked: list[int]           # sentence ids this reading depends on (allocation, inherited outcome)
 
 
+# A result sentence that refers back to the outcome without naming it: a generic subject ("Scores", "The
+# difference", "Values") or a word of the outcome in another form or unit ("walked ... metres" for walk distance).
+_GENERIC_SUBJECT = re.compile(r"^(?:at [^,]{1,30},\s*)?(?:the\s+)?(?P<mods>(?:[\w-]+\s+){0,2}?)(?:mean\s+|median\s+|average\s+)?"
+                              r"(?:scores?|values?|results?|differences?)\b", re.I)
+_ESTIMATE = re.compile(r"\b(?:95\s*%|confidence interval|CI)\b|\bp\s*[<=>≤]", re.I)
+_MEASURE_WORDS = (
+    (re.compile(r"\b(?:scale|score|questionnaire|index|inventory)\b", re.I), re.compile(r"\bscor(?:e|es|ed|ing)\b", re.I)),
+    (re.compile(r"\bdistance\b", re.I), re.compile(r"\b(?:metres?|meters?|km|kilomet(?:re|er)s?|miles?)\b", re.I)),
+    (re.compile(r"\b(?:weight|body mass)\b", re.I), re.compile(r"\b(?:kg|kilograms?|pounds?|lb)\b", re.I)),
+)
+_OTHER_OUTCOME = re.compile(r"\b(?:secondary|other|another|safety|adverse)\b", re.I)
+
+
+def _refers_to_outcome(text: str, terms: Sequence[str], outcome: str, named: str = "") -> bool:
+    """Does a result sentence refer back to the outcome named in ``named`` (the sentence that names it)?"""
+    if _OTHER_OUTCOME.search(text):
+        return False
+    g = _GENERIC_SUBJECT.search(text.strip())
+    if g:
+        # "Vitality scores ..." only when "vitality" is in the sentence that named the outcome
+        mods = [w for w in re.findall(r"[a-z][\w-]*", g.group("mods").lower()) if w not in _STOP]
+        if all(stem(w) in _stems(named + " " + outcome) for w in mods):
+            return True
+    toks = re.findall(r"[a-z]+", text.lower())
+    inflected = any(len(t) >= 4 and any(w != t and w.startswith(t) and len(w) - len(t) <= 3 for w in toks)
+                    for term in terms for t in term.split("-"))
+    unit = any(out_rx.search(outcome) and in_rx.search(text) for out_rx, in_rx in _MEASURE_WORDS)
+    return inflected or unit
+
+
 def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, mask: Sequence[str] = ()) -> list[Retrieved]:
     """Sentences that report an effect on the outcome, best first, with the sentences they are linked to."""
     terms = outcome_terms(outcome)
@@ -548,6 +595,7 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
     rows: list[Retrieved] = []
     last_outcome: dict[int, tuple[int, float]] = {}
     primary = None
+    by_sid = {s.sid: s for s in sents}
     for s in sents:
         if re.search(r"\bprimary (?:\w+ )?(?:outcome|end ?point)\b", s.text, re.I) and outcome_score(terms, s.text) >= 0.5:
             primary = (s.sid, outcome_score(terms, s.text))
@@ -567,6 +615,13 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
                 link, linked, osc = "inherited", [primary[0]], primary[1]
             else:
                 link, osc = "unstated", 0.25
+        elif not link and (last_outcome.get(s.paragraph) or primary) and _ESTIMATE.search(s.text) and \
+                _refers_to_outcome(s.text, terms, outcome, by_sid[(last_outcome.get(s.paragraph) or primary)[0]].text):
+            # "Scores fell by 8 points ..." or "walked 38 metres less ..." after a sentence that names the outcome:
+            # the result refers back to it. Linked only to a named outcome sentence, never left unstated.
+            prev = last_outcome.get(s.paragraph) or primary
+            if prev:
+                link, linked, osc = "inherited", [prev[0]], prev[1]
         if osc >= 0.5 and link == "named":
             last_outcome[s.paragraph] = (s.sid, osc)
         if not link or _QUESTION.search(s.text):

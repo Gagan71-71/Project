@@ -194,6 +194,91 @@ def test_high_risk_randomised_trial_cannot_establish_an_effect_alone():
     assert out["causal_status"] == "INSUFFICIENT_EVIDENCE"
 
 
+GAIT = {"population": "adults after stroke", "exposure": "treadmill training", "comparator": "usual physiotherapy",
+        "outcome": "ten-metre walk speed", "direction": "increase"}
+
+
+def test_change_verb_with_more_or_less_carries_the_direction():
+    arms = se.Arms(["zelvor"], ["placeb"], "zelvoratide", "placebo", None, "match", "test")
+    fell = "Pain scores fell by 6 points more with zelvoratide than with placebo (95% CI 2 to 10)."
+    assert se.verbal_direction(fell, arms)[0] == "decrease"
+    less = "Pain scores fell by 6 points less with zelvoratide than with placebo (95% CI 2 to 10)."
+    assert se.verbal_direction(less, arms)[0] == "increase"
+    rose = "Grip strength rose by 3 kg more with placebo than with zelvoratide (95% CI 1 to 5)."
+    assert se.verbal_direction(rose, arms)[0] == "decrease"
+
+
+def test_result_that_refers_back_to_the_named_outcome_is_linked_to_it():
+    text = ("We randomised 240 adults after stroke to treadmill training or usual physiotherapy. The primary outcome was "
+            "ten-metre walk speed at 8 weeks. Participants in the treadmill group walked 0.12 m/s faster than usual-physiotherapy "
+            "participants (95% CI 0.05 to 0.19). Secondary mood scores did not differ (difference 0.4, 95% CI -1.0 to 1.8).")
+    out = _case(GAIT, ("randomised controlled trial", text))
+    assert (out["causal_status"], out["direction"]) == ("SUPPORTED", "increase")
+    assert "walked 0.12 m/s faster" in out["supporting_evidence"][0]["quote"]
+    # a result that names no outcome and no earlier sentence names one: still not linked
+    bare = "We randomised 240 adults after stroke to treadmill training or usual physiotherapy. Scores were 4 points higher (95% CI 1 to 7)."
+    assert _case(GAIT, ("randomised controlled trial", bare))["causal_status"] == "INSUFFICIENT_EVIDENCE"
+
+
+def test_scale_that_runs_against_the_outcome_wording_flips_the_direction():
+    prop = {**P, "outcome": "fatigue severity", "direction": "decrease"}
+    text = ("We randomised 300 adults with hypertension to zelvoratide or placebo. Fatigue severity was rated on a vitality scale on "
+            "which higher scores indicate less fatigue. Vitality scores were 5 points higher with zelvoratide than placebo "
+            "(95% CI 2 to 8).")
+    out = _case(prop, ("randomised controlled trial", text))
+    assert (out["causal_status"], out["direction"]) == ("SUPPORTED", "decrease")
+    assert any("scale runs the other way" in n for n in out["readings"][0]["notes"])
+
+
+def test_minimum_follow_up_horizon_sets_aside_short_trials_only():
+    prop = {**P, "outcome": "stroke at 5 or more years"}
+    short = "We randomised 4,000 adults with hypertension to zelvoratide or placebo. After 1 year, stroke risk ratio was 0.98 (95% CI 0.80 to 1.20)."
+    long = ("We randomised 5,000 adults with hypertension to zelvoratide or placebo and followed them for 7 years. "
+            "Stroke risk ratio was 0.78 (95% CI 0.66 to 0.92).")
+    out = _case(prop, ("randomised controlled trial", short), ("randomised controlled trial", long), track="contradiction")
+    assert (out["causal_status"], out["direction"], out["contradiction_class"]) == ("SUPPORTED", "decrease", "DIFFERENT_TIME_HORIZON")
+
+
+def test_margin_stated_before_its_name_is_read():
+    text = ("We randomised 2,000 adults with hypertension to zelvoratide or placebo. A difference of 2 points was prespecified as the "
+            "minimal important difference. The difference in stroke-severity score was 0.2 (95% CI -0.6 to 1.0).")
+    prop = {**P, "outcome": "stroke-severity score"}
+    out = _case(prop, ("randomised controlled trial", text))
+    assert (out["causal_status"], out["direction"]) == ("REFUTED", "no_clear_difference")
+
+
+def test_report_drawn_from_the_same_registry_is_counted_once():
+    big = ("Using the national dispensing registry for 2012-2020, we compared 90,000 zelvoratide users with 300,000 non-users. "
+           "Zelvoratide use was associated with stroke (adjusted hazard ratio 1.30, 95% CI 1.15 to 1.47).")
+    part = ("Using data from the same national dispensing registry for 2016-2020, we compared 7,000 users with 25,000 non-users. "
+            "The adjusted hazard ratio for stroke was 1.05 (95% CI 0.85 to 1.30).")
+    out = _case({**P, "direction": "increase"}, ("registry cohort", big), ("registry cohort", part), track="contradiction")
+    assert (out["causal_status"], out["direction"], out["contradiction_class"]) == ("ASSOCIATION_ONLY", "increase", "COHORT_OVERLAP")
+
+
+def test_exposure_given_after_deterioration_leaves_the_direction_unclear():
+    text = ("Among 30,000 admissions, patients given zelvoratide had more strokes than others (hazard ratio 2.1, 95% CI 1.8 to 2.4). "
+            "Zelvoratide was usually started after clinical deterioration.")
+    out = _case({**P, "direction": "increase"}, ("retrospective cohort", text))
+    assert (out["causal_status"], out["direction"]) == ("ASSOCIATION_ONLY", "unclear")
+
+
+def test_weakly_adjusted_cohort_against_trials_is_a_methodological_disagreement():
+    cohort = ("This registry study compared 40,000 zelvoratide users with 90,000 non-users. Users had more strokes (hazard ratio 1.20, "
+              "95% CI 1.05 to 1.37), adjusted for age only. Baseline blood pressure was not adjusted for.")
+    out = _case(P, ("randomised controlled trial", TRIAL), ("registry cohort", cohort), track="contradiction")
+    assert (out["causal_status"], out["contradiction_class"]) == ("SUPPORTED", "METHODOLOGICAL_DISAGREEMENT")
+
+
+def test_benefit_on_a_composite_is_a_different_outcome():
+    prop = {**P, "outcome": "all-cause mortality"}
+    text = ("We randomised 6,000 adults with hypertension to zelvoratide or placebo. The composite of death or stroke was reduced "
+            "(hazard ratio 0.85, 95% CI 0.76 to 0.95). For all-cause mortality the hazard ratio was 0.99 (95% CI 0.84 to 1.17).")
+    out = _case(prop, ("randomised controlled trial", text), track="contradiction")
+    assert out["contradiction_class"] == "DIFFERENT_OUTCOME"
+    assert out["causal_status"] == "INSUFFICIENT_EVIDENCE"
+
+
 def test_collection_analysis_default_is_unchanged_and_structured_is_opt_in():
     coll = {"records": [{"id": "S1", "title": "t", "abstract": TRIAL, "facet": "articles", "study_design": "randomised controlled trial"}]}
     plain = analyse_collection(coll, P)

@@ -38,7 +38,7 @@ from typing import Any, Mapping, Sequence
 
 from . import structured_evidence as se
 
-SCHEMA_VERSION = "structured-adjudication-v1"
+SCHEMA_VERSION = "structured-adjudication-v2"
 
 RANDOMISED = ("rct", "meta_rct")
 EXPLORATORY = ("posthoc_subgroup", "per_protocol")
@@ -59,13 +59,21 @@ _ADJ = re.compile(r"\b(?:multivariable|multivariate)?-?\s*adjusted\b|\bafter adj
 
 _REVERSE = re.compile(r"\breverse caus\w*|\bbecause of (?:existing|prior|their|pre-existing)\b|\bdue to (?:existing|prior|pre-existing)\b|"
                       r"\bpredicted (?:a )?later (?:increase|use|uptake)\b|\btiming\b[^.]{0,60}\bnot (?:recorded|known|measured)\b|"
-                      r"\bpreceded\b[^.]{0,30}\b(?:use|exposure)\b", re.I)
+                      r"\bpreceded\b[^.]{0,30}\b(?:use|exposure)\b|"
+                      # confounding by indication: exposure given because the outcome was coming
+                      r"\b(?:requested|given|started|offered|initiated|prescribed|ordered|referred)\b[^.]{0,30}\b(?:after|following|"
+                      r"because of|in response to)\s+(?:a\s+|clinical\s+|the\s+)?(?:deterioration|worsening|decline|symptoms)\b|"
+                      r"\bwhen death was (?:anticipated|expected|imminent)\b", re.I)
 _BIAS = re.compile(r"\bhigh risk of bias\b|\bpublication bias\b|\bfunnel[- ]plot asymmetry\b|\bsmall[- ]study effects?\b", re.I)
 _UNDERPOWERED = re.compile(r"\bpilot\b|\bnot (?:adequately |sufficiently )?powered\b|\bunderpowered\b|\bfeasibility\b", re.I)
 _NO_MARGIN = re.compile(r"\bno (?:equivalence |non-inferiority )?margin\b", re.I)
 _MARGIN = re.compile(r"(?:equivalence margin|non-inferiority margin|margin|minimal (?:clinically )?important difference|MCID|\bMID\b|"
-                     r"smallest (?:clinically )?important difference)[^.;]{0,40}?(?:of|was|is|=|±)\s*(?:plus or minus\s*|±\s*)?"
+                     r"smallest (?:clinically )?(?:important|worthwhile|meaningful) (?:difference|effect))[^.;]{0,40}?(?:of|was|is|=|±)\s*(?:plus or minus\s*|±\s*)?"
                      r"(?P<m>\d+(?:\.\d+)?)", re.I)
+# "A difference of 1.0 day was prespecified as the smallest important effect": the number comes first.
+_MARGIN_BEFORE = re.compile(r"(?:difference|change|effect|reduction)\s+of\s+(?P<m>\d+(?:\.\d+)?)[^.;]{0,40}?\bpre-?specified\s+as\s+"
+                            r"the\s+(?:smallest|minimal|minimum)\s+(?:clinically\s+)?(?:important|worthwhile|meaningful)\s+"
+                            r"(?:effect|difference)\b", re.I)
 _POWER = re.compile(r"(?<!not )(?:power(?:ed)?|designed)\s+to\s+detect\s+(?:a |an )?(?:difference of\s+)?(?P<m>\d+(?:\.\d+)?)\s*"
                     r"(?P<pct>%|percent)?\s*(?:[a-zA-Z]+\s+)?(?P<kind>reduction|difference|increase|decrease|lower|fewer)?", re.I)
 _INTERACTION = re.compile(r"\binteraction\b[^.;]{0,30}?p\s*(?P<op>[<=≤])\s*(?P<v>0?\.\d+)", re.I)
@@ -81,6 +89,21 @@ _NEGATED_SENT = re.compile(r"\bexcluded\b|\bnot (?:studied|included|enrolled|eli
                            r"\bineligible\b|\bexclusion\b", re.I)
 _OUTCOME_ABSENT = re.compile(r"(?P<subj>[^.;]{2,80}?)\s+(?:was|were)\s+not\s+(?:reported|analy[sz]ed|assessed|recorded|measured|collected|"
                              r"studied|examined)\b", re.I)
+_SAME_DATA = re.compile(r"\b(?:records|data|participants|patients|members)\s+(?:of|from|in)\s+the same\s+(?:[\w-]+\s+){0,4}?"
+                        r"(?:registry|register|database|cohort|biobank|claims data)\b|\b(?:a\s+)?(?:subset|sub-?sample) of the\s+"
+                        r"(?:[\w-]+\s+){0,4}?(?:registry|register|database|cohort|biobank)\b", re.I)
+_LIMITED_ADJ = re.compile(r"\badjusted for (?:age|sex|age and sex) only\b|\b(?:were|was) not (?:adjusted|accounted) for\b|"
+                          r"\bnot included in the model\b|\bdid not (?:adjust|account) for\b", re.I)
+_COMPOSITE = re.compile(r"\bcomposite\b", re.I)
+# Which way a scale runs, when the source says so, and whether the proposition's outcome is a harm or a good.
+_HIGHER_BETTER = re.compile(r"\bhigher (?:scores?|values?|numbers?)\s+(?:\w+\s+){0,2}?(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?"
+                            r"(?:better|less|fewer|improv\w*|greater (?:function|quality|wellbeing))|\blower (?:scores?|values?)\s+"
+                            r"(?:\w+\s+){0,2}?(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?(?:worse|more|greater (?:symptom|burden|severity))", re.I)
+_HIGHER_WORSE = re.compile(r"\bhigher (?:scores?|values?|numbers?)\s+(?:\w+\s+){0,2}?(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?"
+                           r"(?:worse|more|greater (?:symptom|burden|severity|pain))|\blower (?:scores?|values?)\s+(?:\w+\s+){0,2}?"
+                           r"(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?(?:better|fewer|less|improv\w*)", re.I)
+_HARM_OUTCOME = re.compile(r"\b(?:burden|symptoms?|pain|severity|disability|depress\w*|anxiety|fatigue|distress|itch\w*)\b", re.I)
+_GOOD_OUTCOME = re.compile(r"\b(?:quality of life|quality-of-life|function\w*|well-?being|satisfaction|strength)\b", re.I)
 _SPAN = re.compile(r"\b((?:19|20)\d\d)\s*(?:-|–|to|and)\s*((?:19|20)\d\d)\b")
 _PLACE = re.compile(r"\b((?:[A-Z][a-z]+\s+)?(?:[a-z]+\s+)?(?:hospitals?|clinics|centres|centers|sites|practices|schools|districts?))\b")
 _N = re.compile(r"\b(?P<n>\d{1,3}(?:,\d{3})+|\d+)\s+(?:[\w-]+\s+){0,2}?(?:adults|patients|participants|children|people|pupils|adolescents|"
@@ -113,6 +136,18 @@ def _months(n: str, unit: str) -> float:
     u = unit.lower()
     return v * (1 / 30 if u.startswith("day") else 12 / 52 if u.startswith("week") else 1 if u.startswith("month") else
                 120 if u.startswith("decade") else 12)
+
+
+_MIN_HORIZON = re.compile(r"(?:\bat least\s+|\b(?:more|longer) than\s+)(?P<n>\d+(?:\.\d+)?)\s*(?P<u>days?|weeks?|months?|years?)\b|"
+                          r"\b(?P<n2>\d+(?:\.\d+)?)\s*(?:\+|or more|or longer)\s*(?P<u2>days?|weeks?|months?|years?)\b", re.I)
+
+
+def _min_horizon(outcome: str) -> float | None:
+    """'disease-specific mortality at 10 or more years' -> 120 months: a floor on follow-up, not a time point."""
+    m = _MIN_HORIZON.search(outcome)
+    if not m:
+        return None
+    return _months(m.group("n") or m.group("n2"), m.group("u") or m.group("u2"))
 
 
 def _first_duration(text: str) -> float | None:
@@ -211,6 +246,9 @@ class Reading:
     n: int | None = None
     span: tuple[str, str] | None = None
     places: set[str] = field(default_factory=set)
+    same_data: str = ""
+    limited_adjustment: str = ""
+    other_outcome_quote: str = ""
     margin_met: bool | None = None
     underpowered: bool = False
     bias_flags: list[str] = field(default_factory=list)
@@ -235,7 +273,8 @@ class Reading:
                 "population": {k: sorted(v) for k, v in self.population.items()}, "dose": {k: sorted(v) for k, v in self.dose.items()},
                 "months": self.months, "n": self.n, "margin_met": self.margin_met, "underpowered": self.underpowered,
                 "bias_flags": self.bias_flags, "reverse_causation_cue": self.reverse_cue, "subgroups": self.subgroups,
-                "interaction_p": self.interaction_p, "notes": self.notes}
+                "interaction_p": self.interaction_p, "same_data": self.same_data,
+                "limited_adjustment": self.limited_adjustment, "other_outcome_quote": self.other_outcome_quote, "notes": self.notes}
 
 
 def design_tier(design: str, text: str) -> str:
@@ -266,7 +305,7 @@ def _margin(text: str, effect: se.Effect | None) -> bool | None:
         return None
     lo, hi = effect.low, effect.high
     ratio = effect.measure == "ratio"
-    m = _MARGIN.search(text)
+    m = _MARGIN.search(text) or _MARGIN_BEFORE.search(text)
     if m and not ratio:
         v = float(m.group("m"))
         return -v < lo and hi < v
@@ -342,12 +381,13 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
     if arms.exposure_status == "mismatch" and linked_arms is not None and _SAME_ARM.search(arms.exposure_text or ""):
         arms = linked_arms
         notes.append("'the same' intervention as the linked source; arms taken from that source")
-    if arms.exposure_status == "not_named" and linked_arms is not None and _SAME_STUDY.search(text):
+    if arms.exposure_status == "not_named" and linked_arms is not None and (_SAME_STUDY.search(text) or _SAME_DATA.search(text)):
         arms = linked_arms
         notes.append("exposure taken from the linked report of the same study")
     mask = [exposure] if re.search(r"\b(?:more|less|fewer|greater|higher|lower) than\b", exposure, re.I) else []
     rows = se.retrieve(tree, arms, outcome, mask=mask)
-    want = _first_duration(outcome) if re.search(r"\b(?:at|over|within|after|by)\s+\d", outcome) else None
+    floor = _min_horizon(outcome)
+    want = None if floor else (_first_duration(outcome) if re.search(r"\b(?:at|over|within|after|by)\s+\d", outcome) else None)
     row, effect = _choose(rows, prop.get("population", ""), want)
     claim = se.gate_claim(text, row, effect, rows, arms, mode=mode, threshold=threshold)
     tier = design_tier(design, text)
@@ -358,12 +398,30 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
     r = Reading(source_id=str(source.get("source_id") or source.get("id") or ""), design=design, tier=tier, claim=claim,
                 label=claim.label, quote=row.sentence.text if row and claim.label != "abstain" else "", effect=eff_d,
                 analysis=analysis, notes=notes)
+    # The scale runs against the outcome's wording: "higher scores mean better function" for "symptom burden".
+    if r.label in ("increase", "decrease") and r.effect:
+        harm, good = bool(_HARM_OUTCOME.search(outcome)), bool(_GOOD_OUTCOME.search(outcome))
+        if harm != good and ((harm and _HIGHER_BETTER.search(text)) or (good and _HIGHER_WORSE.search(text))):
+            flipped = "decrease" if r.label == "increase" else "increase"
+            r.notes.append(f"scale runs the other way from the outcome's wording; a score {r.label} is a {flipped} in {outcome!r}")
+            r.label = flipped
+            r.effect = dict(r.effect, direction=flipped)
     r.population = population_values(text)
     r.dose = dose_signature(text)
     r.months = (_effect_months(row.sentence.text) if row else None) or _first_duration(text)
     r.n = _sample_size(text)
     span = _SPAN.search(text)
     r.span = span.groups() if span else None
+    la = _LIMITED_ADJ.search(text)
+    r.limited_adjustment = la.group(0) if la else ""
+    # a significant result on a composite outcome, reported beside the proposition's outcome
+    for snt in tree["sentences"]:
+        if _COMPOSITE.search(snt.text) and (row is None or snt.sid != row.sentence.sid) and \
+                any(e.significant for e in se.parse_effects(snt, arms, mask)):
+            r.other_outcome_quote = snt.text
+            break
+    sd = _SAME_DATA.search(text)
+    r.same_data = sd.group(0) if sd else ""
     r.places = {re.sub(r"\bsame\s+", "", p.lower()).strip() for p in _PLACE.findall(text)}
     r.margin_met = _margin(text, effect) if claim.label == "none" else None
     r.underpowered = bool(_UNDERPOWERED.search(design + " " + text))
@@ -397,6 +455,9 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
         r.exclusions.append("dose differs: " + "; ".join(ddiff))
     if want is not None and r.months is not None and max(want, r.months) / max(min(want, r.months), 1e-9) > 1.75:
         r.exclusions.append(f"time point differs: about {r.months:g} months against {want:g} in the proposition")
+    if floor is not None and r.months is not None and r.months < floor * 0.95:
+        r.exclusions.append(f"time point differs: about {r.months:g} months of follow-up, shorter than the {floor:g} months "
+                            "the proposition asks about")
     if tier in EXPLORATORY:
         r.exclusions.append(f"{tier.replace('_', ' ')} analysis is exploratory")
     if claim.label == "abstain":
@@ -413,8 +474,18 @@ def _compatible(null: Reading, sig: Reading) -> bool | None:
     return lo <= b["point"] <= hi
 
 
+def _spans_overlap(a: Reading, b: Reading) -> bool:
+    if not (a.span and b.span):
+        return True
+    (a0, a1), (b0, b1) = (tuple(map(int, a.span)), tuple(map(int, b.span)))
+    return a0 <= b1 and b0 <= a1
+
+
 def _overlapping(a: Reading, b: Reading) -> bool:
-    return bool(a.span and b.span and a.span == b.span and (a.places & b.places))
+    if a.span and b.span and a.span == b.span and (a.places & b.places):
+        return True
+    # "the northern-region records of the same national registry": one report draws on the other's data source.
+    return bool((a.same_data or b.same_data) and a.tier not in RANDOMISED and b.tier not in RANDOMISED and _spans_overlap(a, b))
 
 
 def _context_differences(a: Reading, b: Reading, prop: Mapping[str, Any]) -> list[tuple[str, str]]:
@@ -447,7 +518,9 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
     overlap = [(a, b) for i, a in enumerate(readings) for b in readings[i + 1:] if _overlapping(a, b)]
     if overlap:
         classes.append("COHORT_OVERLAP")
-        reasons.append("reports " + ", ".join(f"{a.source_id}/{b.source_id}" for a, b in overlap) + " share enrolment years and sites")
+        reasons.append("reports " + ", ".join(f"{a.source_id}/{b.source_id}" for a, b in overlap) + " draw on the same people: "
+                       + "; ".join(repr(a.same_data or b.same_data) if (a.same_data or b.same_data) else "same years and sites"
+                                   for a, b in overlap))
         for a, b in overlap:
             drop = a if (a.n or 0) < (b.n or 0) else b
             if drop.usable:
@@ -516,7 +589,18 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
                     reasons.append(f"only {hits[0].source_id}, an exploratory subgroup, addresses {'/'.join(sorted(vals))}")
                     status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
 
+    for r in readings:
+        if r.other_outcome_quote and r.label != "abstain":
+            classes.append("DIFFERENT_OUTCOME")
+            reasons.append(f"{r.source_id}'s significant result is on a composite outcome, not the proposition's outcome alone")
+
     rand = [r for r in pool if r.tier in RANDOMISED]
+    obs = [r for r in pool if r.tier not in RANDOMISED]
+    for o in obs:
+        if o.limited_adjustment and o.label != "abstain" and any(x.label != o.label for x in rand):
+            classes.append("METHODOLOGICAL_DISAGREEMENT")
+            reasons.append(f"{o.source_id} is observational and says {o.limited_adjustment!r}; randomised evidence differs")
+            break
     if rand and len(rand) < len(pool):
         reasons.append("randomised evidence used; observational sources set aside for the causal question")
     pool = rand or pool
