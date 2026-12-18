@@ -183,8 +183,8 @@ _NUM = r"[-−–]?\d+(?:[.·]\d+)?"
 _CI = re.compile(rf"(?:9[05]\s*%\s*(?:CI|confidence interval)|CI|confidence interval)\s*[:,=]?\s*\[?\(?\s*(?P<lo>{_NUM})\s*%?\s*"
                  rf"(?:to|–|—|-|,|;|\.\.)\s*(?P<hi>{_NUM})", re.I)
 _P = re.compile(r"\bp\s*(?:value\s*)?(?P<op>[<>=≤≥]|&lt;|&gt;)\s*(?P<v>0?[.·]\d+|1(?:\.0+)?)", re.I)
-_RATIO = re.compile(r"\b(?:hazard ratios?|risk ratios?|relative risks?|odds ratios?|rate ratios?|incidence rate ratios?|"
-                    r"[a]?HRs?|RRs?|a?ORs?|IRRs?|ratio)\b", re.I)
+_RATIO = re.compile(r"\b(?:(?i:hazard ratios?|risk ratios?|relative risks?|odds ratios?|rate ratios?|incidence rate ratios?|ratio)|"
+                    r"a?HRs?|RRs?|a?ORs?|IRRs?)\b")
 _DIFF = re.compile(r"\b(?:mean differences?|differences?|risk differences?|MDs?|SMDs?|changes?|beta|β|coefficients?)\b", re.I)
 _CORR = re.compile(r"\br\s*=", re.I)
 _UP_WORDS = r"higher|greater|more|larger|longer|faster|increased|increase[sd]?|elevated|raised|rose|worse|frequent|likelier"
@@ -423,7 +423,10 @@ def parse_effects(sentence: Sentence, arms: Arms, mask: Sequence[str] = ()) -> l
         if point is not None and re.match(r"\s*(?:mg|g|ml|patients|participants|adults|children|years?|weeks?|months?|days?)\b",
                                           window[nums[-1].end():], re.I) and not (lo <= point <= hi):
             point = None
-        kind = "ratio" if _RATIO.search(window) else "difference" if _DIFF.search(window) else ""
+        # the measure named nearest before the interval: "(risk difference -0.7, 95% CI ...)" after "nausea or vomiting"
+        last_r = max((x.end() for x in _RATIO.finditer(window)), default=-1)
+        last_d = max((x.end() for x in _DIFF.finditer(window)), default=-1)
+        kind = "ratio" if last_r > last_d else "difference" if last_d >= 0 else ""
         if not kind and re.search(r"\b(?:it|this) was\b", window) and last_measure:
             kind = last_measure
         if not kind:
@@ -460,7 +463,16 @@ def parse_effects(sentence: Sentence, arms: Arms, mask: Sequence[str] = ()) -> l
         # subgroup label: "In women (n=3,600), the hazard ratio was ..."; "in men it was ..."
         head = text[prev_end: m.start()]
         sub = re.search(r"(?:^|[;.]\s*)(?:in|among)\s+(?P<g>(?:[\w-]+\s+){0,3}?(?:women|men|girls|boys|children|adults|"
-                        r"patients|participants|[\w-]+-(?:positive|negative)\s+patients|[\w-]+\s+subgroup))\b", head, re.I)
+                        r"patients|participants|[\w-]+-(?:positive|negative)\s+patients|[\w-]+\s+subgroup))\b", head, re.I) or \
+            re.search(r"(?:^|[;.]\s*)(?:in|among)\s+(?:the\s+)?(?:[\d,]+\s+)?(?:participants|patients|adults|people|women|men)\s+"
+                      r"(?P<g>(?:with|without|who)\s+[^,;()]{2,50})", head, re.I)
+        if not sub:
+            # "0.55 (95% CI 0.45 to 0.67) in KX-positive and 1.04 (...) in KX-negative patients": the label follows
+            sub = re.match(r"\s*\)?\s*(?:in|among)\s+(?:the\s+)?(?P<g>[\w-]+(?:-(?:positive|negative))?(?:\s+(?:patients|participants|"
+                           r"women|men|adults|children))?)(?=\s+(?:and|patients|participants|tumou?rs|subgroup)\b|[,;.)]|$)",
+                           text[m.end(): m.end() + 60], re.I)
+            if sub and not re.search(r"-(?:positive|negative)|\b(?:women|men|girls|boys|children)\b", sub.group("g"), re.I):
+                sub = None
         analysis = "unadjusted" if _UNADJ.search(head) else "adjusted" if _ADJ.search(head) else ""
         p_here = next(((op, v) for op, v in p_all if text.find("p", m.end()) >= 0), None) if p_all else None
         e = Effect(kind, point, lo, hi, p_here, significant, direction if significant else "none", basis, sentence,
@@ -514,7 +526,7 @@ _OUTCOME_ABSENT = re.compile(r"\b(?:was|were)\s+not\s+(?:reported|analy[sz]ed|as
                              r"a (?:prespecified|pre-specified) outcome|included)\b", re.I)
 _FILL = r"(?:[^.;()]|\([^)]*\))"
 _STATS_ONLY = re.compile(rf"^(?:{_FILL}{{0,90}}?,\s*)?(?:the\s+)?(?:mean\s+|median\s+|adjusted\s+|pooled\s+|overall\s+)?(?:\w+\s+){{0,2}}"
-                         rf"(?:hazard ratio|risk ratio|odds ratio|rate ratio|ratio|difference|change)\b{_FILL}{{0,90}}?\b(?:was|were|of)\b", re.I)
+                         rf"(?:hazard ratio|risk ratio|odds ratio|rate ratio|ratio|difference|change|(?-i:a?HR|RR|a?OR|IRR))\b{_FILL}{{0,90}}?\b(?:was|were|of)\b", re.I)
 _QUESTION = re.compile(r"\b(?:we (?:aimed|sought|asked|investigated|examined|assessed|evaluated|tested)|aim(?:ed)? (?:of|to|was)|"
                        r"objective|purpose|to (?:determine|assess|evaluate|investigate|examine|test) (?:whether|if|the)|hypothes)", re.I)
 
@@ -560,7 +572,7 @@ class Retrieved:
 
 # A result sentence that refers back to the outcome without naming it: a generic subject ("Scores", "The
 # difference", "Values") or a word of the outcome in another form or unit ("walked ... metres" for walk distance).
-_GENERIC_SUBJECT = re.compile(r"^(?:at [^,]{1,30},\s*)?(?:the\s+)?(?P<mods>(?:[\w-]+\s+){0,2}?)(?:mean\s+|median\s+|average\s+)?"
+_GENERIC_SUBJECT = re.compile(r"^(?:(?:at|after|by|over) (?:\d+|one|two|three|six|twelve) (?:days?|weeks?|months?|years?),?\s*)?(?:the\s+)?(?P<mods>(?:[\w-]+\s+){0,2}?)(?:mean\s+|median\s+|average\s+)?"
                               r"(?:scores?|values?|results?|differences?)\b", re.I)
 _ESTIMATE = re.compile(r"\b(?:95\s*%|confidence interval|CI)\b|\bp\s*[<=>≤]", re.I)
 _MEASURE_WORDS = (
@@ -568,13 +580,24 @@ _MEASURE_WORDS = (
     (re.compile(r"\bdistance\b", re.I), re.compile(r"\b(?:metres?|meters?|km|kilomet(?:re|er)s?|miles?)\b", re.I)),
     (re.compile(r"\b(?:weight|body mass)\b", re.I), re.compile(r"\b(?:kg|kilograms?|pounds?|lb)\b", re.I)),
 )
+_NAMED_OTHER = ("blood", "pressure", "marker", "biomarker", "level", "levels", "concentration", "score", "scores")
 _OTHER_OUTCOME = re.compile(r"\b(?:secondary|other|another|safety|adverse)\b", re.I)
+
+
+_PRIMARY_REF = re.compile(r"\bthe primary (?:outcome|end ?point|composite)\b", re.I)
+# "events were more frequent", "had a higher risk": a generic outcome word right after the sentence that named it
+_GENERIC_REF = re.compile(r"\b(?:events?|risk|incidence|rates?|hazard|odds|(?-i:a?HR|RR|a?OR|IRR))\b", re.I)
 
 
 def _refers_to_outcome(text: str, terms: Sequence[str], outcome: str, named: str = "") -> bool:
     """Does a result sentence refer back to the outcome named in ``named`` (the sentence that names it)?"""
     if _OTHER_OUTCOME.search(text):
         return False
+    if _PRIMARY_REF.search(text) and re.search(r"\bprimary\b", named, re.I):
+        return True
+    if _GENERIC_REF.search(text) and not any(stem(w) in _stems(text) for w in _NAMED_OTHER) and \
+            not re.search(r"\b(?:outcome|end ?point)\b", text, re.I):
+        return True
     g = _GENERIC_SUBJECT.search(text.strip())
     if g:
         # "Vitality scores ..." only when "vitality" is in the sentence that named the outcome
@@ -597,7 +620,7 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
     primary = None
     by_sid = {s.sid: s for s in sents}
     for s in sents:
-        if re.search(r"\bprimary (?:\w+ )?(?:outcome|end ?point)\b", s.text, re.I) and outcome_score(terms, s.text) >= 0.5:
+        if re.search(r"\bprimary (?:\w+ )?(?:outcome|end ?point|composite)\b", s.text, re.I) and outcome_score(terms, s.text) >= 0.5:
             primary = (s.sid, outcome_score(terms, s.text))
     for s in sents:
         osc = outcome_score(terms, s.text)

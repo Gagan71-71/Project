@@ -38,9 +38,9 @@ from typing import Any, Mapping, Sequence
 
 from . import structured_evidence as se
 
-SCHEMA_VERSION = "structured-adjudication-v2"
+SCHEMA_VERSION = "structured-adjudication-v3"
 
-RANDOMISED = ("rct", "meta_rct")
+RANDOMISED = ("rct", "meta_rct", "prespecified_subgroup")
 EXPLORATORY = ("posthoc_subgroup", "per_protocol")
 NOT_CLINICAL = ("preclinical", "uncontrolled")
 
@@ -48,6 +48,7 @@ _PRECLINICAL = re.compile(r"\b(?:mouse|mice|murine|rats?|xenograft|in vitro|anim
 _UNCONTROLLED = re.compile(r"\b(?:phase (?:1|i)\b|single[- ]arm|uncontrolled|dose[- ]escalation|case series)", re.I)
 _POSTHOC = re.compile(r"\bpost[- ]?hoc\b|\bnot prespecified\b|\bnot pre-specified\b", re.I)
 _PRESPEC_SUB = re.compile(r"\bpre-?specified subgroup\b", re.I)
+_PRESPEC_ANALYSIS = re.compile(r"\bpre-?specified\s+(?:[\w-]+\s+){0,2}?(?:subgroups?|analys[ie]s)\b", re.I)
 _PER_PROTOCOL = re.compile(r"\bper[- ]protocol\b", re.I)
 _META = re.compile(r"\bmeta-analys[ie]s\b|\bpooled\b|\bsystematic review\b", re.I)
 _RANDOM = re.compile(r"\brandomi[sz]\w*|\btrial\b", re.I)
@@ -73,10 +74,18 @@ _MARGIN = re.compile(r"(?:equivalence margin|non-inferiority margin|margin|minim
 # "A difference of 1.0 day was prespecified as the smallest important effect": the number comes first.
 _MARGIN_BEFORE = re.compile(r"(?:difference|change|effect|reduction)\s+of\s+(?P<m>\d+(?:\.\d+)?)[^.;]{0,40}?\bpre-?specified\s+as\s+"
                             r"the\s+(?:smallest|minimal|minimum)\s+(?:clinically\s+)?(?:important|worthwhile|meaningful)\s+"
-                            r"(?:effect|difference)\b", re.I)
+                            r"(?:effect|difference)\b|"
+                            r"\bpre-?specified\s+(?:a\s+)?(?:reduction|difference|change|increase)\s+of\s+(?P<m2>\d+(?:\.\d+)?)\s*(?!%)"
+                            r"(?:percentage\s+points?|points?|days?|units?)?[^.;%]{0,30}?\bas\s+the\s+(?:smallest|minimal|minimum)\s+"
+                            r"(?:clinically\s+)?(?:important|worthwhile|meaningful)\s+(?:effect|difference)\b", re.I)
+# "a 15% relative reduction ... as the smallest clinically important effect": a margin on a ratio
+_RATIO_MARGIN = re.compile(r"\b(?P<m>\d+(?:\.\d+)?)\s*%\s*(?:relative\s+)?(?:reduction|decrease|increase|lower risk)[^.;]{0,130}?"
+                           r"\b(?:as\s+the\s+|as\s+a\s+)?(?:smallest|minimal|minimum)\s+(?:clinically\s+)?(?:important|worthwhile|meaningful)\s+"
+                           r"(?:effect|difference)\b", re.I)
 _POWER = re.compile(r"(?<!not )(?:power(?:ed)?|designed)\s+to\s+detect\s+(?:a |an )?(?:difference of\s+)?(?P<m>\d+(?:\.\d+)?)\s*"
                     r"(?P<pct>%|percent)?\s*(?:[a-zA-Z]+\s+)?(?P<kind>reduction|difference|increase|decrease|lower|fewer)?", re.I)
-_INTERACTION = re.compile(r"\binteraction\b[^.;]{0,30}?p\s*(?P<op>[<=≤])\s*(?P<v>0?\.\d+)", re.I)
+_INTERACTION = re.compile(r"\binteraction\b[^.;]{0,30}?p\s*(?P<op>[<=≤])\s*(?P<v>0?\.\d+)|"
+                          r"\bp\s+for\s+interaction\s*(?P<op2>[<=≤])\s*(?P<v2>0?\.\d+)", re.I)
 _SAME_STUDY = re.compile(r"\b(?:in|from|of|using data from) the same\b[^.]{0,40}\b(?:trial|study|cohort)\b", re.I)
 _SAME_ARM = re.compile(r"\bthe same (?:home[- ]visit |training |exercise )?(?:programme|program|intervention|drug|treatment|regimen|device|"
                        r"course|supplement|therapy)\b", re.I)
@@ -102,6 +111,7 @@ _HIGHER_BETTER = re.compile(r"\bhigher (?:scores?|values?|numbers?)\s+(?:\w+\s+)
 _HIGHER_WORSE = re.compile(r"\bhigher (?:scores?|values?|numbers?)\s+(?:\w+\s+){0,2}?(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?"
                            r"(?:worse|more|greater (?:symptom|burden|severity|pain))|\blower (?:scores?|values?)\s+(?:\w+\s+){0,2}?"
                            r"(?:indicate|mean|reflect|represent)s?\s+(?:a\s+)?(?:better|fewer|less|improv\w*)", re.I)
+_FAVOUR = re.compile(r"\bin favou?r of (?:the\s+)?(?P<g>[\w -]{2,40}?)(?=\s*[(,;.]|\s+(?:group|arm)\b|$)", re.I)
 _HARM_OUTCOME = re.compile(r"\b(?:burden|symptoms?|pain|severity|disability|depress\w*|anxiety|fatigue|distress|itch\w*)\b", re.I)
 _GOOD_OUTCOME = re.compile(r"\b(?:quality of life|quality-of-life|function\w*|well-?being|satisfaction|strength)\b", re.I)
 _SPAN = re.compile(r"\b((?:19|20)\d\d)\s*(?:-|–|to|and)\s*((?:19|20)\d\d)\b")
@@ -150,12 +160,22 @@ def _min_horizon(outcome: str) -> float | None:
     return _months(m.group("n") or m.group("n2"), m.group("u") or m.group("u2"))
 
 
+_TREATMENT_FOR = re.compile(r"\b(?:placebo|treatment|treated|received|receiving|given|took|taking|daily|nightly|twice|"
+                            r"counselling|programme|program|therapy|supplement\w*)\b[^.;]{0,25}\bfor\s*$", re.I)
+
+
 def _first_duration(text: str) -> float | None:
+    """Follow-up length. 'for 12 weeks' right after the treatment ('placebo for 12 weeks') is how long it was given,
+    so it counts only when no follow-up phrase names a time."""
+    fallback = None
     for m in _DURATION.finditer(text):
-        before = text[max(0, m.start() - 25): m.start()].lower()
-        if m.group("u").lower().startswith("decade") or re.search(r"\b(?:at|for|over|after|within|followed|follow-up of|median of|up to)\s*(?:a\s+)?(?:median\s+of\s+)?$", before):
+        before = text[max(0, m.start() - 60): m.start()].lower()
+        if m.group("u").lower().startswith("decade") or \
+                re.search(r"\b(?:at|over|after|within|followed(?: up)? for|follow-up of|median of|up to|by)\s*(?:a\s+)?(?:median\s+of\s+)?$", before):
             return _months(m.group("n"), m.group("u"))
-    return None
+        if fallback is None and re.search(r"\bfor\s*(?:a\s+)?(?:median\s+of\s+)?$", before) and not _TREATMENT_FOR.search(before):
+            fallback = _months(m.group("n"), m.group("u"))
+    return fallback
 
 
 def _age_groups(text: str) -> set[str]:
@@ -189,12 +209,17 @@ def _ranges_disjoint(x: set[str], y: set[str]) -> bool:
     return all(iv(a)[1] < iv(b)[0] or iv(b)[1] < iv(a)[0] for a in x for b in y)
 
 
+# "areas with high rates of household food insecurity" vs "areas with low household food insecurity"
+_LEVEL = re.compile(r"\b(?P<lv>high|low)\s+(?:rates?\s+of\s+|levels?\s+of\s+)?(?P<x>[a-z][\w-]+(?:\s+[a-z][\w-]+){0,2})", re.I)
+
+
 def population_values(text: str) -> dict[str, set[str]]:
     """Age group, sex and setting named in the parts of ``text`` that are not about who was excluded."""
     # Who was enrolled is stated at the start of a report; later sentences compare with other settings.
     kept = " ".join(s for s in re.split(r"(?<=[.!?])\s+", text)[:2] if not _NEGATED_SENT.search(s))
     vals = {"age": _age_groups(kept), "age_range": _age_ranges(kept), "sex": {k for k, rx in _SEX.items() if rx.search(kept)},
             "setting": {k for k, rx in _SETTING.items() if rx.search(kept)}}
+    vals["area_level"] = {f"{m.group('lv').lower()}:{' '.join(m.group('x').lower().split())}" for m in _LEVEL.finditer(kept)}
     if re.search(r"\bmen and women\b|\bwomen and men\b|\bboth sexes\b", kept, re.I):
         vals["sex"] = {"women", "men"}
     return vals
@@ -218,6 +243,14 @@ def _differs(a: Mapping[str, set[str]], b: Mapping[str, set[str]], groups: Mappi
         if axis == "age_range":
             if _ranges_disjoint(x, y):
                 out.append(f"age range ({'/'.join(sorted(x))} vs {'/'.join(sorted(y))})")
+            continue
+        if axis == "area_level":
+            for vx in x:
+                for vy in y:
+                    lx, px = vx.split(":", 1)
+                    ly, py = vy.split(":", 1)
+                    if px == py and lx != ly:
+                        out.append(f"{px} ({lx} vs {ly})")
             continue
         if axis == "setting":
             for g in _SETTING_GROUPS:
@@ -249,6 +282,8 @@ class Reading:
     same_data: str = ""
     limited_adjustment: str = ""
     other_outcome_quote: str = ""
+    time_split: list = field(default_factory=list)
+    text_for_checks: str = ""
     margin_met: bool | None = None
     underpowered: bool = False
     bias_flags: list[str] = field(default_factory=list)
@@ -274,7 +309,8 @@ class Reading:
                 "months": self.months, "n": self.n, "margin_met": self.margin_met, "underpowered": self.underpowered,
                 "bias_flags": self.bias_flags, "reverse_causation_cue": self.reverse_cue, "subgroups": self.subgroups,
                 "interaction_p": self.interaction_p, "same_data": self.same_data,
-                "limited_adjustment": self.limited_adjustment, "other_outcome_quote": self.other_outcome_quote, "notes": self.notes}
+                "limited_adjustment": self.limited_adjustment, "other_outcome_quote": self.other_outcome_quote,
+                "time_split": self.time_split, "notes": self.notes}
 
 
 def design_tier(design: str, text: str) -> str:
@@ -307,8 +343,12 @@ def _margin(text: str, effect: se.Effect | None) -> bool | None:
     ratio = effect.measure == "ratio"
     m = _MARGIN.search(text) or _MARGIN_BEFORE.search(text)
     if m and not ratio:
-        v = float(m.group("m"))
+        v = float(m.group("m") or m.group("m2"))
         return -v < lo and hi < v
+    rm = _RATIO_MARGIN.search(text)
+    if rm and ratio:
+        r = float(rm.group("m")) / 100
+        return (1 - r) < lo and hi < 1 / (1 - r)
     p = _POWER.search(text)
     if p:
         v = float(p.group("m"))
@@ -328,13 +368,27 @@ def _sample_size(text: str) -> int | None:
     return se._NUMBER_WORDS.get(m.group("w").lower()) if m else None
 
 
+_EXPOSURE_QUALIFIERS = frozenset("""regular daily weekly nightly long-term short-term current added plus combined oral inhaled
+nasal topical spray tablet tablets supplement supplements extract programme program intervention treatment therapy use users""".split())
+
+
 def _exposure_generic_mismatch(arms: se.Arms) -> bool:
     """A 'mismatch' whose allocated arm text names nothing specific ("an active or sham device")."""
     words = set(re.findall(r"[a-z][a-z-]+", (arms.exposure_text or "").lower()))
     return bool(words) and words <= _GENERIC_ARM | {"sham", "placebo"}
 
 
+_POP_PHRASE = re.compile(r"\b(?:adults|patients|people|participants|children|women|men|nurses|smokers)\s+(?:with|after|following)\s+"
+                         r"[^,;()]{1,50}", re.I)
+_CLINICAL_ABSENT = re.compile(r"\bclinical (?:events|outcomes|end ?points)\s+(?:were|was)\s+not\s+(?:an?\s+)?(?:outcomes?|measured|assessed|"
+                              r"recorded|collected|analy[sz]ed)\b", re.I)
+_CLINICAL_OUTCOME = re.compile(r"\b(?:death|mortality|hospitali[sz]\w*|admission|fracture|stroke|infarction|events?|"
+                               r"exacerbation|readmission|relapse|dialysis)\b", re.I)
+
+
 def _outcome_not_reported(text: str, outcome: str) -> bool:
+    if _CLINICAL_ABSENT.search(text) and _CLINICAL_OUTCOME.search(outcome):
+        return True
     terms = se.outcome_terms(outcome)
     # Only the head of the subject counts: "Hospitalisation was not reported", not "The timing of anxiety onset ...".
     heads = (re.split(r"\b(?:of|relative to|between|for|in|among|with)\b", m.group("subj"), maxsplit=1)[0]
@@ -343,8 +397,12 @@ def _outcome_not_reported(text: str, outcome: str) -> bool:
 
 
 def _effect_months(sentence: str) -> float | None:
-    m = re.search(r"\b(?:at|after|over|by)\s+(?P<n>\d+(?:\.\d+)?|one|two|three|four|five|six|twelve)\s*(?P<u>days?|weeks?|months?|years?)\b",
+    m = re.search(r"\b(?:at|after|over|by|within)\s+(?P<n>\d+(?:\.\d+)?|one|two|three|four|five|six|twelve)\s*(?P<u>days?|weeks?|months?|years?)\b",
                   sentence, re.I)
+    if m:
+        return _months(m.group("n"), m.group("u"))
+    # "from week 9 to month 12": the end of the window
+    m = re.search(r"\b(?:to|through|until)\s+(?P<u>day|week|month|year)\s+(?P<n>\d+)\b", sentence, re.I)
     return _months(m.group("n"), m.group("u")) if m else None
 
 
@@ -384,11 +442,39 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
     if arms.exposure_status == "not_named" and linked_arms is not None and (_SAME_STUDY.search(text) or _SAME_DATA.search(text)):
         arms = linked_arms
         notes.append("exposure taken from the linked report of the same study")
+    if arms.exposure_status == "not_named":
+        # The report never repeats the drug's name ("In this independent trial ..."), but its title does.
+        key = [t for t in se.key_terms(exposure, _GENERIC_ARM | _EXPOSURE_QUALIFIERS) if len(t) >= 5]
+        title_stems = se._stems(source.get("title", ""))
+        if key and any(se.stem(t) in title_stems for t in key):
+            if linked_arms is not None:
+                arms = linked_arms
+            else:
+                arms = se.Arms(sorted({se.stem(t) for t in key} | set(arms.exposure)), arms.comparator, exposure,
+                               arms.comparator_text, arms.linked_sentence, "unclear", "title")
+            notes.append("exposure named only in the source's title")
     mask = [exposure] if re.search(r"\b(?:more|less|fewer|greater|higher|lower) than\b", exposure, re.I) else []
     rows = se.retrieve(tree, arms, outcome, mask=mask)
+    # "heart failure" in "hospitalisation for heart failure" may only name who was studied: a sentence linked to the
+    # outcome must also carry a word of the outcome that is not a word of the population.
+    terms = se.outcome_terms(outcome)
+    rows = [rw for rw in rows if rw.outcome_link != "named" or
+            se.outcome_score(terms, _POP_PHRASE.sub(" ", rw.sentence.text)) >= 0.5]
     floor = _min_horizon(outcome)
     want = None if floor else (_first_duration(outcome) if re.search(r"\b(?:at|over|within|after|by)\s+\d", outcome) else None)
     row, effect = _choose(rows, prop.get("population", ""), want)
+    # "a difference of 0.7 points in favour of placebo": which arm did better, turned into a direction on the outcome
+    if effect is not None and effect.direction in ("unclear", "") and effect.significant:
+        fav = _FAVOUR.search(row.sentence.text)
+        holder = se._which_arm(fav.group("g"), arms) if fav else ""
+        harm, good = bool(_HARM_OUTCOME.search(outcome)), bool(_GOOD_OUTCOME.search(outcome))
+        if holder in ("exposure", "comparator") and harm != good:
+            better_with_exposure = holder == "exposure"
+            effect.direction = ("decrease" if better_with_exposure else "increase") if harm else \
+                ("increase" if better_with_exposure else "decrease")
+            effect.direction_basis = f"favours:{holder}"
+            notes.append(f"'in favour of' the {holder}; the outcome is a {'harm' if harm else 'good'}, so the exposure "
+                         f"{effect.direction}s it")
     claim = se.gate_claim(text, row, effect, rows, arms, mode=mode, threshold=threshold)
     tier = design_tier(design, text)
     eff_d = effect.as_dict() if effect else None
@@ -406,6 +492,7 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
             r.notes.append(f"scale runs the other way from the outcome's wording; a score {r.label} is a {flipped} in {outcome!r}")
             r.label = flipped
             r.effect = dict(r.effect, direction=flipped)
+    r.text_for_checks = design + " " + text
     r.population = population_values(text)
     r.dose = dose_signature(text)
     r.months = (_effect_months(row.sentence.text) if row else None) or _first_duration(text)
@@ -431,13 +518,25 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
         if r.n is not None and r.n < 100:
             r.bias_flags.append(f"small trial (n={r.n})")
     r.reverse_cue = bool(_REVERSE.search(text))
+    # one source, several time points, different results ("greater at 6 months ... at 2 years -0.4 (CI -1.2 to 0.4)")
+    if want is None and floor is None:
+        timed = {}
+        for rw in rows:
+            t = _effect_months(rw.sentence.text)
+            for e in rw.effects:
+                if t is not None and not e.subgroup and e.low is not None:
+                    timed.setdefault(t, (se.claim_label(e), rw.sentence.text))
+        times = sorted(timed)
+        if len(times) >= 2 and times[-1] / max(times[0], 1e-9) > 1.75 and timed[times[0]][0] != timed[times[-1]][0] and \
+                "abstain" not in (timed[times[0]][0], timed[times[-1]][0]):
+            r.time_split = [{"months": t, "label": timed[t][0], "quote": timed[t][1]} for t in (times[0], times[-1])]
     for rw in rows:
         for e in rw.effects:
             if e.subgroup:
                 r.subgroups.append({"subgroup": e.subgroup, "label": se.claim_label(e), "quote": rw.sentence.text,
                                     "point": e.point, "low": e.low, "high": e.high})
     ip = _INTERACTION.search(text)
-    r.interaction_p = float(ip.group("v")) if ip else None
+    r.interaction_p = float(ip.group("v") or ip.group("v2")) if ip else None
     # --- what makes a source not about this proposition
     if tier in NOT_CLINICAL:
         r.exclusions.append(f"{tier} study: not evidence on the clinical outcome in people")
@@ -544,13 +643,21 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
     # prespecified effect modification
     for r in readings:
         labels = {g["label"] for g in r.subgroups}
-        if r.tier == "prespecified_subgroup" and r.interaction_p is not None and r.interaction_p < 0.05 and len(labels) > 1 and status is None:
+        prespec = r.tier == "prespecified_subgroup" or (r.tier in RANDOMISED and _PRESPEC_ANALYSIS.search(r.text_for_checks))
+        if prespec and r.interaction_p is not None and r.interaction_p < 0.05 and len(labels) > 1 and status is None:
             classes.append("HETEROGENEITY")
             reasons.append(f"{r.source_id}: prespecified subgroups differ (interaction p<{r.interaction_p:g})")
             status, direction = "CONTEXT_DEPENDENT", "unclear"
             if not r.quote and r.subgroups:
                 r.quote = r.subgroups[0]["quote"]
 
+    for r in readings:
+        if r.time_split and status is None and r.usable:
+            a, b = r.time_split
+            classes.append("DIFFERENT_TIME_HORIZON")
+            reasons.append(f"{r.source_id} reads {a['label']} at about {a['months']:g} months but {b['label']} at about "
+                           f"{b['months']:g} months, and the proposition names no time")
+            status, direction = "CONTEXT_DEPENDENT", "unclear"
     for r in readings:
         if any(x.startswith("the source says the proposition's outcome") for x in r.exclusions):
             classes.append("DIFFERENT_OUTCOME")
@@ -629,8 +736,16 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
         status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
     if status is None and sig and nulls:
         d = sig[0].label
-        conflicting = [n for n in nulls if _compatible(n, max(sig, key=lambda r: r.n or 0)) is False]
-        if conflicting:
+        ref = max(sig, key=lambda r: r.n or 0)
+        conflicting = [n for n in nulls if _compatible(n, ref) is False]
+        unknown = [n for n in nulls if _compatible(n, ref) is None]
+        if unknown and not conflicting:
+            # different measures (a ratio against a difference): whether the null contradicts cannot be read
+            classes.append("POSSIBLE_CONTRADICTION")
+            reasons.append(f"{unknown[0].source_id}'s null and {ref.source_id}'s result use different measures, so "
+                           "whether they agree cannot be checked")
+            status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+        elif conflicting:
             biased = [r for r in sig if r.bias_flags and r.tier.startswith("meta")]
             classes.append("POSSIBLE_CONTRADICTION" if biased else "HETEROGENEITY")
             bigger_null = max((n.n or 0) for n in conflicting) > max((s.n or 0) for s in sig)

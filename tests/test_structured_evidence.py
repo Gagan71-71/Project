@@ -279,6 +279,57 @@ def test_benefit_on_a_composite_is_a_different_outcome():
     assert out["causal_status"] == "INSUFFICIENT_EVIDENCE"
 
 
+def test_population_words_do_not_make_a_marker_trial_an_outcome_trial():
+    prop = {"population": "adults with kidney disease", "exposure": "zelvoratide", "comparator": "placebo",
+            "outcome": "dialysis for kidney disease", "direction": "decrease"}
+    marker = ("In 300 adults with kidney disease, zelvoratide lowered urine protein by 40% relative to placebo (95% CI 30% to 50%). "
+              "Clinical events were not an outcome of this study.")
+    out = _case(prop, ("randomised controlled trial", marker))
+    assert out["causal_status"] == "INSUFFICIENT_EVIDENCE"
+
+
+def test_treatment_length_is_not_the_follow_up_time():
+    prop = {**P, "outcome": "stroke within 180 days"}
+    a = "We randomised 2,000 adults with hypertension to zelvoratide or placebo for 14 days. Within 180 days, stroke risk ratio was 0.70 (95% CI 0.56 to 0.88)."
+    b = "In 2,200 adults with hypertension given zelvoratide or placebo for 14 days, stroke within 180 days was more common with zelvoratide (risk ratio 1.40, 95% CI 1.12 to 1.75)."
+    out = _case(prop, ("randomised controlled trial", a), ("randomised controlled trial", b), track="contradiction")
+    assert (out["causal_status"], out["contradiction_class"]) == ("INSUFFICIENT_EVIDENCE", "DIRECT_CONTRADICTION")
+
+
+def test_benefit_that_fades_over_time_is_context_dependent():
+    prop = {**P, "outcome": "blood pressure"}
+    text = ("We randomised 3,000 adults with hypertension to zelvoratide or placebo. At 3 months, blood pressure was lower with "
+            "zelvoratide (difference -6 mmHg, 95% CI -8 to -4). At 3 years the difference was -0.5 mmHg (95% CI -1.5 to 0.5).")
+    out = _case(prop, ("randomised controlled trial", text))
+    assert (out["causal_status"], out["direction"]) == ("CONTEXT_DEPENDENT", "unclear")
+
+
+def test_prespecified_subgroups_with_opposite_effects_are_context_dependent():
+    text = ("We randomised 8,000 adults with hypertension to zelvoratide or placebo; diabetes status was a prespecified subgroup. "
+            "In the 6,000 participants without diabetes, stroke was less frequent with zelvoratide (HR 0.70, 95% CI 0.60 to 0.82). "
+            "In the 2,000 participants with diabetes, events were more frequent (HR 1.35, 95% CI 1.08 to 1.69; p for interaction <0.001).")
+    out = _case(P, ("randomised controlled trial with a prespecified subgroup analysis", text))
+    assert (out["causal_status"], out["direction"]) == ("CONTEXT_DEPENDENT", "unclear")
+
+
+def test_ratio_margin_and_in_favour_of_wording():
+    powered = ("We randomised 12,000 adults with hypertension. A 20% relative reduction in stroke was prespecified as the smallest "
+               "worthwhile effect. Stroke occurred in 4.1% and 4.0% (HR 1.02, 95% CI 0.88 to 1.18).")
+    assert _case(P, ("randomised controlled trial of zelvoratide versus placebo", powered))["causal_status"] in ("REFUTED", "INSUFFICIENT_EVIDENCE")
+    prop = {**P, "outcome": "headache pain score"}
+    fav = ("We randomised 900 adults with hypertension to zelvoratide or placebo. Headache pain scores fell in both groups, a difference "
+           "of 1.1 points in favour of placebo (95% CI 0.5 to 1.7).")
+    out = _case(prop, ("randomised controlled trial", fav))
+    assert (out["causal_status"], out["direction"]) == ("REFUTED", "increase")
+
+
+def test_or_in_ordinary_words_is_not_an_odds_ratio():
+    arms = se.Arms(["zelvor"], ["placeb"], "zelvoratide", "placebo", None, "match", "test")
+    sent = se.Sentence(0, "body", 0, 0, 80, "Nausea or vomiting occurred in 20% and 22% (risk difference -2 points, 95% CI -5 to 1).")
+    effects = se.parse_effects(sent, arms)
+    assert effects and effects[0].measure == "difference"
+
+
 def test_collection_analysis_default_is_unchanged_and_structured_is_opt_in():
     coll = {"records": [{"id": "S1", "title": "t", "abstract": TRIAL, "facet": "articles", "study_design": "randomised controlled trial"}]}
     plain = analyse_collection(coll, P)
