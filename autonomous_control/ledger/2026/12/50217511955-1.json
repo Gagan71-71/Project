@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-18T03:30:03Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50217511955:1",
+  "head_branch": "benchmark/llm-judge-causal-contradiction",
+  "head_sha": "b3a580f16b66880baed616d11af6f9fded7c1e79",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50217511955",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50217511955,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
