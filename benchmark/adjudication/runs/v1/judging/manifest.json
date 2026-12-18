@@ -1,0 +1,280 @@
+{
+  "candidate_names": [
+    "claude",
+    "formidable",
+    "keyword_baseline"
+  ],
+  "case_count": 60,
+  "cases": [
+    {
+      "case_id": "CAU-A-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-A-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-A-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-B-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-B-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-B-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-C-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-C-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-C-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-D-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-D-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-D-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-E-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-E-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-E-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-F-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-F-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-F-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-G-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-G-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-G-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-H-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-H-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-H-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-I-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-I-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-I-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-J-01",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-J-02",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CAU-J-03",
+      "task": "causal_evidence"
+    },
+    {
+      "case_id": "CON-A-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-A-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-A-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-B-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-B-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-B-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-C-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-C-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-C-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-D-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-D-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-D-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-E-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-E-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-E-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-F-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-F-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-F-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-G-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-G-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-G-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-H-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-H-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-H-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-I-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-I-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-I-03",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-J-01",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-J-02",
+      "task": "contradiction"
+    },
+    {
+      "case_id": "CON-J-03",
+      "task": "contradiction"
+    }
+  ],
+  "created_at_utc": "2026-12-18T03:48:23.154538+00:00",
+  "eligible_judges": {
+    "claude": [
+      "chatgpt",
+      "gemini"
+    ],
+    "formidable": [
+      "chatgpt",
+      "claude",
+      "gemini"
+    ],
+    "keyword_baseline": [
+      "chatgpt",
+      "claude",
+      "gemini"
+    ]
+  },
+  "evidence_class": "LLM_JUDGED",
+  "judge_models": [
+    "chatgpt",
+    "claude",
+    "gemini"
+  ],
+  "rubric_sha256": "50653c3b4ced0d1d4b0aa117e9c589739e6a3c8ad324ffb4e2f7c224ff5134cb",
+  "rubric_version": "llm-judge-rubric-v1.1",
+  "schema": "formidable.llm-judge-manifest.v1",
+  "seed": 20261217,
+  "self_judging": "excluded: each judge never scores the candidate with its own provider name",
+  "submissions_sha256": "58eeb84ea5481fbc705fe9f9da94cb3b95c57204af13ef42573423a97d4ffbf6",
+  "warning": "Not human gold, not expert adjudication, and not a claim of clinical/scientific truth."
+}

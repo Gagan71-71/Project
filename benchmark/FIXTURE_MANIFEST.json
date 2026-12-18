@@ -1,6 +1,13 @@
 {
   "digest": "sha256 over file bytes with CRLF normalized to LF",
   "files": {
+    "benchmark/adjudication/manifest.v1.json": "3f38776125a0dfb017de97eb7006dc83bd00cd64dce19ebb7732ae75e8f20024",
+    "benchmark/adjudication/runs/v1/judging/SEALED_KEY_DO_NOT_SEND.json": "32c2e729f53e418ce884ec37b0df3ddd93e960b55a293381b1f7c8261c7b8f84",
+    "benchmark/adjudication/runs/v1/judging/chatgpt_packet.json": "debc8e05a946519a8866d9fbacf0433971583a181f5ed718a9ec92c1991b8d9d",
+    "benchmark/adjudication/runs/v1/judging/claude_packet.json": "6d234569e9e04721d86e68bf4658092ba29ec965dbd3819976254742a34f6100",
+    "benchmark/adjudication/runs/v1/judging/gemini_packet.json": "a17aca0be2e2d6c92cbe6d0c65f39088f4d865c2b830b8f565d7da14b597e99e",
+    "benchmark/adjudication/runs/v1/judging/manifest.json": "9c7ba8c079d33c9fe7da3a1eb1a4fb66aec6ae92ba7dd6818e28426551e82049",
+    "benchmark/adjudication/runs/v1/report.json": "bf578be8b6f25f6405d9131c874b4e8f6275f8035515cf4ba771503f8a14107f",
     "benchmark/adversarial/causal_levels.v1.jsonl": "363e177d5b9e161459fba0a8101336f964ca35f20bdaec4cbbab272c2447205a",
     "benchmark/adversarial/claim_integrity.v1.jsonl": "520226460153f3ae63a7b618a9d2e4d159ed2bf0ccad36375eadd459e253d1ea",
     "benchmark/adversarial/framing_pairs.v1.json": "62e5c67b3bd2873d904c21e888612ec402d2026cae2dfad01ddf11f0621c9acf",
@@ -44,7 +51,7 @@
     "benchmark/manual_validation/manual_review_template.csv": "eadf5841f0ea74f1c5dd0445f6df5b7ee77efb772917f7fcb1213fc2d651e5f4",
     "benchmark/prepare_scientific_adjudication_dataset.py": "e8028d81aa8d3f869a0bb579d67d1e2ee2d761a60c1e82b6e467c3515152bb51",
     "benchmark/sample_web_verified_records.csv": "77907cd26f763918ac594a166695cfe537d23ab1b75105fd5db5167e9f23baf9",
-    "benchmark/scientific_assurance_dataset/README.md": "0253749e58d43690e2296d46d9edec27620645211a7604e788baecf00e62c7e9",
+    "benchmark/scientific_assurance_dataset/README.md": "f16749c6c33dd45a12386746e14ec719003f30a1080fa161e4bd4ff024d9bcaa",
     "benchmark/scientific_assurance_dataset/adjudications.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
     "benchmark/scientific_assurance_dataset/reviews.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
     "benchmark/scopus_133_v2_reranked.csv": "83009e5c7f56ac620d91b9205ca0d1215c7a626333eb5711c83af6e6ee0f4779",
@@ -70,6 +77,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "Add the synthetic adversarial fixtures (causal levels, claim integrity, framing pairs); not benchmark data",
-  "updated_at": "2026-12-17T06:46:45.180064+00:00"
+  "update_reason": "Add LLM-adjudication manifest v1 and run v1 records (candidate outputs, judge packets, sealed key, report)",
+  "updated_at": "2026-12-18T03:53:33.979476+00:00"
 }

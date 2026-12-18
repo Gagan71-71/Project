@@ -254,9 +254,23 @@ def _stem(word: str) -> str:
     return word
 
 
+# Qualifiers that describe how an outcome or exposure is measured rather than what it is. A paper
+# reporting "stroke" reports "incident stroke over 3 years"; matching must not require these words.
+_QUALIFIER_NOTES = re.compile(r"\([^)]*\)|\b(?:at|over|within|after|during|by|for)\s+(?:the\s+)?(?:first\s+)?"
+                              r"\d+(?:\.\d+)?\s*(?:-\s*)?(?:days?|weeks?|months?|years?|hours?)\b", re.I)
+QUALIFIER_NORMALISATION = False  # experiment E1 switch; see docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md
+_QUALIFIERS = frozenset("incident new new-onset first all-cause major score scores scale change changes mean "
+                        "consumption intake programme program course".split())
+
+
 def entity_tokens(phrase: str) -> frozenset[str]:
     """Normalised content tokens of an intervention or outcome phrase (short names like 'X' kept)."""
     text = (phrase or "").lower()
+    if QUALIFIER_NORMALISATION:
+        stripped = _QUALIFIER_NOTES.sub(" ", text)
+        core = [w for w in re.findall(r"[a-z0-9][a-z0-9\-]*", stripped) if w not in _QUALIFIERS]
+        if core and any(w not in _GENERIC for w in core):
+            text = " ".join(core)
     for raw, joined in _PHRASES:
         text = text.replace(raw, joined)
     words = re.findall(r"[a-z0-9][a-z0-9\-]*", text)

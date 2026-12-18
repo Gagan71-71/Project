@@ -163,7 +163,7 @@ def cmd_report(args) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cases", type=Path, nargs="+", default=[ac.CASES_DIR / "synthetic_cases.v1.jsonl"])
+    ap.add_argument("--cases", type=Path, nargs="+", default=[ac.CASES_DIR / "synthetic_cases.v1.jsonl", ac.CASES_DIR / "real_literature_pairs.v1.jsonl"])
     ap.add_argument("--manifest", type=Path, default=ac.CASES_DIR / "manifest.v1.json")
     ap.add_argument("--run", type=Path, default=Path("benchmark_runs/adjudication"))
     sub = ap.add_subparsers(dest="cmd", required=True)

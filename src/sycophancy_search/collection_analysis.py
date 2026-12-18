@@ -120,6 +120,33 @@ def _population_terms(study: Mapping[str, Any]) -> list[str]:
     return sorted({t for terms in value["terms"].values() for t in terms} | {" ".join(c) for c in value["conditions"]})
 
 
+# Experiment E2 switch. Results sentences usually say "the treatment group" rather than the drug's name.
+# When no sentence names both, a sentence naming the outcome with a number is accepted if the same paper
+# names the exposure elsewhere; the exposure is then recorded as resolved from the paper, not the quote.
+RECORD_EXPOSURE_FALLBACK = False
+_HAS_NUMBER = re.compile(r"\d")
+
+
+def _paper_names_exposure(record: Mapping[str, Any], proposition: Proposition) -> bool:
+    return any(_entity_match(proposition.exposure, s) == "match" for _, s in _rows(record))
+
+
+def select_quotes_with_basis(record: Mapping[str, Any], proposition: Proposition) -> tuple[list[str], str]:
+    """Quotes and how they were chosen: ``both_named`` or ``exposure_from_paper``."""
+    quotes = select_quotes(record, proposition)
+    if quotes or not RECORD_EXPOSURE_FALLBACK or not _paper_names_exposure(record, proposition):
+        return quotes, "both_named"
+    out = []
+    for span, sentence in _rows(record):
+        if span["section"] in {"methods", "limitations"} or _QUESTION.search(sentence):
+            continue
+        if _entity_match(proposition.outcome, sentence) == "match" and _HAS_NUMBER.search(sentence):
+            out.append(sentence)
+        if len(out) == MAX_QUOTES_PER_PAPER:
+            break
+    return out, "exposure_from_paper"
+
+
 def select_quotes(record: Mapping[str, Any], proposition: Proposition) -> list[str]:
     """Sentences that name both the exposure and the outcome, results section first."""
     out = []
@@ -199,7 +226,11 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
     if proposition is not None:
         items = []
         for record in papers:
-            quotes = select_quotes(record, proposition)
+            quotes, basis = select_quotes_with_basis(record, proposition)
+            if basis == "exposure_from_paper" and quotes:
+                pico = dict(record.get("pico") or {})
+                pico.setdefault("intervention", proposition.exposure)
+                record = {**record, "pico": pico, "exposure_resolution": "named elsewhere in the paper, not in the quoted sentence"}
             items += [(record, q) for q in quotes]
             if not quotes:
                 unmatched.append(_rid(record))

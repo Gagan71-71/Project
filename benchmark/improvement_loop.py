@@ -99,6 +99,10 @@ class Ledger:
         return self._append({"kind": "holdout", "exp_id": exp_id, "baseline": old, "new": new, "verdict": v,
                              "generalises": v["keep"] or (not v["regressions"] and not v["new_critical_errors"])})
 
+    def record_stop(self, reason: str, *, detail: str, escalation: list[str]) -> dict[str, Any]:
+        """Close the run with an explicit reason and what would be needed to continue."""
+        return self._append({"kind": "stop", "reason": reason, "detail": detail, "escalation": escalation})
+
     def stop_reason(self, *, budget: int = DEFAULT_BUDGET, gates_met: bool = False) -> str | None:
         exps = self.experiments()
         if gates_met:
@@ -149,6 +153,8 @@ def hypotheses(scores: Mapping[str, Any], candidate: str, split: str = "developm
             kinds.append("status_wrong")
         if p["class_ok"] is False:
             kinds.append("class_wrong")
+        if p.get("quotes_cited") == 0 and p["got"].get("causal_status") == "INSUFFICIENT_EVIDENCE":
+            kinds.append("no_quote_selected")
         for k in kinds:
             failures[k] += 1
             examples.setdefault(k, []).append(p["case_id"])

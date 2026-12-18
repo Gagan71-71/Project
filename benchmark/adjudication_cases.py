@@ -350,7 +350,8 @@ def score_constructed(cases: list[dict[str, Any]], records: list[dict[str, Any]]
                              "status_ok": ok_status, "direction_ok": ok_dir, "class_ok": ok_class,
                              "got": {k: (o or {}).get(k) for k in ("causal_status", "direction", "contradiction_class")},
                              "want": {k: exp.get(k) for k in ("causal_status", "direction", "contradiction_class")},
-                             "critical_errors": errs, "schema_problems": r["schema_problems"]})
+                             "critical_errors": errs, "schema_problems": r["schema_problems"],
+                             "quotes_cited": prov["locators"]})
         families = defaultdict(lambda: [0, 0])
         for pc in per_case:
             families[pc["family"]][0] += pc["status_ok"] and (pc["class_ok"] is not False)
