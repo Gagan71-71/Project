@@ -87,7 +87,7 @@ The document reports a synthetic corrugated beverage-sleeve test, edge density 0
 
 - Compare `party` and candidate `main` on the same fixed query set, source snapshots, judgement pool, environment and timeout budget.
 - Report per-facet precision@k, recall@k against an explicit judged pool, nDCG@k, citation/identifier exact-match accuracy, abstention, restricted-tab routing accuracy, map-edge precision, latency p50/p95, provider failures and cost.
-- Blind human adjudicators to system identity. LLM-as-a-judge is secondary evidence only; it cannot replace human gold labels or override objective identifier checks.
+- Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. Blind LLM judges to system identity; no model judges its own output; results are labelled `LLM_JUDGED` (see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`) and cannot override objective identifier checks.
 - Keep the baseline ranker as an explicit ablation. Run per-facet and cross-facet ablations so recall gains cannot conceal precision loss.
 - Do not promote a connector whose data terms, rate limits, API contract or security posture are unverified.
 - Run at least 100 cases for each of the four new facets and at least 100 combined cases. Also retain the existing dataset suite and add dataset parity cases; universal parity requires the Datasets facet to be tested, not assumed.

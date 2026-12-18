@@ -4,6 +4,8 @@ This directory contains the operational dataset workflow for Formidable's scient
 
 **This kit does not contain real scientific cases or reviewer labels.** The templates are empty by design. Only source-grounded records and genuine independent human reviews can populate the dataset.
 
+> Evaluation policy (2026-12-17): this human-review kit is optional and not a required gate for the current programme. Comparative evaluation uses the blinded LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. LLM-panel labels must never be entered here as human reviews.
+
 ## Required separation
 
 1. **Freeze before evaluation.** Collect candidate case metadata and DOI values in `cases.jsonl`. Run `freeze` before model evaluation or prompt/policy tuning. Archive the generated split manifest and do not regenerate it after seeing results.

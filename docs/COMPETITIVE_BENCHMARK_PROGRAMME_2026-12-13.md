@@ -5,6 +5,8 @@ Source requirement: `docs/COMPETITIVE_FEATURE_GAP_AUDIT_2026-11-25.md` (P4, "Imp
 
 **Status: harness only. No competitor outputs have been collected and no comparative result exists.** Every system used in the tests is a declared synthetic system. Synthetic results are software checks. They are not evidence about any product.
 
+> Evaluation policy (2026-12-17): the human-reviewer gates below describe the harness as built. Human review is no longer a required gate for the current programme; comparative evaluation uses the blinded LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. LLM-panel labels must not be fed into this harness as human reviewer labels.
+
 ## 1. Research basis
 
 | Practice | What we adopted | Source |

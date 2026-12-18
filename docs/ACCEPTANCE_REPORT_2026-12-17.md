@@ -6,6 +6,8 @@ The owner authorised merging on 2026-12-17. All nine pull requests below are mer
 **Decision: `PARTIALLY READY — SPECIFIC BLOCKERS REMAIN`.** The software for #213, #214 and #215 is built, joined up and
 passes its tests. Its scientific accuracy on full papers has not been measured. The 25-case programme has no human labels.
 
+> Superseded for the current programme (2026-12-17): human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 ## 1. Pull requests
 
 All are merged. The heads below are the ones first reviewed. #228 and #229 were later updated with `main`; their files did not change.

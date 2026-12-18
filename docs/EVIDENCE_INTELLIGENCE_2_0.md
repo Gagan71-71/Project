@@ -17,13 +17,14 @@ Move from passage retrieval and lexical intent alignment toward claim-level evid
 The adapter is a model-assisted passage classifier, not a calibrated scientific NLI model. Confidence is model-reported, not empirically calibrated. Cross-study conflict is aggregated only when the adapter independently classifies passages; a dedicated study-level synthesis layer remains future work.
 
 ## Evaluation protocol
-- Build a human-labelled benchmark with claim, passage, relation, evidence span, paper DOI, population, intervention, comparator, outcome, timeframe and rationale.
+- Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved.
+- Build a benchmark (published annotations, or blinded LLM-panel labels marked `LLM_JUDGED`) with claim, passage, relation, evidence span, paper DOI, population, intervention, comparator, outcome, timeframe and rationale.
 - Split by paper DOI to prevent passage leakage.
 - Report macro-F1, per-class precision/recall, contradiction recall, evidence-ID precision, abstention rate, selective risk/coverage and calibration (Brier/ECE).
 - Run counterfactual pairs: swap polarity, population, outcome, comparator, causal language and numeric values.
 - Include hard negatives with high lexical overlap but no actual support.
 - Compare lexical baseline, current adapter, and a fixed open NLI baseline on identical examples.
-- Human adjudicators should be blinded to system identity; report inter-rater agreement.
+- LLM judges are blinded to system identity and never judge their own output; report inter-judge agreement (see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`).
 
 ## Research basis
 - CoBiT (EMNLP 2026) demonstrates the need to test claim/counterclaim consistency and confirmation bias at retrieval/reranking/generation stages.

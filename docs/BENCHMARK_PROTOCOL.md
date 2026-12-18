@@ -16,7 +16,7 @@ Run it verbatim on the prototype and each comparator. Do not give the prototype 
 For each platform capture: date/time, exact query, mode, filters, result depth, rank, title, DOI, abstract, URL, export limitations and notes. Keep top 50 where available; use the same k for each comparison.
 
 ## Judging
-Two reviewers independently label each pooled unique result 0/1/2 using RESEARCH_METHOD.md. Resolve disagreements by discussion; report inter-rater agreement (Cohen's kappa) if two independent raters are available. Include a short reason for each label. Do not count unlabelled records as irrelevant.
+Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. The blinded LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md` labels each pooled unique result 0/1/2 using RESEARCH_METHOD.md; labels are `LLM_JUDGED`. Report per-judge results and inter-judge agreement; mark large disagreements DISPUTED. Include a short reason for each label. Do not count unlabelled records as irrelevant.
 
 ## Metrics
 - Emit no relevance metric until the gold pool has explicit valid 0/1/2 labels. Missing, malformed or conflicting duplicate labels remain unjudged/quarantined; never default them to label 0.

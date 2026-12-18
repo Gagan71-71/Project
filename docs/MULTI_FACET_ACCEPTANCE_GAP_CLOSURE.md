@@ -3,7 +3,7 @@
 **Repository:** `Gagan71-71/Project`  
 **Baseline:** frozen `party`; candidate implementation on `main`  
 **Scope:** Datasets, Articles, Journals, Patents/IP, Verifiable Primary Sources  
-**Policy:** interface parity, not identical native schemas; fast mocked/cached routine CI; live benchmarks at major milestones or explicit reconciliation; LLM-as-a-Judge secondary to human gold labels; strict rejection of safety regressions.
+**Policy:** interface parity, not identical native schemas; fast mocked/cached routine CI; live benchmarks at major milestones or explicit reconciliation; blinded multi-LLM adjudication (`LLM_JUDGED`) for comparative evaluation, separate from published-annotation metrics; strict rejection of safety regressions.
 
 ## Executive verdict
 
@@ -45,11 +45,11 @@ Candidate source families to assess:
 | G4 | Patent/IP ingestion absent | No patent source adapter or claims/drawings parser in the current registry | Patent-family and application records; jurisdiction, status, priority dates, inventors, assignees, CPC/IPC; claims and drawings with page/claim locators; visual inference kept separate from observed filing facts | Exact application/publication-number matching, family dedup, claim quote locators, jurisdiction/status snapshots |
 | G5 | Primary-source ingestion absent | Generic PDF evidence extraction does not parse dockets, FOIA releases, agency records or archival exhibits | Source adapters and typed parsers for chosen docket/agency/archive formats; preserve document ID, agency/court, filing/event dates, exhibits and chain of custody | Stable locator checks, document hash, page/paragraph quotes, redaction and unavailable-record tests |
 | G6 | Ranking is not facet-aware | `score_research_items` delegates to paper scorer and strict topical screening | Define per-facet relevance features and explanations; keep separate calibrated scales unless a judged cross-facet pool supports normalization; never use provider counts/citation counts as truth | Per-facet ablations, judged precision/recall/nDCG, calibration analysis and hard negative sets |
-| G7 | PRI/IASR are paper-prompt adapters | Wrapper delegates to paper-oriented prompt/evidence assumptions | Facet-specific reasoning contracts: dataset coverage/version/variables; journal scope/indexing; patent claims/family/status; primary-source provenance/context; common stable IDs and exact locators | Evidence quote validation, adversarial prompt-injection fixtures, abstention tests, human review |
+| G7 | PRI/IASR are paper-prompt adapters | Wrapper delegates to paper-oriented prompt/evidence assumptions | Facet-specific reasoning contracts: dataset coverage/version/variables; journal scope/indexing; patent claims/family/status; primary-source provenance/context; common stable IDs and exact locators | Evidence quote validation, adversarial prompt-injection fixtures, abstention tests, blinded LLM-panel review (`LLM_JUDGED`) |
 | G8 | Saved Map automatic ingestion absent | Current typed import is user-entered JSON, not search-result integration | Map live normalized search results; typed node/edge kinds; preserve uncertain entity links; source/record provenance and event history | Search-to-map E2E per facet, export/import round-trip, graph edge precision review |
 | G9 | Verification and licensing are paper-centric | Existing DOI/access resolver and SPDX catalogue do not establish dataset/patent/archive permissions | Separate registry existence, identifier match, source reachability, access scope, copyright/licence grant and reuse permission; no inferred licence | Source-specific positive/negative fixtures; unknown-state preservation; restricted-tab routing |
 | G10 | Restricted/paywalled source path not implemented end-to-end | No separate collection and routing acceptance for accessible snippets and restricted metadata | Keep inaccessible/paywalled results out of main results; separate restricted/snippet tab with exact snippet, access route, rationale, provenance and licence caveat | No leakage into main result set; no full-text reconstruction; UI and export routing tests |
-| G11 | Benchmark suite does not test five-facet parity | Current 100-topic retrieval ablation compares scholarly rankers, not facet-specific records | Build fixed, blinded, adjudicated five-facet datasets and a combined cross-facet pool | At least 100 judged cases per facet plus at least 100 combined cases; human gold labels; LLM judge as secondary report |
+| G11 | Benchmark suite does not test five-facet parity | Current 100-topic retrieval ablation compares scholarly rankers, not facet-specific records | Build fixed, blinded, adjudicated five-facet datasets and a combined cross-facet pool | At least 100 judged cases per facet plus at least 100 combined cases; blinded LLM-panel labels (`LLM_JUDGED`), reported separately from any published annotations |
 | G12 | Live credentials and secure transport not accepted together | Secret existence cannot be inferred from workflow YAML; provider key-check may bypass app's secure-egress path | Add GitHub secrets; provider-specific preflight; app transport smoke; secret-redaction audit | Passing provider key-check, live app smoke, redacted logs, recorded quota/latency/error rates |
 
 ## C. Benchmark acceptance design
@@ -72,7 +72,7 @@ For each facet and combined pool, report:
 - Provider success/429/5xx rates, p50/p95 latency, cache hit rate and request/cost accounting.
 - Baseline-versus-candidate ablations with the same frozen records and judgement pool.
 
-Human gold labels are primary. LLM-as-a-Judge must be blinded, calibrated against human disagreements and reported separately; it cannot overrule objective identifier, licence, source-provenance or safety checks.
+Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. LLM judges must be blinded, must not judge their own output, and their results are labelled `LLM_JUDGED` and reported separately (see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`); they cannot overrule objective identifier, licence, source-provenance or safety checks.
 
 Hard rejection conditions regardless of aggregate scores:
 - fabricated or mismatched identifier/citation;
@@ -91,7 +91,7 @@ Hard rejection conditions regardless of aggregate scores:
 5. **Verification/access/licensing:** implement source-specific checks and restricted-tab routing.
 6. **Research Map:** wire live typed search results into saved maps and test graph persistence/export.
 7. **Routine CI:** mocked fixtures, schema, security, deterministic ranking, parser and map tests; do not run large live API benchmarks on every commit.
-8. **Milestone reconciliation:** run 100+ per facet and 100+ combined, LLM-as-a-Judge plus human adjudication, baseline ablations and regression gates. Promote only if all hard invariants pass.
+8. **Milestone reconciliation:** run 100+ per facet and 100+ combined, blinded LLM-panel adjudication, baseline ablations and regression gates. Promote only if all hard invariants pass.
 
 ## E. Current acceptance status
 

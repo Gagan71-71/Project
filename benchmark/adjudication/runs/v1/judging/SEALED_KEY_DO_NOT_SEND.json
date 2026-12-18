@@ -1,0 +1,1447 @@
+{
+  "mapping": {
+    "CAU-A-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CAU-A-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-A-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-B-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-B-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CAU-B-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CAU-C-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-C-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CAU-C-03": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-D-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-D-02": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-D-03": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-E-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-E-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-E-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CAU-F-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-F-02": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-F-03": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-G-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-G-02": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CAU-G-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CAU-H-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CAU-H-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-H-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-I-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-I-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-I-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CAU-J-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CAU-J-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CAU-J-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-A-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-A-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-A-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-B-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-B-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-B-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-C-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-C-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-C-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CON-D-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CON-D-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-D-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-E-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-E-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CON-E-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-F-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CON-F-02": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-F-03": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-G-01": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-G-02": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-G-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-H-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-H-02": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-H-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    },
+    "CON-I-01": {
+      "chatgpt": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-I-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "formidable",
+        "system_C": "keyword_baseline"
+      }
+    },
+    "CON-I-03": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "claude",
+        "system_C": "keyword_baseline"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      }
+    },
+    "CON-J-01": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      }
+    },
+    "CON-J-02": {
+      "chatgpt": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline",
+        "system_C": "claude"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "keyword_baseline",
+        "system_B": "formidable",
+        "system_C": "claude"
+      }
+    },
+    "CON-J-03": {
+      "chatgpt": {
+        "system_A": "keyword_baseline",
+        "system_B": "claude",
+        "system_C": "formidable"
+      },
+      "claude": {
+        "system_A": "formidable",
+        "system_B": "keyword_baseline"
+      },
+      "gemini": {
+        "system_A": "claude",
+        "system_B": "keyword_baseline",
+        "system_C": "formidable"
+      }
+    }
+  },
+  "sanitisation": {
+    "CAU-A-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-A-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-A-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-B-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-B-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-B-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-C-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-C-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-C-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-D-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-D-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-D-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-E-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-E-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-E-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-F-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-F-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-F-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-G-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-G-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-G-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-H-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-H-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-H-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-I-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-I-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-I-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-J-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-J-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CAU-J-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-A-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-A-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-A-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-B-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-B-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-B-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-C-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-C-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-C-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-D-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-D-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-D-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-E-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-E-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-E-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-F-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-F-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-F-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-G-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-G-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-G-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-H-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-H-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-H-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-I-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-I-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-I-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-J-01": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-J-02": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    },
+    "CON-J-03": {
+      "formidable": [
+        "dropped field _formidable"
+      ],
+      "keyword_baseline": [
+        "redacted identity words in explanation"
+      ]
+    }
+  },
+  "schema": "formidable.llm-judge-sealed-key.v1"
+}

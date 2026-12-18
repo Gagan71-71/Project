@@ -66,7 +66,7 @@ A feature is implemented only when connected to the application or documented in
 
 - Managed outbound HTTP must make zero requests when `SYCO_PUBLIC_EGRESS_PROXY` is absent; each attempted request must use that proxy with ambient proxy inheritance disabled, exact host/HTTPS policy where applicable, bounded response bytes and no automatic redirect following. DNS checks reject any non-public answer; connection pinning is not satisfied by that check and requires proxy-side enforcement. Status: request routing controls implemented and covered by deterministic tests plus local fake-proxy TCP tests; real policy-proxy enforcement and DNS-rebinding resistance remain externally unverified.
 - Autonomous execution runtime criteria remain: run the SHA-256-pinned image and observe network denial, read-only root, dropped capabilities, no-new-privileges, resource limits and workspace-only mounts; unavailable runtime/image must fail closed. Status: no Docker/Podman runtime available in this validation environment; runtime criteria are not verified.
-- Scientific-quality acceptance requires independently adjudicated relevance/evidence labels and reported Precision@5/10, Recall@10, nDCG@10, evidence-support precision, unsupported-claim rate, duplicate precision/recall and inter-annotator agreement. Status: no qualified evaluation dataset or independent annotators are available; no metric claim is made.
+- Scientific-quality acceptance requires independently adjudicated relevance/evidence labels and reported Precision@5/10, Recall@10, nDCG@10, evidence-support precision, unsupported-claim rate, duplicate precision/recall and inter-judge agreement. Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. LLM-panel results are labelled `LLM_JUDGED` (Track B) and never merged with published-annotation metrics (Track A); see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. Status: the LLM-panel benchmark has not yet been run; no metric claim is made from it.
 - Document-processing acceptance requires manually checked lawful PDFs for text, scanned, multi-column, table, figure/caption, reference/supplementary and poor-scan strata, with extraction/OCR/provenance accuracy. Status: PyMuPDF was installed and synthetic fixture tests passed, but no representative corpus or Tesseract OCR runtime is available; no accuracy result is established.
 - Browser/platform acceptance requires completed upload-to-export/persistence/recovery workflows in Chromium and WebKit, and native macOS/Windows launch validation. Status: local Streamlit screen and Access & Evidence navigation rendered; full browser engines and platform installation workflows remain unverified.
 
@@ -134,7 +134,7 @@ The integrated release candidate satisfies the automated engineering acceptance 
 
 The integrated Formidable build now includes a seven-part assurance layer: (1) source/evidence integrity checks, (2) deterministic causal-policy abstention, (3) estimand-level study alignment, (4) explicit abstention reasons, (5) content-addressed reproducibility manifests, (6) CI/automation controls, and (7) DOI-held-out independent scientific evaluation support. See `docs/SCIENTIFIC_ASSURANCE_FRAMEWORK.md`.
 
-Scientific outputs remain unconfirmed until independent expert review. Model Gatekeeper review is contextual model review, not expert validation. Abstract-only analysis cannot claim full-text methods/results/limitations review. No universal study-quality score is permitted.
+Scientific outputs remain unconfirmed. Blinded LLM-panel adjudication (`LLM_JUDGED`) is the current comparative evaluation method; it is model judgement, not expert validation, and does not confirm individual outputs. Model Gatekeeper review is contextual model review, not expert validation. Abstract-only analysis cannot claim full-text methods/results/limitations review. No universal study-quality score is permitted.
 
 
 ## Assurance integration refinement — 2026-12-11
@@ -241,6 +241,8 @@ A later Python 3.13 regression run found two test-fixture failures: hedged/negat
 - Synthetic adversarial records remain software evidence only; they do not provide expert-adjudicated DOI-held-out scientific validation, reviewer credential verification or full-text extraction accuracy evidence.
 
 ## 2026-12-12 — independent scientific dataset requirements
+
+> Superseded for the current programme (2026-12-17): the reviewer requirements below describe the optional DOI-held-out review kit as built; human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
 
 - Freeze DOI-grouped train/development/test assignments before model evaluation; preserve a content-addressed manifest binding case IDs, canonical DOI mapping and the source-evidence file hash.
 - Export blinded test packets containing only the claim and source context; exclude model labels, model confidence and system identity.

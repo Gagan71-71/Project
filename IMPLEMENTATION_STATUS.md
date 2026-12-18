@@ -4,6 +4,8 @@
 
 > This file preserves prior phase status and validation history. The source handoff work below records this remediation only; it is not a declaration that the full Research Workspace project is complete.
 
+> Superseded for the current programme (2026-12-17): where entries below list human adjudication, expert review or human labels as outstanding, that is no longer a required gate. Comparative evaluation uses blinded LLM adjudication (`LLM_JUDGED`), which has not yet been run; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 | Area | Code-level status | Evidence / limitation |
 |---|---|---|
 | Scholarly discovery | Implemented | Provider modules and regression tests; live provider calls not validated in this environment |

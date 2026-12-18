@@ -51,6 +51,8 @@
 - Synthetic tests validate deterministic software behavior, not scientific accuracy.
 - Independent real-paper scientific validation and external expert review remain pending.
 
+> Superseded for the current programme (2026-12-17): human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 ## Release boundary
 - Latest application release candidate: PR #34, open draft and not merged.
 - Graph-enhanced release candidate: graph integration branch, pending CI.

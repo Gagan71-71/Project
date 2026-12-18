@@ -4,6 +4,8 @@
 **Build basis:** Validation 1.6 source archive and its extracted project workspace  
 **Release status:** Validation 1.7 release candidate; production/gold-standard sign-off not approved
 
+> Superseded for the current programme (2026-12-17): human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 ## 1. Changes built
 
 1. Added executable live DOI/registry and allowlisted URL audit runner (`validation_1_7/live_citation_audit.py`). It preserves per-record DOI and URL outcomes and treats network errors as unknown.

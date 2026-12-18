@@ -12,7 +12,7 @@ automation).
 
 | Label | Meaning |
 |---|---|
-| COMPLETE | Merged to `main`, tested, and accepted against live or human-labelled evidence where the item needs it. |
+| COMPLETE | Merged to `main`, tested, and accepted against live, published-benchmark or blinded LLM-panel (`LLM_JUDGED`) evidence where the item needs it. |
 | IMPLEMENTED_UNVERIFIED | Code and offline tests exist (on `main` or in an open PR) but live acceptance has not run. |
 | PARTIAL | Some of the item exists; the rest is listed. |
 | NOT_IMPLEMENTED | Nothing usable exists yet. |
