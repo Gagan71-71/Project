@@ -52,7 +52,7 @@ from sycophancy_search.claim_verification import verify_claim  # noqa: E402
 from sycophancy_search.nli_claim_verifier import nli_passage_verifier  # noqa: E402
 from sycophancy_search.evidence_intelligence import lexical_candidate_score  # noqa: E402
 from sycophancy_search import scientific_context  # noqa: E402
-from sycophancy_search.ranker import bm25_scores, score_papers  # noqa: E402
+from sycophancy_search.ranker import SHIPPED_FUSION_SETTINGS, bm25_scores, score_papers  # noqa: E402
 from sycophancy_search.universal_intelligence import diversify_rank  # noqa: E402
 import ranking_upgrade_validation as ranking_upgrade  # noqa: E402
 
@@ -949,11 +949,11 @@ def evaluate_trec_covid(corpus: dict[str, dict[str, Any]], queries: dict[str, st
 # Model-first ranking: settings from SciFact train, scores on dev and TREC-COVID
 # --------------------------------------------------------------------------
 
-UPGRADE_BUDGET_SECONDS = 95 * 60  # a second embedding model only starts inside this time
+UPGRADE_BUDGET_SECONDS = 92 * 60  # a second embedding model only starts inside this time
 
 
 def evaluate_ranking_upgrade(key: str, scifact: bytes, trec: tuple[dict, dict, dict] | None, models: OptionalModels,
-                             *, limit: int | None = None) -> dict[str, Any]:
+                             *, limit: int | None = None, choose: bool = False) -> dict[str, Any]:
     embedder = models.upgrade_embedding(ranking_upgrade.EMBEDDERS[key][0])
     reranker = models.reranker()
     if embedder is None or reranker is None:
@@ -963,10 +963,16 @@ def evaluate_ranking_upgrade(key: str, scifact: bytes, trec: tuple[dict, dict, d
     papers = [{"paper_id": d["doc_id"], "title": d["title"], "abstract": " ".join(d["sentences"])} for d in corpus.values()]
     index = ranking_upgrade.CachedBM25(papers)
     reader = ranking_upgrade.Reader(key, embedder, reranker, models.pair_scores)
-    chosen = ranking_upgrade.choose_settings(reader, papers, index, parse_scifact_train(scifact)[:limit], ndcg_at_k,
-                                             cross_encoder_scores)
+    if choose:
+        chosen = ranking_upgrade.choose_settings(reader, papers, index, parse_scifact_train(scifact)[:limit], ndcg_at_k,
+                                                 cross_encoder_scores)
+        print(f"UPGRADE {key} chosen on SciFact train: {json.dumps(chosen, sort_keys=True)}", flush=True)
+    else:
+        # The shipped settings were chosen on SciFact train by an earlier run (see ranker.py);
+        # choosing again would not fit in the workflow's time limit with the dev and TREC scoring.
+        chosen = {"settings": SHIPPED_FUSION_SETTINGS, "train_ndcg@10": "earlier run",
+                  "source": "ranker.SHIPPED_FUSION_SETTINGS, chosen on SciFact train with MiniLM"}
     settings = chosen["settings"]
-    print(f"UPGRADE {key} chosen on SciFact train: {json.dumps(chosen, sort_keys=True)}", flush=True)
 
     def score(order: list[str], qrels: dict[str, int]) -> dict[str, float]:
         return {"ndcg@10": ndcg_at_k(order, qrels, 10), "p@10": precision_at_k(order, qrels, 10),

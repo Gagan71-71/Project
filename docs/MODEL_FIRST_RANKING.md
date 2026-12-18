@@ -33,6 +33,35 @@ a near-perfect reranker score.
 SciFact dev and TREC-COVID have been scored in earlier work on this project, so they are not
 untouched tests. They were not used to choose these settings.
 
-## Result
+## Chosen settings (CI run 50168392360, SciFact train, 505 claims)
 
-Not run yet.
+| Setting | Value |
+|---|---|
+| Weights with both models | keyword 0.1, meaning 0.4, reranker 0.5 |
+| Weights with the meaning model only | keyword 0.2, meaning 0.8 |
+| Label floors with both models | direct 61.6, adjacent 39.5 |
+| Label floors, meaning model only | direct 62.4, adjacent 40.1 |
+
+Train nDCG@10 0.906 (0.876 without the reranker). On train, the floors label 75% of
+expert-cited papers "direct" and 98% at least "adjacent". Among the other shortlisted papers,
+0.8% are labelled "direct" and 13% at least "adjacent".
+
+## Result so far (same run)
+
+The run reached its 150-minute limit after choosing the settings, before its own scoring step.
+The main validation tables had already run the new ranking, but with the **placeholder** weights
+written before any result was seen (keyword 0.2, meaning 0.3, reranker 0.5). Like earlier
+reports, it reranks the 100 best keyword matches. nDCG@10:
+
+| | Previous ranking (PR 198 run) | New ranking, placeholder weights | Keyword search (BM25) |
+|---|---|---|---|
+| SciFact dev, 188 claims | 0.800 | **0.866** (vs BM25 +0.071 [+0.044, +0.099]) | 0.795 |
+| TREC-COVID, 50 topics | 0.625 | **0.735** (vs BM25 +0.269 [+0.198, +0.344]) | 0.467 |
+| Meaning model only, SciFact / TREC-COVID | 0.767 / 0.608 | 0.843 / 0.700 | |
+
+Intervals are paired bootstrap 95% CIs against BM25 on the same questions. A paired interval
+against the previous ranking, the chosen weights, the "collected" view and BGE-small come from
+the next run, which skips choosing (the shipped settings above are used).
+
+For context only, from PR 211's run on the same questions (BGE-small reads the whole pool):
+BGE-small alone scores 0.853 on SciFact and 0.834 on TREC-COVID.

@@ -92,10 +92,13 @@ GENERIC_TITLE_CAP = 12.0
 # a word count. Word overlap still counts through the keyword weight. Weights and
 # label floors are chosen on SciFact *train* claims only, by
 # benchmark/ranking_upgrade_validation.py; see docs/MODEL_FIRST_RANKING.md.
-MODEL_FUSION_WEIGHTS = {"keyword": 0.2, "semantic": 0.3, "rerank": 0.5}
-SEMANTIC_FUSION_WEIGHTS = {"keyword": 0.3, "semantic": 0.7}
-MODEL_FUSION_FLOORS = {"direct": 60.0, "adjacent": 40.0}
-SEMANTIC_FUSION_FLOORS = {"direct": 60.0, "adjacent": 35.0}
+# Chosen on 505 SciFact train claims, MiniLM + ms-marco (CI run 50168392360).
+MODEL_FUSION_WEIGHTS = {"keyword": 0.1, "semantic": 0.4, "rerank": 0.5}
+SEMANTIC_FUSION_WEIGHTS = {"keyword": 0.2, "semantic": 0.8}
+MODEL_FUSION_FLOORS = {"direct": 61.6, "adjacent": 39.5}
+SEMANTIC_FUSION_FLOORS = {"direct": 62.4, "adjacent": 40.1}
+SHIPPED_FUSION_SETTINGS = {"model_weights": MODEL_FUSION_WEIGHTS, "semantic_weights": SEMANTIC_FUSION_WEIGHTS,
+                           "model_floors": MODEL_FUSION_FLOORS, "semantic_floors": SEMANTIC_FUSION_FLOORS}
 _RERANK_LOGIT_SPAN = 11.0
 
 

@@ -133,6 +133,12 @@ def test_settings_search_and_both_views_run_end_to_end():
     assert set(orders) == {"new_minilm_shortlist", "new_minilm_collected", "previous_shortlist", "previous_models_off"}
 
 
+def test_shipped_settings_are_the_ones_chosen_on_train():
+    from sycophancy_search import ranker
+    assert ranker.MODEL_FUSION_WEIGHTS == {"keyword": 0.1, "semantic": 0.4, "rerank": 0.5}
+    assert ranker.SEMANTIC_FUSION_WEIGHTS == {"keyword": 0.2, "semantic": 0.8}
+
+
 def test_both_ranking_models_are_on_by_default_in_the_app():
     source = (ROOT / "app.py").read_text()
     for label in ("Use local semantic embeddings when installed", "Use local cross-encoder reranking when installed"):
