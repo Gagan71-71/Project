@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-18T20:26:54Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50380352139:1",
+  "head_branch": "causal/structured-reader-gate",
+  "head_sha": "220f9ea0bc93b7868ca35faf00a3d73a8b231070",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50380352139",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50380352139,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
