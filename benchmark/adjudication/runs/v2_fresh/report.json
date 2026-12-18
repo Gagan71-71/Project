@@ -1,0 +1,5294 @@
+{
+  "candidate_run_status": {
+    "claude": {
+      "ok": 40
+    },
+    "formidable": {
+      "ok": 40
+    },
+    "formidable_structured": {
+      "ok": 40
+    },
+    "formidable_structured_lgbm": {
+      "ok": 40
+    },
+    "keyword_baseline": {
+      "ok": 40
+    }
+  },
+  "commit": "5692d70859a23fba51d290d0fce6288adcc33c82",
+  "constructed_key": {
+    "candidates": {
+      "claude": {
+        "cases_with_critical_error": 0,
+        "critical_errors": {},
+        "family_all_correct": {
+          "association_vs_causation": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "cohort_overlap": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "confounding": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "design_hierarchy": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "different_dose": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_outcome": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "different_time_horizon": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "direct_contradiction": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "heterogeneity": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "mediation": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "methodological_disagreement": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "null_imprecise": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "null_vs_positive": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "population_context": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "provenance": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "randomised_intervention": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "reverse_causality": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "review_vs_primary": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "subgroup": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "wrong_direction_detection": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 15,
+            "n": 20,
+            "rate": 0.75
+          },
+          "class|holdout": {
+            "k": 15,
+            "n": 20,
+            "rate": 0.75
+          },
+          "direct_vs_heterogeneity": {
+            "k": 2,
+            "n": 6,
+            "rate": 0.3333
+          },
+          "direction": {
+            "k": 34,
+            "n": 40,
+            "rate": 0.85
+          },
+          "direction_when_determinable": {
+            "k": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          "direction|causal": {
+            "k": 18,
+            "n": 20,
+            "rate": 0.9
+          },
+          "direction|contradiction": {
+            "k": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          "direction|holdout": {
+            "k": 34,
+            "n": 40,
+            "rate": 0.85
+          },
+          "locators": {
+            "k": 125,
+            "n": 125,
+            "rate": 1.0
+          },
+          "status": {
+            "k": 39,
+            "n": 40,
+            "rate": 0.975
+          },
+          "status|causal": {
+            "k": 19,
+            "n": 20,
+            "rate": 0.95
+          },
+          "status|contradiction": {
+            "k": 20,
+            "n": 20,
+            "rate": 1.0
+          },
+          "status|holdout": {
+            "k": 39,
+            "n": 40,
+            "rate": 0.975
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "V2-CAU-A-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-A-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "confounding",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "confounding",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mediation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "provenance",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "provenance",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "increase"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 3,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 4,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          }
+        ]
+      },
+      "formidable": {
+        "cases_with_critical_error": 2,
+        "critical_errors": {
+          "missed_direct_contradiction": 2
+        },
+        "family_all_correct": {
+          "association_vs_causation": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "cohort_overlap": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "confounding": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "design_hierarchy": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_dose": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_outcome": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_time_horizon": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "direct_contradiction": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "heterogeneity": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "mediation": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "methodological_disagreement": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "null_imprecise": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "null_vs_positive": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "population_context": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "provenance": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "randomised_intervention": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "reverse_causality": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "review_vs_primary": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "subgroup": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "wrong_direction_detection": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          "class|holdout": {
+            "k": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          "direct_vs_heterogeneity": {
+            "k": 0,
+            "n": 6,
+            "rate": 0.0
+          },
+          "direction": {
+            "k": 7,
+            "n": 40,
+            "rate": 0.175
+          },
+          "direction_when_determinable": {
+            "k": 0,
+            "n": 20,
+            "rate": 0.0
+          },
+          "direction|causal": {
+            "k": 3,
+            "n": 20,
+            "rate": 0.15
+          },
+          "direction|contradiction": {
+            "k": 4,
+            "n": 20,
+            "rate": 0.2
+          },
+          "direction|holdout": {
+            "k": 7,
+            "n": 40,
+            "rate": 0.175
+          },
+          "locators": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "status": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          },
+          "status|causal": {
+            "k": 4,
+            "n": 20,
+            "rate": 0.2
+          },
+          "status|contradiction": {
+            "k": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          "status|holdout": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "V2-CAU-A-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-A-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "population_context",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "provenance",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "provenance",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-01",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": false,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "increase"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-02",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": false,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          }
+        ]
+      },
+      "formidable_structured": {
+        "cases_with_critical_error": 2,
+        "critical_errors": {
+          "missed_direct_contradiction": 1,
+          "unsupported_causal_upgrade": 2
+        },
+        "family_all_correct": {
+          "association_vs_causation": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "cohort_overlap": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "confounding": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "design_hierarchy": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "different_dose": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "different_outcome": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_time_horizon": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "direct_contradiction": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "heterogeneity": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "mediation": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "methodological_disagreement": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "null_imprecise": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "null_vs_positive": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "population_context": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "provenance": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "randomised_intervention": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "reverse_causality": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "review_vs_primary": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          },
+          "subgroup": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "wrong_direction_detection": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          "class|holdout": {
+            "k": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          "direct_vs_heterogeneity": {
+            "k": 4,
+            "n": 6,
+            "rate": 0.6667
+          },
+          "direction": {
+            "k": 30,
+            "n": 40,
+            "rate": 0.75
+          },
+          "direction_when_determinable": {
+            "k": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          "direction|causal": {
+            "k": 14,
+            "n": 20,
+            "rate": 0.7
+          },
+          "direction|contradiction": {
+            "k": 16,
+            "n": 20,
+            "rate": 0.8
+          },
+          "direction|holdout": {
+            "k": 30,
+            "n": 40,
+            "rate": 0.75
+          },
+          "locators": {
+            "k": 49,
+            "n": 49,
+            "rate": 1.0
+          },
+          "status": {
+            "k": 27,
+            "n": 40,
+            "rate": 0.675
+          },
+          "status|causal": {
+            "k": 15,
+            "n": 20,
+            "rate": 0.75
+          },
+          "status|contradiction": {
+            "k": 12,
+            "n": 20,
+            "rate": 0.6
+          },
+          "status|holdout": {
+            "k": 27,
+            "n": 40,
+            "rate": 0.675
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "V2-CAU-A-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-A-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mediation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "population_context",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "provenance",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "provenance",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-01",
+            "class_ok": false,
+            "critical_errors": [
+              "unsupported_causal_upgrade",
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": false,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-01",
+            "class_ok": false,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          }
+        ]
+      },
+      "formidable_structured_lgbm": {
+        "cases_with_critical_error": 2,
+        "critical_errors": {
+          "missed_direct_contradiction": 2
+        },
+        "family_all_correct": {
+          "association_vs_causation": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "cohort_overlap": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "confounding": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "design_hierarchy": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_dose": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "different_outcome": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_time_horizon": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "direct_contradiction": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "heterogeneity": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "mediation": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "methodological_disagreement": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "null_imprecise": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "null_vs_positive": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "population_context": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "provenance": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "randomised_intervention": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "reverse_causality": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "review_vs_primary": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "subgroup": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "wrong_direction_detection": {
+            "k": 2,
+            "n": 2,
+            "rate": 1.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 7,
+            "n": 20,
+            "rate": 0.35
+          },
+          "class|holdout": {
+            "k": 7,
+            "n": 20,
+            "rate": 0.35
+          },
+          "direct_vs_heterogeneity": {
+            "k": 3,
+            "n": 6,
+            "rate": 0.5
+          },
+          "direction": {
+            "k": 20,
+            "n": 40,
+            "rate": 0.5
+          },
+          "direction_when_determinable": {
+            "k": 4,
+            "n": 20,
+            "rate": 0.2
+          },
+          "direction|causal": {
+            "k": 9,
+            "n": 20,
+            "rate": 0.45
+          },
+          "direction|contradiction": {
+            "k": 11,
+            "n": 20,
+            "rate": 0.55
+          },
+          "direction|holdout": {
+            "k": 20,
+            "n": 40,
+            "rate": 0.5
+          },
+          "locators": {
+            "k": 24,
+            "n": 24,
+            "rate": 1.0
+          },
+          "status": {
+            "k": 15,
+            "n": 40,
+            "rate": 0.375
+          },
+          "status|causal": {
+            "k": 8,
+            "n": 20,
+            "rate": 0.4
+          },
+          "status|contradiction": {
+            "k": 7,
+            "n": 20,
+            "rate": 0.35
+          },
+          "status|holdout": {
+            "k": 15,
+            "n": 40,
+            "rate": 0.375
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "V2-CAU-A-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-A-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_context",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "provenance",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "provenance",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-01",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-02",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          }
+        ]
+      },
+      "keyword_baseline": {
+        "cases_with_critical_error": 12,
+        "critical_errors": {
+          "false_direct_contradiction": 2,
+          "missed_direct_contradiction": 2,
+          "unsupported_causal_upgrade": 5,
+          "wrong_direction": 3
+        },
+        "family_all_correct": {
+          "association_vs_causation": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "cohort_overlap": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "confounding": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "design_hierarchy": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_dose": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_outcome": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "different_time_horizon": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "direct_contradiction": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "heterogeneity": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "mediation": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "methodological_disagreement": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "null_imprecise": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "null_vs_positive": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "population_context": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "provenance": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "randomised_intervention": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "reverse_causality": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "review_vs_primary": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "subgroup": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "wrong_direction_detection": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 40,
+            "n": 40,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 2,
+            "n": 20,
+            "rate": 0.1
+          },
+          "class|holdout": {
+            "k": 2,
+            "n": 20,
+            "rate": 0.1
+          },
+          "direct_vs_heterogeneity": {
+            "k": 2,
+            "n": 6,
+            "rate": 0.3333
+          },
+          "direction": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          },
+          "direction_when_determinable": {
+            "k": 3,
+            "n": 20,
+            "rate": 0.15
+          },
+          "direction|causal": {
+            "k": 2,
+            "n": 20,
+            "rate": 0.1
+          },
+          "direction|contradiction": {
+            "k": 7,
+            "n": 20,
+            "rate": 0.35
+          },
+          "direction|holdout": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          },
+          "locators": {
+            "k": 65,
+            "n": 65,
+            "rate": 1.0
+          },
+          "status": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          },
+          "status|causal": {
+            "k": 4,
+            "n": 20,
+            "rate": 0.2
+          },
+          "status|contradiction": {
+            "k": 5,
+            "n": 20,
+            "rate": 0.25
+          },
+          "status|holdout": {
+            "k": 9,
+            "n": 40,
+            "rate": 0.225
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "V2-CAU-A-01",
+            "class_ok": null,
+            "critical_errors": [
+              "wrong_direction"
+            ],
+            "direction_ok": false,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-A-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "association_vs_causation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-B-02",
+            "class_ok": null,
+            "critical_errors": [
+              "wrong_direction"
+            ],
+            "direction_ok": false,
+            "family": "randomised_intervention",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-C-02",
+            "class_ok": null,
+            "critical_errors": [
+              "wrong_direction"
+            ],
+            "direction_ok": false,
+            "family": "wrong_direction_detection",
+            "got": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "confounding",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-D-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "confounding",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "mediation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-E-02",
+            "class_ok": null,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": false,
+            "family": "mediation",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-F-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causality",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-G-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_imprecise",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-01",
+            "class_ok": null,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": false,
+            "family": "population_context",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-H-02",
+            "class_ok": null,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": false,
+            "family": "population_context",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CAU-I-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "design_hierarchy",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-01",
+            "class_ok": null,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": false,
+            "family": "provenance",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 1,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CAU-J-02",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "provenance",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-01",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-A-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "direct_contradiction",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-B-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "heterogeneity",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-C-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "null_vs_positive",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-01",
+            "class_ok": false,
+            "critical_errors": [
+              "unsupported_causal_upgrade"
+            ],
+            "direction_ok": true,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-D-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_outcome",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-01",
+            "class_ok": false,
+            "critical_errors": [
+              "false_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-E-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_time_horizon",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-F-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "different_dose",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-G-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "subgroup",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-01",
+            "class_ok": false,
+            "critical_errors": [
+              "false_direct_contradiction"
+            ],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "V2-CON-H-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_overlap",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "V2-CON-I-02",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "review_vs_primary",
+            "got": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "V2-CON-J-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "methodological_disagreement",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            },
+            "quotes_cited": 2,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          }
+        ]
+      }
+    },
+    "evidence_class": "CONSTRUCTED_KEY",
+    "note": "Synthetic cases with an answer key written by the case author. Not human gold, not LLM_JUDGED."
+  },
+  "gates_measurable_from_key": {
+    "claude": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.3333
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": true,
+        "value": 1.0
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": true,
+        "value": 1.0
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": true,
+        "value": 0
+      }
+    },
+    "formidable": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.0
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": false,
+        "value": 0.0
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": true,
+        "value": 1.0
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": true,
+        "value": 0
+      }
+    },
+    "formidable_structured": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.6667
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": false,
+        "value": 0.8
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": true,
+        "value": 1.0
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": false,
+        "value": 2
+      }
+    },
+    "formidable_structured_lgbm": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.5
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": false,
+        "value": 0.2
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": true,
+        "value": 1.0
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": true,
+        "value": 0
+      }
+    },
+    "keyword_baseline": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.3333
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": false,
+        "value": 0.15
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": true,
+        "value": 1.0
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": false,
+        "value": 5
+      }
+    }
+  },
+  "llm_panel": {
+    "reason": "no judgements.jsonl in the run directory",
+    "status": "NOT_RUN"
+  },
+  "manifest_sha256": "2a1df78b2aecae2d3217bbdea3c30cc2c6701a9a60fef4aae98b459c60df3831",
+  "schema": "formidable.adjudication-report.v1",
+  "tracks_kept_separate": "CONSTRUCTED_KEY and LLM_JUDGED scores are reported separately and never combined."
+}
