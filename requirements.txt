@@ -24,6 +24,12 @@ filelock>=3.16.0
 # Required by the default TF-IDF evidence retrieval fallback:
 scikit-learn>=1.4.0
 
+# Local ranking models (meaning model and reranker), on by default in the app; see
+# docs/MODEL_FIRST_RANKING.md. Without these the app falls back to word ranking.
+# Same versions as the "semantic" extra in pyproject.toml. Pulls in PyTorch (large).
+sentence-transformers>=3.0.0
+numpy>=1.26.0
+
 # Optional dataset readers (Parquet and .xlsx) used by sycophancy_search.dataset_readers:
 pyarrow>=14.0.0
 openpyxl>=3.1.0

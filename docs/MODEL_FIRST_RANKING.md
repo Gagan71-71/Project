@@ -13,8 +13,9 @@ a near-perfect reranker score.
   method ordered the results.
 - With no model available, ranking is unchanged.
 - The AI-sycophancy topic keeps its own rules.
-- Both model boxes in **Search controls** are on by default. They need
-  `pip install -e ".[semantic]"`; the app says so when that is missing.
+- Both model boxes in **Search controls** are on by default. `requirements.txt` installs the
+  models' runtime, so normal installs and Streamlit Community Cloud get it; the app says so
+  if it is missing.
 - Follow-up searches for other topics no longer contain "sycophancy language model". They are
   anchored to the user's own question.
 - The variety pass splits each paper into words once, not once per comparison. Output is identical.
