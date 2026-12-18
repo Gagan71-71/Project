@@ -46,22 +46,31 @@ Train nDCG@10 0.906 (0.876 without the reranker). On train, the floors label 75%
 expert-cited papers "direct" and 98% at least "adjacent". Among the other shortlisted papers,
 0.8% are labelled "direct" and 13% at least "adjacent".
 
-## Result so far (same run)
+## Result (CI run 50194647947, shipped settings)
 
-The run reached its 150-minute limit after choosing the settings, before its own scoring step.
-The main validation tables had already run the new ranking, but with the **placeholder** weights
-written before any result was seen (keyword 0.2, meaning 0.3, reranker 0.5). Like earlier
-reports, it reranks the 100 best keyword matches. nDCG@10:
+nDCG@10 on SciFact dev (188 claims) and TREC-COVID (50 topics). Differences are paired against
+the previous ranking on the same questions, with bootstrap 95% intervals. "Shortlist" reranks the
+100 best keyword matches, as earlier reports did. "Collected" lets the meaning model read every
+candidate first, as the app does with the papers it has collected.
 
-| | Previous ranking (PR 198 run) | New ranking, placeholder weights | Keyword search (BM25) |
-|---|---|---|---|
-| SciFact dev, 188 claims | 0.800 | **0.866** (vs BM25 +0.071 [+0.044, +0.099]) | 0.795 |
-| TREC-COVID, 50 topics | 0.625 | **0.735** (vs BM25 +0.269 [+0.198, +0.344]) | 0.467 |
-| Meaning model only, SciFact / TREC-COVID | 0.767 / 0.608 | 0.843 / 0.700 | |
+| Ranking | SciFact dev | vs previous | TREC-COVID | vs previous |
+|---|---|---|---|---|
+| Previous, models off | 0.754 | -0.046 [-0.064, -0.029] | 0.550 | -0.075 [-0.100, -0.050] |
+| Previous, both models | 0.800 | reference | 0.625 | reference |
+| New, shortlist | 0.868 | +0.067 [+0.040, +0.098] | 0.727 | +0.102 [+0.051, +0.157] |
+| **New, collected** | **0.886** | **+0.086 [+0.054, +0.120]** | **0.779** | **+0.154 [+0.099, +0.210]** |
 
-Intervals are paired bootstrap 95% CIs against BM25 on the same questions. A paired interval
-against the previous ranking, the chosen weights, the "collected" view and BGE-small come from
-the next run, which skips choosing (the shipped settings above are used).
+Collected beats shortlist: +0.018 [+0.004, +0.037] on SciFact, +0.052 [+0.026, +0.080] on TREC-COVID.
+On TREC-COVID, precision in the top 10 rose from 0.700 to 0.846.
 
-For context only, from PR 211's run on the same questions (BGE-small reads the whole pool):
-BGE-small alone scores 0.853 on SciFact and 0.834 on TREC-COVID.
+**BGE-small as the meaning model**, run with MiniLM's chosen weights (not chosen for it): collected
+0.883 on SciFact and 0.764 on TREC-COVID. Against MiniLM in the same pipeline: -0.003 [-0.013, +0.006]
+and -0.014 [-0.043, +0.014]. No measurable gain, so MiniLM stays the default.
+
+For context, from PR 211's run on the same questions: BGE-small on its own scores 0.853 and 0.834.
+The new pipeline is above that on SciFact and below it on TREC-COVID. That comparison is not paired
+and the setups differ.
+
+**Caveats.** SciFact dev and TREC-COVID were scored in earlier work on this project, though not used
+to choose these settings. The bootstrap resamples questions only. Ranking was measured, not
+answer quality.
