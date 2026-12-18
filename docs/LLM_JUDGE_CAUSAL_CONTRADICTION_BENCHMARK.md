@@ -121,6 +121,52 @@ Proposed initial gates (not claimed achieved):
 
 These thresholds are engineering targets, not clinical standards. Report confidence intervals and sample sizes; do not declare victory on tiny synthetic sets.
 
+## Evaluation method for the current programme
+
+Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT,
+Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current
+programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their
+original provenance and split definitions preserved.
+
+Three result tracks are reported side by side and never combined into one number:
+
+| Track | Label | Source of the answer |
+|---|---|---|
+| A | `PUBLISHED_LABELS` | Annotations shipped with a published dataset (Evidence Inference 2.0, SciFact, Yu 2019), official splits |
+| Key | `CONSTRUCTED_KEY` | Answer key written with each synthetic controlled case, by a case author who did not see Formidable's code |
+| B | `LLM_JUDGED` | Blind, independent scores from the ChatGPT, Claude and Gemini panel, self-judging excluded |
+
+## Implementation
+
+| Stage | Where | Status |
+|---|---|---|
+| Case schema, validation, frozen manifest with per-case hashes | `benchmark/adjudication_cases.py` | implemented, tested |
+| Identical candidate prompt and output schema (`candidate-prompt-v1`) | `benchmark/adjudication_cases.py` | implemented, tested |
+| Raw output capture, parsing, schema checks, verbatim-quote and source-id checks | `benchmark/adjudication_cases.py` | implemented, tested |
+| Answer-key scoring and key-derived critical errors | `benchmark/adjudication_cases.py` | implemented, tested |
+| Formidable candidate through `collection_analysis.analyse_collection`; keyword baseline | `benchmark/formidable_candidate.py` | implemented, tested |
+| Prompt export and answer import for external candidates; missing answers recorded `BLOCKED_EXTERNAL_ACCESS` | `benchmark/adjudication_run.py` | implemented, tested |
+| Blind packets: per-judge alias shuffle and case order, identity redaction (both versions kept), self-exclusion | `benchmark/llm_judge_causal_contradiction.py` | extended, tested |
+| Judge response validation (scores, critical-error vocabulary, reject flag), duplicates | same | extended, tested |
+| Aggregation: per-judge scores, mean, median, range, SD; `JUDGE_DISAGREEMENT`; `INSUFFICIENT_JUDGES` with outstanding judges; critical errors ranked before averages | same | extended, tested |
+| Improvement ledger: immutable baseline, development-only comparison, one holdout look per frozen experiment, regression and new-critical-error gates, budget and stopping rules, pairing hypotheses from failures | `benchmark/improvement_loop.py` | implemented, tested |
+
+Run, from the repository root:
+
+```
+python benchmark/adjudication_run.py freeze
+python benchmark/adjudication_run.py run-local
+python benchmark/adjudication_run.py export --candidate chatgpt     # also claude, gemini
+python benchmark/adjudication_run.py import --candidate chatgpt --answers answers.jsonl
+python benchmark/adjudication_run.py packets
+#  send each <judge>_packet.json to that judge only; save all replies as judging/judgements.jsonl
+python benchmark/adjudication_run.py report
+```
+
+No stage calls a model API. ChatGPT, Gemini and Claude answers and judgements come from the approved subscription
+interfaces, pasted into the import files. A generated packet is not a judgement; a run stays `INCOMPLETE` until each
+candidate has at least two non-self judges.
+
 ## Reproduction
 
 See `benchmark/llm_judge_causal_contradiction.py`. The harness builds blind packets and aggregates supplied judge outputs. It does not call model APIs. The actual candidate and judge runs must be made using the approved ChatGPT, Claude and Gemini subscriptions/accounts; do not add paid API billing.
