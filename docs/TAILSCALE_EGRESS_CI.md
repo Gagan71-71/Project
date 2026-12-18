@@ -93,6 +93,8 @@ four bounded retries.
 
 ## After the run: human relevance judgments
 
+> Optional for the current programme (2026-12-17): human judgments are not a required gate; comparative evaluation uses the blinded LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. Do not enter LLM-panel labels in the `reviewer_*` columns as human labels.
+
 Download the artifact. In `blind_adjudication_pool.csv`, two reviewers
 independently fill `reviewer_a_*` and `reviewer_b_*` (label 0/1/2,
 counter-evidence yes/no). A third person fills `adjudicated_*` only where they

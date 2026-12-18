@@ -2,11 +2,14 @@
 
 **Status:** Protocol baseline; benchmark execution not yet performed  
 **Specification:** `docs/CAUSAL_EVIDENCE_INTELLIGENCE_SPEC.md`  
-**External expert-labelled validation:** `docs/EXPERT_LABELLED_VALIDATION.md` (SciFact, Yu 2019 causal language, TREC-COVID)
+**External expert-labelled validation:** `docs/EXPERT_LABELLED_VALIDATION.md` (SciFact, Yu 2019 causal language, TREC-COVID)  
+**Comparative LLM-panel protocol:** `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`
+
+> Evaluation policy (2026-12-17): the dated reviewer-attestation sections below describe the human-review tooling as built in `scientific_assurance.py`. That tooling is retained, but human adjudication is no longer a required gate for the current programme.
 
 ## 1. Evaluation objectives
 
-Evaluate software correctness, evidence-grounding reliability and scientific interpretation as separate dimensions. Synthetic fixtures test known failure modes; only independently adjudicated real-paper labels can support claims about scientific accuracy.
+Evaluate software correctness, evidence-grounding reliability and scientific interpretation as separate dimensions. Synthetic fixtures test known failure modes; claims about real-paper performance must cite published expert annotations (Track A, conventional metrics) or independent blinded LLM-panel adjudication (Track B, `LLM_JUDGED`). The two tracks are reported separately and never merged.
 
 ## 2. Annotation unit
 
@@ -118,13 +121,15 @@ Expected output changes must be specified before model execution. Preserve all o
 - Failure rate, retries, timeouts and malformed output rate.
 - Memory/CPU use for local extraction and retrieval.
 
-## 6. Human adjudication
+## 6. Adjudication
 
-- Use at least two independent reviewers with relevant subject expertise for the pilot.
-- Blind reviewers to system identity and generated verdict.
-- Resolve disagreements with a third reviewer or documented consensus.
-- Report Cohen's kappa or an appropriate multi-rater statistic, class prevalence and adjudicated coverage.
-- Record reviewer qualifications and conflicts.
+Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved.
+
+- Follow `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`: ChatGPT, Claude and Gemini judges; no model judges its own output; at least two non-self judgements per item.
+- Blind judges to system identity and generated verdict.
+- Mark large or safety-critical disagreements DISPUTED; do not average them away.
+- Report per-judge results, an appropriate multi-rater agreement statistic, class prevalence and adjudicated coverage.
+- Record judge model IDs, versions and prompts. Label every result `LLM_JUDGED`.
 - Do not label a result "gold" until adjudication and provenance checks are complete.
 - Freeze the held-out test set and do not tune prompts/policies against it.
 
@@ -147,7 +152,7 @@ Use the same questions and candidate papers where possible. Distinguish tool-nat
 
 ### Scientific gate
 - Thresholds for false causal upgrades, false rejection, direction accuracy, evidence grounding and contradiction classification are preregistered after the pilot.
-- Held-out evaluation is independently adjudicated.
+- Held-out evaluation is independently adjudicated: against published annotations (Track A) or by the blinded LLM panel (Track B, `LLM_JUDGED`), reported separately.
 - Confidence is calibrated or not displayed as a probability.
 - Results include uncertainty intervals and per-domain breakdowns.
 - Failure analysis and limitations are published with the report.
@@ -172,13 +177,13 @@ The graph projection must be evaluated separately from scientific correctness.
 - Path evidence completeness: every returned path edge resolves to a retained claim and source passage.
 
 ### Linguistic adversarial slices
-Freeze a human-reviewed set covering positive causation, negation, double negation, litotes, association, null findings, hypothesis, reverse causality, bidirectionality, subgroup-only claims, mediation, moderation, conditional effects and causal language in limitations. Report per-class precision/recall and confusion matrix. Do not use synthetic pass rates as estimates of real-world scientific accuracy.
+Freeze a labelled set (published annotations where available, otherwise blinded LLM-panel labels recorded as `LLM_JUDGED`) covering positive causation, negation, double negation, litotes, association, null findings, hypothesis, reverse causality, bidirectionality, subgroup-only claims, mediation, moderation, conditional effects and causal language in limitations. Report per-class precision/recall and confusion matrix. Do not use synthetic pass rates as estimates of real-world scientific accuracy.
 
 ### Retrieval evaluation
 Compare baseline lexical/semantic retrieval against hybrid retrieval with graph expansion using frozen questions and DOI-held-out papers. Report Recall@10, Precision@10, nDCG@10, MRR, evidence-span precision, unsupported path rate and direction accuracy. Use blinded relevance and proposition annotations; keep unjudged records distinct from irrelevant records.
 
 ### Scientific review
-At least two independent domain reviewers should adjudicate the real-paper subset, with disagreements resolved by a third reviewer. Report inter-rater agreement and confidence intervals. Freeze thresholds before evaluating the final build.
+The blinded LLM panel adjudicates the real-paper subset (`LLM_JUDGED`), with disputed cases reported. Report inter-judge agreement and confidence intervals. Freeze thresholds before evaluating the final build.
 
 
 ## 9. Executable assurance implementation (2026-12-11)

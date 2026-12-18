@@ -18,9 +18,11 @@
 
 ## Scientific validation
 - Freeze multi-disciplinary paper sets and search queries.
-- Blind reviewers to platform identity.
-- Independently label relevance, claim support, contradiction type, study-variable extraction and roadmap usefulness.
-- Report precision/recall, nDCG, calibration, abstention quality, false support and false contradiction rates, and inter-rater agreement.
+- Blind judges to platform identity.
+- Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved.
+- Score relevance, claim support, contradiction type, study-variable extraction and roadmap usefulness with the LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md` (no model judges its own output; results labelled `LLM_JUDGED`).
+- Report published-annotation metrics (Track A) and LLM-panel results (Track B) separately; never merge them.
+- Report precision/recall, nDCG, calibration, abstention quality, false support and false contradiction rates, and inter-judge agreement.
 
 ## Security and resilience
 - Path traversal, malicious ZIP, prompt injection, unsafe URL/redirect, token handling and local bind checks.
@@ -60,7 +62,7 @@
 
 ## 2026-11-29 backlog additions
 
-- Synthetic IASR/PRI evidence-ID and quote validation tests are local-only; expert review is required to score substantive support, contradiction and undercoverage accuracy.
+- Synthetic IASR/PRI evidence-ID and quote validation tests are local-only; substantive support, contradiction and undercoverage accuracy is scored by the blinded LLM panel (`LLM_JUDGED`) or against published annotations, reported separately.
 - Benchmark fixture metrics may use explicit prior screening labels only when clearly marked directional; no benchmark score represents expert ground truth without adjudicated labels.
 - The Playwright smoke test uses the managed Chromium path when installed. Full UI E2E still requires a browser binary and a permitted local Streamlit bind.
 - Pre-merge audit regressions: title-only evidence cannot ground PRI/IASR; DOI/OpenAlex aliases are duplicate identities; backup refuses symlinks; restore rejects case/Unicode collisions, reserved names, file/ancestor conflicts and existing parent-file conflicts before any write.
@@ -69,7 +71,7 @@
 
 - For each outbound request class (provider, model, metadata, citation, browser audit), verify absent proxy gives zero socket/DNS/provider activity; configured proxy is the only connection target; environment proxy variables cannot override it; redirects are rejected or individually revalidated; bodies are bounded; secret-bearing errors/diagnostics are redacted. Deterministic mocks are supplementary; actual local proxy TCP tests prove process-to-proxy routing only. Real gateway tests must separately prove gateway-side public-IP enforcement and rebinding resistance.
 - Container acceptance: execute the configured SHA-256 image under Docker/Podman and inspect network, root filesystem, capability, no-new-privileges, resource, mount and host-access behaviors. Missing runtime/image is a blocked result, not a pass.
-- Scientific acceptance: use independent labels and a preregistered annotation guide; report P@5/P@10, R@10, nDCG@10, support precision, unsupported-claim rate, duplicate P/R, and inter-annotator agreement with sample sizes and disagreement resolution.
+- Scientific acceptance: use published annotations (Track A) or independent, blinded LLM adjudication (Track B, `LLM_JUDGED`) under a preregistered rubric, reported separately; report P@5/P@10, R@10, nDCG@10, support precision, unsupported-claim rate, duplicate P/R, and inter-judge agreement with sample sizes and disagreement resolution.
 - PDF acceptance: manually verify examples by document stratum (born-digital, scan, columns, tables, figures, references/supplements, poor scan); report text/OCR and page/citation provenance accuracy against truth. Synthetic PDF fixtures test code paths only.
 - Browser acceptance: complete upload, extraction, search, filter, evidence review, export, persistence and recovery in Chromium and WebKit; cover local macOS and Windows launch where available. This run only rendered local UI screens and is not full workflow acceptance.
 

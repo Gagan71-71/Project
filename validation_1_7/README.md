@@ -16,6 +16,8 @@ python -m compileall -q src tests app.py validation_1_7 scripts
 
 ### Human adjudication workflow
 
+> Superseded for the current programme (2026-12-17): human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 1. Send `benchmark/validation_1_7_adjudication/reviewer_A_blind.csv` and `reviewer_B_blind.csv` separately to two independent reviewers.
 2. Each reviewer assigns 0, 1 or 2 and records a reason for every record. They must not exchange labels before submission.
 3. For every disagreement, enter the agreed third-party/consensus label in `adjudicated_label` and document it in `adjudication_rationale` in at least one sheet.

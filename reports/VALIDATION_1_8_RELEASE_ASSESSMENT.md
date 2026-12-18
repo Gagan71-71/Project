@@ -42,6 +42,9 @@ The three retrieval baselines tied on this deliberately controlled and highly se
 Validation 1.8 removes the need for external participants for the offline test programme. It cannot replace external evidence:
 
 1. Human-adjudicated relevance: the existing 131-record pool remains unreviewed. Synthetic labels are not a gold standard.
+
+   > Superseded for the current programme (2026-12-17): human adjudication is no longer a required gate; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`.
+
 2. Live DOI and publisher checks: network access was unavailable in the Validation 1.7 execution environment.
 3. External OpenAI/Anthropic/Gemini comparison: no provider credentials/model endpoints were configured. Local ranking ablation is not an LLM provider comparison.
 4. Interactive browser testing: Streamlit and browser binaries were unavailable in the execution environment.

@@ -6,7 +6,7 @@
 - Use the standard engine, top 50 per topic, same provider set, time window, iteration budget and verification policy.
 - Preserve raw run JSON, query ledger, provider diagnostics, ranking policy, DOI and integrity fields.
 - A provider error, timeout, rate limit or DNS failure is a failed/incomplete retrieval attempt, never a zero-relevance result.
-- Create a blind adjudication sheet for every returned top-50 candidate. Human labels: 0 irrelevant, 1 adjacent, 2 direct.
+- Create a blind adjudication sheet for every returned top-50 candidate. Labels: 0 irrelevant, 1 adjacent, 2 direct, assigned by the blinded LLM panel (`docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`; `LLM_JUDGED`).
 - Do not call the top 50 itself a gold standard. It is the engine's candidate pool. A defensible pooled gold set must also include candidates from comparison systems and/or citation searching, then be deduplicated and blindly judged.
 - Compute P@5/10/20/50, nDCG@5/10/20/50, Recall@K against the judged pool, MRR for first direct hit, DOI authenticity, metadata match, duplicate rate, and provider coverage. Report recall as pool-relative unless the gold pool is independently comprehensive.
 
@@ -36,8 +36,8 @@
 
 ## Gold-standard safeguards
 
-- Blind annotators to source system, original rank and model scores.
-- Use at least two independent human judgements on a stratified sample and adjudicate disagreements.
+- Blind judges to source system, original rank and model scores.
+- Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. Use at least two non-self LLM judgements per item and report disagreements.
 - External LLM judgements are secondary opinions, not gold labels.
 - Never train/tune ranking weights on the final held-out test labels.
 - Keep query, provider, model, prompt, timestamp, corpus snapshot and software version in provenance.

@@ -189,7 +189,7 @@ A feature increment is accepted only when:
 11. Performance and cost are measured on a frozen evaluation workload.
 12. Existing full regression and CI pass on the feature branch.
 
-Numeric scientific acceptance thresholds are to be frozen only after a blinded pilot annotation round establishes class prevalence and reviewer agreement. Thresholds must not be tuned on the final held-out test set.
+Numeric scientific acceptance thresholds are to be frozen only after a blinded pilot round (published annotations and/or blinded LLM-panel labels, reported separately) establishes class prevalence and judge agreement. Thresholds must not be tuned on the final held-out test set.
 
 ## 8. Delivery phases
 

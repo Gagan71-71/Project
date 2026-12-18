@@ -91,7 +91,7 @@ The new benchmark controls provide:
 
 Metrics are computed only from rows explicitly marked adjudicated. Synthetic fixtures remain tagged as synthetic and cannot be reported as scientific accuracy. Confidence calibration is omitted unless a consistently interpreted probability is supplied.
 
-The held-out test set must be frozen before tuning. Numeric scientific thresholds are set after a blinded pilot establishes class prevalence and reviewer agreement, not tuned on the final test set. At least two independent, appropriately qualified reviewers should label each real-paper case; disagreements require documented adjudication.
+The held-out test set must be frozen before tuning. Numeric scientific thresholds are set after a blinded pilot establishes class prevalence and reviewer agreement, not tuned on the final test set. Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. Real-paper cases are labelled by the blinded LLM panel (`docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`; `LLM_JUDGED`) with disagreements documented. The reviewer-adjudication controls listed above remain available but are not a required gate.
 
 ## Literature and standards informing the design
 

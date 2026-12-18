@@ -16,7 +16,7 @@ The current build is a research prototype. Its retrieval and ranking stack, PRI 
 | Multi-provider scholarly retrieval | Provider adapters and engine modules | Implemented; live provider uptime, rate limits and coverage vary |
 | Hybrid lexical ranking | BM25-style corpus scoring, phrase/title boosts and domain evidence | Implemented; lexical relevance remains a fallback and semantic lift needs measured proof |
 | Optional semantic/cross-encoder ranking | Optional model loading and capability flags in engine docs | Optional; not assumed active in every run |
-| Strict relevance screening | Direct / adjacent / irrelevant classification | Implemented; topic-specific rules need broad human validation |
+| Strict relevance screening | Direct / adjacent / irrelevant classification | Implemented; topic-specific rules need broad validation (blinded LLM panel, `LLM_JUDGED`) |
 | Citation expansion | OpenAlex references and citing works | Implemented; citation expansion is a discovery signal, not proof of relevance |
 | Integrity/provenance | DOI metadata verification, duplicate handling, audit ledger | Implemented; registry coverage is not exhaustive |
 | PRI | Corpus-profile-based direction recommendations and branch searches | Implemented as deterministic heuristic; not validated autonomous literature synthesis |
@@ -99,9 +99,9 @@ None of these should be called revolutionary or unique until a feature-by-featur
 ## Recommended acceptance gates
 
 1. No “competitive” claim until a blinded common-pool benchmark is complete and confidence intervals are reported.
-2. No PRI quality claim until expert ratings establish usefulness and non-redundancy across multiple disciplines.
-3. No IASR semantic-accuracy claim until it beats lexical baselines on paraphrase and adversarial tests with human labels.
-4. No claim-support reliability claim until evidence spans are human-adjudicated and model calibration/abstention are measured.
+2. No PRI quality claim until blinded LLM-panel ratings (`LLM_JUDGED`) establish usefulness and non-redundancy across multiple disciplines.
+3. No IASR semantic-accuracy claim until it beats lexical baselines on paraphrase and adversarial tests with published or blinded LLM-panel labels, reported separately.
+4. No claim-support reliability claim until evidence spans are adjudicated (published annotations or blinded LLM panel, reported separately) and model calibration/abstention are measured.
 5. No “retraction-safe” claim until coverage is measured against a known retraction/correction test set.
 6. No production-ready label until browser, live provider, security, persistence/recovery and end-to-end workflow tests pass.
 

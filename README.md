@@ -31,7 +31,7 @@ A reproducible, iterative scholarly-search prototype for discovering research ab
 - With the optional `semantic` install, two local models rank results by default (see docs/MODEL_FIRST_RANKING.md). Without it, ranking is explainable lexical/domain scoring. Neither is human-level understanding.
 - Abstract availability is incomplete. Full-text screening requires lawful access to the paper and is not silently inferred from metadata.
 - Convergence means no new relevant papers were found under the configured query/API budget; it does not prove that all literature has been found.
-- Benchmark labels should be adjudicated by a human reviewer. The bundled seed set is a smoke-test set, not a complete gold standard.
+- Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. LLM-panel results are labelled `LLM_JUDGED` (no model judges its own output) and are reported separately from published-annotation metrics; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. The bundled seed set is a smoke-test set, not a complete gold standard.
 
 ## Quick start
 
@@ -275,7 +275,7 @@ Outputs: `benchmark/three_way_paper_licence_audit.csv` and `benchmark/three_way_
 - No model score is treated as human ground truth. The engine exports ranking evidence and screening explanations.
 
 ### Equal top-50 and blinded common-pool evaluation
-Prepare equal-size exports and a blinded human review pool from fresh platform exports:
+Prepare equal-size exports and a blinded common review pool from fresh platform exports:
 
 ```bash
 python benchmark/prepare_equal_top50.py \\
@@ -285,7 +285,7 @@ python benchmark/prepare_equal_top50.py \\
   --out benchmark/final_comparison
 ```
 
-This writes top-50 exports for each platform, a deduplicated and deterministically shuffled common-pool review file, and a manifest. Human labels are deliberately blank. Reviewers should label papers without seeing platform scores or the engine's predicted relevance label. After adjudication, calculate P@10/20/50 and graded nDCG@10/20/50 using the same labels. Report unique-paper discovery separately from ranking quality.
+This writes top-50 exports for each platform, a deduplicated and deterministically shuffled common-pool review file, and a manifest. Label columns are deliberately blank. Under the current programme the pool is judged by the blinded LLM panel in `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`; its labels are `LLM_JUDGED` and must not be entered or reported as human labels. Judges must not see platform scores or the engine's predicted relevance label. After adjudication, calculate P@10/20/50 and graded nDCG@10/20/50 using the same labels. Report unique-paper discovery separately from ranking quality.
 
 ### API and data caveats
 - API coverage, indexing policies, metadata completeness and rate limits differ by source.
