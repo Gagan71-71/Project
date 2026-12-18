@@ -1,4 +1,5 @@
 from __future__ import annotations
+import importlib.util
 import sys, json, csv, io, hashlib, os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/"src"))
@@ -194,8 +195,10 @@ if page=="New Research":
         top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50)
         with st.expander("Search controls"):
             citations=st.checkbox("Expand through citations",True)
-            embeddings=st.checkbox("Use local semantic embeddings when installed",False)
-            reranker=st.checkbox("Use local cross-encoder reranking when installed",False)
+            embeddings=st.checkbox("Use local semantic embeddings when installed",True)
+            reranker=st.checkbox("Use local cross-encoder reranking when installed",True)
+            if importlib.util.find_spec("sentence_transformers") is None:
+                st.caption('Smart ranking is not installed here, so searches use the basic word ranking. To add it, run: pip install -e ".[semantic]"')
             verify=st.checkbox("Verify DOI/title against Crossref",True)
             dimensions=st.checkbox("Search across research dimensions",True)
             exact=st.checkbox("Exact query baseline",False)

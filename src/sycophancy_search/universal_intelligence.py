@@ -90,23 +90,28 @@ def diversify_rank(records: list[dict], top_k: int = 100, relevance_weight: floa
         pool = [r for r in tagged if int(r.get("rank_tier", 3)) == tier]
         selected: list[dict] = []
         remaining = list(pool)
+        remaining_tokens = [_tokens(row) for row in pool]
+        # Highest similarity to anything selected so far, updated as papers are selected.
+        redundancy_so_far = [0.0] * len(pool)
         max_score = max([float(x.get("relevance_score", 0) or 0) for x in pool] + [1.0])
         while remaining and len(result) + len(selected) < top_k:
             best_index = None; best_value = float("-inf")
+            chosen_intents = {i for chosen in selected for i in chosen.get("intent_clusters", [])}
             for candidate_index, candidate in enumerate(remaining):
                 relevance = float(candidate.get("relevance_score", 0) or 0) / max_score
-                tokens = _tokens(candidate)
-                redundancy = max((_jaccard(tokens, _tokens(chosen)) for chosen in selected), default=0.0)
-                chosen_intents = {i for chosen in selected for i in chosen.get("intent_clusters", [])}
+                redundancy = redundancy_so_far[candidate_index]
                 new_intents = set(candidate.get("intent_clusters", [])) - chosen_intents
                 novelty = min(1.0, len(new_intents) / 2.0)
                 value = relevance_weight * relevance - (1.0 - relevance_weight) * redundancy + 0.04 * novelty
                 if value > best_value:
                     best_index, best_value = candidate_index, value
             best = dict(remaining.pop(best_index))
+            best_tokens = remaining_tokens.pop(best_index)
             best["diversity_score"] = round(best_value, 5)
-            best["max_similarity_to_higher_selected"] = round(max((_jaccard(_tokens(best), _tokens(x)) for x in selected), default=0.0), 4)
+            best["max_similarity_to_higher_selected"] = round(redundancy_so_far.pop(best_index), 4)
             selected.append(best)
+            redundancy_so_far = [max(previous, _jaccard(tokens, best_tokens))
+                                 for previous, tokens in zip(redundancy_so_far, remaining_tokens)]
         result.extend(selected)
         if len(result) >= top_k:
             break

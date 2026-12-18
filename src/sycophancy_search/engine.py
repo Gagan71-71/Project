@@ -74,7 +74,12 @@ def build_expansion_terms(papers, max_terms=18):
 def plan_queries(seed_query, papers, max_branches=4):
     """Deterministic multi-branch query planning from distinct high-signal concepts."""
     terms = build_expansion_terms(sorted(papers, key=lambda p:p.get("relevance_score",0), reverse=True)[:30], 24)
-    anchors = ["sycophancy", "language model"]
+    if "sycoph" in str(seed_query or "").lower():
+        anchors = ["sycophancy", "language model"]
+    else:
+        # Other topics stay anchored to the user's own question.
+        anchors = list(dict.fromkeys(tokenize(seed_query)))[:6]
+        terms = [term for term in terms if term not in anchors]
     branches = []
     # Separate concept combinations to avoid one over-broad all-terms query.
     for start in range(0, min(len(terms), max_branches * 2), 2):

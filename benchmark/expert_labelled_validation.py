@@ -45,14 +45,16 @@ from typing import Any, Callable, Iterable, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "benchmark"))
 
 from sycophancy_search.causal_propositions import classify_relationship_text  # noqa: E402
 from sycophancy_search.claim_verification import verify_claim  # noqa: E402
 from sycophancy_search.nli_claim_verifier import nli_passage_verifier  # noqa: E402
 from sycophancy_search.evidence_intelligence import lexical_candidate_score  # noqa: E402
 from sycophancy_search import scientific_context  # noqa: E402
-from sycophancy_search.ranker import bm25_scores, score_papers  # noqa: E402
+from sycophancy_search.ranker import SHIPPED_FUSION_SETTINGS, bm25_scores, score_papers  # noqa: E402
 from sycophancy_search.universal_intelligence import diversify_rank  # noqa: E402
+import ranking_upgrade_validation as ranking_upgrade  # noqa: E402
 
 SCHEMA_VERSION = "expert-labelled-validation/1"
 SEED = 20261216
@@ -187,6 +189,21 @@ def parse_scifact(data: bytes) -> tuple[dict[str, dict[str, Any]], list[dict[str
     if len(corpus) != 5183 or len(claims) != 300:
         raise DataIntegrityError(f"scifact sizes corpus={len(corpus)} dev={len(claims)} differ from 5183/300")
     return corpus, claims
+
+
+def parse_scifact_train(data: bytes) -> list[dict[str, Any]]:
+    """Training claims that cite evidence; used to choose settings, never to report scores."""
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        member = next((m for m in archive.getmembers()
+                       if m.isfile() and Path(m.name).as_posix() == "data/claims_train.jsonl"), None)
+        if member is None:
+            raise DataIntegrityError("scifact archive lacks data/claims_train.jsonl")
+        handle = archive.extractfile(member)
+        assert handle is not None
+        claims = [json.loads(line) for line in handle.read().decode("utf-8").splitlines() if line.strip()]
+    if len(claims) != 809:
+        raise DataIntegrityError(f"scifact train={len(claims)} differs from 809")
+    return [c for c in claims if c.get("evidence")]
 
 
 def scifact_direction_instances(claims: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -534,8 +551,8 @@ def evaluate_yu2019(rows: Sequence[dict[str, Any]]) -> tuple[dict[str, Any], lis
 # Ranking helpers shared by SciFact and TREC-COVID
 # --------------------------------------------------------------------------
 
-def bm25_rank(query: str, papers: Sequence[dict[str, Any]]) -> list[str]:
-    scores = bm25_scores(query, list(papers))
+def bm25_rank(query: str, papers: Sequence[dict[str, Any]], index: Any = None) -> list[str]:
+    scores = index.scores(query) if index is not None else bm25_scores(query, list(papers))
     order = sorted(range(len(papers)), key=lambda i: (-scores[i], papers[i]["paper_id"]))
     return [papers[i]["paper_id"] for i in order]
 
@@ -588,6 +605,7 @@ class OptionalModels:
         self.enabled = enabled
         self.status: dict[str, Any] = {}
         self._cache: dict[str, Any] = {}
+        self.pair_scores: dict[tuple[str, str], float] = {}  # reranker scores, reused by the upgrade test
 
     def _load(self, key: str, loader: Callable[[], Any]) -> Any:
         if not self.enabled:
@@ -610,6 +628,14 @@ class OptionalModels:
             from sentence_transformers import SentenceTransformer
             return SentenceTransformer(self.EMBEDDING, device="cpu")
         return self._load(self.EMBEDDING, load)
+
+    def upgrade_embedding(self, name: str) -> Any:
+        def load():
+            from sentence_transformers import SentenceTransformer
+            model = SentenceTransformer(name, device="cpu")
+            model.max_seq_length = ranking_upgrade.MAX_TOKENS
+            return model
+        return self._load(f"{name} (256 tokens)", load)
 
     def reranker(self) -> Any:
         def load():
@@ -661,10 +687,10 @@ def cross_encoder_scores(model: Any, query: str, papers: Sequence[dict[str, Any]
 
 
 def rank_systems(query: str, candidates: Sequence[dict[str, Any]], *, shortlist_size: int, top_k: int,
-                 models: OptionalModels, embed_cache: dict[str, Any]) -> dict[str, list[str]]:
+                 models: OptionalModels, embed_cache: dict[str, Any], bm25_index: Any = None) -> dict[str, list[str]]:
     """Every ranking system on one query. Product systems rerank Formidable's BM25 shortlist."""
     by_id = {p["paper_id"]: p for p in candidates}
-    bm25 = bm25_rank(query, candidates)
+    bm25 = bm25_rank(query, candidates, bm25_index)
     shortlist = [by_id[i] for i in bm25[:shortlist_size]]
     out = {
         "formidable_bm25": bm25,
@@ -679,6 +705,7 @@ def rank_systems(query: str, candidates: Sequence[dict[str, Any]], *, shortlist_
     reranker = models.reranker()
     if reranker is not None and semantic is not None:
         rerank = cross_encoder_scores(reranker, query, shortlist)
+        models.pair_scores.update({(query, p["paper_id"]): v for p, v in zip(shortlist, rerank)})
         out["formidable_product_minilm_plus_ms_marco"] = product_rank(
             query, shortlist, top_k=top_k, semantic=semantic, rerank=rerank)
     return out
@@ -719,10 +746,11 @@ def evaluate_scifact_retrieval(corpus: dict[str, dict[str, Any]], claims: Sequen
     per_query: dict[str, dict[str, dict[str, float]]] = {}
     embed_cache: dict[str, Any] = {}
     started = time.perf_counter()
+    index = ranking_upgrade.CachedBM25(papers)
     for claim in labelled:
         qrels = {str(d): 1 for d in claim["evidence"]}
         ranked = rank_systems(claim["claim"], papers, shortlist_size=100, top_k=10,
-                              models=models, embed_cache=embed_cache)
+                              models=models, embed_cache=embed_cache, bm25_index=index)
         row = {}
         for system, order in ranked.items():
             row[system] = {m: fn(order, qrels) for m, fn in metric_fns.items()}
@@ -918,6 +946,85 @@ def evaluate_trec_covid(corpus: dict[str, dict[str, Any]], queries: dict[str, st
 
 
 # --------------------------------------------------------------------------
+# Model-first ranking: settings from SciFact train, scores on dev and TREC-COVID
+# --------------------------------------------------------------------------
+
+UPGRADE_BUDGET_SECONDS = 92 * 60  # a second embedding model only starts inside this time
+
+
+def evaluate_ranking_upgrade(key: str, scifact: bytes, trec: tuple[dict, dict, dict] | None, models: OptionalModels,
+                             *, limit: int | None = None, choose: bool = False) -> dict[str, Any]:
+    embedder = models.upgrade_embedding(ranking_upgrade.EMBEDDERS[key][0])
+    reranker = models.reranker()
+    if embedder is None or reranker is None:
+        return {"status": "not run", "reason": "models unavailable"}
+    started = time.perf_counter()
+    corpus, dev = parse_scifact(scifact)
+    papers = [{"paper_id": d["doc_id"], "title": d["title"], "abstract": " ".join(d["sentences"])} for d in corpus.values()]
+    index = ranking_upgrade.CachedBM25(papers)
+    reader = ranking_upgrade.Reader(key, embedder, reranker, models.pair_scores)
+    if choose:
+        chosen = ranking_upgrade.choose_settings(reader, papers, index, parse_scifact_train(scifact)[:limit], ndcg_at_k,
+                                                 cross_encoder_scores)
+        print(f"UPGRADE {key} chosen on SciFact train: {json.dumps(chosen, sort_keys=True)}", flush=True)
+    else:
+        # The shipped settings were chosen on SciFact train by an earlier run (see ranker.py);
+        # choosing again would not fit in the workflow's time limit with the dev and TREC scoring.
+        chosen = {"settings": SHIPPED_FUSION_SETTINGS, "train_ndcg@10": "earlier run",
+                  "source": "ranker.SHIPPED_FUSION_SETTINGS, chosen on SciFact train with MiniLM"}
+    settings = chosen["settings"]
+
+    def score(order: list[str], qrels: dict[str, int]) -> dict[str, float]:
+        return {"ndcg@10": ndcg_at_k(order, qrels, 10), "p@10": precision_at_k(order, qrels, 10),
+                "recall@10": recall_at_k(order, qrels, 10)}
+
+    out: dict[str, Any] = {"status": "run", "chosen_on_scifact_train": chosen}
+    metrics = ["ndcg@10", "p@10", "recall@10"]
+    rows = {}
+    for claim in [c for c in dev if c.get("evidence")][:limit]:
+        orders = ranking_upgrade.rank_query(reader, claim["claim"], papers, index.scores(claim["claim"]), settings,
+                                            top_k=10, scorer=cross_encoder_scores)
+        rows[str(claim["id"])] = {n: score(o, {str(d): 1 for d in claim["evidence"]}) for n, o in orders.items()}
+    baseline = "previous_shortlist" if key == "minilm" else f"new_{key}_shortlist"
+    out["scifact_dev"] = {"questions": len(rows), "systems": summarise_ranking(rows, metrics, "ndcg@10", baseline=baseline)}
+    out["scifact_dev_per_question"] = rows
+    if trec:
+        trec_corpus, queries, qrels = trec
+        rows = {}
+        for topic in sorted(queries, key=int)[:limit]:
+            present = {d: g for d, g in qrels.get(topic, {}).items() if d in trec_corpus}
+            pool = [{"paper_id": d, "title": trec_corpus[d]["title"], "abstract": trec_corpus[d]["abstract"]} for d in sorted(present)]
+            orders = ranking_upgrade.rank_query(reader, queries[topic], pool, ranking_upgrade.CachedBM25(pool).scores(queries[topic]),
+                                                settings, top_k=10, scorer=cross_encoder_scores)
+            rows[topic] = {n: score(o, present) for n, o in orders.items()}
+        out["trec_covid"] = {"questions": len(rows), "systems": summarise_ranking(rows, metrics, "ndcg@10", baseline=baseline)}
+        out["trec_covid_per_question"] = rows
+    out["runtime_seconds"] = round(time.perf_counter() - started, 1)
+    return out
+
+
+def upgrade_summary(block: dict[str, Any]) -> list[str]:
+    lines = ["## Model-first ranking (settings chosen on SciFact train only)", ""]
+    for key, result in block.items():
+        if result.get("status") != "run":
+            lines += [f"- {key}: {result.get('status')} ({result.get('reason')})", ""]
+            continue
+        chosen = result["chosen_on_scifact_train"]
+        lines += [f"**{key}** settings: `{json.dumps(chosen['settings'], sort_keys=True)}`; train nDCG@10 {chosen['train_ndcg@10']}", ""]
+        for name in ("scifact_dev", "trec_covid"):
+            if name not in result:
+                continue
+            lines += [f"{name} ({result[name]['questions']} questions)", "",
+                      "| System | nDCG@10 | P@10 | Recall@10 | nDCG@10 difference (95% CI) |", "|---|---|---|---|---|"]
+            for system, s in result[name]["systems"].items():
+                ci = next((v for k, v in s.items() if k.startswith("ndcg@10_vs_")), None)
+                text = f"{ci['mean_difference']:+.3f} [{ci['ci_low']:+.3f}, {ci['ci_high']:+.3f}]" if ci else "reference"
+                lines.append(f"| {system} | {_fmt(s['ndcg@10'])} | {_fmt(s['p@10'])} | {_fmt(s['recall@10'])} | {text} |")
+            lines.append("")
+    return lines
+
+
+# --------------------------------------------------------------------------
 # Report
 # --------------------------------------------------------------------------
 
@@ -974,6 +1081,8 @@ def markdown_summary(report: dict[str, Any]) -> str:
                          f"{_fmt(s['accuracy_when_decided'])} | {_fmt(s['wrong_direction_rate'])} | "
                          f"{_fmt(s['macro_f1'])} |")
         lines.append("")
+    if report["datasets"].get("ranking_upgrade"):
+        lines += upgrade_summary(report["datasets"]["ranking_upgrade"])
     for key, block in report["datasets"].items():
         if "error" in block:
             lines.append(f"- {key}: not run ({block['error']})")
@@ -1010,6 +1119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if unknown:
         parser.error(f"unknown datasets: {', '.join(unknown)}")
 
+    run_started = time.perf_counter()
     models = OptionalModels(args.models)
     args.out.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"schema": SCHEMA_VERSION, "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1063,10 +1173,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             report["datasets"]["trec_covid"] = evaluate_trec_covid(corpus, queries, qrels, models, limit=args.limit)
         guarded("trec_covid", run_trec)
 
-    report["models"] = models.status
-    (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True))
-    summary = markdown_summary(report)
-    (args.out / "summary.md").write_text(summary)
+    def write_report() -> str:
+        report["models"] = models.status
+        (args.out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True))
+        text = markdown_summary(report)
+        (args.out / "summary.md").write_text(text)
+        return text
+
+    write_report()  # kept even if a later, slower step runs out of time
+    if args.models and "scifact" in wanted:
+        upgrade: dict[str, Any] = {}
+        report["datasets"]["ranking_upgrade"] = upgrade
+        for key in ranking_upgrade.EMBEDDERS:
+            if upgrade and not ranking_upgrade.budget_left(run_started, UPGRADE_BUDGET_SECONDS):
+                upgrade[key] = {"status": "not run", "reason": "time budget used"}
+                continue
+
+            def run_upgrade(key: str = key) -> None:
+                data, _ = fetch(SOURCES["scifact"], args.cache_dir)
+                trec = None
+                if "trec_covid" in wanted:
+                    beir, _ = fetch(SOURCES["trec_covid_beir"], args.cache_dir)
+                    raw_qrels, _ = fetch(SOURCES["trec_covid_qrels"], args.cache_dir)
+                    trec = (*parse_beir_trec_covid(beir), parse_trec_qrels(raw_qrels))
+                upgrade[key] = evaluate_ranking_upgrade(key, data, trec, models, limit=args.limit)
+            guarded(f"ranking_upgrade_{key}", run_upgrade)
+            write_report()
+            print("\n".join(upgrade_summary({key: upgrade.get(key, {"status": "failed", "reason": "see errors"})})), flush=True)
+    summary = write_report()
     print(summary)
     if integrity_failures:
         print("DATA INTEGRITY FAILURES:\n" + "\n".join(integrity_failures), file=sys.stderr)

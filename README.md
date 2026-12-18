@@ -28,7 +28,7 @@ A reproducible, iterative scholarly-search prototype for discovering research ab
 ## Important limitations
 - This is a research prototype, not a replacement for systematic-review protocols or licensed database access.
 - API coverage differs by provider. Missing records are not necessarily retrieval failures.
-- The default ranker is explainable lexical/domain scoring, not a claim of human-level semantic understanding. Optional embedding reranking is documented but not required.
+- With the optional `semantic` install, two local models rank results by default (see docs/MODEL_FIRST_RANKING.md). Without it, ranking is explainable lexical/domain scoring. Neither is human-level understanding.
 - Abstract availability is incomplete. Full-text screening requires lawful access to the paper and is not silently inferred from metadata.
 - Convergence means no new relevant papers were found under the configured query/API budget; it does not prove that all literature has been found.
 - Benchmark labels should be adjudicated by a human reviewer. The bundled seed set is a smoke-test set, not a complete gold standard.
