@@ -4,6 +4,8 @@
     "benchmark/adjudication/manifest.v1.json": "3f38776125a0dfb017de97eb7006dc83bd00cd64dce19ebb7732ae75e8f20024",
     "benchmark/adjudication/manifest.v2.json": "faafbba2b579d9d3a5dfda0e59ba9ee6884e8c6167b1241cdc9d30a0671acb35",
     "benchmark/adjudication/manifest.v3.json": "a7ebf6f48193a31dce698b519cef83f2d9c95c06fb31f41bab66d9dab9541bec",
+    "benchmark/adjudication/manifest.v4.json": "514f3aa0db4f316d79d57bf4d3496ae3814d726ecb49b5eeeda15c26ab4e0d9f",
+    "benchmark/adjudication/manifest.v5.json": "ac29922d63d6fc736cc9a1ef304be3ca5115d6f0f5b50de8c5ba607279d0ffaa",
     "benchmark/adjudication/runs/v1/judging/SEALED_KEY_DO_NOT_SEND.json": "32c2e729f53e418ce884ec37b0df3ddd93e960b55a293381b1f7c8261c7b8f84",
     "benchmark/adjudication/runs/v1/judging/chatgpt_packet.json": "debc8e05a946519a8866d9fbacf0433971583a181f5ed718a9ec92c1991b8d9d",
     "benchmark/adjudication/runs/v1/judging/claude_packet.json": "6d234569e9e04721d86e68bf4658092ba29ec965dbd3819976254742a34f6100",
@@ -14,6 +16,10 @@
     "benchmark/adjudication/runs/v2/report.json": "9fdd9dfe52a83124b8f36afd87c3bd2a367e25d8ea63cdaa86648bb74997c846",
     "benchmark/adjudication/runs/v3/report.baseline_main_9a3f0b5.json": "26f9ff2b9786b600c43918d324141ed5dc6dbe4cbfaff1f1b61a5686b9ddc242",
     "benchmark/adjudication/runs/v3/report.json": "c7dc27ecfe297e4e14f4dc6d8d7210e8247941bf55247b2ce1bfbdc49001dca7",
+    "benchmark/adjudication/runs/v4/per_case.baseline_main_9a3f0b5.json": "b48f5ea96393a7d2b49b2c6567e1ff6c879f5e0bd3a79e7806983095eaecdf1f",
+    "benchmark/adjudication/runs/v4/per_case.round1_candidate.json": "75cf981acd8c29bdc2ddb6d053bcc8882d1e69221494e73a720132a31546794d",
+    "benchmark/adjudication/runs/v5/report.baseline_main_9a3f0b5.json": "2df398ef386da19e8910a091fab537cea678fa2aaae6e6004a73ed33b6699598",
+    "benchmark/adjudication/runs/v5/report.json": "dbc37f8d6dd634ae0209665bcbd7fb2cd5e325d3adb780263162f15df636e153",
     "benchmark/adversarial/causal_levels.v1.jsonl": "363e177d5b9e161459fba0a8101336f964ca35f20bdaec4cbbab272c2447205a",
     "benchmark/adversarial/claim_integrity.v1.jsonl": "520226460153f3ae63a7b618a9d2e4d159ed2bf0ccad36375eadd459e253d1ea",
     "benchmark/adversarial/framing_pairs.v1.json": "62e5c67b3bd2873d904c21e888612ec402d2026cae2dfad01ddf11f0621c9acf",
@@ -83,6 +89,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "adjudication v3: 155 fresh synthetic holdout cases, frozen manifest, run v3 outputs and ledger",
-  "updated_at": "2026-12-18T16:14:23.788564+00:00"
+  "update_reason": "adjudication v4 and v5: two fresh frozen 130-case holdouts, round 1 per-case scores and round 2 run reports",
+  "updated_at": "2026-12-18T18:26:44.903306+00:00"
 }

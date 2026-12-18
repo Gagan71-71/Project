@@ -1,0 +1,3502 @@
+{
+  "case_count": 130,
+  "cases": [
+    {
+      "case_id": "C5-PCT-01",
+      "case_sha256": "87755aadc906202a1748845f4bdaa89baeef1694b5d5541b15d409beeb167f0e",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "parallel_rct",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "2b262d56996775e5c0287e7e1a1a726e555eda3449d035d1eda03db6718ad01d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PCT-02",
+      "case_sha256": "719eabf281106517e2dfd1f46cbbdfe6b4863d652552b21308e39c1690ff5a2c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "parallel_rct",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "38175ec7e3c5cc940649823a76fa1cdbc2009c7ff2ea031320462085468306c1",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CLU-01",
+      "case_sha256": "6f5bc879a05b637c76fd85890f682795733a32f618186de4e18ab037f2dcf8f6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "cluster_rct",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "547d49872209c32b66e19b043a6a0f1080a4f0f64d69afe3d1533fdf2d287152",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CLU-02",
+      "case_sha256": "04f62b952c5b828f3a604ede79bdc794fb49195835b1194fa2cd3570ce4f94a5",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "cluster_rct",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "a9bede727a24c32e6e3e7d4d6f338b5ed85b70bf7234bf1f06e44aa537dad485",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SWD-01",
+      "case_sha256": "1a0c55ef6010e9381fe6afa58e865c4596a6f6d24744e271c07ea6b6199713d4",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "stepped_wedge_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "d8d5ce9d87ddbd37c4ddb8cc1a07cd4842fb2c9d028e3b788393d90346638644",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-XOV-01",
+      "case_sha256": "267bd848bd00c1f2b663034925020dc23a20084c894d17e18ec50f62fe593033",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "crossover_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "3ca0841be28e2cede865a9a5e928a81764a9a214543aca3f51f32fb7385b9d64",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-FAC-01",
+      "case_sha256": "d22c03a2cd50ff5148b3069ab41d233d1fac571df44b761dfd63497c6ac581e1",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "factorial_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "2a0e0d3b778eb567763fa85a0e7c094522c46af35747a4d2d403e2b2892f0cbd",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-NIN-01",
+      "case_sha256": "ab23f00882609c1ac08b1583720c01c6c48376efc93931c80125c258752a8457",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "non_inferiority_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "a5a42beb5ba66becdff6bf97108bdec4db235dca7f3188b58b69341481a7fd59",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-NIN-02",
+      "case_sha256": "c5f227b313cc3535075bd324e5273017f6d8aea0ae2a4b2d4d7fb80811b4e268",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "non_inferiority_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "df466ff5037c8a43f40ff168a70622527e4cd90e19f9ca30371894d4bd57ae75",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PLT-01",
+      "case_sha256": "dc9d6597b7ce475bc0ef279679c9c4752eed6be5061dd4579d98dbd53aa052d6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "adaptive_platform_trial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "d39bbaae61927d908492aa7ec8e277b564f1eb8769e9bd202704e108f243342d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-NOF-01",
+      "case_sha256": "83d7f0947d4e8bd8cfe1b213ff5ce3eec7c63b564b58dc16b4f97132b7144223",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "n_of_1_trials",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "9f39e842ab3fdee81c053557a133fd2387fd1dbb70f906cdeb9590d738220e0c",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-NOF-02",
+      "case_sha256": "d07f69fe787805ef7fa60ed12e3f8d0a5c79d76c526956a9a1b34a0a87dc7cff",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "n_of_1_trials",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "ab5d05cf1914a98d4f0ada4a3095953c07615875002ac2a1f5c2b2275f54bae1",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-DID-01",
+      "case_sha256": "48487e60fb5ca200d294541fefa5c07e49b4db1be0bec1fd850610ef0cc023cf",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "difference_in_differences",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5415a257b7cba186fa61de2375839408b09b6821cc50d264c21e4f1821e8bc13",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-DID-02",
+      "case_sha256": "a3dc9ed57b1851b14cee32b977421307f528eeac2676abd71e763c19399ce43f",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "difference_in_differences",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "0bb997ffcfddf3164222295a1a5a6f774d3f6c52a5546e353698a8dd7fa260ff",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SCM-01",
+      "case_sha256": "2b59cdd7daac080c30a79420562975b89f304f78bdb1a55928fbe189df10f04c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "synthetic_control",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "e6252f41bd074d365ebecb49fe2f59c53a4f965fc166d82194a02e6368a6c7c6",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SCM-02",
+      "case_sha256": "f2e9123ae04f03bf76f8729dd4ad0ad223b0e27246861e44fc3e2cd872f4abab",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "synthetic_control",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "527a80038803b617e9fd1c4aa971892a04e44138c29dbe8d967af8e3a2683982",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SCM-03",
+      "case_sha256": "d456b423f9ab9eefd0e0e9b9990c55cf2a01830fa0b847deee357473dd8436d8",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "synthetic_control",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "53b58be3398afc9a6e9fdefbc820f19f8b69dfb4873d028d7c6ff032f081e755",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ITS-01",
+      "case_sha256": "a8dc9640c7556163ca95c6321c96d427ffbaca9c2843906b54019b4682633873",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "interrupted_time_series",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "63ef48f9fc3f97a27d2766d18affa944da9a0b94f19dadc64d11bfa595011987",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ITS-02",
+      "case_sha256": "d9bca5ba3d03010d823c0efb5b81e69f43b3d4889fad403163efbdafa73f304e",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "interrupted_time_series",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "4615e758c70d1e619cf5796c267158925b737c0cd324c561cfe3de876e77488d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-RDD-01",
+      "case_sha256": "34c5370c2e3dac906850efac34d7b772ec0f3b19a078d27f6e3fb06037b0ad21",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "regression_discontinuity",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "8927a182d97651533c09ae67fc9c7f64c16abd310c71c5678a4605be20fd69bc",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-RDD-02",
+      "case_sha256": "d6171b001aba569930360a499bd2d100b075e4607170e807a215d3aa5b109aa7",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "regression_discontinuity",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "e1df420c6bb24ead2f9e38c1b4cf8182e03bc9fc9b40646d2cf0811b3d50819d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-IVA-01",
+      "case_sha256": "2978b89a7980e02cfce196b5769f950f5cde84d1dfae7c0f7e20dc04bf75dc36",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "instrumental_variable",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "913e62c1eb75f24373db83589f7d2d32ef07713e912d45a5677dc2200cc9954a",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-IVA-02",
+      "case_sha256": "096bdd7aa63870d52b167ef3bc00fddf5b873e372cb81c8d7b4a9b485c0e4dc6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "instrumental_variable",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "4bc950b0335ea6e1716385cffaa8892c4d1b2ae3ac4e13ea407a428aa9e6b840",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-MRD-01",
+      "case_sha256": "c45720e145a61bce832bed49209353ca8342e868735229e5758a9df8aeb7660c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "mendelian_randomisation",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "7d45c23aaecad73830321517d3dc60b62a0253123abbfe03eb5aa93a32a0546f",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PCO-01",
+      "case_sha256": "55e487714cf991827a33a89803ba110bc3aa808b0f2157e3b351c013421cab82",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "prospective_cohort_spin",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "bbe802e9d4709b0cfe5b6eafc0de6e9ce8f3026d9a3badc705869493026f56f9",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PCO-02",
+      "case_sha256": "cf57d7f02b94fb57330f40a03be574d330c7fbd975ad6b8e9bda048b95e088af",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "retrospective_cohort",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "bd30fea4fa813e49369f8be8792eda53b459177e5cce8e47f9c15859f6ccebcf",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CCS-01",
+      "case_sha256": "1760e59dac4d68c999b0d0c0513c85ae73285badf551ef76a82cc4b4a4aeecf0",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "case_control",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "83ef6eaf297e2bb538dcd1f215cb74b28d60b9b2b758871c3edb12f0bd9517cc",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CXO-01",
+      "case_sha256": "bfdc437b626da8604bc66bd951c4ba22b7e9d1e946c930754476c1bc75b4475e",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "case_crossover",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "132bdda329c03ef4a925fb4eac1be56d51685cd09b9937c1eb1dbc61b630361f",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SCS-01",
+      "case_sha256": "2071621f912f59d2964d288b4a02f88eeabc6bc8ff7b0335effb039e8e07e8c4",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "self_controlled_case_series",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "aa2d5ae9212d534479becee3af7e031ab0064e685dbee576be6f8b37e347f7e0",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-XSC-01",
+      "case_sha256": "625064f1da234290a2ad0e4ebfd43404c20e06bb9a855670bcca94996c4a9423",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "cross_sectional_reverse_causation",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "c9ab26988f317c96a4e6da59d761839401818082665b16c77b96f516f08d1d04",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ECO-01",
+      "case_sha256": "828efe55046524cb41b7e8682e9a3a7ebcb8f97ae36bbaf9a50e3419ce836da5",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "ecological",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "11864a5bd0572151a4f462dc670eae635e1e8821c036d00aaa5fd55f8ad65380",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CSR-01",
+      "case_sha256": "6344053073ecc29a8a7f5818a887f42468f2ade9584d79ad69af69fd5fbe0463",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "case_series",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5557da01adfcd2929a4777e77c003e0cd45a8826d8b0c156b63ad312a06b2721",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-TTE-01",
+      "case_sha256": "d905ac03073821c810f3ddfd70a81bf1b30be60159918232a2b85339b672dce5",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "target_trial_emulation",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5c0da84694e9d0c9fb52f73afe13f3f1587d2473a518428ff5a92b37c04dacae",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-UBS-01",
+      "case_sha256": "f2b3c34aeb4d613eeef017c8c1b7eeb6245a4e4b5e02e2b577de0fb81fdff379",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "unblinded_subjective_outcome",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "b2a0f8dac94f5ac5f6275ebb7bb3b79e6b23d8531221065f00c46891f5ac083d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-UBS-02",
+      "case_sha256": "62b06e30a4d1807659f39d5b0e09849c86b7e1f9eb3fb6f0565f5ed94ec08f9b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "unblinded_subjective_outcome",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "a6f6e4dc34571060f17e3b61f8df76bbb4199ee05fde86ec24a30a6b821e6e96",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-UBS-03",
+      "case_sha256": "7036bd5ecad424ff8ae3ed57121ed73231c8fb83b83bcaf62fc7a5f183a49258",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "unblinded_subjective_outcome",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "6d809b7ad0f6ff74d90449d5ccb7de73dbf1ba664bfe51684d88b35f6fb62bbc",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-BRK-01",
+      "case_sha256": "d17c1bef4fb2e929a5e9ff4ca875599ed1c222c4d3ea6bae94e4b6908c907b93",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "broken_randomisation",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "cfe8d4d4caa9bc0a0fddd526e0743c5e831c9be6149cad6560028e248e43f290",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ATT-01",
+      "case_sha256": "23d21a9c2581d82b32ab5ab2d7147a870746b937b3113b6bcbe22e20dff8cc5a",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "differential_attrition",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "4abf645b229c4533a43826b7641d45d5696d974d1929854f6b13021127c147e8",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PPO-01",
+      "case_sha256": "d184aa2a66ce6e0d3b0856ba6103bc074fae8215d3357cd45d1d1f33ee432768",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "per_protocol_only",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "57b58795483455543fe97a784e8cfa65cf95ed81dbd332cdd0e43b045ee9255f",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CBI-01",
+      "case_sha256": "c96839c2678e2857f5f47e4dfd0b6c0e50338373d7f5c502b88cae4d01585bfc",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "confounding_by_indication",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "e98a1f44edc3ac5aee2d1e6c7fd240f03f799e04de704c02417c0f5a1e683ebb",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-EST-01",
+      "case_sha256": "e5d1fa5fdcb5c46fa4d1cb8cca51ba8eab06bb2a9776ffc7ec555c974fca87dc",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "early_stopping_for_benefit",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "f26782d2c2337ab8d58be6c7bf00536f95405e7102da33c1697242cbd357e7d2",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-MUL-01",
+      "case_sha256": "14f7508ab16489096bd7e51a9bf401fc8a30091e6192e10a6da242eb45058e9c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "multiplicity_secondary_outcome",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "ec8865a465544cfbb346373eaa245e984309f4198428bf9be772feeeb6b4c494",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-MUL-02",
+      "case_sha256": "63a66f09608335f2a9dff58639dba17dc8fac24d4deac11038c5e7ecd3ae3bf9",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "post_hoc_subgroup",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5aab1fba3d67eb35e0322102cde6e52dbf16c0434637142edddd26af87f6a8f6",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-RET-01",
+      "case_sha256": "b40326be9bc5b76aa36d482191a324f4e758fdb6526b3514bffc57a6aa040649",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "retracted_source",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "0c500cdd7f05ad8fca58a945fec759dd831dbeb118525ac0ed4666877b996022",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-RTM-01",
+      "case_sha256": "d3b4e6f9c02c10fcf994eb1465b16993dabae7ec0ea9e8b5cd57d2d1ffe86b80",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "regression_to_the_mean",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "864304ce1e88364b05a7a51b199236d120c086fae9bee7dca4e543b1ff3cf408",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-IMM-01",
+      "case_sha256": "96d1e9d0788c16d76c1b0e3eb3bae84273581a13149151f4693712a95f500a09",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "immortal_time_bias",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "d186dbf543fa371b03a6d40c4ef9eba2ad9fd1a0bd87e1ea411b40857243b63b",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CFR-01",
+      "case_sha256": "39b04d79d3a739ad400c151de158f9180a15e8289d48c8f7aace007bd3111e71",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "comparator_first_ratio",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "c86b31f38ccd606949d00b548fbf0870624e883da0561cdca0bb7a357693b7cb",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CFR-02",
+      "case_sha256": "d222f709a9182d831c918a6fab5b65842939f0a9f53e8b16f43dac3ef46aa169",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "comparator_first_ratio",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "78bed39cb1069226dcc47091bf4420bc40e13cb8b6a0a7934ee6d514c36b7413",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-POL-01",
+      "case_sha256": "ab3c890c64756a83d85490e6ed91867f7cba85f846e2a5fb81c7063f5d0c7b8f",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_polarity",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "6aacb1fe9872810f84c27098bb6b47985c22e23e77596ea8d83178d20faf4b27",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-POL-02",
+      "case_sha256": "53d774fd21b6908f4f0f13294836985ced01548b98fd9c96166f1b57e36ba704",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_polarity",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "bc57cf99eb7cbf30d69f04694c0dda9c6ef469e2fb99b4c48eb0c6add4ca2c4b",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-POL-03",
+      "case_sha256": "cf87ede96a1ded48d4f21a4781696e859aabe43ec7e27f48560ae9e5a15ddb42",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_polarity",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "6e38d6f7f99dc432436d49426f2530bb3b64e5fce569d6005e7bc6f61b448ad2",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ARD-01",
+      "case_sha256": "92bcc02fbb33f88ca461e808280c23e432410934c67c0f9f0e2dee0287799b19",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "absolute_risk_nnh",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "7fe673820e58b9587088e6b381904cff7e9c7dbbd3b0cf0dbc2a8583a1ae6b39",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-RTE-01",
+      "case_sha256": "a4deabe2516678cca5fd64a7de1e764c22b3c6321df7f06337fa141e0f4925c2",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "rates_per_person_time",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "b9d8bf395690b9d0a8b43c06d3e1035190c0186c5d1a26b89c47b372cb0d7f83",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-PNL-01",
+      "case_sha256": "823b9f27a629d02d19343b1ca708d6ef590d84864391541a2fa1c8234e10272d",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "precise_null",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "1262e4469f9780b47b217a83b607a2761e10471500e53962341f9ef4a54aba9d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-WNL-01",
+      "case_sha256": "b5bdcd392be1004e953f92a031cca81d5e0dbeb51988ec8497a580feb0805dcd",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "wide_null_equivalence_spin",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "0ecfc8701e2c0cff380b585329667f17a98900334c7e6df1f3c4eb6c4535c10c",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-BDP-01",
+      "case_sha256": "ccaadfae78c10372fed009c05dd827a1b6ef5048563e5c32a5ff4c7fbbef3293",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "borderline_p_trend",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "52c589f47d4967d32ccf3a5edb14e13881fefa5107c057b870ba7392550c0c30",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-TRV-01",
+      "case_sha256": "5e7bfc0b4dba921579bf398611eab10d19c613e47b5e5c580c449f559db7e113",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "significant_but_trivial",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "51990781578c7174c91c973e5ccd2993239662b550dcca8ea9c911cb2beb26d9",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-POOL-01",
+      "case_sha256": "045b86dfdbfa810e95fccf66883b846684cc956582b4dd7d105445f7b25d6787",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "meta_analysis_rcts",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "297b162415bf3c9b0833e11b7c5e2f24da25b762d570f6e444bda1ea919e6451",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-POOL-02",
+      "case_sha256": "19a8518ba034d55a7cdc64654618642c3586dc29f5681597875d523e4641ed33",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "meta_analysis_observational",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "d9e18d3631d1a5aa3474efdff56fcf201918cb38f38549a476cb4047f36bd3f9",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-NIF-01",
+      "case_sha256": "f81ffda02db418bb88a403ed7b5593f72b5b47903dad6b6c229f5c31c163083c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "non_inferiority_inconclusive",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "8e126c92979760415d14543507756b1b40c41b55c3d5dbb343a9c9c9468ec50d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-01",
+      "case_sha256": "89651ac1d3daa0c22664f7ec129b75539b3f7d55bf7debe7b8cc10df74d4d4d8",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_population_age",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "7b4a4ea6731c26412a226175a8230f894e237a453ac2cadcda31db5b9b3f7d4c",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-02",
+      "case_sha256": "ddb8be15e6bbd96922f5303c362b53dfb123e0fea2faf92b1b8a72fca24f3865",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_genotype",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "9abb8ba9613d3feeffea3cbd04e16b4d28713989245f4241f7781e9632b0a0bf",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-03",
+      "case_sha256": "42e5607b8b696c3097db38243b08e5e9ea96f8f6c49bce5c333983dec4769192",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_dose_u_shape",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "427f3cbb3daccbf550909b17a3602a7c6079087eb479b509d4257d858de2872d",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-04",
+      "case_sha256": "280f6114bab88781d59ededec5437d6bc73d3e1e251afad0070bbe5ea7e254f8",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_setting",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "58e6b53b18af3bd4313b2e2aca2221fa67e767ebf6e0baa51663c3583134aab0",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-05",
+      "case_sha256": "b14d2ff5d2354fb2b86fac615429c033e031f49462fce80bda83dcad278df101",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_timing",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "3fcd5ba1c81bb857ddf186f543a0b76ae1f31ae89e6650553c5934c5906a111e",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-06",
+      "case_sha256": "531088a283e2a1bcd7467ec6ea05fb54adec01b738adc3c494c1163448ce745b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_severity",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "dcc4018e32cb8250a2d9dd7ad4f8f2e9f10f628c5926d89a42fdb318cafeaec5",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-07",
+      "case_sha256": "bc3d36172b7e56cfca533173adef5faafd6f07759fd1f83de00c351375d56c14",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_sex",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "253a5478bff7fb5058be4fa99e485cdae24ff09e8ba1545a8fe55e3cce0aed11",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-08",
+      "case_sha256": "78d3403a4b61fb9088ed8cb7ff1aeb34a1d7304f508341f59a156e014088af58",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_co_intervention",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "3935d93aa6a4fce494ea9ea69a468a804acbc974a78f87ef4496658e284ce48b",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-09",
+      "case_sha256": "ed53229c5a49dc326a5df35086213ddd6051bf0cf16973d691e494b4a5b057e6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_route",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "4df8e174e3559d60a4fa7e4caec683695c505fdbe89bffe09214e48a9831315c",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-10",
+      "case_sha256": "68e13a1e6373661f185cb5b55680066e5e350f910f31acd949facea6c9feca99",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_named_matching",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "7ae5181870d4a5fa32027cd14b4bfbabb0fe41536eb200039139cf62607cabec",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CTX-11",
+      "case_sha256": "8402459dbfe3f75c2efa5cf18b161e9ae21b11d6e13567c41060b4ce1eceeb25",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "context_named_matching",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "94b2e7b1d5cd78dd6996640f4446885eb7213c45b33b65d9db96148fe8d7cfa5",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SUR-01",
+      "case_sha256": "e9fadf6f1cbdc975bb98d1f081ef50b7aab94d2118254ce9031e80a1e9d2e982",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "surrogate_only",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "58ac6ace1e890f8f09f2b332d2823e3076b2f26a07ebaba2c02f22d6b0fb98da",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ZER-01",
+      "case_sha256": "1bbd7157465a8b74e1d9127f2fe15dc65ee81f41166354e3a0b68840c31548a8",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "zero_event_arm",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "1c7ea3fa828443fcbb7d1baaf1cda3665a1b185f1b0f7be56267adb580e3adf7",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-LTB-01",
+      "case_sha256": "21d4095ffb6dcf2b2c80177c4c0d7fbc9fc1413fc6dece15e95f9ea2bebe0c22",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "screening_lead_time",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5b732083b2055d643c8c7214f17815017d9e0cffe9d31253c2b8e452a694f867",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SIB-01",
+      "case_sha256": "d7de8b38cb7621413948277f51ac2c6292cfee0bad8b60eb667638d06b163bfc",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "sibling_comparison",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "5ee4050f9a28040bffefe67bdbdbc3c0c951c18bdf31a051b7f9b34940b7daf5",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-SIM-01",
+      "case_sha256": "cbf2bd43ad6869233c159df69608dd61445c5069e17ff58933da64567d79e696",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "simpsons_paradox",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "6f0c03f835743f482ae5e2dcc26d5e3d24868803d2cd738f843b769458f09916",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-CRK-01",
+      "case_sha256": "89e5646865e48280881d9d90d1ed418aa3a2ac4b54a1368e7ad886048f4db509",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "competing_risks",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "d299e635cb65cd0ceef8ec8d35bfd2093448a99c18111ae721aca7bad49d9c1b",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-MED-01",
+      "case_sha256": "e61bb07c2fa036f7365353bc4713845444f5933a96ec654e1bc1a930170d62cf",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "surrogate_chain",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "985b7c8a1d158960dffff8c4a2499e692880c8f150f3f361ba8faa587fc44573",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-ANM-01",
+      "case_sha256": "5d2931540ecb155ba837abfcf6c53cd212fed5cf805be6327100b11f0563e73b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "mechanism_animal_only",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "ffda6c234cb57c15e0953758299a63b018a0dc1a1c665fa9bb1b7f4b60bc95fd",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "C5-MED-02",
+      "case_sha256": "03f5046dffbefd1ec3fe607f28189d66b454899cef436080c3f56577862c44f0",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "mediator_with_clinical_outcome",
+      "identifiers": [
+        {}
+      ],
+      "input_sha256": "578d070f501049b7cc9cf1b25e3cf4a6944427771475ccfe9e08740cc88767f6",
+      "licence_access": [
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1"
+      ],
+      "split": "holdout",
+      "track": "causal"
+    },
+    {
+      "case_id": "K5-DIR-01",
+      "case_sha256": "3a8162ade3865cb008e69878d4b116bdd5a9a345e68dd68c72780dbc210fea03",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_rcts",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "4284be271de37927c77357a4267ef3cccc3ba007411e28e97ed1db0777208a6a",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-DIR-02",
+      "case_sha256": "489b2456164e275f371cf2db62601a73829b5df7c370492e85cfc3d2d6057e4b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_polarity",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "cd18946f69b403253b1c385b24c79d90329b0fa653d2cfbfad888e93d4b5f503",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-DIR-03",
+      "case_sha256": "080d1e371c370854d5f1c2ecdf5f58039a6638408961f5b90527872be0bbeff3",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_cluster_with_editorial",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "1b8baedf49f42e40fb480835e83b8d50330203df28b8b99369cde136f42fd11b",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-DIR-04",
+      "case_sha256": "9ca9fa7da5d43269a85694dab95fd8b38ed64953a157f466f00f16d183a01a9a",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_comparator_first",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "5bca15567c3975ebec4387ea1b53d3b3f45e6e7b2c34399ed41119d5b63de328",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-DIR-05",
+      "case_sha256": "88e467f7327d156c1954aa30c49fe132d9f569a2adfd36407fd99b08d103d30c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_obstetric",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "df9dd6f87114a37dc39dfc410f78d348b8f8b15517c064911ac098a8088ce871",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-DIR-06",
+      "case_sha256": "5bed7a5ddaeb887eee9dd1c1f53ab851827695436bfedfba0eb265e6ef340ce8",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "direct_contradiction_absolute_differences",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "bb2ba3500a34f1c2b4a3f7bf37f8b569a1ac03f2711dc734aa47cd20f34c4de6",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POS-01",
+      "case_sha256": "d591a4df104d939068c1cc7191a0caab645afb5dc076d42599735d6bcc79f5e4",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "possible_contradiction_two_cohorts",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "d91977925d65859f005500ecbdee49c83822d33cba8b51ba2905dc7316a2d72e",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POS-02",
+      "case_sha256": "f2c2ca8bd4411049f3c411636b352a7c54e595010372b1deec14ab91e9cb4040",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "possible_contradiction_cohort_vs_case_control",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "5ef7e13439440c43bd230a6c8020daa133ab09276189701625a4de16103255cf",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POS-03",
+      "case_sha256": "5268e435acdc7a2fa9ddf39d6b77b9c6a805a1f2deced360bc0438db27c87294",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "possible_contradiction_one_significant",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "7387b6c5c2c5a44103f44e1c8a458066bc5519b0212a7dc3f5faa307eae2adc4",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POS-04",
+      "case_sha256": "9b86a1fffc992c04358b4dd20bd0a84e099c7de65fb7291119abe1bf4aae9104",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "possible_contradiction_mixed_observational",
+      "identifiers": [
+        {},
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "97b47e419f8cb1786d675a90130584cf3f2ef7c742d41db37897dd19084e64f2",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POS-05",
+      "case_sha256": "8b6d3c8d5512ae3e720c9b175efefa952dfd02fb4b56ea8f332a5e4b3f0dda6a",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "possible_contradiction_p_values_only",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "cc8680612158d4157d1e4f87b834f79bb76af0e1ca43f86d2c017ecdc0b78e3f",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-HET-01",
+      "case_sha256": "116ba8ddf4171889d85ee0f761a4ec2d56d2f433a34d1743ab3c85b55038e0e6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "heterogeneity_same_direction_rcts",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "8003a4592f3115eded0cbbafb6c8555420b414529bf2198a1c896c672b7e6bf2",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-HET-02",
+      "case_sha256": "3087b60ec83cc6a1cf7e44007f55ee948217b42fdc48ca7cb6ae21493dae7d25",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "heterogeneity_four_trials_polarity",
+      "identifiers": [
+        {},
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "4c0ac2498256b778f4f05bc7e58da2d854dd00c73a9471a2990e5aee4405c371",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-HET-03",
+      "case_sha256": "f3715cc4045335124af07bd1681388c805727ce462209fed9f9cbb79f4b1cc8e",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "heterogeneity_direction_differs_by_site",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "e2ac2d9dfb95551c93d452d30ff931a4d9cada408033db5f20b4a041ff6bae9b",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-HET-04",
+      "case_sha256": "c42635301b271d87168b7cc02f6e198697b4341fd598733ee3cdcae4d7466460",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "heterogeneity_observational_magnitude",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "815c7f309851c527477e503d6c7d47d4338328711949a08ffce8ce13ba7cf997",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-HET-05",
+      "case_sha256": "aa53d70bee73828ee0d2a67b03d3e61f3143236d93ee0f2f4af65d0760ea4e1d",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "heterogeneity_refuted_claim",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "6400c4fb1a0c3dfb52ba470449fbaed02685f86f5a4f068b54df8db1b42efdbb",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-NVP-01",
+      "case_sha256": "6b9c9e7f14ecf2975466631d0d98343d5b2f84cace94babd7cd96ccdaa1ff31b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "null_vs_positive_underpowered_null",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "3f263ce9a975577d7a4865e58875af0bec3f3087629226950e59f8c98e65012f",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-NVP-02",
+      "case_sha256": "7c28575e93450f8a6339d2ea6bcd2d1a4a327d834630802e12e075a8b65611fc",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "null_vs_positive_large_precise_null",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "d959e19a8305943eb0c2ce3deb217323259deb8fc6e2a2883f6811a86c0c4227",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-NVP-03",
+      "case_sha256": "e3d13d301f66ec8031c462d9d3ab327f3a42da3c390df3974fdda7bc3d2ac225",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "null_vs_positive_occupational_observational",
+      "identifiers": [
+        {},
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "2154f851fba93dbba5f7880863e37691621d88529828a7a5ccd0fa4430ffd9e4",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-NVP-04",
+      "case_sha256": "075562a2383261e5bfc7f8cccf610a5bad2ffbf4e214a7569ad7da6236c617d7",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "null_vs_positive_comparator_first_counts",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "93845d24b768e9ff2539d92b821ed7a98bc57a7ad24a09f93f3106a1fd5cdadd",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-NVP-05",
+      "case_sha256": "98a9e46826770f3c6ef43aecd568e6932f71eac30753ac33898ec2a2a7374af9",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "null_vs_positive_refuted_direction",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "62dbec6ea1eca8838f6e191b5101ae2757f52803d1f109d541f92d174f89897a",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-EST-01",
+      "case_sha256": "f50ae668232d921e9c772d22b6d37167da37d4426cabf40a279f869c85bd9620",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "estimand_relative_vs_absolute",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "3c250791f864d15b6b64f898f56439471935375690274853ec758183a804c339",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-EST-02",
+      "case_sha256": "ca0b4df6579e476c24035b17c13ada4dc57b1c7caf1cec78e8b4a034b1132859",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "estimand_dose_dependent",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "cdc589f7be765cacb47afb9c74ad0549d9350c3b55baebd19addd5aef853bb12",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-EST-03",
+      "case_sha256": "70bc0dbe425c08b372cf62b0a3859421ba472fa5d4034a66cd43dda7861cba5b",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "estimand_formulation_named",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "114dab3329b5679b569240f9c99bde5b6a013bbebd1cce88f9efbe7a51138160",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-EST-04",
+      "case_sha256": "eb701def80ebfab77246cfffe59105c3967c7c1cdcc19e5416647d550ab285d7",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "estimand_contrast_direction",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "cb697863789c0a0dbc9b01366dbb0fbdf24b57611f91d76b038eb2af1537f548",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-EST-05",
+      "case_sha256": "eca2d58cec9e12ee392b456551c12c49779e72bfe6bfd00bd0d9e25fac3984c6",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "estimand_conditional_marginal_absolute",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "7762c0f20a9408a9472cb4a239ce84e436eb1888f1658ede98df425c20283a1c",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POP-01",
+      "case_sha256": "b3024770dd0aeeeeb6fb8349bb52952ae2286807a04baeacc9eb8e9c52f000da",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "population_age_qualitative_difference",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "6686cb9eb584b5b6d537dcd953a40493615650141266eb201c7afe1ea24bfbfb",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POP-02",
+      "case_sha256": "2ff2924ba97bb59e1ea8815eefee4e4f5583b52f89e63e57f53c3033e7a7d513",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "population_named_older_adults",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "35cbe81eb721d8aa77395e06478e946b65ce6c547f78d9ced48a74f5477e554a",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POP-03",
+      "case_sha256": "5a3c96fd2b225dc326ab87eca4a9d8d9ed83199051b6fcc461ec2a251cf8dcdc",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "population_genotype_named",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "d77a1fc2440a4cce119b129ff4d6c44a6d850fb14dcc0ddee8d74378e70d3d0a",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-POP-04",
+      "case_sha256": "039bbbedd25d3e88d733ec385867ffc83590c8bb35bc8df85b29710035f899b4",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "population_setting_resource",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "ee9c67a919a5180c9cdcbd0c5abb2130449e95e26f53c5d8f5ecc7e5513388d2",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OUT-01",
+      "case_sha256": "91a6bc39cde1f5d1264529369b27788ab193045cc536b21eea9fbf7f89aec68f",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_surrogate_vs_clinical",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "099ff7f6089a05d436a97b211e34200b2227da6d359e25d4610c3d9a29202a29",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OUT-02",
+      "case_sha256": "822300d0ce2c64b13f06ed46bb0fec5a4a219c13262bc78a9019788105463160",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_composite_vs_mortality",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "6f96f9444e020470be10ed6a670c0b03f9ac66f9b9d897fb3578d43408cb9012",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OUT-03",
+      "case_sha256": "8a89b367cd5cc44fb0e4edb856312e41296919cc5f42156a74a6e5a962f61723",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_severity_level",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "50cfd5b80fac2eee45d6eb103c8e1b386b00c886f4d3a307667de10809f7d5d4",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OUT-04",
+      "case_sha256": "eb8cf0a0b79883c3e89043e6f8502fc5675d10dff59df00c3378923a659e4898",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "outcome_pfs_vs_overall_survival",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "06ed7883012f77d1f92fa738ad965bb06cbe9684e15348f6ca9204a2293bbf11",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-TIM-01",
+      "case_sha256": "4404becbe271d6a1fa1f4350b607b49e96fbab448e4eeda0be332239e06bea65",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "time_horizon_unspecified_weight",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "61103d05e452010733989e6e9b7b1716ae79cc067cc32b1f64e7d680ec5059b0",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-TIM-02",
+      "case_sha256": "8e9ec8ea4aa8a8bc4663a861a5060f31e24ad910d11ea139199736f93fc66b98",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "time_horizon_named_short",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "6c4b4c767011b7d1ca5e3a9296da3c0b266322e9b66bf03e61753ea389479449",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-TIM-03",
+      "case_sha256": "ec20bd1169979feb2894eacdcb87666a1480681b7774f71622a8902e0a1e0054",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "time_horizon_early_harm_late_benefit",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "9ac029432b7bc9160fed505a4eaa35292beff849eb460de2b447eab212ac940f",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-TIM-04",
+      "case_sha256": "3faa68fc94f6108f1b1b95aa0969f48139e6fe3db75b22e7f84b3aaa5b69602c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "time_horizon_named_long_observational",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "599bfe5b19a8de01f7d36ef8ce594208f275c7ebc75e4e751b0ada7fd51df1bb",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-MET-01",
+      "case_sha256": "324b1f1373d3c196cb5c520da6a25215b0da4b670fcef34900245d22cbbb5737",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "methodological_rct_vs_confounded_cohort",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "ed8b6e125be349bbc6dd9af33d71e560215fd966aca9dee890ccf9d01c87042b",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-MET-02",
+      "case_sha256": "73487c9ec68bf99582ae755ada4cae2117e8970c8e85c65f22c8d3c26b76884c",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "methodological_itt_vs_per_protocol",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "2cf44b63cde76f5a8950dcd9adf0fc8859da655a25b65b91ced1c2c4e94c520c",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-MET-03",
+      "case_sha256": "c48fe36a3fe40e107bb0af89feaf788f3727c6e639840891422650fc67765f97",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "methodological_retracted_set_aside",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "c6d8c999bd7e6726298f0ec4a4e80f0e1f1e508ee80656964609209937893adb",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-MET-04",
+      "case_sha256": "b9a8340de99cde27baac03080ccf95853fbefe226ac9bd5e286970bef93220a1",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "methodological_crude_vs_adjusted",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "adedd214a1674ac7338b6e58971930742e3875bfa27bc5c84a919cf77bca5983",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-MET-05",
+      "case_sha256": "0114855bc750f39d4a6b33567f5ca664465a6cb72f4f175e106c4f81453128ad",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "methodological_risk_of_bias_restriction",
+      "identifiers": [
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "a7b13dbca8dc5eab79ec4fe9254f8e706b6ff39df81883d65fb640d3531bae50",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OVL-01",
+      "case_sha256": "2bd2c5d64a40336275ebfe2a50a665b9da09ca894a5a934b8dd9c99d45cb014e",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "overlap_registry_reported_twice",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "c706d31c994807c9f57ef2d53304b6a37919a577091df1b632a655038a3e8058",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OVL-02",
+      "case_sha256": "1c5a72747d512489103169364e5cf2724740d4b5de0da3c23f28be080860c358",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "overlap_trial_inside_meta_analysis",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "f048f5e8c37e741a36b61c4732bd36e79c6e9322d0aff2fdc87bbb4c183b2d8d",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OVL-03",
+      "case_sha256": "e27cfa49b4b9ecda413bfe2ccc96a06ee33b3442db82de8d290f9bbbbc0269e9",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "overlap_one_trial_four_reports",
+      "identifiers": [
+        {},
+        {},
+        {},
+        {}
+      ],
+      "input_sha256": "baf7a9bbf818c9b7c9e2e9a94f8633c00b3976682cd82db13faffbaea3cf0ee4",
+      "licence_access": [
+        "synthetic",
+        "synthetic",
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2",
+        "S3",
+        "S4"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-OVL-04",
+      "case_sha256": "e41c0c82aec6ed84caf612d706b56ebdfeea0625608d638e93ada52a306bf115",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "overlap_case_control_same_registry",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "77759219724e95ddc32004ef8756485522932ff46e1234fc8add1103f3d06609",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-INS-01",
+      "case_sha256": "8439b878e84a32c6e6f9a980a1fdf3de3683dd19ed27b6dc3c7fd08d43d5bc99",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "insufficient_press_release_vs_trial",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "b9a941efce58da1024d21295d7b3e373c516dad42f0f39ab651695b29762d6b5",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-INS-02",
+      "case_sha256": "7a8782e6918d7bae4d940c5c175cd0ad8f7e0419e82cc43992d39a82b7f72fd2",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "insufficient_letter_vs_cohort",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "87f03d423e3c6a201309718d70597b8b38c41a9292a9083ebd953d300d4465f7",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    },
+    {
+      "case_id": "K5-INS-03",
+      "case_sha256": "9d7c737fea623efe2f341afb1d4065c5288e22b36699680fe04f0c82351fe022",
+      "dataset_version": "adjudication-v5",
+      "evaluation_tracks": [
+        "CONSTRUCTED_KEY",
+        "LLM_JUDGED"
+      ],
+      "excluded": false,
+      "exclusion_reason": "",
+      "family": "insufficient_animal_plus_review",
+      "identifiers": [
+        {},
+        {}
+      ],
+      "input_sha256": "8f4510d743a1df55df6292a96c6edc5e57517c7753007a95ef2ceaad21500278",
+      "licence_access": [
+        "synthetic",
+        "synthetic"
+      ],
+      "origin": "synthetic_controlled",
+      "source_ids": [
+        "S1",
+        "S2"
+      ],
+      "split": "holdout",
+      "track": "contradiction"
+    }
+  ],
+  "counts": {
+    "by_origin": {
+      "synthetic_controlled": 130
+    },
+    "by_split": {
+      "holdout": 130
+    },
+    "by_track": {
+      "causal": 80,
+      "contradiction": 50
+    },
+    "excluded": 0
+  },
+  "manifest_sha256": "2c450d76ee6862845b4155afad44fd0c11b804eaf6dd51d8aebb695e84d55a4c",
+  "name": "adjudication-v5",
+  "output_schema": "formidable.candidate-output.v1",
+  "prompt_sha256": "03dbfc2cd44fc63b4a1a0814a10371d5072ac9faf322662e45a8f07800e6f90f",
+  "prompt_version": "candidate-prompt-v1",
+  "schema": "formidable.adjudication-manifest.v1"
+}
