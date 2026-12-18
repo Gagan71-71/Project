@@ -173,7 +173,11 @@ def _roles(proposition: "Proposition", sentence: str, *, symmetric: bool) -> str
     tail = " ".join(_COMPARATOR_PHRASE.findall(sentence))
     head = _COMPARATOR_PHRASE.sub(" ", sentence)
     if tail and _entity_match(proposition.exposure, tail) == "match" and _entity_match(proposition.exposure, head) != "match":
-        return "exposure_is_comparator"
+        # "Placebo had higher X than drug A": the comparator is stated first; direction is read for drug A.
+        comparator_first = (proposition.comparator and _entity_match(proposition.comparator, head) == "match") \
+            or _CONTROL_RE.search(head)
+        if not comparator_first:
+            return "exposure_is_comparator"
     if subject and not symmetric and entity_tokens(subject) and _entity_match(proposition.exposure, subject) == "different" \
             and _entity_match(proposition.outcome, subject) not in {"match", "partial"}:
         return "other_subject"
@@ -266,6 +270,142 @@ def _mask_outcome_words(text: str, outcome: str) -> str:
         if tokens[i].lower()[:6] in own and near & entity_tokens(" ".join(tokens[max(0, i - 6):i] + tokens[i + 1:i + 7])):
             tokens[i] = "change"
     return "".join(tokens)
+
+
+# ------------------------------------------------------------------ direction from numbers
+
+_CONTROL_RE = re.compile(r"\b(?:placebo|controls?|usual care|standard care|sham|waiting[- ]list|wait-?list|non-?users?|unexposed|"
+                         r"untreated|comparison|comparator|no (?:treatment|intervention|exposure)|those not (?:receiving|taking|exposed))\b", re.I)
+_TREATED_RE = re.compile(r"\b(?:intervention|active|treatment|treated|experimental|exposed|users?|recipients?|"
+                         r"those (?:receiving|allocated|assigned|taking|given)|allocated to|assigned to)\b", re.I)
+_VALUE = re.compile(r"(?<![\w.])([-−]?\d+(?:[.·]\d+)?)(\s*%)?")
+_SKIP_AFTER = re.compile(r"^\s*(?:%\s*)?(?:participants|patients|adults|people|children|pupils|women|men|subjects|individuals|"
+                         r"years?(?: old| of age)?|weeks?|months?|days?|hours?|mg|g\b|ml|sites?|centres?|centers?|clusters?|schools?)\b", re.I)
+_INVERTED_OUTCOME = re.compile(r"\b(?:free (?:of|from)|without|event-free|remained free|avoided|alive)\b", re.I)
+_ORDER = re.compile(r"([\w -]{1,50}?)\s+(?:vs\.?|versus|compared (?:with|to)|relative to)\s+(?:the\s+)?([\w -]{1,50})", re.I)
+_LOOSE_RATIO = re.compile(r"\b(hazard|odds|risk|rate|incidence rate|relative risk)\s+ratios?\b[^0-9;]{0,40}?(\d+(?:\.\d+)?)", re.I)
+_LOOSE_DIFF = re.compile(r"\b(?:mean |absolute |risk )?difference\b[^0-9;-]{0,30}?([-−]?\d+(?:\.\d+)?)", re.I)
+_ANY_CI = re.compile(r"\b\d{2}\s*%\s*(?:CI|confidence interval)\s*[,:]?\s*([-−]?\d+(?:\.\d+)?)\s*(?:to|–|-|,)\s*([-−]?\d+(?:\.\d+)?)", re.I)
+_MINUS = re.compile(r"([\w-]+(?:\s+[\w-]+)?)\s+minus\s+([\w-]+(?:\s+[\w-]+)?)", re.I)
+
+
+def _arm_of(text: str, proposition: "Proposition") -> str:
+    """``exposure``, ``comparator`` or ``""`` for a short piece of text naming a group."""
+    exp = _entity_match(proposition.exposure, text) == "match" and not re.search(r"\bnon-?" + re.escape(text.split()[0] if text.split() else "x"), "")
+    comp = bool(proposition.comparator) and _entity_match(proposition.comparator, text) == "match"
+    if re.search(r"\bnon-?(?:users?|exposed|drinkers?|smokers?)\b", text, re.I):
+        return "comparator"
+    if _CONTROL_RE.search(text) or comp:
+        return "" if exp and not comp else "comparator"
+    if exp or _TREATED_RE.search(text):
+        return "exposure"
+    return ""
+
+
+def arm_values(proposition: "Proposition", sentence: str) -> dict[str, float] | None:
+    """Values reported for the exposure and comparator groups, e.g. "2.1% of the X group and 3.4% of the placebo group".
+
+    Each number is given to the group named right after it, or failing that right before it, up to the
+    next number. Numbers inside effect estimates and confidence intervals, sample sizes and durations
+    are skipped. Returns None unless exactly one value is found for each group.
+    """
+    text = " ".join(sentence.split())
+    blocked = [(e["char_start"], e["char_end"]) for e in sc.extract_effects(text)]
+    blocked += [(m.start(), m.end()) for m in re.finditer(r"\(\s*\d{2}\s*%\s*CI[^)]*\)|\bCI\b[^;)]*|\bp\s*[<=>]\s*0?\.\d+", text, re.I)]
+    values = []
+    for m in _VALUE.finditer(text):
+        if any(a <= m.start() < b for a, b in blocked) or _SKIP_AFTER.match(text[m.end():]):
+            continue
+        if re.match(r"^\s*(?:to|-|–)\s*\d", text[m.end():]) or re.search(r"(?:between|from|aged)\s*$", text[:m.start()]):
+            continue
+        if re.search(r"(?:difference|ratio|estimate|change of|CI|interval)[^0-9]{0,12}$", text[max(0, m.start() - 25):m.start()], re.I):
+            continue
+        values.append(m)
+    found: dict[str, float] = {}
+    for i, m in enumerate(values):
+        right_end = values[i + 1].start() if i + 1 < len(values) else min(len(text), m.end() + 70)
+        left_start = values[i - 1].end() if i else max(0, m.start() - 70)
+        right = re.split(r"\b(?:and|vs\.?|versus|while|whereas|compared)\b|[;,(]", text[m.end():right_end])[0]
+        left = re.split(r"\b(?:and|vs\.?|versus|while|whereas|compared)\b|[;,()]", text[left_start:m.start()])[-1]
+        arm = _arm_of(right, proposition) or _arm_of(left, proposition)
+        if arm:
+            if arm in found:
+                return None
+            found[arm] = float(m.group(1).replace("−", "-").replace("·", "."))
+    return found if set(found) == {"exposure", "comparator"} else None
+
+
+def _ratio_inverted(proposition: "Proposition", text: str) -> bool | None:
+    """True when an estimate is stated comparator-first ("placebo vs X"), False when exposure-first, None if unstated."""
+    for pattern in (_MINUS, _ORDER):
+        for m in pattern.finditer(text):
+            left, right = _arm_of(m.group(1)[-40:], proposition), _arm_of(m.group(2)[:40], proposition)
+            if left == "comparator" and right in {"exposure", ""} or left == "" and right == "exposure":
+                return True
+            if left == "exposure" or right == "comparator":
+                return False
+    return None
+
+
+def numeric_direction(proposition: "Proposition", sentence: str) -> dict[str, Any]:
+    """Direction of the outcome under the exposure from the numbers alone, and whether it is significant.
+
+    ``direction`` is increase, decrease, none_detected or unknown; ``basis`` says which numbers decided it.
+    """
+    text = " ".join(sentence.split())
+    effects = [e for e in sc.extract_effects(text) if e["direction"] in {"increase", "decrease", "none"}]
+    significant = None
+    if effects:
+        significant = not any(e["interval_includes_null"] for e in effects if e["interval_includes_null"] is not None) \
+            if any(e["interval_includes_null"] is not None for e in effects) else None
+    if not effects:
+        loose = _LOOSE_RATIO.search(text) or _LOOSE_DIFF.search(text)
+        ci = _ANY_CI.search(text)
+        if loose and loose.re is _LOOSE_DIFF and _ratio_inverted(proposition, text) is None:
+            loose = None  # a difference with no stated order says nothing about direction
+        if loose:
+            ratio = loose.re is _LOOSE_RATIO
+            value = float(loose.group(loose.lastindex).replace("−", "-"))
+            null = 1.0 if ratio else 0.0
+            includes = (min(float(ci.group(1).replace("−", "-")), float(ci.group(2).replace("−", "-"))) <= null
+                        <= max(float(ci.group(1).replace("−", "-")), float(ci.group(2).replace("−", "-")))) if ci else None
+            effects = [{"direction": "none" if value == null else "increase" if value > null else "decrease",
+                        "interval_includes_null": includes}]
+            significant = None if includes is None else not includes
+    if significant is None:
+        p = re.search(r"\bp\s*(<|=|≤)\s*(0?\.\d+)", text, re.I)
+        if p:
+            significant = float(p.group(2)) < 0.05 if p.group(1) != "<" else float(p.group(2)) <= 0.05
+    invert_outcome = bool(_INVERTED_OUTCOME.search(text)) and not _INVERTED_OUTCOME.search(proposition.outcome)
+    if re.search(r"\bsurviv", text, re.I) and entity_tokens(proposition.outcome) & {"death", "mortality"}:
+        invert_outcome = True
+    sign = 0
+    basis = ""
+    arms = arm_values(proposition, text)
+    if arms and arms["exposure"] != arms["comparator"]:
+        sign, basis = (1 if arms["exposure"] > arms["comparator"] else -1), "group_values"
+    elif effects:
+        # A difference with no stated order ("difference 0.6") does not say which group is subtracted.
+        if all(e.get("scale") == "difference" or e.get("measure", "").endswith("difference") for e in effects if "scale" in e) \
+                and any("scale" in e for e in effects) and _ratio_inverted(proposition, text) is None:
+            effects = [e for e in effects if e.get("scale") != "difference"]
+        if not effects:
+            return {"direction": "unknown", "significant": significant, "basis": ""}
+        dirs = {e["direction"] for e in effects}
+        if dirs == {"none"}:
+            return {"direction": "none_detected", "significant": False, "basis": "estimate_at_no_effect"}
+        dirs.discard("none")
+        if len(dirs) == 1:
+            inverted = _ratio_inverted(proposition, text)
+            sign = (1 if dirs.pop() == "increase" else -1) * (-1 if inverted else 1)
+            basis = "estimate_comparator_first" if inverted else "estimate"
+    if not sign:
+        return {"direction": "unknown", "significant": significant, "basis": ""}
+    if invert_outcome:
+        sign, basis = -sign, basis + "+inverse_outcome_wording"
+    if significant is False:
+        return {"direction": "none_detected", "significant": False, "basis": basis, "point_direction": "increase" if sign > 0 else "decrease"}
+    return {"direction": "increase" if sign > 0 else "decrease", "significant": significant, "basis": basis}
 
 
 def effect_direction(proposition: "Proposition", sentence: str) -> str:
@@ -383,13 +523,24 @@ def assess_evidence(proposition: Proposition, record: Mapping[str, Any], quote: 
     reasons: list[str] = []
     # The sentence's own direction word is not enough: what matters is which group it describes.
     direction = reading["direction"]
+    numbers = numeric_direction(proposition, sentence)
     if direction != "none_detected" and not reading["abstained"]:
-        direction = effect_direction(proposition, sentence)
+        worded = effect_direction(proposition, sentence)
+        # Values given for each named group are read directly and win over wording; an estimate whose
+        # direction disagrees with the wording leaves the direction unknown.
+        if numbers["basis"].startswith("group_values") and numbers["direction"] in _DIRECTIONS:
+            direction = numbers["direction"]
+        elif worded in _DIRECTIONS and numbers["direction"] in _DIRECTIONS and worded != numbers["direction"]:
+            direction = "unknown"
+        else:
+            direction = worded if worded in _DIRECTIONS else numbers["direction"] if numbers["direction"] in _DIRECTIONS else worded
     identity = resolve_identities([record])["clusters"][0]
     retracted = identity["retracted"] or identity["kind"] in {"retraction", "expression_of_concern"}
     kind = reading["classification"]
 
     roles = _roles(proposition, sentence, symmetric=kind == sc.OBSERVATIONAL_ASSOCIATION)
+    if roles == "other_subject" and numbers["basis"].startswith("group_values"):
+        roles = "ok"  # values are attributed to the exposure and comparator groups directly
 
     def decide() -> str:
         if retracted:
@@ -469,6 +620,7 @@ def assess_evidence(proposition: Proposition, record: Mapping[str, Any], quote: 
         "proposition_id": proposition.proposition_id, "paper_id": packet["paper_id"],
         "identifiers": _identifiers(record), "title": _norm(record.get("title")),
         "label": label, "reasons": reasons, "scope": scope, "evidence_direction": direction,
+        "numeric_reading": numbers,
         "exact_quote": locator["quote"] if locator else None, "requested_quote": quote, "locator": locator,
         "source_sha256": hashlib.sha256(source_text.encode("utf-8")).hexdigest() if source_text else None,
         "study": {

@@ -68,15 +68,18 @@ def formidable_answer(case: Mapping[str, Any]) -> dict[str, Any]:
     syn = analysis["synthesis"]
     paper_to_source = {ref["paper_id"]: ref["record_id"] for ref in analysis["references"]}
     evidence = syn["evidence"]
-    status = CONCLUSION_TO_STATUS.get(syn["conclusion"], "INSUFFICIENT_EVIDENCE")
+    verdict = syn.get("verdict")
+    status = verdict["status"] if verdict else CONCLUSION_TO_STATUS.get(syn["conclusion"], "INSUFFICIENT_EVIDENCE")
     dirs = Counter(DIRECTION_MAP.get(e["evidence_direction"], "unclear") for e in evidence
                    if e["label"] in (pe.DIRECT_SUPPORT, pe.PARTIAL_SUPPORT, pe.CONTRADICTION, pe.NEUTRAL))
     direction = "unclear"
     if dirs:
         top = dirs.most_common()
         direction = top[0][0] if len(top) == 1 or top[0][1] > top[1][1] else "unclear"
-    klass = None
-    if case["track"] == "contradiction":
+    if verdict:
+        direction = verdict["direction"]
+    klass = verdict["relationship"] if verdict and case["track"] == "contradiction" else None
+    if case["track"] == "contradiction" and not verdict:
         found = []
         for c in syn["comparisons"]:
             k = RELATION_TO_CLASS.get(c["relation"])
@@ -93,15 +96,16 @@ def formidable_answer(case: Mapping[str, Any]) -> dict[str, Any]:
         return [{"source_id": paper_to_source.get(e["paper_id"], e["paper_id"]), "quote": e["exact_quote"]} for e in rows if e["exact_quote"]]
 
     study = (evidence[0]["study"] if evidence else {}) or {}
+    prof = (verdict["studies"][0]["profile"] if verdict and verdict["studies"] else {})
     return {"case_id": case["case_id"], "causal_status": status, "direction": direction, "contradiction_class": klass,
             "population": study.get("population") or "", "exposure": case["proposition"]["exposure"],
             "comparator": study.get("comparator") or "", "outcome": case["proposition"]["outcome"],
-            "study_design": study.get("design") or "",
+            "study_design": (prof.get("design") or study.get("design") or "").replace("_", " "),
             "supporting_evidence": cite([e for e in evidence if e["label"] in (pe.DIRECT_SUPPORT, pe.PARTIAL_SUPPORT)]),
             "contradictory_evidence": cite([e for e in evidence if e["label"] == pe.CONTRADICTION]),
             "limitations": list(syn.get("limitations", []))[:3] + [g["text"] for g in analysis["gaps"]][:3],
             "confounders": [], "confidence": {"none": "low", "low": "low", "moderate": "medium"}.get(syn["confidence"]["level"], "low"),
-            "explanation": " ".join(s["text"] for s in syn["statements"])[:900],
+            "explanation": ("; ".join((verdict or {}).get("reasons", [])) + ". " + " ".join(s["text"] for s in syn["statements"]))[:900],
             "_formidable": {"conclusion": syn["conclusion"], "relations": [c["relation"] for c in syn["comparisons"]],
                             "unmatched_records": analysis["unmatched_records"]}}
 

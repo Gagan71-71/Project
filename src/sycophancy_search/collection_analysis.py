@@ -19,6 +19,7 @@ import re
 from . import scientific_context as sc
 from .claim_checks import extract_population, sentences
 from .facets.schema import RESTRICTED_ACCESS_CLASSES
+from .causal_verdict import causal_verdict
 from .proposition_evidence import Proposition, _entity_match, group_studies, synthesise_proposition
 from .study_appraisal import recommend_risk_of_bias_framework
 
@@ -123,12 +124,34 @@ def _population_terms(study: Mapping[str, Any]) -> list[str]:
 # Experiment E2 switch. Results sentences usually say "the treatment group" rather than the drug's name.
 # When no sentence names both, a sentence naming the outcome with a number is accepted if the same paper
 # names the exposure elsewhere; the exposure is then recorded as resolved from the paper, not the quote.
-RECORD_EXPOSURE_FALLBACK = False
+RECORD_EXPOSURE_FALLBACK = True
 _HAS_NUMBER = re.compile(r"\d")
 
 
+_STUDIED = re.compile(r"\b(?:randomi[sz]\w*|assigned|allocated|received|receiving|given|taking|treated|exposed|exposure|users?|"
+                      r"consum\w*|intake|offered|enrolled in|participat\w+|attend\w*|use of|programme|program|course|visits?)\b", re.I)
+_MERELY_MENTIONED = re.compile(r"\b(?:related|similar|analogue|analog|unlike|differs? from|different from|same (?:chemical |drug )?class|"
+                               r"in contrast to|compared (?:with|to) (?:the )?(?:related|similar))\b", re.I)
+
+
 def _paper_names_exposure(record: Mapping[str, Any], proposition: Proposition) -> bool:
-    return any(_entity_match(proposition.exposure, s) == "match" for _, s in _rows(record))
+    """The paper studies the exposure: it is named where participants are assigned, given or exposed to it (or in the
+    title), possibly across those sentences. A paper that only mentions it as a related compound does not count."""
+    studied = [s for _, s in _rows(record) if _STUDIED.search(s) and not _MERELY_MENTIONED.search(s)]
+    text = " ".join(studied) + " " + str(record.get("title") or "")
+    return _entity_match(proposition.exposure, text) == "match"
+
+
+def _names_outcome_head(sentence: str, proposition: Proposition) -> bool:
+    """The sentence contains the outcome's head noun ("weight" in "body weight")."""
+    from .claim_scope_checks import entity_tokens
+    words = [w for w in re.findall(r"[a-z0-9][a-z0-9-]*", proposition.outcome.lower()) if entity_tokens(w)]
+    return bool(words) and bool(entity_tokens(words[-1]) & entity_tokens(sentence))
+
+
+def _paper_names_outcome(record: Mapping[str, Any], proposition: Proposition) -> bool:
+    text = " ".join(s for _, s in _rows(record)) + " " + str(record.get("title") or "")
+    return _entity_match(proposition.outcome, text) == "match"
 
 
 def select_quotes_with_basis(record: Mapping[str, Any], proposition: Proposition) -> tuple[list[str], str]:
@@ -136,28 +159,64 @@ def select_quotes_with_basis(record: Mapping[str, Any], proposition: Proposition
     quotes = select_quotes(record, proposition)
     if quotes or not RECORD_EXPOSURE_FALLBACK or not _paper_names_exposure(record, proposition):
         return quotes, "both_named"
+    out = _fallback_quotes(record, proposition)
+    if out:
+        return out, "exposure_from_paper"
+    # The paper states its primary outcome, then reports it without repeating the name:
+    # "The primary outcome was HbA1c at 26 weeks. ... Mean change was -1.8 with X and -0.9 with placebo."
+    rows = list(_rows(record))
+    anchor = next((i for i, (_, s) in enumerate(rows) if _PRIMARY_OUTCOME.search(s)
+                   and _entity_match(proposition.outcome, s) in {"match", "partial"}), None)
+    if anchor is not None:
+        for span, sentence in rows[anchor + 1:]:
+            if _HAS_NUMBER.search(sentence) and _result_like(sentence) and not _SECONDARY.search(sentence):
+                return [sentence], "primary_outcome_result"
+    return [], "both_named"
+
+
+_PRIMARY_OUTCOME = re.compile(r"\bprimary (?:\w+ )?(?:outcome|end ?point)\b", re.I)
+_SECONDARY = re.compile(r"\bsecondary\b|\badverse (?:events?|effects?)\b|\bside effects?\b", re.I)
+
+
+def _fallback_quotes(record: Mapping[str, Any], proposition: Proposition) -> list[str]:
     out = []
     for span, sentence in _rows(record):
         if span["section"] in {"methods", "limitations"} or _QUESTION.search(sentence):
             continue
-        if _entity_match(proposition.outcome, sentence) == "match" and _HAS_NUMBER.search(sentence):
-            out.append(sentence)
-        if len(out) == MAX_QUOTES_PER_PAPER:
-            break
-    return out, "exposure_from_paper"
-
-
-def select_quotes(record: Mapping[str, Any], proposition: Proposition) -> list[str]:
-    """Sentences that name both the exposure and the outcome, results section first."""
-    out = []
-    for span, sentence in _rows(record):
-        if span["section"] in {"methods", "limitations"} or _QUESTION.search(sentence):
-            continue
-        if _entity_match(proposition.exposure, sentence) == "match" and _entity_match(proposition.outcome, sentence) == "match":
+        outcome = _entity_match(proposition.outcome, sentence)
+        # A results sentence may shorten the outcome ("systolic pressure" for "systolic blood pressure");
+        # partial naming is accepted only when the paper names the full outcome elsewhere.
+        if (outcome == "match" or outcome == "partial" and (_paper_names_outcome(record, proposition)
+                                                             or _names_outcome_head(sentence, proposition))) \
+                and _HAS_NUMBER.search(sentence) and _result_like(sentence):
             out.append(sentence)
         if len(out) == MAX_QUOTES_PER_PAPER:
             break
     return out
+
+
+_METHODS_CUE = re.compile(r"\b(?:we (?:randomi[sz]ed|recruited|enrolled|included|followed|identified|defined|measured)|"
+                         r"were (?:randomly )?(?:assigned|allocated|randomi[sz]ed|recruited|enrolled|eligible)|"
+                         r"(?:primary|secondary) (?:outcome|end ?point) was|was defined as|were defined as|"
+                         r"was (?:assessed|measured|recorded)|were (?:assessed|measured|recorded))\b", re.I)
+_RESULT_CUE = re.compile(r"\b(?:CI|confidence interval|ratio|difference|p\s*[<=>]|versus|vs\.?|compared with|than|"
+                         r"reduced|increased|lower|higher|fewer|more|did not differ|no significant)\b|%", re.I)
+
+
+def _result_like(sentence: str) -> bool:
+    return bool(_RESULT_CUE.search(sentence)) and not (_METHODS_CUE.search(sentence) and not sc.reports_numeric_contrast(sentence))
+
+
+def select_quotes(record: Mapping[str, Any], proposition: Proposition) -> list[str]:
+    """Sentences that name both the exposure and the outcome. Results come before methods and design statements."""
+    found = []
+    for span, sentence in _rows(record):
+        if span["section"] in {"methods", "limitations"} or _QUESTION.search(sentence):
+            continue
+        if _entity_match(proposition.exposure, sentence) == "match" and _entity_match(proposition.outcome, sentence) == "match":
+            found.append(sentence)
+    results = [s for s in found if _result_like(s)]
+    return (results or found)[:MAX_QUOTES_PER_PAPER] if results else []
 
 
 def _spread(studies: list[dict[str, Any]], name: str, value) -> dict[str, Any] | None:
@@ -227,10 +286,15 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
         items = []
         for record in papers:
             quotes, basis = select_quotes_with_basis(record, proposition)
-            if basis == "exposure_from_paper" and quotes:
+            if basis in {"exposure_from_paper", "primary_outcome_result"} and quotes:
                 pico = dict(record.get("pico") or {})
                 pico.setdefault("intervention", proposition.exposure)
-                record = {**record, "pico": pico, "exposure_resolution": "named elsewhere in the paper, not in the quoted sentence"}
+                if _paper_names_outcome(record, proposition):
+                    pico.setdefault("outcome", proposition.outcome)
+                if basis == "primary_outcome_result":
+                    pico["outcome"] = proposition.outcome
+                record = {**record, "pico": pico, "exposure_resolution": "named elsewhere in the paper, not in the quoted sentence",
+                          "quote_basis": basis}
             items += [(record, q) for q in quotes]
             if not quotes:
                 unmatched.append(_rid(record))
@@ -240,6 +304,7 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
             by_paper.setdefault(ref["paper_id"], []).append(ref["record_id"])
         for row in synthesis["evidence"]:
             row["record_ids"] = by_paper.get(row["paper_id"], [])
+        synthesis["verdict"] = causal_verdict(proposition.to_dict(), synthesis, papers)
         if unmatched:
             gaps.append({"text": "No sentence names both the exposure and the outcome, so these papers were not assessed against the proposition.",
                          "record_ids": unmatched})

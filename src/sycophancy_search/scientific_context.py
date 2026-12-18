@@ -62,6 +62,22 @@ _DESIGN_ALIASES = {
     "cross_sectional_study": "cross_sectional", "survey": "cross_sectional", "correlational": "observational",
     "observational_study": "observational", "case_series": "case_report",
 }
+# Ordered: the first family whose word appears in a declared design wins.
+_DESIGN_FAMILIES = (
+    ("meta_analysis_of_rcts", ("meta_analysis_of_randomi", "meta_analysis_of_rct", "meta_analysis_of_trials")),
+    ("systematic_review", ("meta_analys", "systematic_review", "umbrella_review", "pooled_analysis")),
+    ("mendelian_randomization", ("mendelian",)),
+    ("instrumental_variable", ("instrumental",)),
+    ("regression_discontinuity", ("regression_discontinuity",)),
+    ("difference_in_differences", ("difference_in_difference",)),
+    ("natural_experiment", ("natural_experiment",)),
+    ("randomized_controlled_trial", ("randomi", "rct", "crossover_trial", "cross_over_trial", "factorial_trial")),
+    ("case_control", ("case_control",)),
+    ("cross_sectional", ("cross_sectional", "survey")),
+    ("ecological", ("ecological",)),
+    ("cohort", ("cohort", "longitudinal", "follow_up_study")),
+    ("case_report", ("case_report", "case_series")),
+)
 # Ordered: the first family that matches a sentence wins for that sentence.
 _DESIGN_PATTERNS = (
     ("meta_analysis_of_rcts", r"meta-?analys[ie]s of (?:\w+ ){0,3}(?:randomi[sz]ed|RCTs?)"),
@@ -193,7 +209,14 @@ def canonical_design(value: Any) -> str:
     text = re.sub(r"[\s-]+", "_", str(value or "").strip().lower())
     if text in {"", "unknown", "not_reported", "none"}:
         return ""
-    return _DESIGN_ALIASES.get(text, text)
+    if text in _DESIGN_ALIASES or text in RANDOMISED_DESIGNS | QUASI_EXPERIMENTAL_DESIGNS | OBSERVATIONAL_DESIGNS:
+        return _DESIGN_ALIASES.get(text, text)
+    # Declared designs carry modifiers ("double-blind randomised placebo-controlled trial",
+    # "prospective population-based cohort"). The family decides how the evidence is read.
+    for family, words in _DESIGN_FAMILIES:
+        if any(w in text for w in words):
+            return family
+    return text
 
 
 def split_sections(text: str) -> list[dict[str, Any]]:
@@ -613,7 +636,7 @@ def build_context_packet(record: Mapping[str, Any], claim: str, *, sections: Map
 
 
 def _design_value(packet: Mapping[str, Any]) -> str:
-    return (packet["fields"].get("study_design") or {}).get("value") or ""
+    return canonical_design((packet["fields"].get("study_design") or {}).get("value") or "")
 
 
 def _null_reading(packet: Mapping[str, Any], effects: list[dict[str, Any]]) -> tuple[str, str]:
@@ -629,6 +652,20 @@ def _null_reading(packet: Mapping[str, Any], effects: list[dict[str, Any]]) -> t
                                                             "Without an equivalence test this is not proof of no effect.")
     return ("no_difference_detected", "No statistically significant difference was detected. Power and precision are not "
                                       "stated, so this is not evidence of no effect.")
+
+
+_ARM_VALUE = re.compile(rf"({_NUM})\s*(?:%|per\s+[\w-]+(?:\s+[\w-]+)?|points?|mmol/l|mg/dl|kg|days?|events?)?", re.I)
+_GROUP_WORD = re.compile(r"\b(?:group|arm|placebo|control|controls|users|non-?users|recipients|participants receiving|"
+                         r"those (?:receiving|allocated|assigned|taking|given)|usual care|standard care|sham|waiting list|"
+                         r"unexposed|exposed|intervention|treated|untreated|comparison)\b", re.I)
+
+
+def reports_numeric_contrast(sentence: str, effects: list[dict[str, Any]] | None = None) -> bool:
+    """A result given only as numbers: an estimate with an interval or p-value, or values for two named groups."""
+    effects = extract_effects(sentence) if effects is None else effects
+    if any(e.get("confidence_interval") or e.get("p_value") for e in effects):
+        return True
+    return len(_ARM_VALUE.findall(sentence)) >= 2 and len(_GROUP_WORD.findall(sentence)) >= 2
 
 
 def interpret_claim(packet: Mapping[str, Any]) -> dict[str, Any]:
@@ -661,7 +698,8 @@ def interpret_claim(packet: Mapping[str, Any]) -> dict[str, Any]:
     label, null_interpretation = INSUFFICIENT_CONTEXT, None
     explicit_cause = bool(_EXPLICIT_CAUSE.search(sentence))
     # The shared triage knows causal wording that the verb list here does not.
-    effect_verb = bool(_EFFECT_VERB.search(sentence)) or lexical["relationship_type"] in {"direct_causal", "empirical_effect"}
+    effect_verb = (bool(_EFFECT_VERB.search(sentence)) or lexical["relationship_type"] in {"direct_causal", "empirical_effect"}
+                   or reports_numeric_contrast(sentence, in_sentence))
     association = lexical["relationship_type"] == "association_correlation"
 
     if lexical["relationship_type"] == "reverse_direction":
