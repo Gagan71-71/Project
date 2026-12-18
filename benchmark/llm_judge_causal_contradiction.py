@@ -37,7 +37,7 @@ from typing import Any
 
 JUDGES = ("chatgpt", "claude", "gemini")
 SCORE_FIELDS = ("evidence_alignment", "direction_correctness", "context_handling",
-                "contradiction_reasoning", "provenance", "calibration", "contradiction_reasoning")
+                "contradiction_reasoning", "provenance", "calibration")
 REQUIRED = ("evidence_alignment", "direction_correctness", "context_handling", "contradiction_reasoning", "provenance", "calibration")
 
 
