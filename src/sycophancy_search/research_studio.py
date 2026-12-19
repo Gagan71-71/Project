@@ -33,13 +33,13 @@ def _paper_key(paper: dict[str, Any]) -> str:
     return str(paper.get("id") or paper.get("doi") or paper.get("url") or paper.get("title") or "saved-paper")
 
 
-def _save_editor(store, project_id: str, state_key: str, artifact_key: str) -> None:
+def _save_editor(store, project_id: str, state_key: str, artifact_key: str, title_key: str) -> None:
     body = str(st.session_state.get(state_key, ""))
     artifact_id = st.session_state.get(artifact_key)
     project = store.get_project(project_id)
     artifact = next((row for row in project.get("artifacts", []) if row.get("id") == artifact_id), None)
     payload = {"content": body, "format": "markdown", "autosaved_at": _utc_now()}
-    title = str(st.session_state.get("studio_manuscript_title") or "Working manuscript").strip() or "Working manuscript"
+    title = str(st.session_state.get(title_key) or "Working manuscript").strip() or "Working manuscript"
     if artifact is None:
         row = store.add_artifact(project_id, "manuscript", title, payload)
         st.session_state[artifact_key] = row["id"]
@@ -147,7 +147,9 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         else:
             st.session_state.pop(artifact_key, None)
             st.session_state.setdefault(state_key, "")
-        manuscript_title = st.text_input("Title", value=selected_manuscript_name if selected_manuscript else "Working manuscript", key="studio_manuscript_title")
+        title_key = "studio_title_" + (selected_manuscript["id"] if selected_manuscript else "new")
+        st.session_state.setdefault(title_key, selected_manuscript_name if selected_manuscript else "Working manuscript")
+        st.text_input("Title", key=title_key)
         st.caption("Markdown editor · changes are persisted to the selected project")
         st.text_area(
             "Manuscript content",
@@ -155,15 +157,13 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
             height=520,
             label_visibility="collapsed",
             on_change=_save_editor,
-            args=(store, project_id, state_key, artifact_key),
+            args=(store, project_id, state_key, artifact_key, title_key),
         )
         saved_at = st.session_state.get("research_studio_saved_at")
         if saved_at:
             st.caption("Last saved: " + saved_at)
         if st.button("Save manuscript now", type="primary", use_container_width=True):
-            if selected_manuscript and manuscript_title != selected_manuscript_name:
-                st.warning("Rename support will be added with the document-management controls; content is saved under the existing title.")
-            _save_editor(store, project_id, state_key, artifact_key)
+            _save_editor(store, project_id, state_key, artifact_key, title_key)
             st.success("Manuscript saved to this project's workspace.")
             st.rerun()
 
