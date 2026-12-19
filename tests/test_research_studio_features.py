@@ -43,7 +43,9 @@ def test_progress_forecast_is_transparent_and_counts_deadlines():
     assert result["due_within_7_days"] == 1
     assert result["undated_open"] == 1
     assert result["risk"] == "high"
-    assert "no duration" not in result["basis"]
+    assert "no duration" in result["basis"]
+    assert "dependency" in result["basis"]
+    assert "capacity" in result["basis"]
 
 
 def test_markdown_formatting_controls_and_evidence_citation():
