@@ -84,7 +84,7 @@ the reference names as a different exposure; Claude had marked those two stateme
 could have supported a wrong SUPPORTED. The judge found 3 misread claims (all R3) that no guard caught; they were text
 only, so they did not reach the verdict.
 
-Reasoning (22 lines): G14 hid 7. Right: 3 (JUPITER, ASCEND and DIPOM named but in no top paper). False alarms: 4
+Reasoning (22 lines): G14 hid 6. Right: 3 (JUPITER, ASCEND and DIPOM named but in no top paper). False alarms: 3
 (numbers derived from percentages, 0.76 and 1.18, and an "RCRI-" token). Missed: 1 (a false claim of duplicate POISE
 reports, no number or name).
 
