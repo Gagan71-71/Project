@@ -256,10 +256,25 @@ def _iter_verified_backup_member_chunks(archive, member):
 class WorkspaceStore:
     def __init__(self, directory="data/workspace"):
         self.root=Path(directory).absolute(); self.root.mkdir(parents=True,exist_ok=True)
+        # Keep local research material private to the account that runs the application.
+        # This is filesystem permission hardening, not encryption-at-rest.
+        try:
+            os.chmod(self.root, 0o700)
+        except OSError:
+            pass
         # Recursive OS-backed lock protects JSON read-modify-write cycles across app/API processes.
         self._lock=FileLock(str(self.root/".workspace.lock"), timeout=30)
         self.projects=self.root/"projects"; self.chats=self.root/"chats"; self.documents=self.root/"documents"; self.monitors=self.root/"monitors"
         self.projects.mkdir(exist_ok=True); self.chats.mkdir(exist_ok=True); self.documents.mkdir(exist_ok=True); self.monitors.mkdir(exist_ok=True)
+        for directory_path in (self.projects, self.chats, self.documents, self.monitors):
+            try:
+                os.chmod(directory_path, 0o700)
+            except OSError:
+                pass
+        try:
+            os.chmod(self.root/".workspace.lock", 0o600)
+        except OSError:
+            pass
     def _write(self,path:Path,data:dict):
         fd,tmp=tempfile.mkstemp(prefix=".workspace-",suffix=".tmp",dir=path.parent)
         try:
@@ -322,6 +337,10 @@ class WorkspaceStore:
         digest = hashlib.sha256(content).hexdigest()
         folder = self.documents / pid
         folder.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(folder, 0o700)
+        except OSError:
+            pass
         target = folder / f"{digest[:16]}_{safe_name}"
         if not target.exists():
             fd, tmp = tempfile.mkstemp(prefix=".document-", dir=folder)
