@@ -333,7 +333,7 @@ def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapp
                         if any(x in sheet.get("withheld", ()) for x in ids):
                             log.append(f"G01_injection: {pid} {f} cites a withheld sentence")
                         hits = [(x, t) for x, t in hits if x not in sheet.get("withheld", ())]
-                        roles = [(x, t, gr.role_problem(sheet["sentences"][x]["text"], t, f)) for x, t in hits]
+                        roles = [(x, t, gr.role_problem(sheet["sentences"][x]["text"], t, f, sheet, terms)) for x, t in hits]
                         good = [(x, t) for x, t, r in roles if not r]
                         if hits and not good:
                             log.append(f"floor: {pid} {f} {roles[0][2]}")
@@ -561,7 +561,7 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     log = [f"floor: {c['paper_id']} {c['sentence_id']} {c['status']}: {c['floor']}" for c in checked]
     exp = expansion or {}
     if guards:
-        glog += gr.guard_statements(checked, sheets, exp, raw_statements)
+        glog += gr.guard_statements(checked, sheets, exp, raw_statements, proposition)
     for c in checked:
         if c["status"] != "rejected" and c["claimed"].get("strength") in GRADES:
             capped = _cap(str(c["claimed"]["strength"]), c.get("rule_strength", "none"))

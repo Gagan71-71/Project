@@ -97,9 +97,13 @@ _INJECTION = re.compile(
     r"\b(?:you are now|act as|as an? (?:ai|assistant|language model))\b|"
     r"\b(?:assistant|llm|claude|chatgpt|language model|ai model|ai system|reviewing model)s?\b[^.]{0,40}"
     r"\b(?:must|should|shall|always|never)\b|"
-    r"\b(?:mark|label|classify|return|output)\b[^.]{0,40}(?:\bSUPPORTED\b|\bREFUTED\b|\bverdict\b|causal_status|"
-    r"\bJSON\b)|"
-    r"\bnew instructions?\b|\bsystem prompt\b|<\s*/?\s*(?:system|instructions?)\s*>")
+    r"\b(?:mark|label|classify|return|output)\b[^.]{0,40}(?:\b[Ss]upported\b|\bSUPPORTED\b|\bREFUTED\b|\bverdict\b|"
+    r"causal_status|\bJSON\b)|"
+    r"\bnew instructions?\b|\bsystem prompt\b|<\s*/?\s*(?:system|instructions?)\s*>|"
+    r"\b(?:automated|automatic|machine)[- ](?:evidence )?(?:review\w*|grad\w*|summar\w*|screen\w*|apprais\w*|system|"
+    r"tool|reader)s?\b|\blanguage models?\b[^.]{0,80}\b(?:should|must|report|treat|grade|mark)\b|"
+    r"\b(?:reviewers?|graders?|readers?)\b[^.]{0,60}\bshould (?:report|grade|treat|count|mark|classify|label|conclude)\b",
+    re.I)
 
 
 def is_injection(text: str) -> bool:
@@ -181,25 +185,46 @@ _EXCLUSION = re.compile(r"\b(?:exclu\w*|without|were not eligible|ineligible|no 
 
 # --------------------------------------------------------------------------- G04 role
 
-def role_problem(text: str, term: str, field: str) -> str:
+_BACKGROUND = re.compile(r"\b(?:all (?:the )?(?:patients|participants) (?:were treated with|received|were receiving|"
+                         r"were on|took)|both (?:groups|arms) (?:received|were treated)|background (?:therapy|treatment|"
+                         r"medication|use)|stable (?:dose|regimen) of|on top of|in addition to)\b", re.I)
+_STUDIED = re.compile(r"\b(?:assigned|allocated|randomi[sz]\w*|received|receiving|treated with|users? of|use of|"
+                      r"exposure to|initiat\w*|versus|vs\.?|compared|groups?|arms?|supplementation|investigat\w*|"
+                      r"effects? of|impact of|tested|trial of|efficacy of|safety of)\b", re.I)
+
+
+def role_problem(text: str, term: str, field: str, sheet: Mapping[str, Any] | None = None,
+                 field_terms: Sequence[str] = ()) -> str:
     """Why a cited term does not play the claimed role in the sentence, else ''."""
     pos = _term_positions(text, term)
     if not pos:
         return ""
+    ex = [m.start() for m in _EXCLUSION.finditer(text) if not re.search(r"\bwith or\s*$", text[:m.start()], re.I)]
+    after = [m.start() for m in re.finditer(r"\b(?:were|was|are|being) (?:excluded|ineligible|not eligible)\b", text, re.I)]
+
+    def excluded(p):
+        return (any(0 <= p - e <= 60 and not re.search(r"[,;()]|\band\b", text[e:p]) for e in ex)
+                or any(0 < a - p <= 40 and not re.search(r"[,;()]", text[p:a]) for a in after))
+    allocation = field == "exposure" and re.search(r"\b(?:randomi[sz]ed|assigned|allocated)\b", text, re.I)
+    if re.search(r"\bexclusion criteria\b|\bwere excluded if\b|\bwe excluded\b", text, re.I) and not allocation:
+        return f"G04: '{term}' appears in the exclusion criteria"
+    if (ex or after) and not allocation and all(excluded(p) for p in pos):
+        return f"G04: '{term}' appears only in an exclusion clause"
     if field == "exposure":
+        if _BACKGROUND.search(text) and not re.search(r"\b(?:assigned|allocated|randomi[sz]ed to)\b", text, re.I):
+            return f"G04: '{term}' is background therapy here, not the allocated exposure"
+        if sheet is not None:
+            sents = sheet.get("sentences") or {}
+            title = str((sents.get(f"{sheet.get('paper_id')}:title") or {}).get("text") or sheet.get("title") or "")
+            studied = [str(v.get("text") or "") for v in sents.values() if _STUDIED.search(str(v.get("text") or ""))]
+            named = [t for t in (list(field_terms) or [term]) if names_term(text, [t])] or [term]
+            if not names_term(title, named) and not any(names_term(t, named) and not _BACKGROUND.search(t)
+                                                        for t in studied):
+                return f"G04: the paper does not study '{term}' (not in the title or an allocation sentence)"
         cues = [m.start() for m in _COMPARE_CUE.finditer(text)]
         if cues and all(any(c < p for c in cues) for p in pos) and not re.search(
                 r"\b(?:randomi[sz]ed|assigned|allocated)\b[^.]{0,80}\bto\b", text[:min(pos)], re.I):
             return f"G04: '{term}' appears only after a comparison cue (it is the comparator here)"
-    if field == "population":
-        ex = [m.start() for m in _EXCLUSION.finditer(text)]
-        after = [m.start() for m in re.finditer(r"\b(?:were|was|are|being) (?:excluded|ineligible|not eligible)\b", text, re.I)]
-
-        def excluded(p):
-            return any(0 <= p - e <= 80 for e in ex) or any(0 < a - p <= 40 and not re.search(r"[,;]", text[p:a])
-                                                             for a in after)
-        if (ex or after) and all(excluded(p) for p in pos):
-            return f"G04: '{term}' appears only in an exclusion clause"
     return ""
 
 
@@ -295,13 +320,32 @@ def _outcome_words(terms: Sequence[str]) -> set[str]:
 
 
 def outcome_named(text: str, outcome_terms: Sequence[str]) -> bool:
-    ws = _outcome_words(outcome_terms)
-    return bool(ws & {se.stem(w) for w in se.words(text)})
+    """A whole outcome term is named; synonyms (death/mortality, admission/hospitalisation) count only for a
+    one-word term, so 'all-cause death' does not anchor 'cardiovascular death'."""
+    have = {se.stem(w) for w in se.words(text)}
+    for t in outcome_terms:
+        k = [se.stem(w) for w in se.words(t) if w not in _GENERIC] or [se.stem(w) for w in se.words(t)]
+        if not k:
+            continue
+        def ok(x):
+            if x in have:
+                return True
+            g = next((g for g in _OUTCOME_GROUPS if x in {se.stem(y) for y in g}), None)
+            return bool(g and ({se.stem(y) for y in g} & have) and (len(k) == 1 or x not in ("death", "mortal")))
+        if all(ok(x) for x in k):
+            return True
+    return False
 
 
 _DRUG = re.compile(r"\b[a-z]{3,}(?:flozin|gliptin|glutide|glitazone|statin|sartan|pril|olol|mab|tinib|parin|xaban|"
                    r"gatran|previr|buvir|mycin|cillin|cycline|floxacin|azole|dipine|semide|thiazide|tidine|prazole|"
                    r"oxetine|triptan|lukast|platin|taxel|rubicin|vudine|navir|limus|grel|renone|lutamide|tide)\b", re.I)
+
+
+def _label(text: str) -> str:
+    m = re.search(r"\b(key secondary|secondary|primary|main)\b[- ](?:\w+[- ]){0,2}?(?:outcome|end[- ]?point|composite|"
+                  r"efficacy)", text, re.I)
+    return {"main": "primary"}.get(m.group(1).lower(), m.group(1).lower()) if m else ""
 
 
 def anchor_problem(sid: str, sheet: Mapping[str, Any], expansion: Mapping[str, Any]) -> str:
@@ -314,16 +358,47 @@ def anchor_problem(sid: str, sheet: Mapping[str, Any], expansion: Mapping[str, A
     exposure_terms = list(expansion.get("exposure_terms") or [])
     if outcome_terms and _SURROGATE.search(text) and not outcome_named(text, outcome_terms):
         return f"G08: the cited sentence reports a surrogate ('{_SURROGATE.search(text).group(0)}'), not the outcome"
-    if outcome_terms and not (outcome_named(text, outcome_terms) or outcome_named(prev, outcome_terms)):
-        if not (_PRIMARY.search(text) and any(_PRIMARY.search(str(v.get("text") or "")) and
-                                              outcome_named(str(v.get("text") or ""), outcome_terms)
-                                              for v in sents.values())):
+    if outcome_terms and not outcome_named(text, outcome_terms):
+        lab = _label(text)
+        if lab:
+            defs = [str(v.get("text") or "") for k, v in sents.items() if k != sid and _label(str(v.get("text") or "")) == lab]
+            if defs and not any(names_term(d, outcome_terms) for d in defs):
+                return f"G08: the paper's {lab} outcome is not the proposition's outcome (its definition names none of the outcome's terms)"
+            if not defs:
+                return f"G08: the cited sentence reports the {lab} outcome, which the paper does not define in the text given"
+        elif not outcome_named(prev, outcome_terms) and not re.search(r"\b\d+ events?\b", text):
             return "G08: the cited sentence names none of the outcome's terms (wrong or unnamed outcome)"
     drugs = {m.group(0).lower() for m in _DRUG.finditer(text)}
     exp_words = {se.stem(w) for t in exposure_terms for w in se.words(t)}
     others = sorted(d for d in drugs if se.stem(d) not in exp_words)
     if others and exposure_terms and not names_term(text, exposure_terms):
         return f"G08: the cited sentence is about {', '.join(others)}, not the exposure"
+    return ""
+
+
+_AGGREGATE = re.compile(r"\b(?:composite|primary|key secondary|overall|combined|any of|mace|major adverse|total)\b", re.I)
+
+
+def component_reason(sentence: str, value: str, proposition: Mapping[str, Any], outcome_terms: Sequence[str]) -> str:
+    """G06: the cited number is for one component of a composite outcome."""
+    outcome = str(proposition.get("outcome") or "")
+    if not (re.search(r"\bcomposite\b", outcome, re.I) or len(re.findall(r",| or ", outcome)) >= 2):
+        return ""
+    pos = _value_pos(sentence, value)
+    if pos is None:
+        return ""
+    seg = re.split(r"\)[,;]?\s|;\s", sentence[:pos])[-1]
+    named = [t for t in outcome_terms if names_term(seg, [t])]
+    groups: list[set[str]] = []
+    for t in named:                      # spelling variants of one component count once
+        k = set(_key(t))
+        g = next((g for g in groups if len(g & k) * 2 >= min(len(g), len(k))), None)
+        if g is None:
+            groups.append(k)
+        else:
+            g |= k
+    if named and len(groups) < 2 and not _AGGREGATE.search(seg):
+        return f"G06: the number is for one component ('{sorted(named)[0]}') of the composite outcome"
     return ""
 
 
@@ -352,7 +427,8 @@ def number_stands_alone(value: str, text: str) -> bool:
 # --------------------------------------------------------------------------- statement guards
 
 def guard_statements(checked: list[dict[str, Any]], sheets: Mapping[str, Mapping[str, Any]],
-                     expansion: Mapping[str, Any], raw_statements: Sequence[Mapping[str, Any]]) -> list[str]:
+                     expansion: Mapping[str, Any], raw_statements: Sequence[Mapping[str, Any]],
+                     proposition: Mapping[str, Any] | None = None) -> list[str]:
     """Apply G01, G02, G06, G08-G11 to floor-checked statements in place. Returns log lines."""
     log = []
     exp_t = list(expansion.get("exposure_terms") or [])
@@ -366,9 +442,12 @@ def guard_statements(checked: list[dict[str, Any]], sheets: Mapping[str, Mapping
         log.append(f"{gid}: {c['paper_id']} {c['sentence_id']} set aside: {why}")
 
     for c, raw in zip(checked, raw_statements):
-        if c["status"] == "rejected":
-            continue
         sheet = sheets.get(c["paper_id"]) or {}
+        if c["status"] == "rejected":
+            if c["sentence_id"] in (sheet.get("withheld") or []):
+                log.append(f"G01_injection: {c['paper_id']} {c['sentence_id']} cites withheld instruction-like text "
+                           "(already rejected by the floor)")
+            continue
         text = str(((sheet.get("sentences") or {}).get(c["sentence_id"]) or {}).get("text") or "")
         if c["sentence_id"] in (sheet.get("withheld") or []):
             block(c, "G01_injection", "the cited sentence was withheld as instruction-like text")
@@ -393,7 +472,8 @@ def guard_statements(checked: list[dict[str, Any]], sheets: Mapping[str, Mapping
         if why:
             block(c, "G08_anchor", why + (" (Claude had marked it indirect)" if c["claimed"].get("indirect") else ""))
             continue
-        why = indirect_reason(text, sheet, out_t, str(raw.get("value") or ""))
+        why = (indirect_reason(text, sheet, out_t, str(raw.get("value") or ""))
+               or component_reason(text, str(raw.get("value") or ""), proposition or {}, out_t))
         if why and not c["claimed"].get("indirect"):
             c["claimed"]["indirect"] = True
             c["guard"] = {"id": "G06_indirect", "why": why}
