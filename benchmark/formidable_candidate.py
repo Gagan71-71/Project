@@ -149,7 +149,36 @@ def keyword_answer(case: Mapping[str, Any]) -> dict[str, Any]:
             "explanation": "Keyword baseline."}
 
 
+# --------------------------------------------------------------------------- structured reader + adjudication
+
+STRUCTURED_COMPONENTS = ["structured_evidence.build_tree", "structured_evidence.resolve_arms", "structured_evidence.retrieve",
+                         "structured_evidence.parse_effects", "structured_evidence.gate_claim",
+                         "structured_adjudication.adjudicate"]
+
+
+def structured_answer(case: Mapping[str, Any], *, mode: str = "rules") -> dict[str, Any]:
+    """Formidable's structured reader and rule-based adjudicator, through the app's collection path."""
+    analysis = analyse_collection({"records": [_record(s) for s in case["sources"]]}, _proposition(case),
+                                  structured=mode, track=case["track"])
+    adj = analysis["structured_adjudication"]
+    first = next((r for r in adj["readings"] if r["usable"]), adj["readings"][0] if adj["readings"] else {})
+    lim = [f"{r['source_id']}: {x}" for r in adj["readings"] for x in r["exclusions"]][:6]
+    return {"case_id": case["case_id"], "causal_status": adj["causal_status"], "direction": adj["direction"],
+            "contradiction_class": adj["contradiction_class"], "population": case["proposition"].get("population", ""),
+            "exposure": case["proposition"]["exposure"], "comparator": case["proposition"].get("comparator", ""),
+            "outcome": case["proposition"]["outcome"], "study_design": first.get("design_tier", ""),
+            "supporting_evidence": adj["supporting_evidence"], "contradictory_evidence": adj["contradictory_evidence"],
+            "limitations": lim, "confounders": [],
+            "confidence": "low" if adj["causal_status"] == "INSUFFICIENT_EVIDENCE" else "medium",
+            "explanation": " ".join(adj["reasons"])[:900],
+            "_structured": {"gate_mode": adj["gate_mode"], "readings": adj["readings"]}}
+
+
 RUNNERS = {"formidable": (formidable_answer, "formidable-collection-analysis", COMPONENTS),
+           "formidable_structured": (lambda c: structured_answer(c, mode="rules"), "formidable-structured-rules-gate",
+                                     STRUCTURED_COMPONENTS),
+           "formidable_structured_lgbm": (lambda c: structured_answer(c, mode="model"), "formidable-structured-lightgbm-gate",
+                                          STRUCTURED_COMPONENTS),
            "keyword_baseline": (keyword_answer, "keyword-rules-v1", ["benchmark.formidable_candidate.keyword_answer"])}
 
 
@@ -166,6 +195,6 @@ def run_candidate(name: str, cases: list[dict[str, Any]], *, commit: str = "unkn
             raw, status, err = "", "error", f"{type(exc).__name__}: {exc}"
         rec = ac.capture_record(case, name, raw, model=model, model_version=commit, status=status, error=err,
                                 started_utc=started, components=components,
-                                environment="local deterministic; " + ("not invoked: " + "; ".join(NOT_INVOKED) if name == "formidable" else ""))
+                                environment="local deterministic; " + ("not invoked: " + "; ".join(NOT_INVOKED) if name.startswith("formidable") else ""))
         out.append(rec)
     return out

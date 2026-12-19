@@ -181,8 +181,14 @@ def collection_digest(collection: Mapping[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def analyse_collection(collection: Mapping[str, Any], proposition: Proposition | Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Extract every record, describe how the studies differ and, given a proposition, synthesise the evidence."""
+def analyse_collection(collection: Mapping[str, Any], proposition: Proposition | Mapping[str, Any] | None = None, *,
+                       structured: str | None = None, track: str = "causal") -> dict[str, Any]:
+    """Extract every record, describe how the studies differ and, given a proposition, synthesise the evidence.
+
+    ``structured`` ("rules" or "model") also runs the structure-aware reader and rule-based adjudicator
+    (:mod:`structured_adjudication`) and adds its verdict as ``structured_adjudication``. It is opt-in and
+    changes nothing else in the result; "model" uses the gradient-boosted gate, "rules" the fixed checks only.
+    """
     if proposition is not None and not isinstance(proposition, Proposition):
         proposition = Proposition.from_dict(proposition)
     records = [dict(r) for r in collection.get("records", [])]
@@ -243,7 +249,16 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
         if unmatched:
             gaps.append({"text": "No sentence names both the exposure and the outcome, so these papers were not assessed against the proposition.",
                          "record_ids": unmatched})
-    return {
+    structured_result = None
+    if structured and proposition is not None:
+        from . import structured_adjudication as sadj
+        sources = [{"source_id": _rid(r), "title": r.get("title") or "", "design": r.get("study_design") or "",
+                    "text": next((r[k] for k in ("full_text", "abstract", "summary") if isinstance(r.get(k), str) and r[k].strip()), "")}
+                   for r in papers]
+        structured_result = sadj.adjudicate({"exposure": proposition.exposure, "outcome": proposition.outcome,
+                                             "comparator": proposition.comparator or "", "population": proposition.population or "",
+                                             "direction": proposition.direction}, sources, mode=structured, track=track)
+    result = {
         "schema_version": SCHEMA_VERSION, "collection_id": collection.get("id"), "collection_name": collection.get("name"),
         "collection_digest": collection_digest(collection), "references": references, "studies": studies,
         "context_only_records": [_rid(r) for r in records if _facet(r) not in EVIDENCE_FACETS],
@@ -257,3 +272,6 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
                         "A result saved as metadata or an abstract has not been checked against the full paper."]
         + ([] if proposition is not None else ["No proposition was given, so agreement and disagreement were not judged."]),
     }
+    if structured_result is not None:
+        result["structured_adjudication"] = structured_result
+    return result

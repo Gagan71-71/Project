@@ -1,0 +1,670 @@
+"""Two-stage causal ranking with an LLM inside Formidable's rules and verification floor.
+
+Stages
+1. **Wide search.** The question is widened by an LLM (or by the proposition's own words when no LLM is given):
+   drug-class members, synonyms for the outcome and the population. The terms only widen the search and the
+   candidate pool; they are never evidence. Candidates are primary studies, ranked by BM25 on the widened terms.
+2. **Rerank.** The LLM reads every candidate sentence by sentence (ids like ``PMID:s4``) and judges fit to the
+   proposition (population, exposure, comparator, outcome), study design and skew, under Formidable's rules
+   (``RULES``). The floor checks each "match" claim: it must cite a sentence of that paper that names one of the
+   widened terms for that field. Papers whose four fits are all verified come first, randomised before
+   non-randomised (stated design hierarchy); then partial matches; then the rest.
+3. **Adjudicate.** The LLM compares the top papers and gives statements and a verdict. The floor:
+   - each statement must cite a real sentence id and the number it relies on; that number must be one the rule
+     parser read from the sentence, and the claimed direction and significance must equal the rule reading
+     (an explicit orientation flip is allowed and logged);
+   - strength can be no higher than the rule grade (``causal_semantic_match.grade_strength``);
+   - SUPPORTED or REFUTED needs a rule-verified, significant, randomised statement from a fully matched paper,
+     with no verified significant result the other way; CONTEXT_DEPENDENT needs verified results that differ;
+     ASSOCIATION_ONLY needs a verified significant result; otherwise the verdict falls to INSUFFICIENT_EVIDENCE.
+
+Formidable's own reading sits between rerank and verdict, in the order: RAG-AST context (structure-aware tree,
+arms, outcome links; ``causal_paper_ranking.paper_causal_profile``, read against the drug the paper names), then
+the LightGBM gate's probability for each reading, then **common ground**: each LLM statement is compared with
+Formidable's reading of the same sentence (agreed / LLM only / conflict). A statement that conflicts with a reading
+the gate scores at or above its own threshold is set aside. The LLM's fit judgement in stage 2 stands in for the
+embedding and NLI context check where those models cannot be loaded.
+
+Every step writes a log naming the rule applied. The LLM is any client with ``complete_json(system, payload)``,
+for example ``claude_code_client.ClaudeCodeClient`` (Claude through the user's subscription) or
+``ReplayClient`` (answers recorded earlier, keyed the same way as ``ClaudeCodeClient``'s cache).
+Nothing here makes a network call itself.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from . import causal_semantic_match as csm
+from . import structured_adjudication as sa
+from . import structured_evidence as se
+from .ranker import bm25_scores
+
+SCHEMA_VERSION = "causal-llm-pipeline-v1"
+FIELDS = ("population", "exposure", "comparator", "outcome")
+STATUSES = {"SUPPORTED", "REFUTED", "ASSOCIATION_ONLY", "INSUFFICIENT_EVIDENCE", "CONTEXT_DEPENDENT"}
+DIRECTIONS = {"increase", "decrease", "no_clear_difference", "unclear"}
+GRADES = ["none", "mild", "moderate", "strong"]
+NON_PRIMARY = re.compile(r"\b(?:review|meta-analysis|systematic review|editorial|comment|letter|guideline|news|"
+                         r"practice guideline|consensus)\b", re.I)
+
+# Formidable's rules, given to the LLM and named in every log line that applies one.
+RULES = {
+    "R1_direction": "Direction is exposure versus comparator. A ratio below 1 means lower in the exposure group; "
+                    "check which group the ratio is for and say so if it is the comparator's.",
+    "R2_significance": "Significant only when the interval excludes no effect (1 for ratios, 0 for differences) or "
+                       "p < 0.05. A non-significant result is no clear difference, not proof of no effect, unless "
+                       "a prespecified margin is excluded.",
+    "R3_strength": "Grade strength from the numbers: ratio |ln| < 0.11 small (mild), < 0.36 moderate, otherwise "
+                   "large (strong); an interval bound within 5% of no effect is mild; non-randomised evidence is at "
+                   "most mild as causal evidence; no clear difference is none.",
+    "R4_fit": "Population, exposure, comparator and outcome must match the proposition. A named member of a drug "
+              "class counts as the class. A different composite, a component only, or another population is not a "
+              "match; say which field differs.",
+    "R5_indirect": "Indirect links do not establish the outcome: a surrogate or mediator (for example HbA1c or "
+                   "blood pressure), a different outcome, a result conditional on another event (for example after "
+                   "hypoglycaemia), or a subgroup. Report them as indirect and do not use them as the main reading.",
+    "R6_design": "Design hierarchy: randomised trial > prespecified subgroup > observational > post hoc. "
+                 "Observational evidence alone is ASSOCIATION_ONLY at most. Extended follow-up after a trial ended "
+                 "is weaker than the trial itself.",
+    "R7_skew": "Skew: use the audit flags and each paper's own skew (sub-population, post hoc analysis, "
+               "single-centre, open-label, small size, duplicate reports of one trial) to rank lower. Skew is never "
+               "evidence for or against an effect.",
+    "R8_verdict": "SUPPORTED needs significant randomised evidence in the proposition's direction from matching "
+                  "papers. REFUTED needs significant randomised evidence the other way or an excluded margin. "
+                  "Results that differ go to CONTEXT_DEPENDENT only when a stated context difference explains them; "
+                  "otherwise INSUFFICIENT_EVIDENCE.",
+    "R9_quote": "Use only the sentences given. Cite sentence ids and the exact number a statement relies on. "
+                "Add no facts, numbers or studies.",
+}
+
+
+def rules_text() -> str:
+    return "\n".join(f"{k}: {v}" for k, v in RULES.items())
+
+
+EXPAND_SYSTEM = (
+    "You widen a causal research question for a literature search. Return JSON: {\"exposure_terms\": [...], "
+    "\"comparator_terms\": [...], \"population_terms\": [...], \"outcome_terms\": [...], \"queries\": [...]}. "
+    "Terms are short words or phrases a paper would use: for a drug class list its named members and their "
+    "abbreviations; for an outcome list synonyms and the usual abbreviations. At most 15 terms per field and 5 "
+    "search queries. These terms only widen the search; they are not evidence.")
+
+RERANK_SYSTEM = (
+    "You rerank candidate papers for a causal question under these rules:\n" + rules_text() + "\n"
+    "Each paper is given as numbered sentences (ids like PMID:s4; PMID:title is the title). For EVERY paper judge "
+    "each field of the proposition. Return JSON: {\"papers\": [{\"paper_id\": str, \"population\": {\"match\": "
+    "bool, \"sentence_ids\": [str], \"reason\": str}, \"exposure\": {...}, \"comparator\": {...}, \"outcome\": "
+    "{...}, \"design\": str, \"skew\": [str], \"indirect\": [str], \"same_trial_as\": [paper ids reporting the "
+    "same trial], \"rules_applied\": [rule ids]}], \"order\": "
+    "[paper ids, best primary evidence first], \"log\": [str]}. A match must cite the sentence that shows it.")
+
+ADJUDICATE_SYSTEM = (
+    "You compare the top papers for a causal question and give the verdict under these rules:\n" + rules_text()
+    + "\nReturn JSON: {\"statements\": [{\"paper_id\": str, \"sentence_id\": str, \"value\": str (the exact "
+    "number the statement relies on, as written, or \"\" for a verbal statement), \"orientation\": "
+    "\"exposure_vs_comparator\" or \"comparator_vs_exposure\", \"direction\": increase|decrease|"
+    "no_clear_difference, \"significant\": bool, \"strength\": none|mild|moderate|strong, \"indirect\": bool, "
+    "\"rules_applied\": [rule ids], \"reason\": str}], \"causal_status\": SUPPORTED|REFUTED|ASSOCIATION_ONLY|"
+    "INSUFFICIENT_EVIDENCE|CONTEXT_DEPENDENT, \"direction\": increase|decrease|no_clear_difference|unclear, "
+    "\"strength\": none|mild|moderate|strong, \"reasoning\": [{\"text\": str, \"sentence_ids\": [str], "
+    "\"rules_applied\": [rule ids]}]}.")
+
+
+# --------------------------------------------------------------------------- clients
+
+class PendingLLMCall(RuntimeError):
+    """The replay client has no recorded answer for this call; the prompt was written out."""
+
+    def __init__(self, key: str, path: Path | None):
+        super().__init__(f"no recorded answer for call {key[:12]}" + (f"; prompt written to {path}" if path else ""))
+        self.key, self.path = key, path
+
+
+def call_key(system: str, payload: Mapping[str, Any], model: str | None = None) -> str:
+    """Same key as ``ClaudeCodeClient._key`` so recorded answers can be replayed by either client."""
+    blob = json.dumps({"model": model, "system": system, "payload": payload}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+class ReplayClient:
+    """Answers from a cache file in ``ClaudeCodeClient``'s format; writes unanswered prompts to ``pending_dir``."""
+
+    def __init__(self, cache_path: str | Path, pending_dir: str | Path | None = None, model: str | None = None):
+        self.cache_path, self.model = Path(cache_path), model
+        self.pending_dir = Path(pending_dir) if pending_dir else None
+        self.cache: dict[str, dict] = {}
+        if self.cache_path.is_file():
+            for line in self.cache_path.read_text(encoding="utf-8").splitlines():
+                try:
+                    row = json.loads(line)
+                    self.cache[row["key"]] = row["response"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+
+    def complete_json(self, system: str, payload: dict[str, Any]) -> dict[str, Any]:
+        key = call_key(system, payload, self.model)
+        if key in self.cache:
+            return dict(self.cache[key])
+        path = None
+        if self.pending_dir:
+            self.pending_dir.mkdir(parents=True, exist_ok=True)
+            path = self.pending_dir / f"{key[:16]}.json"
+            path.write_text(json.dumps({"key": key, "system": system, "payload": payload}, ensure_ascii=False,
+                                       indent=1), encoding="utf-8")
+        raise PendingLLMCall(key, path)
+
+
+def record_answer(cache_path: str | Path, key: str, response: Mapping[str, Any]) -> None:
+    p = Path(cache_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"key": key, "response": dict(response)}, ensure_ascii=False) + "\n")
+
+
+# --------------------------------------------------------------------------- stage 1: wide search
+
+def _clean_terms(values: Any, limit: int) -> list[str]:
+    out = []
+    for v in values if isinstance(values, list) else []:
+        if isinstance(v, str) and 1 < len(v.strip()) <= 80 and v.strip().lower() not in {x.lower() for x in out}:
+            out.append(v.strip())
+    return out[:limit]
+
+
+def expand_question(question: str, proposition: Mapping[str, Any], client: Any = None) -> dict[str, Any]:
+    base = {f"{f}_terms": [str(proposition.get(f, ""))] if proposition.get(f) else [] for f in FIELDS}
+    out = {**base, "queries": [question], "source": "proposition words only", "log": []}
+    if client is None:
+        out["log"].append("no LLM: terms are the proposition's own words")
+        return out
+    try:
+        raw = client.complete_json(EXPAND_SYSTEM, {"question": question, "proposition": dict(proposition)})
+    except PendingLLMCall:
+        raise
+    except Exception as exc:
+        out["log"].append(f"expansion call failed ({type(exc).__name__}); proposition words used")
+        return out
+    for f in FIELDS:
+        terms = _clean_terms(raw.get(f"{f}_terms"), 15)
+        out[f"{f}_terms"] = base[f"{f}_terms"] + [t for t in terms if t.lower() not in
+                                                  {x.lower() for x in base[f"{f}_terms"]}]
+    out["queries"] = _clean_terms(raw.get("queries"), 5) or [question]
+    out["source"] = "llm expansion (search only, never evidence)"
+    out["log"].append(f"expansion: {sum(len(out[f'{f}_terms']) for f in FIELDS)} terms, {len(out['queries'])} queries")
+    return out
+
+
+def is_retracted(paper: Mapping[str, Any]) -> bool:
+    types = " ".join(paper.get("publication_types") or [])
+    return bool(re.search(r"\bretracted publication\b|\bretraction of publication\b", types, re.I)
+                or re.match(r"\s*(?:\[?retracted\]?|withdrawn)\b", str(paper.get("title") or ""), re.I))
+
+
+def is_primary(paper: Mapping[str, Any]) -> bool:
+    types = " ".join(paper.get("publication_types") or [])
+    return not NON_PRIMARY.search(types) and not re.search(r"\b(?:meta-analysis|systematic review)\b",
+                                                         str(paper.get("title") or ""), re.I)
+
+
+def select_candidates(papers: Sequence[Mapping[str, Any]], expansion: Mapping[str, Any],
+                      limit: int = 40) -> tuple[list[dict[str, Any]], list[str]]:
+    """Primary studies only, deduplicated, ranked by BM25 on the widened terms."""
+    log, seen, pool = [], set(), []
+    for p in papers:
+        pid = str(p.get("pmid") or p.get("id") or "")
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        if is_retracted(p):
+            log.append(f"{pid}: left out, retracted")
+            continue
+        if not is_primary(p):
+            log.append(f"{pid}: left out, not a primary study ({', '.join(p.get('publication_types') or [])})")
+            continue
+        pool.append(dict(p))
+    query = " ".join(t for f in FIELDS for t in expansion.get(f"{f}_terms", []))
+    scores = bm25_scores(query, [dict(p, full_text=str(p.get("abstract") or p.get("text") or "")) for p in pool])
+    order = sorted(range(len(pool)), key=lambda i: (-scores[i], str(pool[i].get("pmid"))))
+    picked = [dict(pool[i], wide_score=round(scores[i], 4)) for i in order[:limit]]
+    log.append(f"{len(pool)} primary studies; kept the top {len(picked)} by BM25 on the widened terms")
+    return picked, log
+
+
+# --------------------------------------------------------------------------- sentence sheets
+
+def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
+    pid = str(paper.get("pmid") or paper.get("id"))
+    text = str(paper.get("full_text") or paper.get("text") or paper.get("abstract") or "")
+    tree = se.build_tree(text, str(paper.get("title") or ""))
+    arms = se.Arms([], [])
+    sentences = {f"{pid}:title": {"text": str(paper.get("title") or ""), "effects": []}}
+    for s in tree["sentences"]:
+        effs = [e for e in se.parse_effects(s, arms) if e.measure != "verbal"]
+        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": [
+            {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
+             "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]}
+    design = str(paper.get("design") or "")
+    # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
+    probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
+    return {"paper_id": pid, "title": paper.get("title", ""), "design": design,
+            "publication_types": list(paper.get("publication_types") or []),
+            "tier": sa.design_tier(probe, f"{paper.get('title') or ''} {text}"), "secondary_report": secondary_report(paper),
+            "sentences": sentences}
+
+
+_SECONDARY = re.compile(r"\b(?:sub-?group|post[- ]hoc|secondary analys[ie]s|sub-?stud(?:y|ies)|pre-?specified analys[ie]s|"
+                        r"exploratory analys[ie]s|pooled analys[ie]s|design and baseline|rationale and design|"
+                        r"baseline characteristics|extended follow-up|follow-up of|long-term follow-up|"
+                        r"according to|by (?:severity|baseline|age|sex)|across (?:the )?(?:\w+ )?(?:trials|subgroups))\b", re.I)
+
+
+def secondary_report(paper: Mapping[str, Any]) -> str:
+    """Why a paper reads as a secondary report of a trial (subgroup, post hoc, design paper, follow-up), else ''."""
+    title = str(paper.get("title") or "")
+    m = _SECONDARY.search(title)
+    if m:
+        return f"title: {m.group(0)}"
+    head = " ".join(str(paper.get("abstract") or paper.get("text") or "").split()[:60])
+    m = re.search(r"\b(?:post[- ]hoc|secondary analys[ie]s|sub-?group analys[ie]s|exploratory analys[ie]s)\b", head, re.I)
+    return f"opening: {m.group(0)}" if m else ""
+
+
+def _sheet_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
+    return {"paper_id": sheet["paper_id"], "publication_types": sheet["publication_types"],
+            "design_tier_by_rule": sheet["tier"],
+            "sentences": [{"id": k, "text": v["text"]} for k, v in sheet["sentences"].items()]}
+
+
+def _names_term(text: str, terms: Sequence[str]) -> str | None:
+    low = text.lower()
+    for t in terms:
+        stems = [se.stem(w) for w in se.words(t)]
+        if stems and all(any(se.stem(w) == st for w in se.words(low)) for st in stems):
+            return t
+    return None
+
+
+# --------------------------------------------------------------------------- stage 2: rerank
+
+def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any],
+           expansion: Mapping[str, Any], client: Any, *, audit: Mapping[str, Any] | None = None,
+           top_k: int = 5) -> dict[str, Any]:
+    by_id = {s["paper_id"]: s for s in sheets}
+    payload = {"question": question, "proposition": dict(proposition),
+               "audit": dict(audit or {}), "papers": [_sheet_payload(s) for s in sheets]}
+    raw = client.complete_json(RERANK_SYSTEM, payload)
+    log, judged = [], {}
+    for item in raw.get("papers") or []:
+        pid = str(item.get("paper_id"))
+        if pid not in by_id:
+            log.append(f"floor: dropped judgement for unknown paper {pid!r}")
+            continue
+        sheet, fits = by_id[pid], {}
+        for f in FIELDS:
+            j = item.get(f) or {}
+            claimed = bool(j.get("match"))
+            ids = [x for x in (j.get("sentence_ids") or []) if x in sheet["sentences"]]
+            verified, why = False, ""
+            if claimed:
+                if not ids:
+                    why = "R9: match claimed with no valid sentence id"
+                else:
+                    terms = expansion.get(f"{f}_terms") or []
+                    hit = next((t for x in ids if (t := _names_term(sheet["sentences"][x]["text"], terms))), None)
+                    verified = bool(hit) or not terms
+                    why = f"cited sentence names '{hit}'" if hit else "R4: cited sentences name none of the widened terms"
+            fits[f] = {"claimed": claimed, "verified": verified, "sentence_ids": ids,
+                       "reason": str(j.get("reason") or "")[:300], "floor": why}
+            if claimed and not verified:
+                log.append(f"floor: {pid} {f} match not verified ({why})")
+        judged[pid] = {"fits": fits, "full_match": all(v["verified"] for v in fits.values()),
+                       "design_llm": str(item.get("design") or ""), "tier": sheet["tier"],
+                       "skew": [str(x)[:200] for x in item.get("skew") or []],
+                       "indirect": [str(x)[:200] for x in item.get("indirect") or []],
+                       "same_trial_as": [str(x) for x in item.get("same_trial_as") or [] if str(x) in by_id],
+                       "rules_applied": [str(x) for x in item.get("rules_applied") or [] if str(x) in RULES]}
+    llm_order = [str(x) for x in raw.get("order") or [] if str(x) in by_id]
+    unknown = [x for x in raw.get("order") or [] if str(x) not in by_id]
+    if unknown:
+        log.append(f"floor: dropped unknown ids from the order: {unknown}")
+    rest = [p for p in by_id if p not in llm_order]
+    order = llm_order + rest
+    pos = {p: i for i, p in enumerate(order)}
+
+    def group(pid: str) -> int:
+        j = judged.get(pid)
+        if not j or not j["full_match"]:
+            return 2 if not j or not any(v["verified"] for v in j["fits"].values()) else 1
+        return 0 if j["tier"] in sa.RANDOMISED else 0.5
+
+    final = sorted(order, key=lambda p: (group(p), pos[p]))
+    # R7: one trial counted once. A later report of a trial already ranked higher drops out of the top when the
+    # LLM says it is the same trial AND the two texts share a registration number or trial acronym.
+    shared = {frozenset(x["papers"]): x["shared"] for x in same_trial_pairs(
+        [{"pmid": s["paper_id"], "title": s["title"], "abstract": " ".join(v["text"] for v in s["sentences"].values())}
+         for s in sheets])}
+    # Reports of one trial are merged pairwise (no chains through a paper that mentions two trials). A pair needs
+    # both signals: the LLM says they are the same trial and the texts share a registration number or acronym.
+    # The main report represents the trial at the best
+    # position either had; a subgroup, post hoc, design or follow-up paper never displaces it.
+    secondary = {s["paper_id"]: s.get("secondary_report", "") for s in sheets}
+
+    def same(a, b):
+        keys = shared.get(frozenset((a, b)))
+        if not keys or not (b in judged.get(a, {}).get("same_trial_as", []) or a in judged.get(b, {}).get("same_trial_as", [])):
+            return False
+        return True
+
+    kept, dup = [], []
+    for p in final:
+        i = next((n for n, q in enumerate(kept) if same(p, q)), None)
+        if i is None:
+            kept.append(p)
+            continue
+        q = kept[i]
+        if secondary.get(q) and not secondary.get(p):
+            kept[i], loser, winner = p, q, p
+            log.append(f"floor: R7 {q} is a secondary report ({secondary[q]}); the trial is counted once, by its main "
+                       f"report {p}, moved up to the trial's best position")
+        else:
+            loser, winner = p, q
+            log.append(f"floor: R7 {p} is " + (f"a secondary report ({secondary[p]})" if secondary.get(p) else
+                       "another report of the same trial") + f"; the trial is counted once, by {q}")
+        dup.append(loser)
+    final = kept + dup
+    if final[:top_k] != llm_order[:top_k]:
+        log.append(f"floor: top {top_k} changed from the LLM order {llm_order[:top_k]} to {final[:top_k]} "
+                   "(verified full matches first, randomised before non-randomised: R4, R6)")
+    return {"llm_order": llm_order, "final_order": final, "top": final[:top_k], "judged": judged,
+            "llm_log": [str(x)[:400] for x in raw.get("log") or []], "floor_log": log}
+
+
+# --------------------------------------------------------------------------- stage 3: adjudicate
+
+def _num(s: str) -> float | None:
+    m = re.search(r"[-−–]?\d+(?:[.·]\d+)?", str(s or ""))
+    return float(m.group(0).replace("−", "-").replace("–", "-").replace("·", ".")) if m else None
+
+
+def _rule_dir(e: Mapping[str, Any]) -> str:
+    return {"decrease": "decrease", "increase": "increase", "none": "no_clear_difference"}.get(e["direction"], "unclear")
+
+
+def check_statement(st: Mapping[str, Any], sheets: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    pid, sid = str(st.get("paper_id")), str(st.get("sentence_id"))
+    out = {"paper_id": pid, "sentence_id": sid, "claimed": {k: st.get(k) for k in
+           ("value", "orientation", "direction", "significant", "strength", "indirect")},
+           "rules_applied": [str(x) for x in st.get("rules_applied") or [] if str(x) in RULES],
+           "reason": str(st.get("reason") or "")[:400]}
+    sheet = sheets.get(pid)
+    if not sheet or sid not in sheet["sentences"]:
+        return {**out, "status": "rejected", "floor": "R9: unknown paper or sentence id"}
+    sent = sheet["sentences"][sid]
+    out["quote"] = sent["text"]
+    direction, sig = str(st.get("direction") or ""), st.get("significant")
+    value = _num(st.get("value"))
+    flip = str(st.get("orientation") or "") == "comparator_vs_exposure"
+    if value is None:
+        if sent["effects"] and direction != "no_clear_difference":
+            return {**out, "status": "rejected", "floor": "R9: no number cited for a sentence that reports numbers"}
+        return {**out, "status": "text_only", "floor": "verbal statement: quote verified, numbers not rule-checked",
+                "rule_strength": "mild" if direction in ("increase", "decrease") else "none"}
+    match = next((e for e in sent["effects"] if e["point"] is not None and abs(e["point"] - value) < 1e-9), None)
+    if match is None:
+        if str(st.get("value")).strip() and str(st.get("value")).strip() in sent["text"]:
+            return {**out, "status": "text_only", "floor": "number is in the sentence but the rule parser did not "
+                    "read it as an effect; direction and significance not rule-checked",
+                    "rule_strength": "mild" if direction in ("increase", "decrease") else "none"}
+        return {**out, "status": "rejected", "floor": f"R9: the number {st.get('value')!r} is not in the sentence"}
+    rd = _rule_dir(match)
+    if flip and rd in ("increase", "decrease"):
+        rd = "decrease" if rd == "increase" else "increase"
+    rule_sig = bool(match["significant"])
+    out["rule_reading"] = {**match, "direction_read": rd, "orientation_flipped": flip}
+    if rd == "unclear":
+        return {**out, "status": "text_only", "floor": "R1: the rule could not tell the direction from the numbers",
+                "rule_strength": "mild"}
+    if direction != rd or bool(sig) != rule_sig:
+        return {**out, "status": "rejected", "floor": f"R1/R2: claimed {direction}, significant={sig}; the numbers "
+                f"read {rd}, significant={rule_sig}"}
+    label = {"decrease": "decrease", "increase": "increase"}.get(rd, "none")
+    grade = csm.grade_strength({"measure": match["measure"], "point": match["point"], "ci": match["ci"]},
+                               sheet["tier"], label)["grade"]
+    return {**out, "status": "verified", "floor": "R1-R3: number, direction and significance agree with the rule "
+            "reading", "rule_strength": grade}
+
+
+def _cap(claimed: str, rule: str) -> str:
+    c = GRADES.index(claimed) if claimed in GRADES else 0
+    r = GRADES.index(rule) if rule in GRADES else 0
+    return GRADES[min(c, r)]
+
+
+def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any],
+               judged: Mapping[str, Any], client: Any,
+               formidable: Mapping[str, Mapping[str, Any]] | None = None,
+               audit: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    sheets = {s["paper_id"]: s for s in top_sheets}
+    formidable = formidable or {}
+    payload = {"question": question, "proposition": dict(proposition), "skew_audit": dict(audit or {}),
+               "papers": [{**_sheet_payload(s), "fit": {f: judged.get(s["paper_id"], {}).get("fits", {}).get(f, {})
+                                                         .get("verified", False) for f in FIELDS},
+                           "skew": judged.get(s["paper_id"], {}).get("skew", []),
+                           "indirect": judged.get(s["paper_id"], {}).get("indirect", []),
+                           "formidable_reading": {k: {x: v[x] for x in ("label", "gate_probability", "outcome_link")}
+                                                  for k, v in formidable.get(s["paper_id"], {}).get("sentences", {}).items()},
+                           "formidable_exclusions": formidable.get(s["paper_id"], {}).get("exclusions", [])}
+                          for s in top_sheets]}
+    raw = client.complete_json(ADJUDICATE_SYSTEM, payload)
+    checked = [check_statement(st, sheets) for st in raw.get("statements") or []]
+    for c in checked:
+        c["common_ground"] = common_ground(c, formidable.get(c["paper_id"]))
+    log = [f"floor: {c['paper_id']} {c['sentence_id']} {c['status']}: {c['floor']}" for c in checked]
+    for c in checked:
+        if c["status"] != "rejected" and c["claimed"].get("strength") in GRADES:
+            capped = _cap(str(c["claimed"]["strength"]), c.get("rule_strength", "none"))
+            c["strength"] = capped
+            if capped != c["claimed"]["strength"]:
+                log.append(f"floor: R3 {c['sentence_id']} strength {c['claimed']['strength']} capped to {capped}")
+    want = str(proposition.get("direction") or "decrease")
+    status, direction = str(raw.get("causal_status") or ""), str(raw.get("direction") or "")
+    if status not in STATUSES or direction not in DIRECTIONS:
+        log.append(f"floor: invalid status or direction {status!r}/{direction!r}")
+        status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+
+    def usable(c):
+        j = judged.get(c["paper_id"], {})
+        cg = c.get("common_ground", {})
+        # A reading that conflicts with a reading Formidable's gate scores as reliable is set aside (logged).
+        return (c["status"] == "verified" and not c["claimed"].get("indirect") and j.get("full_match")
+                and not cg.get("gate_says_formidable_reliable"))
+
+    for c in checked:
+        if c.get("common_ground", {}).get("gate_says_formidable_reliable"):
+            log.append(f"floor: {c['sentence_id']} conflicts with Formidable's gated reading "
+                       f"({c['common_ground']['formidable_label']}, gate {c['common_ground']['gate_probability']}); set aside")
+
+    strong_rct = [c for c in checked if usable(c) and judged[c["paper_id"]]["tier"] in sa.RANDOMISED
+                  and c["claimed"].get("significant")]
+    dirs = {c["claimed"]["direction"] for c in strong_rct}
+    ok, why = True, "allowed"
+    if status == "SUPPORTED":
+        ok = direction == want and want in dirs and len(dirs) == 1
+        why = "R8: needs verified significant randomised evidence in the proposition's direction and none the other way"
+    elif status == "REFUTED":
+        other = {"decrease": "increase", "increase": "decrease"}.get(want)
+        ok = other in dirs and want not in dirs
+        why = "R8: needs verified significant randomised evidence the other way"
+    elif status == "CONTEXT_DEPENDENT":
+        ok = len({c["claimed"]["direction"] for c in checked if usable(c)}) > 1
+        why = "R8: needs verified results that differ"
+    elif status == "ASSOCIATION_ONLY":
+        ok = any(c["status"] == "verified" and c["claimed"].get("significant") for c in checked)
+        why = "R6: needs a verified significant result"
+    raw_verdict = {"causal_status": raw.get("causal_status"), "direction": raw.get("direction"),
+                   "strength": raw.get("strength")}
+    if not ok:
+        log.append(f"floor: LLM verdict {status}/{direction} not allowed ({why}); abstained to INSUFFICIENT_EVIDENCE")
+        nulls = any(usable(c) and c["claimed"]["direction"] == "no_clear_difference" for c in checked)
+        status, direction = "INSUFFICIENT_EVIDENCE", "no_clear_difference" if nulls else "unclear"
+    support = [c for c in checked if usable(c) and c["claimed"]["direction"] == direction]
+    best = max((GRADES.index(c.get("strength", "none")) for c in support), default=0)
+    strength = _cap(str(raw.get("strength") or "none"), GRADES[best]) if status != "INSUFFICIENT_EVIDENCE" else "none"
+    reasoning = []
+    for r in raw.get("reasoning") or []:
+        ids = [x for x in r.get("sentence_ids") or [] if any(x in s["sentences"] for s in top_sheets)]
+        reasoning.append({"text": str(r.get("text") or "")[:600], "sentence_ids": ids,
+                          "rules_applied": [str(x) for x in r.get("rules_applied") or [] if str(x) in RULES],
+                          "cited": bool(ids)})
+    return {"raw_verdict": raw_verdict, "statements": checked, "reasoning": reasoning, "floor_log": log,
+            "verdict": {"causal_status": status, "direction": direction, "strength": strength,
+                        "source": "llm_within_floor" if ok else "floor_abstained"}}
+
+
+
+
+# --------------------------------------------------------------------------- skew (representation_audit as built)
+
+_NCT = re.compile(r"\bNCT\d{8}\b")
+_ACRONYM = re.compile(r"\b[A-Z][A-Z0-9-]{3,}\b")
+_NOT_TRIAL = frozenset("""BACKGROUND METHODS RESULTS CONCLUSIONS CONCLUSION INTERPRETATION FINDINGS OBJECTIVE DESIGN
+SETTING PARTICIPANTS FUNDING HBA1C MACE KCCQ LVEF NYHA BMI ECG EGFR TAVI COVID-19 SARS-COV-2 HFREF HFPEF RESEARCH
+CLINICAL TRIAL REGISTRATION""".split())
+
+
+def trial_keys(paper: Mapping[str, Any]) -> set[str]:
+    text = " ".join([str(paper.get("title") or ""), str(paper.get("abstract") or paper.get("text") or "")])
+    return set(_NCT.findall(text)) | {a for a in _ACRONYM.findall(text) if a.upper() not in _NOT_TRIAL
+                                      and not a.isdigit()}
+
+
+def same_trial_pairs(papers: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Reports that share a registration number or trial acronym: one trial counted twice is skew."""
+    keys = {str(p.get("pmid") or p.get("id")): trial_keys(p) for p in papers}
+    ids, out = list(keys), []
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            shared = sorted(keys[a] & keys[b])
+            if shared:
+                out.append({"papers": [a, b], "shared": shared})
+    return out
+
+
+def _year(paper: Mapping[str, Any]) -> Any:
+    d = paper.get("publication_date") or paper.get("year")
+    return d.get("year") if isinstance(d, Mapping) else d
+
+
+def skew_records(papers: Sequence[Mapping[str, Any]], proposition: Mapping[str, Any],
+                 readings: Mapping[str, Mapping[str, Any]], judged: Mapping[str, Any] | None = None) -> list[dict]:
+    """One record per paper for ``representation_audit``. finding_direction is relative to the proposition."""
+    want = str(proposition.get("direction") or "decrease")
+    recs = []
+    for p in papers:
+        pid = str(p.get("pmid") or p.get("id"))
+        lab = (readings.get(pid) or {}).get("paper_label")
+        fd = {want: "positive", "none": "null"}.get(lab, "negative" if lab in ("increase", "decrease") else None)
+        rec = {"id": pid, "title": p.get("title"), "study_design": (readings.get(pid) or {}).get("tier"),
+               "publication_year": _year(p), "finding_direction": fd}
+        if judged is not None:
+            f = (judged.get(pid) or {}).get("fits", {}).get("population")
+            rec["population"] = ("matches the proposition" if f and f["verified"] else
+                                 "differs" if f and not f["claimed"] else "not verified")
+        recs.append(rec)
+    return recs
+
+
+def skew_audit(records: list[dict], *, by: Sequence[str]) -> dict[str, Any]:
+    from .representation_audit import build_representation_audit
+    dims = ["study_design", "year", "finding_direction"] + (["population"] if "population" in by else [])
+    try:
+        res = build_representation_audit(records, dims, sensitivity_targets=("finding_direction",),
+                                         leave_out_dimensions=tuple(by), min_n_for_flags=10)
+    except Exception as exc:   # context only; never blocks the pipeline
+        return {"error": type(exc).__name__}
+    keep = {"flags": [], "sensitivity": [], "publication_bias_signal": res.get("publication_bias_signal", {})}
+    for dim in res.get("dimensions", []) if isinstance(res.get("dimensions"), list) else []:
+        for fl in dim.get("flags", []) or []:
+            keep["flags"].append(f"{dim.get('dimension')}: {fl}")
+    if isinstance(res.get("dimensions"), Mapping):
+        for name, dim in res["dimensions"].items():
+            for fl in (dim or {}).get("flags", []) or []:
+                keep["flags"].append(f"{name}: {fl.get('flag')} ({fl.get('label')}, {fl.get('count')} of "
+                                     f"{fl.get('observed')})" if isinstance(fl, Mapping) else f"{name}: {fl}")
+    for run in res.get("sensitivity", []):
+        keep["sensitivity"].append({k: run.get(k) for k in ("target_dimension", "leave_out_dimension", "robust",
+                                                            "most_influential_group") if k in run}
+                                   | {"conclusion_shifts": [r.get("left_out") for r in run.get("runs", [])
+                                                            if r.get("conclusion_shift")]})
+    keep["note"] = ("representation_audit: describes the set; never evidence for or against an effect. "
+                    "Sensitivity asks whether the share of findings in the proposition's direction changes when "
+                    "one design or population stratum is left out.")
+    return keep
+
+# --------------------------------------------------------------------------- Formidable's own reading (RAG-AST + gate)
+
+def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any],
+                        expansion: Mapping[str, Any]) -> dict[str, Any]:
+    """Formidable's rule reader (structure-aware tree, arms, outcome links) and LightGBM gate for one paper.
+
+    The exposure is the first widened exposure term the paper names, so a drug-class question is read against
+    the drug the paper actually studied. Returns sentence id -> reading, plus the paper-level exclusions."""
+    from .causal_paper_ranking import paper_causal_profile
+    pid = str(paper.get("pmid") or paper.get("id"))
+    text = " ".join([str(paper.get("title") or ""), str(paper.get("abstract") or paper.get("text") or "")])
+    term = _names_term(text, expansion.get("exposure_terms") or []) or str(proposition.get("exposure") or "")
+    prof = paper_causal_profile(paper, dict(proposition, exposure=term), mode="model")
+    out = {}
+    for s in prof["sentences"]:
+        key = f"{pid}:{s['sentence_id']}"
+        if key not in out or (out[key]["label"] == "abstain" and s["label"] != "abstain"):
+            out[key] = {"label": s["label"], "gate_probability": s["gate_probability"],
+                        "outcome_link": s["outcome_link"], "point": s["effect"]["point"],
+                        "failed_checks": [k for k, v in (s.get("checks") or {}).items() if v is False]}
+    return {"exposure_term": term, "sentences": out, "exclusions": prof["exclusions"], "tier": prof["design_tier"],
+            "paper_label": (prof.get("reading") or {}).get("label")}
+
+
+GATE_THRESHOLD = 0.77   # the LightGBM gate's own threshold (structured_evidence)
+
+
+def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Bring the LLM's statement and Formidable's own reading of the same sentence to common ground."""
+    if statement.get("status") == "rejected":
+        return {"state": "rejected_by_floor"}
+    r = (fr or {}).get("sentences", {}).get(statement["sentence_id"])
+    want = {"decrease": "decrease", "increase": "increase", "no_clear_difference": "none"}.get(
+        str(statement["claimed"].get("direction")), "")
+    if r is None or r["label"] == "abstain":
+        return {"state": "llm_only", "note": "Formidable's reader did not accept a reading of this sentence"
+                + (f" (failed: {', '.join(r['failed_checks'])})" if r and r["failed_checks"] else "")}
+    gp = r["gate_probability"]
+    if r["label"] == want:
+        return {"state": "agreed", "gate_probability": gp}
+    return {"state": "conflict", "formidable_label": r["label"], "gate_probability": gp,
+            "gate_says_formidable_reliable": gp is not None and gp >= GATE_THRESHOLD}
+
+# --------------------------------------------------------------------------- pipeline
+
+def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], client: Any, *,
+        top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor."""
+    exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
+    cands, sel_log = select_candidates(papers, exp, limit=limit)
+    sheets = [paper_sheet(p) for p in cands]
+    by_pid = {str(c["pmid"]): c for c in cands}
+    # Formidable's RAG-AST reading and LightGBM gate for every candidate (stage order: context, gate, ...).
+    fr = {pid: formidable_readings(by_pid[pid], proposition, exp) for pid in by_pid}
+    pre = skew_audit(skew_records(cands, proposition, fr), by=["study_design"])
+    pre["same_trial"] = same_trial_pairs(cands)
+    rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k)
+    post = skew_audit(skew_records(cands, proposition, fr, rr["judged"]), by=["study_design", "population"])
+    top = [s for pid in rr["top"] for s in sheets if s["paper_id"] == pid]
+    adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post)
+    return {"schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
+            "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
+            "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
