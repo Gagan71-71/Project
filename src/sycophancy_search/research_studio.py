@@ -189,6 +189,70 @@ def _render_highlighted_page(page_text: str, chunks: list[dict[str, Any]]) -> No
     )
 
 
+def _build_supervisor_brief(project: dict[str, Any]) -> str:
+    """Create a factual project-status brief from saved records, without model invention."""
+    artifacts = project.get("artifacts", [])
+    papers = project.get("saved_items", [])
+    tasks = [row for row in artifacts if row.get("type") == "research_task"]
+    documents = [row for row in artifacts if row.get("type") == "source_document"]
+    manuscripts = [row for row in artifacts if row.get("type") == "manuscript"]
+    lines = [
+        "# Research project briefing",
+        "",
+        f"**Project:** {project.get('name') or 'Untitled project'}",
+        f"**Generated:** {_utc_now()}",
+        "",
+        "## Project purpose",
+        str(project.get("description") or "No project description has been recorded."),
+        "",
+        "## Current manuscript",
+    ]
+    if manuscripts:
+        for manuscript in manuscripts:
+            lines.append(f"- **{manuscript.get('title') or 'Untitled manuscript'}** — {len(str((manuscript.get('payload') or {}).get('content') or ''))} characters saved.")
+    else:
+        lines.append("- No manuscript artifact has been saved.")
+    lines.extend(["", "## Research library"])
+    if papers:
+        for paper in papers:
+            lines.append(f"- {paper.get('title') or 'Untitled paper'} (year: {paper.get('year') or 'not recorded'}; DOI: {paper.get('doi') or 'not recorded'}; evidence status: {paper.get('evidence_completeness_status') or 'not assessed'}).")
+    else:
+        lines.append("- No saved papers.")
+    lines.extend(["", "## Source documents and extraction"])
+    if documents:
+        for document in documents:
+            payload = document.get("payload") or {}
+            lines.append(
+                f"- {document.get('title') or 'Source PDF'} — {payload.get('page_count', 0)} pages; "
+                f"{payload.get('characters_extracted', 0)} extracted characters; "
+                f"{len(payload.get('evidence_chunks') or [])} evidence chunks; "
+                f"review status: {payload.get('review_status', 'not reviewed')}."
+            )
+    else:
+        lines.append("- No source PDFs have been extracted into this project.")
+    lines.extend(["", "## Tasks and milestones"])
+    if tasks:
+        for task in tasks:
+            payload = task.get("payload") or {}
+            lines.append(
+                f"- **{task.get('title') or 'Task'}** — {payload.get('status', 'todo')}; "
+                f"owner: {payload.get('owner') or 'unassigned'}; "
+                f"due: {payload.get('due_date') or 'not set'}; "
+                f"sprint: {payload.get('sprint') or 'unassigned'}."
+            )
+    else:
+        lines.append("- No research tasks have been recorded.")
+    lines.extend([
+        "",
+        "## Evidence and reporting limitations",
+        "- A saved bibliographic record or abstract is not proof of full-text access.",
+        "- Extracted text and evidence chunks require page-by-page source review before publication.",
+        "- Citation metadata gaps must be resolved against the publisher or authoritative index.",
+        "- This briefing reports saved project state; it does not independently validate research findings.",
+    ])
+    return "\\n".join(lines)
+
+
 def render_research_studio(store, project_id: str, chat_client_factory=None, chat_reply=None) -> None:
     """Render persistent saved-library / manuscript / assistant columns.
 
@@ -391,6 +455,23 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                     updated = {**payload, "status": new_status, "status_updated_at": _utc_now()}
                     store.update_artifact(project_id, task["id"], updated, event_type="research_task_status_updated")
                     st.rerun()
+
+        st.divider()
+        st.markdown("**Supervisor briefing**")
+        if st.button("Generate project status briefing", key="studio_generate_brief", use_container_width=True):
+            brief = _build_supervisor_brief(store.get_project(project_id))
+            st.session_state["studio_supervisor_brief"] = brief
+            store.add_artifact(project_id, "supervisor_brief", "Research project briefing", {
+                "content": brief, "format": "markdown", "generated_at": _utc_now(),
+            })
+        if st.session_state.get("studio_supervisor_brief"):
+            st.download_button(
+                "Download supervisor briefing",
+                st.session_state["studio_supervisor_brief"],
+                file_name="research-project-briefing.md",
+                mime="text/markdown",
+                use_container_width=True,
+            )
 
         if saved:
             st.divider()
