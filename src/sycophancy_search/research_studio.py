@@ -57,6 +57,62 @@ def _save_editor(store, project_id: str, state_key: str, artifact_key: str, titl
     st.session_state["research_studio_saved_at"] = _utc_now()
 
 
+def _extract_and_save_pdf(store, project_id: str, uploaded_file) -> dict[str, Any]:
+    """Extract an uploaded PDF with page provenance and persist it inside the project."""
+    import os
+    import tempfile
+    from pathlib import Path
+    from sycophancy_search.fast_pdf_extraction import extract_pdf, to_evidence_chunks
+
+    content = uploaded_file.getvalue()
+    if not content or len(content) > 50 * 1024 * 1024:
+        raise ValueError("PDF must be non-empty and no larger than 50 MB.")
+    if not content.startswith(b"%PDF-"):
+        raise ValueError("The uploaded file does not have a valid PDF signature.")
+    fd, path = tempfile.mkstemp(suffix=".pdf")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+        extracted = extract_pdf(
+            path, ocr_if_needed=True,
+            cache_dir=store.root.parent / "extraction_cache",
+        )
+    finally:
+        Path(path).unlink(missing_ok=True)
+    chunks = to_evidence_chunks(extracted)
+    pages = extracted.get("pages", [])
+    extraction_record = {
+        "page_count": extracted.get("page_count", len(pages)),
+        "characters_extracted": extracted.get("characters_extracted", sum(len(p.get("text", "")) for p in pages)),
+        "pages": pages,
+        "full_text": "\\n\\n".join(str(page.get("text", "")) for page in pages),
+        "ocr_pages": [page.get("page") for page in pages if page.get("method") == "ocr"],
+        "ocr_errors": extracted.get("extraction_warnings", []),
+    }
+    artifact = store.save_document(project_id, uploaded_file.name, content, extraction_record, chunks)
+    return {"artifact": artifact, "extraction": extraction_record, "evidence_chunks": chunks}
+
+
+def _render_highlighted_page(page_text: str, chunks: list[dict[str, Any]]) -> None:
+    """Render escaped source text with exact stored evidence quotes highlighted."""
+    import html
+    text_value = str(page_text or "")
+    quotes = []
+    for chunk in chunks:
+        quote = str(chunk.get("text") or chunk.get("quote") or "").strip()
+        if quote and quote in text_value:
+            quotes.append(quote)
+    escaped = html.escape(text_value)
+    for quote in sorted(set(quotes), key=len, reverse=True):
+        escaped_quote = html.escape(quote)
+        escaped = escaped.replace(escaped_quote, f'<mark>{escaped_quote}</mark>')
+    st.markdown(
+        '<div style="white-space:pre-wrap;line-height:1.55;max-height:520px;overflow:auto;padding:12px;border:1px solid #8885;border-radius:8px">'
+        + escaped + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
 def render_research_studio(store, project_id: str, chat_client_factory=None, chat_reply=None) -> None:
     """Render persistent saved-library / manuscript / assistant columns.
 
@@ -128,6 +184,22 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         st.divider()
         st.markdown("**Saved order**")
         st.caption("Newest saved first. Question tags are filters; a paper can answer multiple questions without being duplicated.")
+        st.divider()
+        st.markdown("**Add a source PDF**")
+        source_pdf = st.file_uploader("Upload PDF into this project", type=["pdf"], key="studio_source_pdf")
+        if source_pdf and st.button("Extract and save source PDF", key="studio_extract_pdf", use_container_width=True):
+            try:
+                with st.spinner("Extracting pages and evidence passages…"):
+                    result = _extract_and_save_pdf(store, project_id, source_pdf)
+                st.session_state["studio_last_extracted_artifact"] = result["artifact"]["id"]
+                st.success(
+                    f"Saved {result['artifact']['title']} · "
+                    f"{result['extraction']['page_count']} pages · "
+                    f"{len(result['evidence_chunks'])} evidence chunks."
+                )
+                st.rerun()
+            except Exception as exc:
+                st.error(f"PDF extraction failed: {type(exc).__name__}: {exc}")
 
     with centre:
         st.subheader("Manuscript")
@@ -166,6 +238,33 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
             _save_editor(store, project_id, state_key, artifact_key, title_key)
             st.success("Manuscript saved to this project's workspace.")
             st.rerun()
+
+        if documents:
+            st.divider()
+            st.markdown("**Extracted source passages**")
+            document_names = {str(row.get("id")): row for row in documents}
+            chosen_document_id = st.selectbox(
+                "Source document",
+                list(document_names),
+                format_func=lambda key: document_names[key].get("title", "Source document"),
+                key="studio_document_viewer",
+            )
+            chosen_document = document_names[chosen_document_id]
+            document_payload = chosen_document.get("payload") or {}
+            pages = document_payload.get("pages") or []
+            if pages:
+                page_numbers = [int(page.get("page", index + 1)) for index, page in enumerate(pages)]
+                chosen_page = st.selectbox("Page", page_numbers, key="studio_source_page")
+                page_record = next((page for index, page in enumerate(pages)
+                                    if int(page.get("page", index + 1)) == chosen_page), {})
+                page_chunks = [chunk for chunk in document_payload.get("evidence_chunks", [])
+                               if chunk.get("page") == chosen_page or chunk.get("page_start") == chosen_page]
+                _render_highlighted_page(page_record.get("text", ""), page_chunks)
+                st.caption(f"Extraction method: {page_record.get('method', 'not recorded')} · "
+                           f"{len(page_chunks)} stored evidence chunks on this page.")
+            else:
+                st.warning("This document has no page-level extraction records.")
+            st.caption("SHA-256: " + str(document_payload.get("sha256") or "not recorded"))
 
         if selected_paper:
             st.divider()
