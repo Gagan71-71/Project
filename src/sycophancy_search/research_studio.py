@@ -39,11 +39,21 @@ def _save_editor(store, project_id: str, state_key: str, artifact_key: str) -> N
     project = store.get_project(project_id)
     artifact = next((row for row in project.get("artifacts", []) if row.get("id") == artifact_id), None)
     payload = {"content": body, "format": "markdown", "autosaved_at": _utc_now()}
+    title = str(st.session_state.get("studio_manuscript_title") or "Working manuscript").strip() or "Working manuscript"
     if artifact is None:
-        row = store.add_artifact(project_id, "manuscript", "Working manuscript", payload)
+        row = store.add_artifact(project_id, "manuscript", title, payload)
         st.session_state[artifact_key] = row["id"]
-    elif artifact.get("payload", {}).get("content") != body:
-        store.update_artifact(project_id, artifact_id, payload, event_type="manuscript_autosaved")
+    else:
+        changed = False
+        if artifact.get("payload", {}).get("content") != body:
+            store.update_artifact(project_id, artifact_id, payload, event_type="manuscript_autosaved")
+            changed = True
+        if artifact.get("title") != title:
+            project["artifacts"] = [
+                {**item, "title": title} if item.get("id") == artifact_id else item
+                for item in project.get("artifacts", [])
+            ]
+            store.update_project(project)
     st.session_state["research_studio_saved_at"] = _utc_now()
 
 
@@ -199,8 +209,8 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 st.session_state["studio_assistant_answer"] = reply
             except Exception as exc:
                 st.session_state["studio_assistant_answer"] = (
-                    f"Assistant unavailable: {type(exc).__name__}. Your question and project data were not sent to an external service by this failed attempt. "
-                    "Check the configured local model/API endpoint and try again."
+                    f"Assistant unavailable: {type(exc).__name__}. Check the configured model/API endpoint and try again. "
+                    "The assistant did not return an answer; do not assume a request was never transmitted merely because it failed."
                 )
         if st.session_state.get("studio_assistant_answer"):
             st.markdown("**Answer**")
