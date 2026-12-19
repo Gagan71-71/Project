@@ -166,3 +166,21 @@ def test_workspace_store_applies_private_local_permissions(tmp_path):
         assert stat.S_IMODE(store.root.stat().st_mode) == 0o700
         assert stat.S_IMODE((store.root / ".workspace.lock").stat().st_mode) == 0o600
         assert stat.S_IMODE(store.projects.stat().st_mode) == 0o700
+
+
+
+def test_saved_item_metadata_update_preserves_identity_and_save_order(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    project = store.create_project("Saved metadata test")
+    store.save_item(project["id"], {"title": "Paper A", "doi": "10.1234/a"})
+    saved = store.get_project(project["id"])["saved_items"][0]
+    original_saved_at = saved["saved_at"]
+    updated = store.update_saved_item(project["id"], saved["id"], {
+        "research_questions": ["Causal mechanisms", "Evidence synthesis"],
+        "authors": [{"given": "Jane", "family": "Doe"}],
+        "journal": "Research Journal",
+    })
+    assert updated["id"] == saved["id"]
+    assert updated["saved_at"] == original_saved_at
+    assert updated["research_questions"] == ["Causal mechanisms", "Evidence synthesis"]
+    assert updated["authors"][0]["family"] == "Doe"
