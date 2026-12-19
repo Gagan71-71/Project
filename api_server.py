@@ -31,6 +31,7 @@ from sycophancy_search.roadmap import MODES, build_roadmap
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, extract_scientific_evidence, explain_study_disagreement, model_assisted_iasr, model_assisted_pri)
 from sycophancy_search.citation_graph import build_citation_graph
+from sycophancy_search import causal_engine_service
 from sycophancy_search.scientific_context import interpret_record_claim
 from sycophancy_search.saved_collections import CollectionCorrupted, CollectionNotFound, project_collections
 from sycophancy_search.collection_analysis import analyse_collection
@@ -43,9 +44,9 @@ from sycophancy_search.access_control.roles import API_ROUTE_PERMISSIONS, PUBLIC
 STORE=WorkspaceStore(os.getenv('RESEARCH_WORKSPACE_DATA','data/workspace'))
 TOKEN=os.getenv('RESEARCH_API_TOKEN','').strip()
 ACCESS=AccessControl.from_env()  # None -> local single-user mode
-TOOLS=['search_literature','list_projects','get_project_context','build_roadmap','verify_claim','extract_scientific_evidence','investigate_evidence_linked_contradiction','run_iasr','run_pri','get_citation_map']
+TOOLS=['search_literature','list_projects','get_project_context','build_roadmap','verify_claim','extract_scientific_evidence','investigate_evidence_linked_contradiction','run_iasr','run_pri','get_citation_map','answer_causal_question']
 # Routes that call providers or a model: separately rate limited and run inside the concurrency budget.
-EXPENSIVE=frozenset({'/v1/search','/v1/evidence/verify','/v1/evidence/extract','/v1/evidence/contradiction','/v1/iasr','/v1/pri'})
+EXPENSIVE=frozenset({'/v1/search','/v1/evidence/verify','/v1/evidence/extract','/v1/evidence/contradiction','/v1/iasr','/v1/pri','/v1/causal/answer'})
 
 def configure(*, store=None, access=..., token=None):
     """Replace module state (tests, embedding). ``access=None`` selects local mode."""
@@ -138,6 +139,17 @@ def research_route(path, body, store):
     if path=='/v1/pri':
         if not isinstance(body.get('papers'),list): return 400,{'error':'papers array is required'}
         return 200,model_assisted_pri(OpenAICompatibleClient(),str(body.get('question','')),body['papers'])
+    if path=='/v1/causal/answer':
+        question=str(body.get('question','')).strip()
+        if not question: return 400,{'error':'question is required'}
+        if len(question)>4000: return 413,{'error':'question exceeds 4000 characters'}
+        prop=body.get('proposition')
+        if prop is not None and not isinstance(prop,dict): return 400,{'error':'proposition must be an object'}
+        patient=body.get('patient')
+        if patient is not None and not isinstance(patient,dict): return 400,{'error':'patient must be an object'}
+        out=causal_engine_service.answer_causal_question(question,proposition=prop,patient=patient,
+            verify=bool(body.get('verify',True)),top_k=max(1,min(8,int(body.get('top_k',5)))))
+        return 200,out
     if path=='/v1/project/citation-map':
         project=store.get_project(str(body.get('project_id','')))
         return 200,build_citation_graph(_project_records(project))

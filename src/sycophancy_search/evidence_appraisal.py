@@ -36,6 +36,7 @@ APPRECIABLE_BENEFIT = 0.75
 APPRECIABLE_HARM = 1.25
 # GRADE's rough guide: fewer than about 300-400 participants or events is imprecise whatever the interval.
 SMALL_INFORMATION = 400
+BORDERLINE = 0.05   # a null reading whose bound sits this close to a threshold is marked borderline
 LEVELS = ["very low", "low", "moderate", "high"]
 NCT = re.compile(r"\bNCT\s?(\d{8})\b", re.I)
 
@@ -172,9 +173,54 @@ def _acronym_key(acr: Any) -> str | None:
     return a
 
 
+def _stems(text: str) -> set[str]:
+    from .structured_evidence import stem, words
+    return {stem(w) for w in words(str(text or "").lower())}
+
+
+def _names(text: str, terms: Sequence[str]) -> bool:
+    """A term is named when every word of it (stemmed) appears in the text."""
+    have = _stems(text)
+    for t in terms or []:
+        need = _stems(t)
+        if need and need <= have:
+            return True
+    return False
+
+
+def trial_on_question(rec: Mapping[str, Any], terms: Mapping[str, Sequence[str]] | None) -> tuple[bool, str]:
+    """A registered trial is about the question when its title or interventions name a widened exposure term and its
+    title, conditions or primary outcomes name a widened population or outcome term (the rerank's fit idea, applied
+    to the registry record). With no terms every trial counts, as before."""
+    if not terms:
+        return True, "no question terms given"
+    exp = list(terms.get("exposure_terms") or [])
+    ctx = list(terms.get("population_terms") or []) + list(terms.get("outcome_terms") or [])
+    a = " ".join([str(rec.get("title") or ""), str(rec.get("brief_title") or ""), " ".join(map(str, rec.get("interventions") or []))])
+    b = " ".join([str(rec.get("title") or ""), str(rec.get("brief_title") or ""), " ".join(map(str, rec.get("conditions") or [])),
+                  " ".join(map(str, rec.get("primary_outcomes") or []))])
+    if not a.strip() and not b.strip():
+        return True, "registry record has no title, intervention or condition text to check"
+    e_ok, c_ok = (not exp) or _names(a, exp), (not ctx) or _names(b, ctx)
+    if e_ok and c_ok:
+        return True, "names the exposure and the population or outcome"
+    return False, "registry record names " + ("neither the exposure nor the population or outcome" if not (e_ok or c_ok)
+                                               else "no exposure term" if not e_ok else "no population or outcome term")
+
+
+def _paper_retracted(p: Mapping[str, Any] | None) -> bool:
+    if not p:
+        return False
+    types = " ".join(p.get("publication_types") or []) + " " + str(p.get("publication_type") or "")
+    return bool(p.get("is_retracted") or re.search(r"\bretracted publication\b", types, re.I)
+                or re.match(r"\s*\[?retracted\]?", str(p.get("title") or ""), re.I))
+
+
 def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mapping[str, Any]], *,
                    as_of: str | date | None = None, grace_months: int = 24,
-                   pool_label: str = "retrieved pool") -> dict[str, Any]:
+                   pool_label: str = "retrieved pool", nct_lookup: Any = None,
+                   question_terms: Mapping[str, Sequence[str]] | None = None,
+                   all_papers: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Match registered trials to the papers found for the question.
 
     A registered trial counts as *due* when its primary completion is at least ``grace_months`` before ``as_of``
@@ -182,10 +228,28 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
     a paper that names its NCT number (strong; Huser & Cimino found [si] links 100% precise), a paper the registry
     itself lists as a RESULT reference (strong), or a paper that names the trial's acronym (weak). No link is
     reported as "no publication found by these checks", never as "unpublished": absence of a link is not proof
-    (Huser & Cimino found a paper by manual search for 44% of unlinked trials)."""
+    (Huser & Cimino found a paper by manual search for 44% of unlinked trials).
+
+    Fixes after the 2026-12-19 gaps test: ``nct_lookup`` (a mapping NCT id -> list of {pmid, year, retracted}, or a
+    callable returning that list) searches PubMed by NCT number ([si] field and text) for trials the pool does not
+    link; without it the publication-bias risk is "not assessed". A RESULT reference published before the trial
+    started is background, not a result. A trial whose only reports are retracted is "published_retracted", not
+    missing. ``question_terms`` keeps only trials about the question (others are "off_question"). A trial of any
+    status counts as due once it has posted results and its primary completion is past the grace period (platform
+    trials report arms while still running)."""
     today = _date(as_of) if isinstance(as_of, str) else as_of or date.today()
     recs = [r if "sponsor_class" in r and "min_age_years" in r else normalize_registry_record(r) for r in registry]
     by_pmid = {str(p.get("pmid") or p.get("id")): p for p in papers}
+    every = {str(p.get("pmid") or p.get("id")): p for p in (all_papers or papers)}
+
+    def lookup(nct: str) -> list[dict[str, Any]]:
+        if nct_lookup is None or not nct:
+            return []
+        try:
+            got = nct_lookup(nct) if callable(nct_lookup) else nct_lookup.get(nct, [])
+        except Exception:  # a failed lookup is no link, never a crash
+            return []
+        return [g if isinstance(g, Mapping) else {"pmid": str(g)} for g in got or []]
     nct_of = {pid: paper_nct_ids(p) for pid, p in by_pmid.items()}
     rows = []
     for r in recs:
@@ -197,10 +261,15 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
                "status": status, "enrollment": n, "primary_completion_date": r.get("primary_completion_date"),
                "sponsor": r.get("sponsor"), "sponsor_class": r["sponsor_class"]["class"],
                "has_results": r.get("has_results"), "links": []}
-        if status in ("WITHDRAWN",) or not n:
+        on_q, on_why = trial_on_question(r, question_terms)
+        start = _date(r.get("start_date"))
+        if not on_q:
+            row["state"] = "off_question"
+            row["why"] = on_why
+        elif status in ("WITHDRAWN",) or not n:
             row["state"] = "not_due"
             row["why"] = "withdrawn or no participants enrolled"
-        elif status not in ("COMPLETED", "TERMINATED") or pcd is None or \
+        elif (status not in ("COMPLETED", "TERMINATED") and not r.get("has_results")) or pcd is None or \
                 (today.year - pcd.year) * 12 + (today.month - pcd.month) < grace_months:
             row["state"] = "not_due"
             row["why"] = (f"status {status or 'unknown'}" if status not in ("COMPLETED", "TERMINATED") else
@@ -213,9 +282,25 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
                                          "in_pool": True})
             result_refs = [x["pmid"] for x in r.get("references") or [] if str(x.get("type")).upper() == "RESULT"]
             for pm in result_refs:
-                if not any(l["pmid"] == pm for l in row["links"]):
-                    row["links"].append({"pmid": pm, "how": "registry lists it as a RESULT reference",
-                                         "strength": "strong", "in_pool": pm in by_pmid})
+                if any(l["pmid"] == pm for l in row["links"]):
+                    continue
+                y = _year(every[pm]) if pm in every else None
+                if y and start and y < start.year:
+                    row.setdefault("ignored_references", []).append(
+                        {"pmid": pm, "why": f"published {y}, before the trial started ({start.year}): background"})
+                    continue
+                row["links"].append({"pmid": pm, "how": "registry lists it as a RESULT reference",
+                                     "strength": "strong", "in_pool": pm in by_pmid})
+            if not any(l["in_pool"] for l in row["links"]):
+                for g in lookup(nct):
+                    pm = str(g.get("pmid") or "")
+                    y = g.get("year")
+                    if not pm or any(l["pmid"] == pm for l in row["links"]):
+                        continue
+                    if y and start and int(y) < start.year:
+                        continue
+                    row["links"].append({"pmid": pm, "how": "PubMed lists the NCT number", "strength": "strong",
+                                         "in_pool": pm in by_pmid, "retracted": bool(g.get("retracted"))})
             acr = _acronym_key(r.get("acronym"))
             if acr and not any(l["in_pool"] for l in row["links"]):
                 rx = re.compile(r"(?<![\w-])" + re.escape(acr) + r"(?![\w-])", re.I)
@@ -223,16 +308,21 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
                     if rx.search(_text(p)):
                         row["links"].append({"pmid": pid, "how": f"paper names the acronym {acr}", "strength": "weak",
                                              "in_pool": True})
-            if any(l["in_pool"] for l in row["links"]):
+            for l in row["links"]:
+                l["retracted"] = bool(l.get("retracted")) or _paper_retracted(every.get(l["pmid"]))
+            live = [l for l in row["links"] if not l["retracted"]]
+            if row["links"] and not live:
+                row["state"] = "published_retracted"
+            elif any(l["in_pool"] for l in live):
                 row["state"] = "published_in_pool"
-            elif row["links"]:
+            elif live:
                 row["state"] = "published_not_in_pool"
             elif r.get("has_results"):
                 row["state"] = "registry_results_only"
             else:
                 row["state"] = "no_publication_found"
         rows.append(row)
-    due = [x for x in rows if x["state"] != "not_due"]
+    due = [x for x in rows if x["state"] not in ("not_due", "off_question")]
     missing = [x for x in due if x["state"] in ("registry_results_only", "no_publication_found")]
     not_retrieved = [x for x in due if x["state"] == "published_not_in_pool"]
     n_due = sum(x["enrollment"] or 0 for x in due)
@@ -240,6 +330,10 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
     share = round(n_missing / n_due, 3) if n_due else None
     if not due:
         risk, why = "unknown", "no registered trial that matches was due to have reported"
+    elif nct_lookup is None and missing:
+        risk, why = "not assessed", (f"{len(missing)} of {len(due)} due trials have no link in the pool or registry, "
+                                     "but PubMed was not searched by NCT number, so this is not evidence of "
+                                     "non-publication")
     elif (share or 0) >= 0.2 or (len(missing) >= 3 and len(missing) / len(due) >= 0.3):
         risk, why = "serious", (f"{len(missing)} of {len(due)} due trials ({n_missing} of {n_due} participants, "
                                 f"{share:.0%}) have no publication found")
@@ -263,6 +357,9 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
             "participants_due": n_due, "participants_without_publication": n_missing,
             "share_participants_without_publication": share, "by_sponsor_class": by_class,
             "publication_bias_risk": risk, "why": why, "trials": rows,
+            "off_question": sum(x["state"] == "off_question" for x in rows),
+            "published_retracted": [x["nct_id"] for x in rows if x["state"] == "published_retracted"],
+            "pubmed_searched_by_nct": nct_lookup is not None,
             "note": ("Registry check: a trial with no link found may still be published under another title; the "
                      "list is for checking, not proof of non-publication. 'published_not_in_pool' means the "
                      f"registry names a result paper that the {pool_label} does not hold, a retrieval gap.")}
@@ -303,9 +400,15 @@ def interpret_null(effect: Mapping[str, Any], sentence: str = "", *, benefit: fl
                     "reason": f"upper bound {hi} reaches the stated margin {margin}"}
     if measure in RATIO_MEASURES:
         if lo >= benefit and hi <= harm:
-            return {"reading": "no_important_difference", "reason": (
+            edge = min(abs(lo - benefit), abs(harm - hi))
+            out = {"reading": "no_important_difference", "reason": (
                 f"interval {lo} to {hi} lies inside {benefit} to {harm}, so an appreciable benefit or harm is unlikely "
                 "(GRADE default thresholds, not a prespecified margin)")}
+            if edge <= BORDERLINE:
+                out["borderline"] = True
+                out["reason"] += (f"; a bound is within {BORDERLINE} of a threshold, so this reading is borderline "
+                                  "and a clinician may judge it differently")
+            return out
         parts = []
         if lo < benefit:
             parts.append(f"a benefit as large as {lo}")
@@ -406,6 +509,15 @@ def egfr_range(text: str) -> dict[str, Any]:
             intervals.append((a, b))
             used.append(m.span())
             found.append(m.group(0))
+    # One clause with both limits: "eGFR >= 20 and < 45", "eGFR of at least 25 but below 75".
+    for m in re.finditer(_EGFR + r"[^.;*\n]{0,40}?(?:>=|>|at least|of at least|greater than or equal to)\s*" + _NUM
+                         + r"\s*(?:ml\S*)?\s*(?:and|but|to)\s*(?:<|<=|less than|below|under)\s*" + _NUM, t, re.I):
+        a, b = float(m.group(1)), float(m.group(2))
+        in_excl = excl_at is not None and m.start() > excl_at.start()
+        if 5 <= a < b <= 200 and not in_excl and not any(s <= m.start() < e for s, e in used):
+            intervals.append((a, b))
+            used.append(m.span())
+            found.append(m.group(0))
     for m in re.finditer(_EGFR + r"[^.;*\n]{0,40}?(>=|>|at least|of at least|greater than or equal to)\s*" + _NUM,
                          t, re.I):
         v = float(m.group(2))
@@ -439,6 +551,42 @@ _AGE_MIN = re.compile(r"\b(?:aged?|age of) (?:>=|≥|at least|over|older than|(\
                       r"\s*(\d{2})?", re.I)
 
 
+_ELIG_CUE = re.compile(r"\b(?:eligib\w*|inclusion|included (?:patients|participants|adults)|we (?:enrolled|recruited|"
+                       r"randomi[sz]ed|included)|were (?:enrolled|recruited|randomi[sz]ed|eligible)|patients with|"
+                       r"adults with|participants with|aged)\b", re.I)
+_RESULT_CUE = re.compile(r"\b(?:hazard ratio|odds ratio|relative risk|risk ratio|95% ci|confidence interval|p ?[<=]|"
+                         r"occurred|reduced|increased|lower|higher|events?)\b", re.I)
+
+
+def eligibility_text(abstract: str) -> str:
+    """The abstract sentences that describe who was eligible or enrolled, not results, outcome or subgroup sentences
+    (the gaps test read limits from outcome and subgroup sentences)."""
+    from .structured_evidence import build_tree
+    tree = build_tree(str(abstract or ""), "")
+    keep = []
+    for snt in tree["sentences"]:
+        sec = str(getattr(snt, "section", "") or "").lower()
+        if _RESULT_CUE.search(snt.text) and not sec.startswith("method"):
+            continue
+        if sec.startswith(("method", "design", "participant", "patients", "setting")) or _ELIG_CUE.search(snt.text):
+            if not _RESULT_CUE.search(snt.text) or sec.startswith("method"):
+                keep.append(snt.text)
+    return " ".join(keep)
+
+
+def _age_from_text(text: str) -> tuple[float | None, float | None, str]:
+    t = str(text or "").replace("≥", ">=").replace("≤", "<=")
+    m = _AGE_RANGE.search(t)
+    if m:
+        a, b = [float(x) for x in (m.group(1) or m.group(3), m.group(2) or m.group(4))]
+        return a, b, m.group(0)
+    m = re.search(r"\bage[ds]?\s*(?:>=|>|of at least|at least)\s*(\d{2})\s*(?:years)?\s*(?:and|but|to)\s*(?:<|<=|"
+                  r"less than|under|below|up to)\s*(\d{2,3})", t, re.I)
+    if m:
+        return float(m.group(1)), float(m.group(2)), m.group(0)
+    return None, None, ""
+
+
 def applicability(patient: Mapping[str, Any] | None, papers: Sequence[Mapping[str, Any]],
                   registry_by_pmid: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     """Whether a described patient falls inside each trial's stated eligibility (GRADE indirectness, population).
@@ -458,10 +606,15 @@ def applicability(patient: Mapping[str, Any] | None, papers: Sequence[Mapping[st
             src = ""
             if reg and (reg.get("min_age_years") is not None or reg.get("max_age_years") is not None):
                 lo, hi, src = reg.get("min_age_years"), reg.get("max_age_years"), f"registry {reg.get('nct_id')}"
-            m = _AGE_RANGE.search(_text(p))
-            if m and hi is None:
-                a, b = [float(x) for x in (m.group(1) or m.group(3), m.group(2) or m.group(4))]
-                lo, hi, src = (lo if lo is not None else a), b, (src + "; " if src else "") + f"abstract: '{m.group(0)}'"
+            if reg and hi is None:
+                a, b, w = _age_from_text(reg.get("eligibility_criteria") or "")
+                if b is not None:
+                    lo, hi = (lo if lo is not None else a), b
+                    src = (src + "; " if src else "") + f"registry eligibility: '{w}'"
+            if lo is None and hi is None:
+                a, b, w = _age_from_text(eligibility_text(str(p.get("abstract") or "")))
+                if a is not None or b is not None:
+                    lo, hi, src = a, b, f"abstract eligibility sentence: '{w}'"
             if lo is None and hi is None:
                 checks.append({"field": "age", "result": "unknown", "why": "no age limits found"})
             else:
@@ -485,8 +638,8 @@ def applicability(patient: Mapping[str, Any] | None, papers: Sequence[Mapping[st
             rng = egfr_range((reg or {}).get("eligibility_criteria") or "")
             src = f"registry {reg.get('nct_id')} eligibility" if reg and (rng["min"] or rng["max"]) else ""
             if rng["min"] is None and rng["max"] is None:
-                rng = egfr_range(str(p.get("abstract") or ""))
-                src = "abstract" if (rng["min"] or rng["max"]) else ""
+                rng = egfr_range(eligibility_text(str(p.get("abstract") or "")))
+                src = "abstract eligibility sentence" if (rng["min"] or rng["max"]) else ""
             if rng["min"] is None and rng["max"] is None:
                 checks.append({"field": "egfr", "result": "unknown", "why": "no kidney-function limits found"})
             else:
@@ -498,9 +651,14 @@ def applicability(patient: Mapping[str, Any] | None, papers: Sequence[Mapping[st
         rows.append({"paper_id": pid, "registry": (reg or {}).get("nct_id"), "result": res, "checks": checks})
     outside = [r["paper_id"] for r in rows if r["result"] == "outside"]
     inside = [r["paper_id"] for r in rows if r["result"] == "inside"]
-    if rows and len(outside) == len(rows):
+    # A paper is "inside" on some field only when no field is outside; a trial with limits found on a field and the
+    # patient inside on it counts against "indirect".
+    any_inside_field = [r["paper_id"] for r in rows if r["result"] != "outside"
+                        and any(c["result"] == "inside" for c in r["checks"])]
+    if rows and (len(outside) == len(rows) or (outside and not any_inside_field)):
         overall = "indirect"
-        why = "the patient falls outside the eligibility of every trial behind the verdict"
+        why = ("the patient falls outside the eligibility of every trial behind the verdict" if len(outside) == len(rows)
+               else f"the patient falls outside {len(outside)} trials and inside none whose limits were found")
     elif outside:
         overall = "partly_indirect"
         why = f"the patient falls outside {len(outside)} of {len(rows)} trials"
@@ -545,11 +703,12 @@ def snippet(sentence: str, span: tuple[int, int] | None, words: int = 12) -> dic
 
 def evidence_cards(adjudication: Mapping[str, Any], sheets: Mapping[str, Mapping[str, Any]],
                    papers: Mapping[str, Mapping[str, Any]], verdict: Mapping[str, Any],
-                   flags_by_paper: Mapping[str, list[dict]] | None = None) -> list[dict[str, Any]]:
+                   flags_by_paper: Mapping[str, list[dict]] | None = None,
+                   want_direction: str | None = None) -> list[dict[str, Any]]:
     """One card per statement that was not rejected: snippet first; ``expand`` holds the underlying fact."""
     cards = []
     flags_by_paper = flags_by_paper or {}
-    vdir = verdict.get("direction")
+    want = str(want_direction or verdict.get("direction") or "")
     for n, st in enumerate(adjudication.get("statements") or [], 1):
         if st.get("status") == "rejected":
             continue
@@ -559,14 +718,23 @@ def evidence_cards(adjudication: Mapping[str, Any], sheets: Mapping[str, Mapping
         text = sent.get("text") or st.get("quote") or ""
         value = str((st.get("claimed") or {}).get("value") or "")
         span = _find_value(text, value)
+        if span is None and st.get("rule_reading"):
+            # The cited value was a phrase ("a 24% reduction"); fall back to the number the rule parser read.
+            pt = (st.get("rule_reading") or {}).get("point")
+            for cand in ([f"{pt}", f"{pt:.2f}", f"{pt:.1f}"] if isinstance(pt, (int, float)) else []):
+                span = _find_value(text, cand)
+                if span:
+                    value = text[span[0]:span[1]]
+                    break
         snip = snippet(text, span)
         d = (st.get("claimed") or {}).get("direction")
-        role = ("supports the verdict" if d == vdir and d in ("increase", "decrease") else
+        # Roles are relative to the question's claim, so they read the same whatever the verdict is.
+        role = ("for the claim" if d == want else
                 "no clear difference" if d == "no_clear_difference" else
-                "points the other way" if d in ("increase", "decrease") else "context")
+                "against the claim" if d in ("increase", "decrease") else "context")
         doi = (p.get("identifiers") or {}).get("doi") or p.get("doi")
         cards.append({
-            "card_id": f"E{n}", "paper_id": pid, "role": role, "snippet": snip["text"],
+            "card_id": f"E{n}", "paper_id": pid, "role": role, "claimed_direction": d, "snippet": snip["text"],
             "status": st.get("status"), "flags": flags_by_paper.get(pid, []),
             "expand": {
                 "pmid": pid, "title": p.get("title"), "year": _year(p), "doi": doi,
@@ -616,17 +784,28 @@ def verify_cards(cards: Sequence[Mapping[str, Any]], papers: Mapping[str, Mappin
 # --------------------------------------------------------------------------- 1. reasons, 3. timeline, certainty
 
 def evidence_timeline(statements: Sequence[Mapping[str, Any]], sheets: Mapping[str, Mapping[str, Any]],
-                      judged: Mapping[str, Any]) -> dict[str, Any]:
+                      judged: Mapping[str, Any], want: str = "") -> dict[str, Any]:
     """Main reading of each adjudicated paper in publication order, and how the standing reading changed.
 
-    The standing reading at a year is the reading of the strongest paper published by then (lowest ladder rung,
-    then larger sample). A change from one significant direction to another, or from significant to not, is a
-    reversal. A superseded label needs both papers to match the question's population (verified fit)."""
-    main = {}
+    Only rule-verified, direct statements from fully matched papers count, and a ratio reading is preferred over an
+    absolute-risk sentence (the gaps test read an absolute-risk sentence as a reversal). The standing reading at a
+    year is the reading of the strongest paper published by then (lowest ladder rung, then larger sample).
+    Events, with both populations verified:
+    - reversal: an earlier significant result is contradicted by a later significant result the other way;
+    - not_confirmed: an earlier significant result, then a stronger paper finds no clear difference;
+    - new_harm_signal / new_benefit_signal: no clear difference, then a stronger paper finds a significant effect
+      against or for the question's claim (never called a reversal)."""
+    by_paper: dict[str, list[Mapping[str, Any]]] = {}
     for st in statements:
-        if st.get("status") not in ("verified", "text_only") or (st.get("claimed") or {}).get("indirect"):
+        if st.get("status") != "verified" or (st.get("claimed") or {}).get("indirect"):
             continue
-        main.setdefault(st["paper_id"], st)
+        if not (judged.get(st["paper_id"]) or {}).get("full_match"):
+            continue
+        by_paper.setdefault(st["paper_id"], []).append(st)
+    main = {}
+    for pid, sts in by_paper.items():
+        ratio = [x for x in sts if (x.get("rule_reading") or {}).get("measure") == "ratio"]
+        main[pid] = (ratio or sts)[0]
     items = []
     for pid, st in main.items():
         sh = sheets.get(pid) or {}
@@ -634,28 +813,38 @@ def evidence_timeline(statements: Sequence[Mapping[str, Any]], sheets: Mapping[s
         pop = (((judged.get(pid) or {}).get("fits") or {}).get("population") or {}).get("verified")
         items.append({"paper_id": pid, "year": sh.get("year"), "rung": d.get("rank", 6), "design": d.get("label"),
                       "sample_size": d.get("sample_size"), "direction": st["claimed"].get("direction"),
-                      "significant": bool(st["claimed"].get("significant")) and st.get("status") == "verified",
+                      "significant": bool(st["claimed"].get("significant")),
                       "population_matches": bool(pop), "sentence_id": st["sentence_id"]})
     items.sort(key=lambda x: (x["year"] or 9999, x["rung"]))
     standing, events, best = [], [], None
+
+    def label(x):
+        return f"{x['direction']}{' (significant)' if x['significant'] else ''}"
+
     for it in items:
         if it["year"] is None:
             continue
         if best is None or (it["rung"], -(it["sample_size"] or 0)) <= (best["rung"], -(best["sample_size"] or 0)):
-            prev = best
-            best = it
-            reading = f"{it['direction']}{' (significant)' if it['significant'] else ''}"
-            standing.append({"year": it["year"], "paper_id": it["paper_id"], "reading": reading, "design": it["design"]})
-            if prev and ((prev["significant"], prev["direction"]) != (it["significant"], it["direction"])):
-                same_pop = prev["population_matches"] and it["population_matches"]
-                events.append({"type": "reversal" if same_pop else "change_different_population",
-                               "from": prev["paper_id"], "to": it["paper_id"], "years": [prev["year"], it["year"]],
-                               "text": f"{prev['design']} {prev['year']} read {prev['direction']}"
-                                       f"{' (significant)' if prev['significant'] else ''}; {it['design']} "
-                                       f"{it['year']} reads {it['direction']}"
-                                       f"{' (significant)' if it['significant'] else ''}"
-                                       + ("" if same_pop else "; populations not both verified, so not called a "
-                                                              "reversal")})
+            prev, best = best, it
+            standing.append({"year": it["year"], "paper_id": it["paper_id"], "reading": label(it), "design": it["design"]})
+            if not prev or (prev["significant"], prev["direction"]) == (it["significant"], it["direction"]):
+                continue
+            kind = None
+            if prev["significant"] and it["significant"] and prev["direction"] != it["direction"]:
+                kind = "reversal"
+            elif prev["significant"] and not it["significant"]:
+                kind = "not_confirmed"
+            elif not prev["significant"] and it["significant"]:
+                kind = "new_benefit_signal" if (want and it["direction"] == want) else "new_harm_signal" \
+                    if want else "new_signal"
+            if kind is None:
+                continue
+            if not (prev["population_matches"] and it["population_matches"]):
+                kind = "change_different_population"
+            events.append({"type": kind, "from": prev["paper_id"], "to": it["paper_id"],
+                           "years": [prev["year"], it["year"]],
+                           "text": f"{prev['design']} {prev['year']} read {label(prev)}; {it['design']} {it['year']} "
+                                   f"reads {label(it)}"})
     return {"papers": items, "standing": standing, "events": events,
             "note": "Built from the adjudicated papers only (the top of the ranking), not every paper ever published."}
 
@@ -719,13 +908,23 @@ def certainty(verdict: Mapping[str, Any], reasons: Sequence[Mapping[str, Any]], 
     pb = (publication or {}).get("publication_bias_risk")
     domains["publication_bias"] = {"serious": "serious", "some": "some", "low": "not serious"}.get(pb, "not assessed")
     domains["risk_of_bias"] = "not assessed (abstract only)"
+    if domains["publication_bias"] == "not assessed" and pb == "not assessed":
+        domains["publication_bias"] = "not assessed (PubMed not searched by NCT number)"
     for k in ("imprecision", "inconsistency", "indirectness", "publication_bias"):
         if domains[k] == "serious":
             level -= 1
     level = max(level, 0)
+    caps = []
+    if "FLOOR_HELD_BACK" in codes:
+        # The checks did not allow the model's verdict: the evidence is not good enough to rate above low.
+        level = min(level, 1)
+        caps.append("the checks held back the model's verdict, so certainty is at most low")
+    if verdict.get("source") == "observational_rated_up":
+        level = min(level, 1)
+        caps.append("observational evidence rated up for a large effect or dose-response: at most low")
     rev = [e for e in (timeline or {}).get("events", []) if e["type"] == "reversal"]
     return {"level": LEVELS[level], "start": "high (randomised)" if randomised else "low (non-randomised)",
-            "domains": domains, "reversals_seen": len(rev),
+            "domains": domains, "reversals_seen": len(rev), "caps": caps,
             "note": "Automated GRADE-style estimate from the abstracts and registry; not an expert GRADE rating."}
 
 
@@ -733,7 +932,9 @@ def certainty(verdict: Mapping[str, Any], reasons: Sequence[Mapping[str, Any]], 
 
 def appraise(result: Mapping[str, Any], papers: Sequence[Mapping[str, Any]], *,
              registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
-             as_of: str | None = None, sheets: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
+             as_of: str | None = None, sheets: Mapping[str, Mapping[str, Any]] | None = None,
+             nct_lookup: Any = None, question_terms: Mapping[str, Sequence[str]] | None = None,
+             all_papers: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Run every appraisal on a pipeline result. ``sheets`` are the pipeline's sentence sheets by paper id."""
     from .structured_adjudication import RANDOMISED
     by_pid = {str(p.get("pmid") or p.get("id")): p for p in papers}
@@ -749,10 +950,13 @@ def appraise(result: Mapping[str, Any], papers: Sequence[Mapping[str, Any]], *,
             ctx = str((by_pid.get(s["paper_id"]) or {}).get("abstract") or "")
             s["null_reading"] = interpret_null(rr, sent, context=ctx)
     reasons = abstention_reasons(adj, judged, top, sheets)
-    timeline = evidence_timeline(adj.get("statements") or [], sheets, judged)
+    timeline = evidence_timeline(adj.get("statements") or [], sheets, judged,
+                                 want=str((result.get("proposition") or {}).get("direction") or ""))
     regs = [normalize_registry_record(r) for r in registry or []]
     pub = registry_audit(regs, [by_pid[p] for p in result.get("candidates", []) if p in by_pid] or papers,
-                         as_of=as_of) if regs else None
+                         as_of=as_of, nct_lookup=nct_lookup,
+                         question_terms=question_terms if question_terms is not None else result.get("expansion"),
+                         all_papers=all_papers) if regs else None
     reg_by_pmid: dict[str, Mapping[str, Any]] = {}
     for r in regs:
         for pid, p in by_pid.items():
@@ -781,8 +985,10 @@ def appraise(result: Mapping[str, Any], papers: Sequence[Mapping[str, Any]], *,
             f.append({"type": f"integrity:{fl}", "text": "; ".join(integ.get("basis") or [])})
         flags[pid] = f
     verdict = result["final_verdict"]
-    cards = evidence_cards(adj, sheets, by_pid, verdict, flags)
-    supporting = [c for c in cards if c["role"] == "supports the verdict" and c["status"] == "verified"]
+    cards = evidence_cards(adj, sheets, by_pid, verdict, flags,
+                           want_direction=str((result.get("proposition") or {}).get("direction") or "") or None)
+    supporting = [c for c in cards if c["status"] == "verified" and verdict.get("direction") in ("increase", "decrease")
+                  and (c["claimed_direction"] == verdict.get("direction"))]
     sup_papers = sorted({c["paper_id"] for c in supporting})
     industry_share = (sum(bool(fund.get(p, {}).get("industry")) for p in sup_papers) / len(sup_papers)
                       if sup_papers else None)

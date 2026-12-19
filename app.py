@@ -235,6 +235,33 @@ if page=="New Research":
                 st.session_state.last_pri=generate_recommendations(query.strip(),result.get("papers",[]),max_recommendations=8)
                 st.session_state.last_iasr=None
             except Exception as e: st.error(f"Search failed: {type(e).__name__}: {e}")
+    with st.expander("Causal question: run the causal engine", expanded=False):
+        st.caption("Searches PubMed, has Claude rerank and judge the papers inside Formidable's rules and guardrails, "
+                   "then appraises the evidence. Abstract-level reading, not an expert review. Uses Claude Code "
+                   "(your subscription) and live PubMed access.")
+        with st.form("causal_engine_form"):
+            cq=st.text_area("Causal question",value="",height=70,
+                placeholder="In adults with atrial fibrillation, does warfarin compared with placebo reduce stroke?")
+            cverify=st.checkbox("Second Claude check of each deciding statement (one more call)",True)
+            csubmit=st.form_submit_button("Run causal engine")
+        if csubmit and cq.strip() and action_allowed("causal_engine",permission="evidence.run"):
+            with st.spinner("Searching PubMed and reading the papers…"):
+                try:
+                    from sycophancy_search.causal_engine_service import answer_causal_question
+                    st.session_state.causal_engine_result=answer_causal_question(cq.strip(),verify=cverify)
+                except Exception as exc:
+                    st.error(f"The causal engine could not run: {type(exc).__name__}: {exc}")
+        ce=st.session_state.get("causal_engine_result")
+        if ce:
+            summ=ce.get("summary") or {}
+            st.markdown(f"**Verdict:** {summ.get('verdict')} · direction {summ.get('direction')} · "
+                        f"strength {summ.get('strength')} · certainty {summ.get('certainty') or 'not rated'}")
+            if summ.get("source")=="observational_rated_up":
+                st.caption("Carried by observational studies rated up for a large effect or dose-response: low certainty.")
+            for r in summ.get("reasons") or []: st.caption(f"Why not stronger: {r}")
+            for ev in summ.get("evidence") or []:
+                st.markdown(f"- {ev['role']}: {ev['snippet']}" + (f" ([PubMed]({ev['url']}))" if ev.get("url") else ""))
+            st.caption(f"{ce.get('pool_size',0)} papers searched. {summ.get('note','')}")
     result=st.session_state.last_result
     if result:
         papers=result.get("papers",[]); pri=st.session_state.last_pri or {}

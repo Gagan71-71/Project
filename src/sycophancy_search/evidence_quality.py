@@ -273,10 +273,62 @@ def size_factor(n: int | None) -> float:
     return round(min(1.0, max(0.25, math.log10(n) / 4)), 3)
 
 
+_SETTING = {
+    "inpatient": re.compile(r"\b(?:hospitali[sz]ed|inpatients?|admitted to hospital|in hospital|intensive care|icu|"
+                            r"critically ill)\b", re.I),
+    "outpatient": re.compile(r"\b(?:outpatients?|ambulatory|community[- ]dwelling|non-?hospitali[sz]ed|"
+                             r"not hospitali[sz]ed|primary care)\b", re.I),
+}
+_AGE = re.compile(r"\baged? (\d{2})\s*(?:to|-|–)\s*(\d{2,3})\b|\b(\d{2})\s*(?:to|-|–)\s*(\d{2,3}) years? (?:of age|old)\b"
+                  r"|\baged? (?:>=|≥|at least|over|older than) ?(\d{2})\b|\b(\d{2}) years (?:or|and) older\b", re.I)
+
+
+def population_signature(paper: Mapping[str, Any]) -> dict[str, Any]:
+    """What an abstract's eligibility words say about who was studied: age limits, kidney-function limits and care
+    setting (inpatient or outpatient). Used to check that two papers studied comparable patients."""
+    from .evidence_appraisal import egfr_range, eligibility_text
+    text = eligibility_text(str(paper.get("abstract") or paper.get("text") or "")) + " " + str(paper.get("title") or "")
+    age = None
+    m = _AGE.search(text)
+    if m:
+        g = m.groups()
+        if g[0] or g[2]:
+            age = (float(g[0] or g[2]), float(g[1] or g[3]))
+        elif g[4] or g[5]:
+            age = (float(g[4] or g[5]), None)
+    eg = egfr_range(text)
+    return {"age": age, "egfr": (eg["min"], eg["max"]) if (eg["min"] or eg["max"]) else None,
+            "setting": sorted(k for k, rx in _SETTING.items() if rx.search(text))}
+
+
+def _overlap(a: tuple | None, b: tuple | None) -> bool:
+    if not a or not b:
+        return True
+    lo = max(x for x in (a[0], b[0]) if x is not None) if any(x is not None for x in (a[0], b[0])) else None
+    his = [x for x in (a[1], b[1]) if x is not None]
+    hi = min(his) if his else None
+    return lo is None or hi is None or lo < hi
+
+
+def comparable_populations(a: Mapping[str, Any] | None, b: Mapping[str, Any] | None) -> tuple[bool, str]:
+    """False when stated limits cannot overlap or one paper is inpatient-only and the other outpatient-only."""
+    if not a or not b:
+        return True, "no population signature"
+    if not _overlap(a.get("age"), b.get("age")):
+        return False, f"age limits do not overlap ({a.get('age')} vs {b.get('age')})"
+    if not _overlap(a.get("egfr"), b.get("egfr")):
+        return False, f"kidney-function limits do not overlap ({a.get('egfr')} vs {b.get('egfr')})"
+    sa_, sb = set(a.get("setting") or []), set(b.get("setting") or [])
+    if len(sa_) == 1 and len(sb) == 1 and sa_ != sb:
+        return False, f"different care settings ({next(iter(sa_))} vs {next(iter(sb))})"
+    return True, "stated limits overlap"
+
+
 def mark_superseded(items: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     """Label older claims that a newer, at-least-as-strong paper contradicts. Nothing is removed.
 
-    ``items``: {paper_id, year, rank, sample_size, direction (increase/decrease/no_clear_difference), significant}.
+    ``items``: {paper_id, year, rank, sample_size, direction (increase/decrease/no_clear_difference), significant,
+    population (optional, from ``population_signature``)}.
     A is superseded by B when B is newer, B's ladder rank is at least as strong, B is larger or strictly higher on
     the ladder, and their results conflict (opposite significant directions, or one significant and one not)."""
     out: dict[str, dict[str, Any]] = {}
@@ -293,6 +345,11 @@ def mark_superseded(items: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, A
             sa_, sb = bool(a.get("significant")), bool(b.get("significant"))
             conflict = (sa_ and sb and da != db) or (sa_ != sb and da != db)
             if not conflict:
+                continue
+            # Same patients: a newer paper in another population (other ages, kidney function or care setting)
+            # conflicts with the older one but does not supersede it.
+            same, why_pop = comparable_populations(a.get("population"), b.get("population"))
+            if not same:
                 continue
             prev = out.get(a["paper_id"])
             if prev is None or b["rank"] < prev["by_rank"]:

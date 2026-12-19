@@ -425,7 +425,8 @@ def flip_supported(text: str, exposure_terms: Sequence[str], comparator_terms: S
 def number_stands_alone(value: str, text: str) -> bool:
     """The cited number (the first number in the cited value) occurs in the sentence other than inside a name such
     as COVID-19, SARS-CoV-2, IL-6, HbA1c or SGLT2."""
-    m = re.search(r"(?<![A-Za-z])[-−–]?\d+(?:[.·]\d+)?|\d+(?:[.·]\d+)?", str(value or ""))
+    # A decimal may be written without its leading zero ("P = .65"); read it whole, not as 65.
+    m = re.search(r"(?<![A-Za-z\d])[-−–]?(?:\d+(?:[.·]\d+)?|[.·]\d+)|\d+(?:[.·]\d+)?", str(value or ""))
     if not m:
         return True
     v = m.group(0).lstrip("-−–")
