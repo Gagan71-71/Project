@@ -287,8 +287,12 @@ def indirect_reason(sentence: str, sheet: Mapping[str, Any], outcome_terms: Sequ
         return f"G06: the paper is a secondary report ({sheet['secondary_report']})"
     pos = _value_pos(sentence, value)
     window = sentence if pos is None else sentence[max(0, pos - 100):pos]
-    if _SUBGROUP.search(window):
-        return f"G06: the result is for a subgroup ('{_SUBGROUP.search(window).group(0)}')"
+    for m in _SUBGROUP.finditer(window):
+        rest = window[m.end():m.end() + 30]
+        if re.search(r"\bthan\s*$", window[max(0, m.start() - 12):m.start()], re.I) or re.match(
+                r"\s*(?:did not|received placebo|were assigned to placebo|took placebo|were not)", rest, re.I):
+            continue        # "than among those who did not": the comparator arm, not a subgroup
+        return f"G06: the result is for a subgroup ('{m.group(0)}')"
     if _SURROGATE.search(sentence) and not outcome_named(sentence, outcome_terms):
         return f"G06: the sentence reports a surrogate ('{_SURROGATE.search(sentence).group(0)}') and not the outcome"
     return ""
@@ -376,7 +380,8 @@ def anchor_problem(sid: str, sheet: Mapping[str, Any], expansion: Mapping[str, A
     return ""
 
 
-_AGGREGATE = re.compile(r"\b(?:composite|primary|key secondary|overall|combined|any of|mace|major adverse|total)\b", re.I)
+_AGGREGATE = re.compile(r"\b(?:composite|primary|key secondary|overall|combined|any of|mace|major adverse|total|"
+                        r"major (?:adverse )?(?:cardio)?vascular events?|at least one|first (?:major )?event)\b", re.I)
 
 
 def component_reason(sentence: str, value: str, proposition: Mapping[str, Any], outcome_terms: Sequence[str]) -> str:
@@ -418,10 +423,20 @@ def flip_supported(text: str, exposure_terms: Sequence[str], comparator_terms: S
 
 
 def number_stands_alone(value: str, text: str) -> bool:
-    v = str(value or "").strip()
-    if not v:
+    """The cited number (the first number in the cited value) occurs in the sentence other than inside a name such
+    as COVID-19, SARS-CoV-2, IL-6, HbA1c or SGLT2."""
+    m = re.search(r"(?<![A-Za-z])[-−–]?\d+(?:[.·]\d+)?|\d+(?:[.·]\d+)?", str(value or ""))
+    if not m:
         return True
-    return bool(re.search(r"(?<![A-Za-z0-9\-])" + re.escape(v) + r"(?![A-Za-z0-9]|-[A-Za-z])", text))
+    v = m.group(0).lstrip("-−–")
+    for hit in re.finditer(r"(?<![\d.])" + re.escape(v) + r"(?![\d])", text):
+        before, after = text[:hit.start()], text[hit.end():]
+        if re.match(r"[A-Za-z]|-[A-Za-z]", after) and not re.match(r"(?:%|percent|mg|g|kg|ml|mm|mo|y|yr|d|h)\b", after):
+            continue
+        if re.search(r"[A-Za-z]$", before) or re.search(r"\b[A-Z][A-Za-z]*-$", before):
+            continue
+        return True
+    return False
 
 
 # --------------------------------------------------------------------------- statement guards
@@ -541,6 +556,10 @@ def _allowed_numbers(top_sheets: Sequence[Mapping[str, Any]], extra_text: str = 
         if x > 0:
             for v in (abs(math.log(x)), 1 - x, x - 1, 100 * (1 - x), 100 * (x - 1)):
                 derived |= {f"{abs(v):.2f}", f"{abs(v):.1f}", f"{abs(v):.0f}"}
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", all_text):
+        x = float(m.group(1)) / 100
+        for v in (1 - x, 1 + x):
+            derived |= {f"{v:.2f}", f"{v:.1f}"}
     return all_text, derived
 
 
@@ -554,11 +573,86 @@ def reasoning_problem(text: str, cited_ids: Sequence[str], top_sheets: Sequence[
         return (v in all_text or v in derived or re.fullmatch(r"(?:19|20)\d\d", v) is not None
                 or re.fullmatch(r"\d", v) is not None or v.lstrip("0.") in derived)
     nums = [n for n in _NUM.findall(text) if not known(n)]
-    acr = [a for a in _ACR.findall(text) if a.upper() not in _ALLOWED_ACR and not re.fullmatch(r"[RG]\d+\w*", a)
-           and a not in all_text]
+    acr = [a.rstrip("-") for a in _ACR.findall(text)]
+    acr = [a for a in acr if a.upper() not in _ALLOWED_ACR and not re.fullmatch(r"[RG]\d+\w*", a) and a not in all_text]
     parts = []
     if nums:
         parts.append(f"numbers in no top paper: {', '.join(nums[:5])}")
     if acr:
         parts.append(f"names in no top paper: {', '.join(acr[:5])}")
     return ("G14: " + "; ".join(parts)) if parts else ""
+
+
+# --------------------------------------------------------------------------- extra number forms (reader gap)
+
+_CI = r"95\s*(?:%|percent)\s*(?:CI|confidence interval|confidence limits?)[,:]?\s*"
+_PCT_CI = re.compile(r"(?P<p>\d+(?:\.\d+)?)\s*(?:%|percent)(?P<mid>[^.]{0,40}?)" + _CI +
+                     r"(?P<lo>[-−–]?\d+(?:\.\d+)?)\s*(?:%|percent)?\s*(?:to|-|–)\s*(?P<hi>[-−–]?\d+(?:\.\d+)?)\s*(?:%|percent)?",
+                     re.I)
+_DOWN = re.compile(r"\b(?:reduc\w*|lower\w*|fewer|decreas\w*|less|fell|fall\w*|drop\w*|declin\w*)\b", re.I)
+_UP = re.compile(r"\b(?:increas\w*|higher|excess|more|greater|ris[ei]\w*|rose|elevat\w*)\b", re.I)
+_RATIO3 = re.compile(r"(?<![\d.])(\d+\.\d+)\s*(?:,\s*|\[|\(\s*)(\d+\.\d+)\s*(?:-|–|to)\s*(\d+\.\d+)\s*\]?")
+_P = re.compile(r"\bp\s*([=<>≤])\s*(0?\.\d+|1(?:\.0+)?)", re.I)
+
+
+def _f(x: str) -> float:
+    return float(x.replace("−", "-").replace("–", "-"))
+
+
+def extra_effects(text: str, known_points: Iterable[float] = ()) -> list[dict[str, Any]]:
+    """Effects the rule reader misses: percent changes with an interval ('24% (95% CI 19-28) reduction',
+    '18 percent; 95 percent confidence interval, 3 to 36 percent') and unlabelled ratios with an interval
+    ('1.33, 1.03-1.74', '0.79 [0.69-0.90]'). Percent changes are converted to ratios (24% reduction -> 0.76) for
+    grading; ``cited_point`` keeps the number as written so a statement can cite it. Read-only: never evidence by
+    itself, it only lets the floor check a number the LLM cites."""
+    import math
+    known = {round(float(k), 6) for k in known_points if k is not None}
+    out = []
+    for m in _PCT_CI.finditer(text):
+        pct, lo, hi = _f(m.group("p")), _f(m.group("lo")), _f(m.group("hi"))
+        if lo > hi:
+            lo, hi = hi, lo
+        if round(pct, 6) in known or pct >= 100:
+            continue
+        window = text[max(0, m.start() - 150):m.end() + 25]
+        if lo < 0 and hi <= 0:                       # signed change, both bounds below zero: a reduction
+            down = True
+        elif lo < 0 < hi:                            # signed interval crossing zero
+            down = bool(_DOWN.search(window)) and not _UP.search(text[m.start():m.end() + 25])
+            if not (_DOWN.search(window) or _UP.search(window)):
+                continue
+        else:
+            if _DOWN.search(window) and not _UP.search(window):
+                down = True
+            elif _UP.search(window) and not _DOWN.search(window):
+                down = False
+            else:
+                continue
+        a, b = abs(lo), abs(hi)
+        if lo < 0 < hi:                              # signed: change from -a to +b
+            ci = [1 - a / 100, 1 + b / 100] if down else [1 - a / 100, 1 + b / 100]
+            point = 1 - pct / 100 if down else 1 + pct / 100
+            sig = False
+        else:
+            lo_, hi_ = sorted((a, b))
+            point = 1 - pct / 100 if down else 1 + pct / 100
+            ci = [1 - hi_ / 100, 1 - lo_ / 100] if down else [1 + lo_ / 100, 1 + hi_ / 100]
+            sig = lo_ > 0
+        if not (ci[0] <= point <= ci[1]) or ci[0] <= 0:
+            continue
+        out.append({"measure": "ratio", "point": round(point, 4), "cited_point": pct, "ci": [round(ci[0], 4),
+                    round(ci[1], 4)], "p": None, "significant": sig,
+                    "direction": ("decrease" if down else "increase") if sig else "none", "form": "percent change"})
+    for m in _RATIO3.finditer(text):
+        pt, lo, hi = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        if round(pt, 6) in known or not (0 < lo < pt < hi) or pt > 20:
+            continue
+        a, b = math.log(pt) - math.log(lo), math.log(hi) - math.log(pt)
+        if not (a > 0 and b > 0 and 0.6 < a / b < 1.6):     # a ratio's interval is symmetric on the log scale
+            continue
+        pm = _P.search(text[m.end():m.end() + 30])
+        sig = not (lo <= 1 <= hi)
+        out.append({"measure": "ratio", "point": pt, "cited_point": pt, "ci": [lo, hi],
+                    "p": [pm.group(1), float(pm.group(2))] if pm else None, "significant": sig,
+                    "direction": ("decrease" if pt < 1 else "increase") if sig else "none", "form": "unlabelled ratio"})
+    return out

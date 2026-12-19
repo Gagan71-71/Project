@@ -245,9 +245,13 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
     sentences = {f"{pid}:title": {"text": str(paper.get("title") or ""), "effects": []}}
     for s in tree["sentences"]:
         effs = [e for e in se.parse_effects(s, arms) if e.measure != "verbal"]
-        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": [
-            {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
-             "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]}
+        rows = [{"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
+                 "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]
+        # Forms the rule reader misses (percent changes, unlabelled ratios), so the floor can check them.
+        extra = gr.extra_effects(s.text, [r["point"] for r in rows if r["direction"] != "unclear"])
+        cited = {e["cited_point"] for e in extra}
+        rows = [r for r in rows if not (r["direction"] == "unclear" and r["point"] in cited)] + extra
+        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": rows}
     design = str(paper.get("design") or "")
     # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
     probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
@@ -447,7 +451,8 @@ def check_statement(st: Mapping[str, Any], sheets: Mapping[str, Mapping[str, Any
             return {**out, "status": "rejected", "floor": "R9: no number cited for a sentence that reports numbers"}
         return {**out, "status": "text_only", "floor": "verbal statement: quote verified, numbers not rule-checked",
                 "rule_strength": "mild" if direction in ("increase", "decrease") else "none"}
-    match = next((e for e in sent["effects"] if e["point"] is not None and abs(e["point"] - value) < 1e-9), None)
+    match = next((e for e in sent["effects"] if e["point"] is not None and abs(e["point"] - value) < 1e-9), None) or next(
+        (e for e in sent["effects"] if e.get("cited_point") is not None and abs(abs(e["cited_point"]) - abs(value)) < 1e-9), None)
     if match is None:
         if str(st.get("value")).strip() and str(st.get("value")).strip() in sent["text"]:
             return {**out, "status": "text_only", "floor": "number is in the sentence but the rule parser did not "

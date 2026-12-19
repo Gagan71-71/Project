@@ -297,3 +297,47 @@ def test_g08_primary_outcome_of_another_kind_is_not_the_proposition_outcome():
     sh = clp.paper_sheet(p)
     why = gr.anchor_problem(sid(sh, "primary outcome event"), sh, EXP)
     assert why.startswith("G08") and "primary" in why
+
+
+# Regression tests for the fixes made after the real-paper test (post hoc; see the doc).
+
+def test_reader_gap_percent_changes_and_unlabelled_ratios():
+    pc = gr.extra_effects("there was a definite 24% (SE 3; 95% CI 19-28) reduction in the event rate (p<0.0001).")
+    assert pc[0]["point"] == 0.76 and pc[0]["ci"] == [0.72, 0.81] and pc[0]["direction"] == "decrease"
+    up = gr.extra_effects("a higher incidence among those who received it (change in incidence, 18 percent; "
+                          "95 percent confidence interval, 3 to 36 percent).")
+    assert up[0]["point"] == 1.18 and up[0]["significant"] is True and up[0]["direction"] == "increase"
+    signed = gr.extra_effects("events (rate reduction 37% [95% CI -52 to -17], p=0.001)")
+    assert signed[0]["point"] == 0.63 and signed[0]["ci"] == [0.48, 0.83]
+    r3 = gr.extra_effects("more deaths with metoprolol (129 [3.1%] vs 97 [2.3%]; 1.33, 1.03-1.74; p=0.0317).")
+    assert r3[0]["point"] == 1.33 and r3[0]["significant"] is True
+    assert gr.extra_effects("total events (389 vs 486, 0.79 [0.69-0.90], p=0.0005)")[0]["ci"] == [0.69, 0.9]
+    assert gr.extra_effects("Mean difference 2.5, 1.0-4.0 points.") == []      # not log-symmetric: not a ratio
+
+
+def test_reader_gap_lets_the_floor_verify_a_percent_statement():
+    p = dict(PAPER, abstract=ABS + " Cardiovascular death or hospitalization for heart failure fell by 24% (95% CI "
+             "19-28) with empagliflozin.")
+    sh = clp.paper_sheet(p)
+    c = clp.check_statement({"paper_id": "1", "sentence_id": sid(sh, "fell by 24%"), "value": "24%",
+                             "direction": "decrease", "significant": True}, {"1": sh})
+    assert c["status"] == "verified" and c["rule_reading"]["point"] == 0.76
+
+
+def test_g10_checks_only_the_leading_number():
+    assert gr.number_stands_alone("RR, 0.73; 95% CI", "events (RR, 0.73; 95% CI, 0.65-0.83)")
+    assert gr.number_stands_alone("80.5", "(controls-80.5%, Iv12-77.5%)")
+    assert not gr.number_stands_alone("6", "IL-6 rose") and not gr.number_stands_alone("2", "SGLT2 inhibitors")
+
+
+def test_g06_comparator_arm_and_major_events_are_not_flagged():
+    s = "Lung cancer was more frequent among the men who received it than among those who did not (1.18, 1.03-1.36)."
+    assert gr.indirect_reason(s, {}, ["lung cancer"], "1.18") == ""
+    prop = dict(PROP, outcome="composite of coronary death, myocardial infarction, stroke or revascularisation")
+    s2 = "83 allocated atorvastatin had at least one major cardiovascular event (rate reduction 37%, p=0.001)."
+    assert gr.component_reason(s2, "37", prop, ["cardiovascular events", "stroke"]) == ""
+
+
+def test_g14_numbers_derived_from_stated_percentages_are_allowed():
+    sh = clp.paper_sheet(dict(PAPER, abstract=ABS + " Events fell by 24% with empagliflozin."))
+    assert gr.reasoning_problem("A 24% reduction is a ratio of about 0.76.", [], [sh]) == ""
