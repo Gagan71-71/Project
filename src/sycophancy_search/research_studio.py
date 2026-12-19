@@ -44,11 +44,12 @@ def _save_editor(store, project_id: str, state_key: str, artifact_key: str, titl
         row = store.add_artifact(project_id, "manuscript", title, payload)
         st.session_state[artifact_key] = row["id"]
     else:
-        changed = False
         if artifact.get("payload", {}).get("content") != body:
             store.update_artifact(project_id, artifact_id, payload, event_type="manuscript_autosaved")
-            changed = True
         if artifact.get("title") != title:
+            # Reload after update_artifact: its revision write must not be overwritten
+            # by the stale project snapshot read at the start of this callback.
+            project = store.get_project(project_id)
             project["artifacts"] = [
                 {**item, "title": title} if item.get("id") == artifact_id else item
                 for item in project.get("artifacts", [])
