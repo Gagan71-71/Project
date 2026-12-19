@@ -126,6 +126,9 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         selected_manuscript_name = st.selectbox("Document", manuscript_names, key="studio_manuscript_selector")
         selected_manuscript = manuscript_options.get(selected_manuscript_name)
         state_key = "studio_editor_" + (selected_manuscript["id"] if selected_manuscript else "new")
+        pending_citation = st.session_state.pop("studio_pending_citation", None)
+        if pending_citation:
+            st.session_state[state_key] = str(st.session_state.get(state_key, "")) + "\n\n" + pending_citation
         artifact_key = "studio_artifact_" + str(project_id)
         if selected_manuscript:
             st.session_state[artifact_key] = selected_manuscript["id"]
@@ -169,9 +172,7 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 if doi:
                     citation += f", DOI: {doi}"
                 citation += "]"
-                st.session_state[state_key] = st.session_state.get(state_key, "") + "\n\n" + citation
-                _save_editor(store, project_id, state_key, artifact_key)
-                st.success("A source-linked citation placeholder was inserted. Complete author metadata is required before rendering a formal style citation.")
+                st.session_state["studio_pending_citation"] = citation
                 st.rerun()
 
     with right:
