@@ -69,3 +69,42 @@ Lau 1992; Ross 2012 (NLM LHNCBC); Jones 2013; Huser & Cimino 2013; COMPare 2019;
 Koroleva 2020 (BioNLP); Wadden 2020 SciFact (EMNLP); DeYoung 2020 Evidence Inference 2.0 (BioNLP); NLM DataBank and
 CommentsCorrections documentation; Consensus, Elicit, ScholarQA, OpenEvidence, Epistemonikos pages; Aaron Tay's
 2025 tool comparisons; Stanford HAI on unsupported citations.
+
+## Test on real data (code frozen at 754fe39, no changes after)
+
+References were written at 08:10Z before any data was fetched (`gaps-test/references.json` in the project files).
+Data: PubMed and the Clinical Trials connector only (direct API access is blocked from the test container). Pools:
+G1 SGLT2 inhibitors and CKD progression (168 papers, 41 randomised registered trials, patient age 82, female,
+eGFR 15); G2 spironolactone in HFpEF (127, 9); G3 estrogen plus progestin and CHD (138, no registry); G4
+ivermectin and COVID-19 mortality (146 reused from the earlier test, 40). Claude's three calls per question were
+answered by a fresh Claude per call. Three separate Claude judges checked the output against PubMed and the
+registry. Some registry records were copied by hand by the collecting agent because the connector returned them
+inline; the judges did not find copying errors but this is a possible source of error.
+
+| Gap | Result |
+|---|---|
+| Verdicts (unchanged engine) | 3 right, 1 acceptable (G3: the floor held back "refuted, increase", which was the better answer) |
+| 1 Reasons | true in 3 of 4; G1 listed none |
+| 2 Null readings | 5 of 5 correct by the rule; TOPCAT's "no important difference" (0.77 to 1.04) is clinically debatable and not marked as borderline |
+| 3 Timeline | 6 of 7 standing readings right; both "reversals" false (one read an absolute-risk sentence, one called no-difference-to-harm a reversal) |
+| 4 Registry | strong links right (9 of 9 in pool; 2 of 5 out-of-pool links were background references the registry mislabels as results). Of 63 trials labelled without publication, 36 do have one (57% wrong): the check only looks in the pool and the registry's own references, not PubMed by NCT number. 22 of 77 audited trials were not about the question. TOGETHER was not in the registry search (platform trial, not COMPLETED). Retracted trial reports were counted as unpublished. Publication-bias "serious" in G1, G2, G4 is therefore not reliable. |
+| 5 Patient fit | 10 of 15 checks right; overall should be "indirect" (eGFR 15 is below every trial's floor) but read "partly indirect": limits taken from outcome or subgroup sentences in abstracts, EMPA-KIDNEY's registry limit missed |
+| 6 Funding / spin | industry readings 5 of 5 right, 2 non-industry left unknown; spin precision 5 to 7 of 9, 2 of 30 unflagged abstracts missed, recall roughly 35 to 45% |
+| 7 Cards | 37 of 37 sentences at their offsets; 1 number check failed and was caught; 10 of 37 cards carry statements a reader would question (wrong drug, surrogate, design paper), which comes from the adjudicated statements, not the card mechanics; role label "points the other way" is confusing on a null verdict |
+| Certainty | sensible only for G4; G3 rated "high" while the floor abstained |
+
+### Fixes this calls for (not made: they would be written after seeing the scores)
+
+1. Registry: look up each due trial in PubMed by NCT number (the [si] field and the text), then title and acronym;
+   ignore RESULT references published before the trial started; mark retracted reports as retracted, not missing;
+   keep only trials whose intervention, population and outcome match the question (the rerank fit check); include
+   platform trials with any status when an arm is complete.
+2. Patient fit: read limits from the registry's eligibility text first, including "≥20 and <45" style ranges;
+   from an abstract, only from the METHODS sentence that describes eligibility.
+3. Timeline: use only rule-verified statements of the main outcome; call a change from no difference to harm a
+   "new harm signal", and a reversal only when an earlier significant result is overturned.
+4. Certainty: never above "low" when the floor held back the model's verdict; leave publication bias "not
+   assessed" until the registry check is fixed.
+5. Cards: fall back to the parsed number when the cited value is a phrase; label roles relative to the question
+   ("for", "against", "no clear difference").
+6. Mark null readings within 0.05 of a threshold as borderline.
