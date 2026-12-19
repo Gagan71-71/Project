@@ -104,6 +104,7 @@ API_ROUTE_PERMISSIONS: dict[tuple[str, str], str | None] = {
     ("POST", "/v1/evidence/contradiction"): "evidence.run",
     ("POST", "/v1/iasr"): "evidence.run",
     ("POST", "/v1/pri"): "evidence.run",
+    ("POST", "/v1/causal/answer"): "evidence.run",
     ("POST", "/v1/workspace/export"): "workspace.export",
     ("GET", "/v1/diagnostics"): "view.diagnostics",
     ("GET", "/v1/admin/audit"): "audit.read",

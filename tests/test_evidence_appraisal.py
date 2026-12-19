@@ -59,7 +59,10 @@ def test_registry_audit_links_by_nct_then_registry_reference_then_acronym_and_co
            _reg(nct_id="NCT00000004", acronym=None, enrollment=500, has_results=False, sponsor="University of X"),
            _reg(nct_id="NCT00000005", acronym=None, enrollment=50, primary_completion_date="2026-06-01"),
            _reg(nct_id="NCT00000006", status="WITHDRAWN", enrollment=0)]
-    out = ea.registry_audit(reg, papers, as_of="2026-12-19")
+    # Without a PubMed search by NCT number the risk is not assessed (gaps-test fix 4); with it (here: nothing more
+    # found) the counts below stand.
+    assert ea.registry_audit(reg, papers, as_of="2026-12-19")["publication_bias_risk"] == "not assessed"
+    out = ea.registry_audit(reg, papers, as_of="2026-12-19", nct_lookup={})
     states = {t["nct_id"]: t["state"] for t in out["trials"]}
     assert states == {"NCT01234567": "published_in_pool", "NCT00000002": "published_not_in_pool",
                       "NCT00000003": "published_in_pool", "NCT00000004": "no_publication_found",
@@ -180,7 +183,8 @@ def test_full_run_adds_appraisal_without_changing_the_verdict_and_cards_trace_to
     s0, s1 = e["sentence_span_in_abstract"]
     assert ABS[s0:s1] == e["sentence"] and e["url"] == "https://pubmed.ncbi.nlm.nih.gov/1/"
     assert len(card["snippet"].split()) <= 26 and "0.74" in card["snippet"]
-    assert card["role"] == "supports the verdict"
+    # Roles are relative to the question's claim (2026-12-19 fix: "points the other way" read badly on a null verdict).
+    assert card["role"] == "for the claim"
     flags = {f["type"] for f in card["flags"]}
     assert {"industry_funded", "patient_outside_eligibility"} <= flags
     null = ap["cards"][1]["expand"]["null_reading"]
@@ -207,9 +211,11 @@ def test_timeline_calls_reversal_only_when_both_populations_match():
            "claimed": {"direction": "decrease", "significant": True}},
           {"paper_id": "b", "sentence_id": "b:s1", "status": "verified",
            "claimed": {"direction": "no_clear_difference", "significant": False}}]
-    judged = {"a": {"fits": {"population": {"verified": True}}}, "b": {"fits": {"population": {"verified": True}}}}
+    judged = {"a": {"full_match": True, "fits": {"population": {"verified": True}}},
+              "b": {"full_match": True, "fits": {"population": {"verified": True}}}}
     t = ea.evidence_timeline(st, sheets, judged)
-    assert [x["year"] for x in t["standing"]] == [1995, 2002] and t["events"][0]["type"] == "reversal"
+    # Significant, then no clear difference in a stronger trial: "not confirmed", not a reversal (gaps-test fix 3).
+    assert [x["year"] for x in t["standing"]] == [1995, 2002] and t["events"][0]["type"] == "not_confirmed"
     judged["a"]["fits"]["population"]["verified"] = False
     assert ea.evidence_timeline(st, sheets, judged)["events"][0]["type"] == "change_different_population"
 
