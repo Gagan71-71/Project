@@ -390,9 +390,6 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         selected_manuscript = manuscript_options.get(selected_manuscript_id)
         selected_manuscript_name = selected_manuscript.get("title", "Manuscript") if selected_manuscript else "New manuscript"
         state_key = "studio_editor_" + (selected_manuscript["id"] if selected_manuscript else "new")
-        pending_citation = st.session_state.pop("studio_pending_citation", None)
-        if pending_citation:
-            st.session_state[state_key] = str(st.session_state.get(state_key, "")) + "\n\n" + pending_citation
         artifact_key = "studio_artifact_" + str(project_id)
         if selected_manuscript:
             st.session_state[artifact_key] = selected_manuscript["id"]
@@ -401,6 +398,10 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         else:
             st.session_state.pop(artifact_key, None)
             st.session_state.setdefault(state_key, "")
+        pending_citation = st.session_state.pop("studio_pending_citation", None)
+        if pending_citation:
+            current_body = str(st.session_state.get(state_key, ""))
+            st.session_state[state_key] = current_body + ("\n\n" if current_body else "") + pending_citation
         title_key = "studio_title_" + (selected_manuscript["id"] if selected_manuscript else "new")
         st.session_state.setdefault(title_key, selected_manuscript_name if selected_manuscript else "Working manuscript")
         st.text_input("Title", key=title_key)
