@@ -262,8 +262,15 @@ class WorkspaceStore:
             os.chmod(self.root, 0o700)
         except OSError:
             pass
+        # Create the lock file with owner-only permissions before FileLock opens it.
+        lock_path = self.root / ".workspace.lock"
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        try:
+            os.fchmod(lock_fd, 0o600)
+        finally:
+            os.close(lock_fd)
         # Recursive OS-backed lock protects JSON read-modify-write cycles across app/API processes.
-        self._lock=FileLock(str(self.root/".workspace.lock"), timeout=30)
+        self._lock=FileLock(str(lock_path), timeout=30)
         self.projects=self.root/"projects"; self.chats=self.root/"chats"; self.documents=self.root/"documents"; self.monitors=self.root/"monitors"
         self.projects.mkdir(exist_ok=True); self.chats.mkdir(exist_ok=True); self.documents.mkdir(exist_ok=True); self.monitors.mkdir(exist_ok=True)
         for directory_path in (self.projects, self.chats, self.documents, self.monitors):
