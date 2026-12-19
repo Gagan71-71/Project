@@ -321,6 +321,26 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         if selected_paper is None and saved:
             selected_paper = saved[0]
             st.session_state["studio_selected_paper"] = _paper_key(selected_paper)
+        if selected_paper and selected_paper.get("id"):
+            st.markdown("**Research-question tags**")
+            tag_key = "studio_tags_" + str(selected_paper["id"])
+            existing_tags = selected_paper.get("research_questions") or []
+            if isinstance(existing_tags, str):
+                existing_tags = [existing_tags]
+            st.text_area(
+                "One research question per line",
+                value="\\n".join(str(tag) for tag in existing_tags),
+                key=tag_key,
+                height=90,
+            )
+            if st.button("Save question tags", key="studio_save_tags", use_container_width=True):
+                tags = list(dict.fromkeys(
+                    line.strip() for line in st.session_state.get(tag_key, "").splitlines()
+                    if line.strip()
+                ))
+                store.update_saved_item(project_id, selected_paper["id"], {"research_questions": tags})
+                st.success("Research-question tags saved.")
+                st.rerun()
         st.divider()
         st.markdown("**Saved order**")
         st.caption("Newest saved first. Question tags are filters; a paper can answer multiple questions without being duplicated.")
