@@ -47,3 +47,38 @@ def test_autosave_creates_and_updates_project_manuscript(tmp_path):
 
 def test_paper_key_prefers_stable_saved_id():
     assert _paper_key({"id": "saved_123", "doi": "10.1/example"}) == "saved_123"
+
+
+
+def test_project_chat_context_includes_manuscript_and_extracted_source_text():
+    from sycophancy_search.model_orchestration import project_chat_reply
+
+    class CaptureClient:
+        def __init__(self):
+            self.system = None
+            self.payload = None
+
+        def complete_text(self, system, payload):
+            self.system = system
+            self.payload = payload
+            return "context captured"
+
+    client = CaptureClient()
+    project = {
+        "name": "Context test",
+        "description": "Research project",
+        "saved_items": [{"title": "Saved paper", "abstract": "Paper abstract"}],
+        "searches": [],
+        "artifacts": [
+            {"type": "manuscript", "title": "Draft", "payload": {"content": "Current research gap text."}},
+            {"type": "source_document", "title": "Source PDF",
+             "payload": {"full_text": "Extracted source passage.", "page_count": 4,
+                         "evidence_chunks": [{"evidence_id": "ev-1", "page": 2, "text": "Exact passage."}]}},
+        ],
+    }
+    assert project_chat_reply(client, "Explain the research gap", project, []) == "context captured"
+    artifacts = client.payload["project_context"]["project_artifacts"]
+    assert any(row["text_excerpt"] == "Current research gap text." for row in artifacts)
+    source = next(row for row in artifacts if row["type"] == "source_document")
+    assert source["text_excerpt"] == "Extracted source passage."
+    assert source["evidence_chunks"][0]["page"] == 2
