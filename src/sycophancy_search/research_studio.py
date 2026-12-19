@@ -343,10 +343,15 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
 
     with centre:
         st.subheader("Manuscript")
-        manuscript_options = {row.get("title", "Manuscript"): row for row in manuscripts}
-        manuscript_names = ["New manuscript"] + list(manuscript_options)
-        selected_manuscript_name = st.selectbox("Document", manuscript_names, key="studio_manuscript_selector")
-        selected_manuscript = manuscript_options.get(selected_manuscript_name)
+        manuscript_options = {str(row.get("id")): row for row in manuscripts}
+        manuscript_ids = ["new"] + list(manuscript_options)
+        selected_manuscript_id = st.selectbox(
+            "Document", manuscript_ids,
+            format_func=lambda key: "New manuscript" if key == "new" else manuscript_options[key].get("title", "Manuscript"),
+            key="studio_manuscript_selector",
+        )
+        selected_manuscript = manuscript_options.get(selected_manuscript_id)
+        selected_manuscript_name = selected_manuscript.get("title", "Manuscript") if selected_manuscript else "New manuscript"
         state_key = "studio_editor_" + (selected_manuscript["id"] if selected_manuscript else "new")
         pending_citation = st.session_state.pop("studio_pending_citation", None)
         if pending_citation:
