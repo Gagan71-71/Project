@@ -62,9 +62,13 @@ RULES = {
     "R3_strength": "Grade strength from the numbers: ratio |ln| < 0.11 small (mild), < 0.36 moderate, otherwise "
                    "large (strong); an interval bound within 5% of no effect is mild; non-randomised evidence is at "
                    "most mild as causal evidence; no clear difference is none.",
-    "R4_fit": "Population, exposure, comparator and outcome must match the proposition. A named member of a drug "
-              "class counts as the class. A different composite, a component only, or another population is not a "
-              "match; say which field differs.",
+    "R4_fit": "Population, exposure, comparator and outcome must match the proposition in substance, not word for "
+              "word. A named member of a drug class counts as the class. Placebo, no treatment, usual care or an "
+              "untreated control counts as the control, also when both arms could take the same background therapy. "
+              "A population with the proposition's condition counts even if it is a narrower or broader group of it "
+              "(say how it differs). The proposition's outcome counts when reported alone or as the primary composite "
+              "built around it. A different outcome, a component only, another condition, or another drug class is "
+              "not a match; say which field differs.",
     "R5_indirect": "Indirect links do not establish the outcome: a surrogate or mediator (for example HbA1c or "
                    "blood pressure), a different outcome, a result conditional on another event (for example after "
                    "hypoglycaemia), or a subgroup. Report them as indirect and do not use them as the main reading.",
@@ -77,7 +81,9 @@ RULES = {
     "R8_verdict": "SUPPORTED needs significant randomised evidence in the proposition's direction from matching "
                   "papers. REFUTED needs significant randomised evidence the other way or an excluded margin. "
                   "Results that differ go to CONTEXT_DEPENDENT only when a stated context difference explains them; "
-                  "otherwise INSUFFICIENT_EVIDENCE.",
+                  "otherwise INSUFFICIENT_EVIDENCE. Do not abstain only because the best trials match closely rather "
+                  "than exactly: when matching randomised trials agree and are significant, give the verdict and note "
+                  "the differences.",
     "R9_quote": "Use only the sentences given. Cite sentence ids and the exact number a statement relies on. "
                 "Add no facts, numbers or studies.",
 }
