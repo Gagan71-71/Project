@@ -129,3 +129,40 @@ def test_pdf_extraction_rejects_non_pdf_and_oversized_upload(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="valid PDF signature"):
         _extract_and_save_pdf(store, project["id"], Upload())
+
+
+
+def test_supervisor_brief_reports_saved_project_state_and_limits():
+    from sycophancy_search.research_studio import _build_supervisor_brief
+
+    brief = _build_supervisor_brief({
+        "name": "Causal mechanisms study",
+        "description": "Understand evidence-informed organisational interventions.",
+        "saved_items": [{"title": "Paper A", "year": 2023, "doi": "10.1234/a",
+                         "evidence_completeness_status": "abstract_only"}],
+        "artifacts": [
+            {"type": "manuscript", "title": "Draft", "payload": {"content": "Draft content"}},
+            {"type": "source_document", "title": "Study PDF",
+             "payload": {"page_count": 10, "characters_extracted": 4000,
+                         "evidence_chunks": [{"evidence_id": "ev1"}], "review_status": "not_reviewed"}},
+            {"type": "research_task", "title": "Verify findings",
+             "payload": {"status": "in_progress", "owner": "Researcher", "due_date": "2026-12-31",
+                         "sprint": "Submission"}},
+        ],
+    })
+    assert "Causal mechanisms study" in brief
+    assert "Paper A" in brief
+    assert "10 pages" in brief
+    assert "Verify findings" in brief
+    assert "not proof of full-text access" in brief
+
+
+def test_workspace_store_applies_private_local_permissions(tmp_path):
+    import os
+    import stat
+
+    store = WorkspaceStore(tmp_path / "private-workspace")
+    if os.name == "posix":
+        assert stat.S_IMODE(store.root.stat().st_mode) == 0o700
+        assert stat.S_IMODE((store.root / ".workspace.lock").stat().st_mode) == 0o600
+        assert stat.S_IMODE(store.projects.stat().st_mode) == 0o700
