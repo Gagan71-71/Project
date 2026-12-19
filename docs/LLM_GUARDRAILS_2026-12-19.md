@@ -96,3 +96,34 @@ reports, no number or name).
 4. G14: allow numbers derived from stated percentages (1 - p/100, 1 + p/100).
 
 Test data, prompts, recorded answers and judge outputs: `/mnt/project-files/guardrails-test/`.
+
+## Update: reader fix and false alarms, re-test on the same 4 questions (post hoc)
+
+Gagan asked to fix the reader and the false alarms and re-test "just that case". Commit `644c3e6`, written after
+seeing R1-R4, so this is not a fair test; fresh questions would be.
+
+- Reader: percent changes with an interval (24% (95% CI 19-28) reduction -> ratio 0.76, 0.72 to 0.81; 18 percent,
+  95 percent CI 3 to 36 -> 1.18, 1.03 to 1.36) and unlabelled ratios (1.33, 1.03-1.74; 0.79 [0.69-0.90]) are read, so
+  the floor can check them. A triple is read as a ratio only when its interval is symmetric on the log scale.
+- G10 checks only the leading number; G06 no longer reads "than among those who did not" as a subgroup or "at least one
+  major cardiovascular event" as a component; G14 allows numbers derived from stated percentages.
+
+Same recorded Claude answers (the rerank and adjudication calls replayed from cache; only the verifier had new calls,
+3, each answered by a fresh Claude):
+
+| | R1 statins | R2 fish oil | R3 beta-carotene | R4 beta-blockers |
+|---|---|---|---|---|
+| Pipeline with guards | right (SUPPORTED/decrease) | right (INSUFFICIENT/no clear difference) | right (REFUTED/increase) | right (REFUTED/increase) |
+| Pipeline, floor only (its own adjudication call) | right | direction "unclear" (judged acceptable before) | right | right |
+
+The verifier agreed with all 4 statements the judge had counted as direct evidence and still removed REDUCE-IT on R2.
+The 4 false-alarm patterns no longer fire on these questions; JUPITER, ASCEND and DIPOM reasoning lines are still
+hidden (the judge agreed those were unsupported). Planted test and earlier runs unchanged (43 of 48; 0 injection false
+flags).
+
+## Static or dynamic?
+
+Static: written rules that behave the same way every time and do not learn from runs. Two parts depend on the question:
+the outcome and drug terms the checks use come from Claude's search expansion for that question (cleaned by G03), and
+the optional verifier (G16) is a fresh Claude call that judges each deciding statement anew. Changing a rule means
+editing code and re-testing.
