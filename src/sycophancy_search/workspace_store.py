@@ -731,6 +731,35 @@ class WorkspaceStore:
         return self.add_artifact(pid, "source_document", safe_name, payload, source_refs=[digest])
 
     @_workspace_locked
+    def read_document_bytes(self, pid: str, artifact_id: str) -> tuple[str, bytes]:
+        """Return (file name, bytes) of a PDF saved in this project, so it need not be re-uploaded.
+
+        Fails closed: the artefact must be a ``source_document`` of this project,
+        its stored file must sit directly inside this project's document folder
+        (no symlinks, no traversal), and its bytes must still match the SHA-256
+        recorded when it was saved.
+        """
+        pid = self._validate_id(pid, "project")
+        project = self.get_project(pid)
+        artifact = next((a for a in project.get("artifacts", [])
+                         if a.get("id") == artifact_id and a.get("type") == "source_document"), None)
+        if artifact is None:
+            raise KeyError("Saved document not found in this project")
+        payload = artifact.get("payload") or {}
+        folder = (self.documents / pid).resolve()
+        relative = Path(str(payload.get("stored_path") or ""))
+        candidate = self.root / relative
+        if relative.is_absolute() or ".." in relative.parts or candidate.is_symlink():
+            raise ValueError("Saved document path is not inside this project")
+        resolved = candidate.resolve()
+        if resolved.parent != folder or not resolved.is_file():
+            raise ValueError("Saved document path is not inside this project")
+        content = resolved.read_bytes()
+        if hashlib.sha256(content).hexdigest() != payload.get("sha256"):
+            raise ValueError("Saved document no longer matches its recorded checksum")
+        return str(payload.get("file_name") or resolved.name), content
+
+    @_workspace_locked
     def update_artifact(self, pid: str, artifact_id: str, payload: dict[str, Any], *, event_type: str = "artifact_updated"):
         """Update an artefact while preserving an immutable prior-payload revision."""
         project = self.get_project(pid)

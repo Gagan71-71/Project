@@ -84,7 +84,7 @@ def test_backup_restores_into_a_separate_workspace_with_identical_hashes(page, c
     assert workspace_files(second_server.workspace) == source_files
 
     target.reload(wait_until="domcontentloaded")
-    target.get_by_role("heading", name="New research", exact=True).wait_for()
+    target.get_by_role("heading", name="New Research", exact=True).wait_for()
     exported = open_project_and_export(target, "Backup Project", tmp_path / "restored-project.json")
     document = next(a for a in exported["artifacts"] if a["type"] == "source_document")["payload"]
     assert document["sha256"] == sha256_file(pdf)
@@ -113,7 +113,7 @@ def test_restore_skips_existing_files_unless_overwrite_is_selected(page, server,
     edited = json.loads(original); edited["description"] = "edited after backup"
     project_file.write_text(json.dumps(edited), encoding="utf-8")
     page.reload(wait_until="domcontentloaded")
-    page.get_by_role("heading", name="New research", exact=True).wait_for()
+    page.get_by_role("heading", name="New Research", exact=True).wait_for()
     _restore(page, backup, overwrite=True)
     second = RESTORED.match(alert(page, "success", RESTORED).inner_text())
     assert int(second.group(1)) == len(_zip_member_hashes(backup))
@@ -160,7 +160,7 @@ def test_corrupted_or_malicious_backups_are_rejected_without_any_write(page, con
 
     for name, variant in _corrupt_variants(backup, tmp_path).items():
         target.reload(wait_until="domcontentloaded")
-        target.get_by_role("heading", name="New research", exact=True).wait_for()
+        target.get_by_role("heading", name="New Research", exact=True).wait_for()
         _restore(target, variant)
         alert(target, "error", "Backup restore failed:")
         assert_no_app_exception(target)
