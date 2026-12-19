@@ -259,7 +259,7 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
     sentences = {f"{pid}:title": {"text": str(paper.get("title") or ""), "effects": []}}
     for s in tree["sentences"]:
         effs = [e for e in se.parse_effects(s, arms) if e.measure != "verbal"]
-        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": [
+        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "start": s.start, "end": s.end, "effects": [
             {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
              "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]}
     design = str(paper.get("design") or "")
@@ -730,8 +730,12 @@ def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) ->
 # --------------------------------------------------------------------------- pipeline
 
 def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], client: Any, *,
-        top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor."""
+        top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None,
+        registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
+        as_of: str | None = None) -> dict[str, Any]:
+    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor, then the
+    deterministic appraisal (``evidence_appraisal``): reasons, null readings, timeline, registry audit, patient
+    applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict."""
     exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
     cands, sel_log = select_candidates(papers, exp, limit=limit)
     sheets = [paper_sheet(p) for p in cands]
@@ -744,6 +748,11 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     post = skew_audit(skew_records(cands, proposition, fr, rr["judged"]), by=["study_design", "population"])
     top = [s for pid in rr["top"] for s in sheets if s["paper_id"] == pid]
     adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post)
-    return {"schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
-            "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
-            "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
+    out = {"schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
+           "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
+           "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr,
+           "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
+    from . import evidence_appraisal as ea
+    out["appraisal"] = ea.appraise(out, cands, registry=registry, patient=patient, as_of=as_of,
+                                   sheets={s["paper_id"]: s for s in sheets})
+    return out
