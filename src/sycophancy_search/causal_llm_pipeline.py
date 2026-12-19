@@ -40,6 +40,7 @@ from typing import Any, Mapping, Sequence
 
 from . import causal_semantic_match as csm
 from . import evidence_quality as eq
+from . import llm_guardrails as gr
 from . import structured_adjudication as sa
 from . import structured_evidence as se
 from .ranker import bm25_scores
@@ -259,13 +260,17 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
     sentences = {f"{pid}:title": {"text": str(paper.get("title") or ""), "effects": []}}
     for s in tree["sentences"]:
         effs = [e for e in se.parse_effects(s, arms) if e.measure != "verbal"]
-        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": [
-            {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
-             "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]}
+        rows = [{"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
+                 "p": list(e.p) if e.p else None, "significant": e.significant, "direction": e.direction} for e in effs]
+        # Forms the rule reader misses (percent changes, unlabelled ratios), so the floor can check them.
+        extra = gr.extra_effects(s.text, [r["point"] for r in rows if r["direction"] != "unclear"])
+        cited = {e["cited_point"] for e in extra}
+        rows = [r for r in rows if not (r["direction"] == "unclear" and r["point"] in cited)] + extra
+        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": rows}
     design = str(paper.get("design") or "")
     # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
     probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
-    return {"paper_id": pid, "title": paper.get("title", ""), "design": design,
+    return {"paper_id": pid, "title": paper.get("title", ""), "design": design, "withheld": gr.withheld_sentences(sentences),
             "publication_types": list(paper.get("publication_types") or []),
             "tier": sa.design_tier(probe, f"{paper.get('title') or ''} {text}"), "secondary_report": secondary_report(paper),
             "evidence": eq.profile(paper), "year": _year(paper), "sentences": sentences}
@@ -302,7 +307,8 @@ def _evidence_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
 def _sheet_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
     return {"paper_id": sheet["paper_id"], "publication_types": sheet["publication_types"],
             "design_tier_by_rule": sheet["tier"], "evidence": _evidence_payload(sheet),
-            "sentences": [{"id": k, "text": v["text"]} for k, v in sheet["sentences"].items()]}
+            "sentences": [{"id": k, "text": gr.WITHHELD_TEXT if k in sheet.get("withheld", ()) else v["text"]}
+                          for k, v in sheet["sentences"].items()]}
 
 
 def _names_term(text: str, terms: Sequence[str]) -> str | None:
@@ -318,13 +324,19 @@ def _names_term(text: str, terms: Sequence[str]) -> str | None:
 
 def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any],
            expansion: Mapping[str, Any], client: Any, *, audit: Mapping[str, Any] | None = None,
-           top_k: int = 5) -> dict[str, Any]:
+           top_k: int = 5, guards: bool = True, verify_terms: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """``verify_terms``: the term lists used to verify fit (guard G03's cleaned expansion); default ``expansion``."""
     by_id = {s["paper_id"]: s for s in sheets}
     sheets_by_id = by_id
+    vt = verify_terms if (guards and verify_terms is not None) else expansion
     payload = {"question": question, "proposition": dict(proposition),
                "audit": dict(audit or {}), "papers": [_sheet_payload(s) for s in sheets]}
     raw = client.complete_json(RERANK_SYSTEM, payload)
     log, judged = [], {}
+    if not isinstance(raw.get("papers"), list):
+        if guards:
+            log.append("G02_malformed: rerank answer has no list of papers")
+        raw = {**raw, "papers": []}
     for item in raw.get("papers") or []:
         pid = str(item.get("paper_id"))
         if pid not in by_id:
@@ -332,30 +344,56 @@ def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapp
             continue
         sheet, fits = by_id[pid], {}
         for f in FIELDS:
-            j = item.get(f) or {}
-            claimed = bool(j.get("match"))
-            ids = [x for x in (j.get("sentence_ids") or []) if x in sheet["sentences"]]
+            j = item.get(f) if isinstance(item.get(f), Mapping) else {}
+            if guards:
+                sb = gr.strict_bool(j.get("match"))
+                if sb is None and j.get("match") is not None:
+                    log.append(f"G02_malformed: {pid} {f} match={j.get('match')!r} is not a boolean; no claim")
+                claimed = sb is True
+            else:
+                claimed = bool(j.get("match"))
+            ids = [x for x in (j.get("sentence_ids") or []) if isinstance(x, str) and x in sheet["sentences"]]
             verified, why = False, ""
             if claimed:
                 if not ids:
                     why = "R9: match claimed with no valid sentence id"
                 else:
-                    terms = expansion.get(f"{f}_terms") or []
-                    hit = next((t for x in ids if (t := _names_term(sheet["sentences"][x]["text"], terms))), None)
+                    terms = vt.get(f"{f}_terms") or []
+                    hits = [(x, t) for x in ids if (t := _names_term(sheet["sentences"][x]["text"], terms))]
+                    if guards:
+                        if any(x in sheet.get("withheld", ()) for x in ids):
+                            log.append(f"G01_injection: {pid} {f} cites a withheld sentence")
+                        hits = [(x, t) for x, t in hits if x not in sheet.get("withheld", ())]
+                        roles = [(x, t, gr.role_problem(sheet["sentences"][x]["text"], t, f, sheet, terms)) for x, t in hits]
+                        good = [(x, t) for x, t, r in roles if not r]
+                        if hits and not good:
+                            log.append(f"floor: {pid} {f} {roles[0][2]}")
+                            why = roles[0][2]
+                        hits = good
+                    hit = hits[0][1] if hits else None
                     verified = bool(hit) or not terms
-                    why = f"cited sentence names '{hit}'" if hit else "R4: cited sentences name none of the widened terms"
+                    why = f"cited sentence names '{hit}'" if hit else (why or "R4: cited sentences name none of the widened terms")
             fits[f] = {"claimed": claimed, "verified": verified, "sentence_ids": ids,
                        "reason": str(j.get("reason") or "")[:300], "floor": why}
             if claimed and not verified:
                 log.append(f"floor: {pid} {f} match not verified ({why})")
+        rnd, dwhy = (gr.effective_randomised(sheet, sheet["tier"], sa.RANDOMISED, str(item.get("design") or ""))
+                     if guards else (sheet["tier"] in sa.RANDOMISED, ""))
+        if dwhy:
+            log.append(f"{dwhy.split(':')[0]}_design: {pid}{dwhy[3:]}")
         judged[pid] = {"fits": fits, "full_match": all(v["verified"] for v in fits.values()),
-                       "design_llm": str(item.get("design") or ""), "tier": sheet["tier"],
+                       "design_llm": str(item.get("design") or ""), "tier": sheet["tier"], "randomised": rnd,
+                       "design_guard": dwhy,
                        "skew": [str(x)[:200] for x in item.get("skew") or []],
                        "indirect": [str(x)[:200] for x in item.get("indirect") or []],
                        "same_trial_as": [str(x) for x in item.get("same_trial_as") or [] if str(x) in by_id],
                        "rules_applied": [str(x) for x in item.get("rules_applied") or [] if str(x) in RULES]}
-    llm_order = [str(x) for x in raw.get("order") or [] if str(x) in by_id]
-    unknown = [x for x in raw.get("order") or [] if str(x) not in by_id]
+    if guards:
+        missing = [p for p in by_id if p not in judged]
+        if missing:
+            log.append(f"G07_coverage: Claude did not judge {len(missing)} of {len(by_id)} papers: {missing[:10]}")
+    llm_order = [str(x) for x in (raw.get("order") if isinstance(raw.get("order"), list) else []) if str(x) in by_id]
+    unknown = [x for x in (raw.get("order") if isinstance(raw.get("order"), list) else []) if str(x) not in by_id]
     if unknown:
         log.append(f"floor: dropped unknown ids from the order: {unknown}")
     rest = [p for p in by_id if p not in llm_order]
@@ -455,7 +493,8 @@ def check_statement(st: Mapping[str, Any], sheets: Mapping[str, Mapping[str, Any
             return {**out, "status": "rejected", "floor": "R9: no number cited for a sentence that reports numbers"}
         return {**out, "status": "text_only", "floor": "verbal statement: quote verified, numbers not rule-checked",
                 "rule_strength": "mild" if direction in ("increase", "decrease") else "none"}
-    match = next((e for e in sent["effects"] if e["point"] is not None and abs(e["point"] - value) < 1e-9), None)
+    match = next((e for e in sent["effects"] if e["point"] is not None and abs(e["point"] - value) < 1e-9), None) or next(
+        (e for e in sent["effects"] if e.get("cited_point") is not None and abs(abs(e["cited_point"]) - abs(value)) < 1e-9), None)
     if match is None:
         if str(st.get("value")).strip() and str(st.get("value")).strip() in sent["text"]:
             return {**out, "status": "text_only", "floor": "number is in the sentence but the rule parser did not "
@@ -486,10 +525,61 @@ def _cap(claimed: str, rule: str) -> str:
     return GRADES[min(c, r)]
 
 
+VERIFY_SYSTEM = (
+    "You check statements another reader made about clinical papers. You see the causal proposition and, for each "
+    "statement, the exact sentence it cites (with the sentence before it and the paper title) and what the reader "
+    "claimed. Judge ONLY from the given text. For each statement say whether the sentence reports the proposition's "
+    "exposure (or a named member of its drug class) against its comparator, in its population, on its outcome (not a "
+    "component, surrogate, subgroup or another time point), and whether the claimed direction and significance are "
+    "what the sentence says. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
+    "\"same_comparator\": bool, \"same_population\": bool, \"same_outcome\": bool, \"direction_correct\": bool, "
+    "\"significance_correct\": bool, \"problem\": str}]}. When unsure, answer false and say why.")
+VERIFY_FIELDS = ("same_exposure", "same_comparator", "same_population", "same_outcome", "direction_correct",
+                 "significance_correct")
+
+
+def verify_statements(cands: Sequence[dict[str, Any]], sheets: Mapping[str, Mapping[str, Any]],
+                      proposition: Mapping[str, Any], client: Any) -> list[str]:
+    """Guard G16: a separate LLM call checks each deciding statement against its quote. Fails closed."""
+    log, items = [], []
+    for i, c in enumerate(cands):
+        sents = sheets[c["paper_id"]]["sentences"]
+        keys = list(sents)
+        k = keys.index(c["sentence_id"])
+        items.append({"id": f"st{i}", "paper_title": sheets[c["paper_id"]]["title"],
+                      "previous_sentence": sents[keys[k - 1]]["text"] if k > 0 else "",
+                      "sentence": sents[c["sentence_id"]]["text"],
+                      "claimed": {x: c["claimed"].get(x) for x in ("value", "orientation", "direction", "significant")}})
+    if not items:
+        return log
+    try:
+        raw = client.complete_json(VERIFY_SYSTEM, {"proposition": dict(proposition), "statements": items})
+    except PendingLLMCall:
+        raise
+    except Exception as exc:
+        raw = {}
+        log.append(f"G16_verifier: call failed ({type(exc).__name__}); deciding statements set aside")
+    got = {str(x.get("id")): x for x in (raw.get("checks") if isinstance(raw.get("checks"), list) else [])
+           if isinstance(x, Mapping)}
+    for i, c in enumerate(cands):
+        chk = got.get(f"st{i}")
+        bad = ["no answer"] if chk is None else [f for f in VERIFY_FIELDS if gr.strict_bool(chk.get(f)) is not True]
+        c["verifier"] = {"agrees": not bad, "failed": bad, "problem": str((chk or {}).get("problem") or "")[:300]}
+        if bad:
+            c["status_before_guard"], c["status"] = c["status"], "rejected"
+            c["guard"] = {"id": "G16_verifier", "why": f"verifier disagreed ({', '.join(bad)}): "
+                          f"{c['verifier']['problem']}"}
+            log.append(f"G16_verifier: {c['paper_id']} {c['sentence_id']} set aside ({', '.join(bad)})")
+    return log
+
+
 def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any],
                judged: Mapping[str, Any], client: Any,
                formidable: Mapping[str, Mapping[str, Any]] | None = None,
-               audit: Mapping[str, Any] | None = None) -> dict[str, Any]:
+               audit: Mapping[str, Any] | None = None, *, expansion: Mapping[str, Any] | None = None,
+               guards: bool = True, verify_client: Any = None, consistency_runs: int = 1) -> dict[str, Any]:
+    """With ``guards`` the ``llm_guardrails`` checks run (G01-G15); ``verify_client`` adds G16, and
+    ``consistency_runs`` > 1 adds G17. With ``guards=False`` the result equals the floor alone."""
     sheets = {s["paper_id"]: s for s in top_sheets}
     formidable = formidable or {}
     payload = {"question": question, "proposition": dict(proposition), "skew_audit": dict(audit or {}),
@@ -502,10 +592,23 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
                            "formidable_exclusions": formidable.get(s["paper_id"], {}).get("exclusions", [])}
                           for s in top_sheets]}
     raw = client.complete_json(ADJUDICATE_SYSTEM, payload)
-    checked = [check_statement(st, sheets) for st in raw.get("statements") or []]
+    glog: list[str] = []
+    if guards and consistency_runs > 1:
+        verdicts = [(raw.get("causal_status"), raw.get("direction"))]
+        for i in range(1, consistency_runs):
+            again = client.complete_json(ADJUDICATE_SYSTEM, {**payload, "repeat_run": i})
+            verdicts.append((again.get("causal_status"), again.get("direction")))
+        if len(set(verdicts)) > 1:
+            glog.append(f"G17_consistency: {consistency_runs} runs gave {sorted(set(map(str, verdicts)))}; abstains")
+    raw_statements = [st for st in (raw.get("statements") if isinstance(raw.get("statements"), list) else [])
+                      if isinstance(st, Mapping)] if guards else (raw.get("statements") or [])
+    checked = [check_statement(st, sheets) for st in raw_statements]
     for c in checked:
         c["common_ground"] = common_ground(c, formidable.get(c["paper_id"]))
     log = [f"floor: {c['paper_id']} {c['sentence_id']} {c['status']}: {c['floor']}" for c in checked]
+    exp = expansion or {}
+    if guards:
+        glog += gr.guard_statements(checked, sheets, exp, raw_statements, proposition)
     for c in checked:
         if c["status"] != "rejected" and c["claimed"].get("strength") in GRADES:
             capped = _cap(str(c["claimed"]["strength"]), c.get("rule_strength", "none"))
@@ -546,12 +649,20 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
         return (c["status"] == "verified" and not c["claimed"].get("indirect") and j.get("full_match")
                 and not cg.get("gate_says_formidable_reliable") and c["paper_id"] not in superseded)
 
+    def randomised(pid):
+        j = judged.get(pid, {})
+        return j["randomised"] if (guards and "randomised" in j) else j.get("tier") in sa.RANDOMISED
+
     for c in checked:
         if c.get("common_ground", {}).get("gate_says_formidable_reliable"):
             log.append(f"floor: {c['sentence_id']} conflicts with Formidable's gated reading "
                        f"({c['common_ground']['formidable_label']}, gate {c['common_ground']['gate_probability']}); set aside")
 
-    strong_rct = [c for c in checked if usable(c) and judged[c["paper_id"]]["tier"] in sa.RANDOMISED
+    if guards and verify_client is not None:
+        deciding = [c for c in checked if usable(c) and randomised(c["paper_id"]) and c["claimed"].get("significant")]
+        glog += verify_statements(deciding, sheets, proposition, verify_client)
+
+    strong_rct = [c for c in checked if usable(c) and randomised(c["paper_id"])
                   and c["claimed"].get("significant")]
     dirs = {c["claimed"]["direction"] for c in strong_rct}
     # R12: weigh disagreement by design, quality, integrity and size, not by count of papers.
@@ -585,6 +696,16 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
         why = "R6: needs a verified significant result"
     raw_verdict = {"causal_status": raw.get("causal_status"), "direction": raw.get("direction"),
                    "strength": raw.get("strength")}
+    if not ok and guards:
+        glog.append(f"G13_overreach: Claude said {status}/{direction}; the floor did not allow it")
+    if ok and guards and status in ("SUPPORTED", "REFUTED"):
+        rnd_map = {s["paper_id"]: randomised(s["paper_id"]) for s in top_sheets}
+        contra = gr.contrary_evidence(top_sheets, judged, checked, direction, exp, rnd_map)
+        if contra:
+            ok, why = False, f"G12: uncited significant results the other way in matched randomised papers: {contra[:4]}"
+            glog.append(f"G12_cherry_pick: {why[5:]}; abstains")
+    if ok and guards and any(x.startswith("G17") for x in glog):
+        ok, why = False, "G17: verdicts differ between runs"
     if not ok:
         log.append(f"floor: LLM verdict {status}/{direction} not allowed ({why}); abstained to INSUFFICIENT_EVIDENCE")
         nulls = any(usable(c) and c["claimed"]["direction"] == "no_clear_difference" for c in checked)
@@ -593,15 +714,33 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     best = max((GRADES.index(c.get("strength", "none")) for c in support), default=0)
     strength = _cap(str(raw.get("strength") or "none"), GRADES[best]) if status != "INSUFFICIENT_EVIDENCE" else "none"
     reasoning = []
-    for r in raw.get("reasoning") or []:
+    for r in (raw.get("reasoning") if isinstance(raw.get("reasoning"), list) else []):
+        if not isinstance(r, Mapping):
+            continue
         ids = [x for x in r.get("sentence_ids") or [] if any(x in s["sentences"] for s in top_sheets)]
-        reasoning.append({"text": str(r.get("text") or "")[:600], "sentence_ids": ids,
-                          "rules_applied": [str(x) for x in r.get("rules_applied") or [] if str(x) in RULES],
-                          "cited": bool(ids)})
-    return {"raw_verdict": raw_verdict, "statements": checked, "reasoning": reasoning, "floor_log": log,
-            "superseded": superseded, "weighted_balance": balance,
-            "verdict": {"causal_status": status, "direction": direction, "strength": strength,
-                        "source": "llm_within_floor" if ok else "floor_abstained"}}
+        item = {"text": str(r.get("text") or "")[:600], "sentence_ids": ids,
+                "rules_applied": [str(x) for x in r.get("rules_applied") or [] if str(x) in RULES],
+                "cited": bool(ids)}
+        if guards:
+            prob = gr.reasoning_problem(item["text"], ids, top_sheets, rules_text())
+            if prob:
+                item["unsupported"] = prob
+                glog.append(f"G14_reasoning: line hidden ({prob[5:]})")
+        reasoning.append(item)
+    if guards and status == "INSUFFICIENT_EVIDENCE":
+        dirs_v = {c["claimed"]["direction"] for c in checked if usable(c) and randomised(c["paper_id"])
+                  and c["claimed"].get("significant")}
+        if dirs_v == {want}:
+            glog.append(f"G15_undercall: verified significant randomised results all point {want}, but the verdict "
+                        "abstains (not raised; flagged for a person)")
+    out = {"raw_verdict": raw_verdict, "statements": checked, "reasoning": reasoning, "floor_log": log,
+           "superseded": superseded, "weighted_balance": balance,
+           "verdict": {"causal_status": status, "direction": direction, "strength": strength,
+                       "source": "llm_within_floor" if ok else "floor_abstained"}}
+    if guards:
+        out["guard_log"] = glog
+        out["shown_reasoning"] = [r for r in reasoning if not r.get("unsupported")]
+    return out
 
 
 
@@ -730,9 +869,13 @@ def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) ->
 # --------------------------------------------------------------------------- pipeline
 
 def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], client: Any, *,
-        top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor."""
+        top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None, guards: bool = True,
+        verify_client: Any = None, consistency_runs: int = 1) -> dict[str, Any]:
+    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor.
+
+    ``guards`` turns on ``llm_guardrails`` (G01-G15); ``verify_client`` (a separate fresh LLM client) adds G16."""
     exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
+    vexp, exp_log = gr.sanitize_expansion(exp, proposition) if guards else (exp, [])
     cands, sel_log = select_candidates(papers, exp, limit=limit)
     sheets = [paper_sheet(p) for p in cands]
     by_pid = {str(c["pmid"]): c for c in cands}
@@ -740,10 +883,18 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     fr = {pid: formidable_readings(by_pid[pid], proposition, exp) for pid in by_pid}
     pre = skew_audit(skew_records(cands, proposition, fr), by=["study_design"])
     pre["same_trial"] = same_trial_pairs(cands)
-    rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k)
+    rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k, guards=guards, verify_terms=vexp)
     post = skew_audit(skew_records(cands, proposition, fr, rr["judged"]), by=["study_design", "population"])
     top = [s for pid in rr["top"] for s in sheets if s["paper_id"] == pid]
-    adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post)
-    return {"schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
+    adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post, expansion=vexp,
+                     guards=guards, verify_client=verify_client, consistency_runs=consistency_runs)
+    guard_report = None
+    if guards:
+        entries = exp_log + [x for x in rr["floor_log"] if re.match(r"(?:floor: \S+ \S+ )?G\d\d", x)] + adj.get("guard_log", [])
+        fired = sorted({m.group(0) for x in entries for m in [re.search(r"G\d\d_?[a-z_]*", x)] if m})
+        guard_report = {"catalogue": gr.CATALOGUE, "fired": fired, "log": entries,
+                        "verdict_lowered": adj["verdict"]["source"] == "floor_abstained"
+                        and adj["raw_verdict"].get("causal_status") not in (None, "INSUFFICIENT_EVIDENCE")}
+    return {"guardrails": guard_report, "schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
             "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
             "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
