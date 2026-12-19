@@ -4,7 +4,8 @@
     python benchmark/causal_llm_top5.py QUESTIONS.json OUT.json --engine replay --cache C.jsonl --pending DIR
 
 QUESTIONS.json: a list of {"qid", "question", "proposition", "papers": [{"pmid", "title", "abstract", "design",
-"publication_types", "publication_date"}]}. Article text is never stored in the repo. With --engine replay a call
+"publication_types", "publication_date"}], optional "registry": [ClinicalTrials.gov records, API v2 or connector
+shape], "patient": {"age", "sex", "egfr"}, "as_of": "YYYY-MM-DD"}. Article text is never stored in the repo. With --engine replay a call
 that has no recorded answer writes its prompt to --pending and that question is reported as pending.
 """
 from __future__ import annotations
@@ -35,7 +36,8 @@ def main(argv=None) -> int:
     out = {}
     for q in json.loads(Path(a.questions).read_text(encoding="utf-8")):
         try:
-            out[q["qid"]] = clp.run(q["papers"], q["question"], q["proposition"], client, top_k=a.top_k)
+            out[q["qid"]] = clp.run(q["papers"], q["question"], q["proposition"], client, top_k=a.top_k,
+                                    registry=q.get("registry"), patient=q.get("patient"), as_of=q.get("as_of"))
         except clp.PendingLLMCall as exc:
             out[q["qid"]] = {"pending": str(exc)}
     Path(a.out).write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")

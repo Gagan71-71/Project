@@ -266,7 +266,8 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
         extra = gr.extra_effects(s.text, [r["point"] for r in rows if r["direction"] != "unclear"])
         cited = {e["cited_point"] for e in extra}
         rows = [r for r in rows if not (r["direction"] == "unclear" and r["point"] in cited)] + extra
-        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "effects": rows}
+        sentences[f"{pid}:s{s.sid}"] = {"text": s.text, "section": s.section, "start": s.start, "end": s.end,
+                                        "effects": rows}
     design = str(paper.get("design") or "")
     # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
     probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
@@ -870,8 +871,12 @@ def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) ->
 
 def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], client: Any, *,
         top_k: int = 5, limit: int = 40, expansion: Mapping[str, Any] | None = None, guards: bool = True,
-        verify_client: Any = None, consistency_runs: int = 1) -> dict[str, Any]:
-    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor.
+        verify_client: Any = None, consistency_runs: int = 1,
+        registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
+        as_of: str | None = None) -> dict[str, Any]:
+    """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor, then the
+    deterministic appraisal (``evidence_appraisal``): reasons, null readings, timeline, registry audit, patient
+    applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict.
 
     ``guards`` turns on ``llm_guardrails`` (G01-G15); ``verify_client`` (a separate fresh LLM client) adds G16."""
     exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
@@ -895,6 +900,10 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
         guard_report = {"catalogue": gr.CATALOGUE, "fired": fired, "log": entries,
                         "verdict_lowered": adj["verdict"]["source"] == "floor_abstained"
                         and adj["raw_verdict"].get("causal_status") not in (None, "INSUFFICIENT_EVIDENCE")}
-    return {"guardrails": guard_report, "schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
+    out = {"guardrails": guard_report, "schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
             "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
             "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
+    from . import evidence_appraisal as ea
+    out["appraisal"] = ea.appraise(out, cands, registry=registry, patient=patient, as_of=as_of,
+                                   sheets={s["paper_id"]: s for s in sheets})
+    return out

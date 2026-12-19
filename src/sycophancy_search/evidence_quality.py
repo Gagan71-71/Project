@@ -98,9 +98,9 @@ _SIGNALS = {
     "multicentre": re.compile(r"\bmulti-?cent(?:er|re)\b|\bmultinational\b|\b\d+\s+(?:sites|centers|centres|"
                               r"countries|hospitals)\b", re.I),
 }
-_N = re.compile(r"\b(\d{1,3}(?:[ ,\u202f\u2009]\d{3})+|\d+)\s+(?:patients|participants|adults|persons|people|"
+_N = re.compile(r"(?<![\w-])(\d{1,3}(?:[ ,\u202f\u2009]\d{3})+|\d+)\s+(?:patients|participants|adults|persons|people|"
                 r"subjects|women|men|children|individuals|veterans|respondents)\b", re.I)
-_N_EQ = re.compile(r"\b[nN]\s*=\s*(\d{1,3}(?:[ ,\u202f\u2009]\d{3})+|\d+)\b")
+_N_EQ = re.compile(r"(?<![\w-])[nN]\s*=\s*(\d{1,3}(?:[ ,\u202f\u2009]\d{3})+|\d+)\b")
 POPULARITY_KEYS = frozenset({"cited_by_count", "citation_count", "citations", "influential_citation_count",
                              "citationcount", "altmetric", "altmetric_score", "attention_score", "trending",
                              "trend_score", "popularity", "views", "downloads", "social_mentions", "tweets"})
@@ -222,7 +222,7 @@ def integrity(record: Mapping[str, Any]) -> dict[str, Any]:
             or re.match(r"\s*\[?(?:retracted|withdrawn)\b", title, re.I):
         flags.append("retracted")
         basis.append("PubMed type or relation, OpenAlex flag, or title marks this paper as retracted or withdrawn")
-    if any(re.search(r"\bretraction of publication\b", t, re.I) for t in types) or "RetractionOf" in rels:
+    if any(re.search(r"\bretraction (?:of publication|notice)\b", t, re.I) for t in types) or "RetractionOf" in rels:
         flags.append("retraction_notice")
         basis.append("this record is the retraction notice, not research")
     if any(re.search(r"\bexpression of concern\b", t, re.I) for t in types) or "ExpressionOfConcernIn" in rels:
