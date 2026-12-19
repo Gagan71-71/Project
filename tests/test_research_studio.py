@@ -82,3 +82,50 @@ def test_project_chat_context_includes_manuscript_and_extracted_source_text():
     source = next(row for row in artifacts if row["type"] == "source_document")
     assert source["text_excerpt"] == "Extracted source passage."
     assert source["evidence_chunks"][0]["page"] == 2
+
+
+
+def test_apa7_reference_uses_only_supplied_metadata_and_reports_gaps():
+    from sycophancy_search.research_studio import _apa7_reference
+
+    reference, missing = _apa7_reference({
+        "authors": [{"given": "Jane", "family": "Doe"}, {"name": "Alex Smith"}],
+        "year": 2024,
+        "title": "Evidence-informed organisational change",
+        "journal": "Journal of Management Studies",
+        "volume": "61",
+        "issue": "2",
+        "pages": "100-122",
+        "doi": "10.1234/example",
+    })
+    assert "Doe, J., & Smith, A." in reference
+    assert "(2024)." in reference
+    assert "https://doi.org/10.1234/example" in reference
+    assert missing == []
+
+
+def test_apa7_reference_marks_missing_metadata_instead_of_inventing():
+    from sycophancy_search.research_studio import _apa7_reference
+
+    reference, missing = _apa7_reference({"title": "Paper with sparse metadata"})
+    assert "[Author metadata missing]" in reference
+    assert "[n.d.]" in reference
+    assert "authors" in missing
+    assert "journal / venue" in missing
+    assert "DOI / URL" in missing
+
+
+def test_pdf_extraction_rejects_non_pdf_and_oversized_upload(tmp_path):
+    from sycophancy_search.research_studio import _extract_and_save_pdf
+
+    class Upload:
+        name = "fake.pdf"
+
+        def getvalue(self):
+            return b"not a PDF"
+
+    store = WorkspaceStore(tmp_path / "workspace")
+    project = store.create_project("PDF validation")
+    import pytest
+    with pytest.raises(ValueError, match="valid PDF signature"):
+        _extract_and_save_pdf(store, project["id"], Upload())
