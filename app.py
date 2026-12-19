@@ -32,6 +32,7 @@ from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthe
 from sycophancy_search.research_currency import check_paper_currency
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
+from sycophancy_search.research_studio import render_research_studio
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -46,7 +47,7 @@ try:
     STORE.migrate_legacy_research_maps()
 except ValueError as exc:
     st.warning(f"Legacy research maps were not migrated: {exc}. Existing data was left untouched.")
-NAV=["New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
+NAV=["Write","New Research","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"]
 if "page" not in st.session_state: st.session_state.page="New Research"
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
@@ -79,7 +80,9 @@ def project_picker(label="Save to project"):
     name=st.selectbox(label,list(labels),index=default,key=label+"_select")
     return labels[name]
 
-if page=="New Research":
+if page=="Write":
+    render_research_studio(STORE, st.session_state.active_project)
+elif page=="New Research":
     st.title("New research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
     with st.form("search_form"):
