@@ -176,8 +176,7 @@ with st.sidebar:
     for group,members in layout.grouped_navigation(NAV):
         st.markdown(f"**{group}**")
         for item in members:
-            if st.button(layout.label_for(item),use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item,
-                         help=(layout.page_info(item).purpose if layout.page_info(item) else None)):
+            if st.button(layout.label_for(item),use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item):
                 st.session_state.page=item; st.rerun()
     st.divider()
     if ACCESS is None:
