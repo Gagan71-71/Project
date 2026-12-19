@@ -261,7 +261,8 @@ def test_service_answers_a_question_offline_with_the_pipeline_inside():
     prop = dict(PROP, population="", comparator="")   # no population or comparator words to verify in the titles
     expansion = {"exposure_terms": ["smoking", "cigarette"], "outcome_terms": ["lung cancer"], "queries": ["q"]}
     client = Answers([prop, expansion, rerank, adjudicate])
-    out = svc.answer_causal_question("Does smoking cause lung cancer?", client=client, verify=False, search=search)
+    out = svc.answer_causal_question("Does smoking cause lung cancer?", client=client, verify=False, search=search,
+                                     use_chembl=False, use_registry=False, harms=0, matcher=None)
     assert out["proposition"]["exposure"] == "smoking" and out["pool_size"] == 2
     assert out["summary"]["verdict"] == "SUPPORTED" and out["summary"]["source"] == "observational_rated_up"
     assert out["summary"]["evidence"] and out["summary"]["evidence"][0]["url"].startswith("https://pubmed")
@@ -282,3 +283,140 @@ def test_app_api_and_mcp_expose_the_engine():
     assert "'/v1/causal/answer'" in (root / "api_server.py").read_text()
     assert "'answer_causal_question'" in (root / "mcp_server.py").read_text()
     assert "answer_causal_question" in (root / "app.py").read_text()
+
+
+# ---------------------------------------------------------------- second round (2026-12-19 evening)
+
+def _rct(pid, title, abstract):
+    return _paper(pid, title, abstract, ("Randomized Controlled Trial",))
+
+
+MG_PROP = {"population": "suspected acute myocardial infarction", "exposure": "magnesium", "comparator": "placebo",
+           "outcome": "mortality", "direction": "decrease"}
+MG_EXP = {f + "_terms": [MG_PROP[f]] for f in clp.FIELDS}
+SMALL = _rct("1", "Intravenous magnesium in suspected acute myocardial infarction (LIMIT-2)",
+             "METHODS: 2316 patients with suspected acute myocardial infarction were randomly assigned to magnesium or "
+             "placebo. RESULTS: Mortality was lower with magnesium (relative risk 0.76, 95% CI 0.59 to 0.98).")
+BIG = _rct("2", "A randomised trial of intravenous magnesium in 58050 patients with suspected acute myocardial infarction",
+           "METHODS: 58050 patients with suspected acute myocardial infarction were randomly assigned to magnesium or "
+           "placebo. RESULTS: Mortality did not differ (relative risk 1.06, 95% CI 0.99 to 1.13).")
+
+
+def _mg(papers, values, dirs, sig, status="SUPPORTED"):
+    sheets = [clp.paper_sheet(p) for p in papers]
+    judged = {s["paper_id"]: {"fits": FIT, "full_match": True, "randomised": True, "tier": s["tier"]} for s in sheets}
+    sids = [[k for k, v in s["sentences"].items() if v["effects"]][0] for s in sheets]
+    st = [{"paper_id": s["paper_id"], "sentence_id": sid, "value": v, "orientation": "exposure_vs_comparator",
+           "direction": d, "significant": g, "strength": "moderate", "indirect": False}
+          for s, sid, v, d, g in zip(sheets, sids, values, dirs, sig)]
+    raw = {"statements": st, "causal_status": status, "direction": "decrease", "strength": "moderate", "reasoning": []}
+    return clp.adjudicate(sheets, "q", MG_PROP, judged, Answers([raw]), expansion=MG_EXP)
+
+
+def test_a_bigger_null_trial_that_rules_out_the_effect_blocks_supported():
+    out = _mg([SMALL, BIG], ["0.76", "1.06"], ["decrease", "no_clear_difference"], [True, False])
+    assert out["verdict"]["causal_status"] == "INSUFFICIENT_EVIDENCE"
+    assert any(x.startswith("R14_null_outweighs") for x in out["guard_log"])
+    alone = _mg([SMALL], ["0.76"], ["decrease"], [True])
+    assert alone["verdict"]["causal_status"] == "SUPPORTED"
+
+
+def test_a_small_or_compatible_null_trial_does_not_block():
+    wide = _rct("3", "A small trial of magnesium in acute myocardial infarction",
+                "METHODS: 120 patients were randomly assigned. RESULTS: Mortality did not differ (relative risk 0.80, "
+                "95% CI 0.40 to 1.60).")
+    out = _mg([SMALL, wide], ["0.76", "0.80"], ["decrease", "no_clear_difference"], [True, False])
+    assert out["verdict"]["causal_status"] == "SUPPORTED"
+
+
+def test_time_window_and_dose_outside_the_question_are_not_matches():
+    prop = {"exposure": "alteplase 0.9 mg/kg", "outcome": "mRS 0-1", "time_window": "within 4.5 hours"}
+    assert "time window" in clp.scope_problem("Patients treated 0 to 6 hours after stroke onset", prop)
+    assert "time window" in clp.scope_problem("ATLANTIS enrolled patients within 3 to 5 hours of onset", prop)
+    assert clp.scope_problem("Patients treated 3 to 4.5 hours after onset", prop) == ""
+    assert clp.scope_problem("Patients treated within 3 hours of onset", prop) == ""
+    assert "dose" in clp.scope_problem("alteplase 1.1 mg/kg within 3 hours", prop)
+    assert clp.scope_problem("alteplase 0.9 mg/kg within 3 hours", prop) == ""
+
+
+def test_systematic_reviews_are_a_cross_check_never_a_vote():
+    review = _paper("r1", "Magnesium for acute myocardial infarction: a meta-analysis of randomised trials",
+                    "RESULTS: Pooled mortality did not differ (relative risk 1.02, 95% CI 0.96 to 1.08).",
+                    ("Meta-Analysis", "Systematic Review"))
+    picked, _ = clp.select_candidates([SMALL, review], MG_EXP)
+    assert [p["pmid"] for p in picked] == ["1"]
+    revs = clp.select_reviews([SMALL, review], MG_EXP)
+    chk = clp.review_check(revs, MG_EXP, {"causal_status": "SUPPORTED", "direction": "decrease"}, "decrease")
+    assert chk["disagreeing"] == ["r1"]
+    c = ea.certainty({"causal_status": "SUPPORTED"}, [], randomised=True, publication=None, applic=None,
+                     timeline=None, reviews=chk)
+    assert c["domains"]["inconsistency"] == "serious" and c["level"] == "moderate"
+
+
+def test_absolute_risks_and_number_needed():
+    a = ea.absolute_effect("Stroke 0.41% per year with warfarin vs 2.98% per year with control.", "decrease")
+    assert a["difference_per_100"] == -2.57 and a["number_needed"]["value"] == 39 and a["per_year"]
+    b = ea.absolute_effect("2.98% in the placebo group vs 0.41% with warfarin", "decrease")
+    assert b["risk_exposure_pct"] == 0.41
+    c = ea.absolute_effect("257 of 5128 vs 203 of 5123", "increase")
+    assert c["number_needed"]["kind"] == "to harm"
+    assert "order" in ea.absolute_effect("5% vs 9%", "increase")
+
+
+def test_risk_of_bias_from_the_abstract():
+    good = ea.risk_of_bias({"abstract": "In this double-blind, placebo-controlled trial (NCT01234567), patients were "
+                                        "randomly assigned by an interactive web system. Analysis was by intention to "
+                                        "treat."})
+    assert good["overall"] == "low"
+    bad = ea.risk_of_bias({"abstract": "In this open-label trial, patients were randomly assigned. Pain was the "
+                                       "primary outcome. 25% were lost to follow-up. The trial was stopped early."})
+    assert bad["overall"] == "high" and bad["domains"]["missing_data"]["level"] == "high" and bad["notes"]
+    c = ea.certainty({"causal_status": "SUPPORTED"}, [], randomised=True, publication=None, applic=None,
+                     timeline=None, bias={"1": bad})
+    assert c["domains"]["risk_of_bias"].startswith("serious") and c["level"] == "moderate"
+
+
+def test_records_from_several_providers_are_joined_and_preprints_marked():
+    rows = [{"pmid": "1", "doi": "10.1/a", "title": "Trial A of drug X", "abstract": "short", "source": "PubMed",
+             "publication_type": "Randomized Controlled Trial"},
+            {"doi": "10.1/A", "title": "Trial A of drug X", "abstract": "a much longer abstract", "source": "OpenAlex"},
+            {"title": "Drug X preprint about stroke outcomes", "doi": "10.1101/x", "source": "Europe PMC",
+             "europepmc_source": "PPR", "abstract": "x"}]
+    out = svc.merge_records(rows)
+    assert len(out) == 2 and out[0]["providers"] == ["PubMed", "OpenAlex"]
+    assert out[0]["abstract"] == "a much longer abstract" and out[0]["pmid"] == "1"
+    pre = out[1]
+    assert pre["is_preprint"] and pre["pmid"] == "doi:10.1101/x"
+    assert eq.integrity(pre)["status"] == "caution" and "preprint" in eq.integrity(pre)["flags"]
+
+
+def test_chembl_synonyms_and_registry_fetch_use_the_given_transport():
+    def get(url, params):
+        if "chembl" in url:
+            return {"molecules": [{"pref_name": "WARFARIN", "molecule_synonyms": [{"molecule_synonym": "Coumadin"},
+                                                                                 {"molecule_synonym": "NSC-59813"}]}]}
+        return {"studies": [{"protocolSection": {"identificationModule": {"nctId": "NCT00000001"}}}]}
+    names, _ = svc.chembl_synonyms(["warfarin"], get)
+    assert "Coumadin" in names and not any("59813" in n for n in names)
+    studies, log = svc.fetch_registry({"exposure_terms": ["warfarin"], "population_terms": ["atrial fibrillation"]},
+                                      get)
+    assert len(studies) == 1 and log["query"]["query.intr"] == "warfarin"
+
+
+def test_service_runs_the_main_harm_beside_the_benefit():
+    def search(q, per_page):
+        return [{"pmid": "11", "title": COHORT["title"], "abstract": COHORT["abstract"],
+                 "publication_type": "Observational Study", "year": 1954}]
+    empty_rerank = {"papers": [], "order": []}
+    insufficient = {"statements": [], "causal_status": "INSUFFICIENT_EVIDENCE", "direction": "unclear",
+                    "strength": "none", "reasoning": []}
+    prop = {"population": "", "exposure": "smoking", "comparator": "", "outcome": "lung cancer", "direction": "increase"}
+    exp = {"exposure_terms": ["smoking"], "outcome_terms": ["lung cancer"], "queries": ["q"]}
+    hexp = {"exposure_terms": ["smoking"], "outcome_terms": ["chronic obstructive pulmonary disease"], "queries": ["q"]}
+    client = Answers([exp, empty_rerank, insufficient, {"harm_outcomes": ["chronic obstructive pulmonary disease"]},
+                      hexp, empty_rerank, insufficient])
+    out = svc.answer_causal_question("q", proposition=prop, client=client, verify=False, search=search,
+                                     use_chembl=False, use_registry=False, harms=1, matcher=None)
+    assert out["harms"][0]["outcome"] == "chronic obstructive pulmonary disease"
+    assert out["summary"]["harms"][0]["verdict"] == "INSUFFICIENT_EVIDENCE"
+    assert out["result"]["final_verdict"]["causal_status"] == "INSUFFICIENT_EVIDENCE"

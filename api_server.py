@@ -148,7 +148,7 @@ def research_route(path, body, store):
         patient=body.get('patient')
         if patient is not None and not isinstance(patient,dict): return 400,{'error':'patient must be an object'}
         out=causal_engine_service.answer_causal_question(question,proposition=prop,patient=patient,
-            verify=bool(body.get('verify',True)),top_k=max(1,min(8,int(body.get('top_k',5)))))
+            verify=bool(body.get('verify',True)),harms=max(0,min(2,int(body.get('harms',1)))),top_k=max(1,min(8,int(body.get('top_k',5)))))
         return 200,out
     if path=='/v1/project/citation-map':
         project=store.get_project(str(body.get('project_id','')))

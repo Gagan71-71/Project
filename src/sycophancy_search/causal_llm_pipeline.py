@@ -72,6 +72,10 @@ RULES = {
     "R6b_rate_up": "Observational evidence may carry SUPPORTED or REFUTED, at low certainty, only when no matching "
                    "randomised result exists and two or more independent observational studies show a large effect "
                    "(ratio <= 0.5 or >= 2) or a dose-response gradient in the same direction, with none against.",
+    "R4b_scope": "When the proposition states a treatment window or dose, a paper that only enrols past that window "
+                 "or only gives another dose does not match; say so in the fit reason.",
+    "R14_null_weight": "A larger randomised trial with no clear difference whose interval rules out the effect the "
+                       "supporting trials claim counts against SUPPORTED or REFUTED.",
     "R6_design": "Design ladder (each paper's evidence.design gives its rung and what it rests on): meta-analysis "
                  "of trials > large randomised trial > randomised trial > prespecified subgroup > observational > "
                  "post hoc > uncontrolled > animal or laboratory > survey, opinion and social-media or web data. "
@@ -353,6 +357,184 @@ def _names_term(text: str, terms: Sequence[str]) -> str | None:
     return None
 
 
+# --------------------------------------------------------------------------- scope: time window and dose (R4b)
+
+_UNIT_H = r"(?:h|hr|hrs|hours?)"
+_UNIT_MIN = r"(?:min|minutes?)"
+
+
+def _to_hours(v: str, unit: str) -> float:
+    x = float(v)
+    return x / 60 if re.match(r"min", unit, re.I) else x
+
+
+def asked_window(text: str) -> tuple[float, float] | None:
+    """The time window a question or proposition asks about, in hours: "within 4.5 hours" -> (0, 4.5);
+    "3 to 4.5 hours" -> (3, 4.5)."""
+    t = str(text or "")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:to|-|–|and)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|" + _UNIT_MIN + r")\b", t, re.I)
+    if m:
+        return _to_hours(m.group(1), m.group(3)), _to_hours(m.group(2), m.group(3))
+    m = re.search(r"\b(?:within|up to|less than|under|no later than|<=?|≤)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|"
+                  + _UNIT_MIN + r")\b", t, re.I)
+    if m:
+        return 0.0, _to_hours(m.group(1), m.group(2))
+    return None
+
+
+def paper_windows(text: str) -> list[tuple[float, float, str]]:
+    """Treatment windows a paper states for enrolment, in hours, with the words used."""
+    out = []
+    t = str(text or "")
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|" + _UNIT_MIN + r")\b"
+                         r"(?:\s*(?:of|after|from)\s*(?:symptom |stroke )?onset)?", t, re.I):
+        out.append((_to_hours(m.group(1), m.group(3)), _to_hours(m.group(2), m.group(3)), m.group(0)))
+    for m in re.finditer(r"\b(?:within|up to|less than|under)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|" + _UNIT_MIN
+                         + r")\b", t, re.I):
+        out.append((0.0, _to_hours(m.group(1), m.group(2)), m.group(0)))
+    return out
+
+
+_DOSE = re.compile(r"(\d+(?:\.\d+)?)\s*(mg/kg|µg/kg|mcg/kg|mg|µg|mcg|g|iu|units?)(?:\s*(?:per|/)\s*(day|d|week|wk))?\b", re.I)
+
+
+def _doses(text: str) -> set[str]:
+    return {f"{float(m.group(1)):g} {m.group(2).lower().replace('µg', 'mcg')}" + (f"/{m.group(3)[0].lower()}"
+            if m.group(3) else "") for m in _DOSE.finditer(str(text or ""))}
+
+
+def scope_problem(paper_text: str, proposition: Mapping[str, Any]) -> str:
+    """R4b: the paper's treatment window or dose does not fit the one the proposition asks about.
+
+    Time: a window the question states ("within 4.5 hours"); the paper is out of scope when every window it states
+    reaches past the asked window (ECASS II, 0-6 h; ATLANTIS, 3-5 h) and no stated window lies inside it.
+    Dose: a dose the proposition states; the paper is out of scope when it states doses of the same unit and none
+    equals the asked dose. Both stay silent when the question or paper states nothing."""
+    window = asked_window(" ".join(str(proposition.get(k) or "") for k in ("time_window", "population", "exposure")))
+    if window:
+        ws = paper_windows(paper_text)
+        inside = [w for w in ws if w[0] >= window[0] - 1e-9 and w[1] <= window[1] + 1e-9]
+        past = [w for w in ws if w[1] > window[1] + 1e-9]
+        if past and not inside:
+            return (f"R4b time window: the paper enrols {past[0][2]!r}, past the asked {window[0]:g} to {window[1]:g} "
+                    "hours, and reports no result inside it")
+    dose_q = _doses(str(proposition.get("dose") or proposition.get("exposure") or ""))
+    if dose_q:
+        unit = {d.split(" ", 1)[1] for d in dose_q}
+        stated = {d for d in _doses(paper_text) if d.split(" ", 1)[1] in unit}
+        if stated and not (stated & dose_q):
+            return f"R4b dose: the paper states {sorted(stated)[:3]}, not the asked {sorted(dose_q)}"
+    return ""
+
+
+# --------------------------------------------------------------------------- R14: a big null trial counts
+
+def _log_width(ci: Sequence[float] | None) -> float | None:
+    import math
+    if not ci or ci[0] is None or ci[1] is None or ci[0] <= 0 or ci[1] <= 0:
+        return None
+    return math.log(ci[1]) - math.log(ci[0])
+
+
+def null_outweighs(support: Sequence[Mapping[str, Any]], nulls: Sequence[Mapping[str, Any]], direction: str,
+                   sizes: Mapping[str, Any]) -> list[str]:
+    """R14: randomised results with no clear difference that rule out the effect the supporting trials claim.
+
+    A null result blocks SUPPORTED/REFUTED when its interval excludes every supporting point estimate (for a
+    claimed decrease: its lower bound is above the largest supporting ratio) and it carries at least as much
+    information: at least as many participants as all supporting trials together, or, when sizes are unknown, a
+    narrower interval than the narrowest supporting one. ISIS-4 (RR 1.06, 0.99 to 1.13; 58,050 patients) against
+    LIMIT-2 (RR 0.76; 2,316) is the classic case. Returns the blocking reasons."""
+    pts = [(c, (c.get("rule_reading") or {})) for c in support]
+    pts = [(c, r) for c, r in pts if r.get("measure") == "ratio" and r.get("point") is not None]
+    if not pts:
+        return []
+    sup_n = [sizes.get(c["paper_id"]) for c, _ in pts]
+    total = sum(n for n in sup_n if n) if all(sup_n) else None
+    min_w = min((w for w in (_log_width(r.get("ci")) for _, r in pts) if w is not None), default=None)
+    out = []
+    for c in nulls:
+        r = c.get("rule_reading") or {}
+        ci = r.get("ci")
+        if r.get("measure") != "ratio" or not ci or ci[0] is None or ci[1] is None:
+            continue
+        excludes = (ci[0] > max(x["point"] for _, x in pts)) if direction == "decrease" else \
+            (ci[1] < min(x["point"] for _, x in pts)) if direction == "increase" else False
+        if not excludes:
+            continue
+        n = sizes.get(c["paper_id"])
+        heavier = (n and total and n >= total) or (not (n and total) and min_w is not None and
+                                                   (_log_width(ci) or 9) < min_w)
+        if heavier:
+            out.append(f"{c['paper_id']} {c['sentence_id']}: no clear difference ({r.get('point')}, {ci[0]} to "
+                       f"{ci[1]}{f', n={n}' if n else ''}) rules out the supporting estimates "
+                       f"({', '.join(str(x['point']) for _, x in pts)}{f', n={total}' if total else ''})")
+    return out
+
+
+# --------------------------------------------------------------------------- systematic reviews as a cross-check
+
+def select_reviews(papers: Sequence[Mapping[str, Any]], expansion: Mapping[str, Any], limit: int = 5) -> list[dict]:
+    """Systematic reviews and meta-analyses in the pool that name an exposure and an outcome term (not retracted).
+    They never enter adjudication (their trials would count twice); they check the verdict."""
+    exp_t, out_t = list(expansion.get("exposure_terms") or []), list(expansion.get("outcome_terms") or [])
+    out = []
+    for p in papers:
+        if is_retracted(p) or is_primary(p):
+            continue
+        types = " ".join(p.get("publication_types") or [])
+        if not re.search(r"\bmeta-analysis\b|\bsystematic review\b", types + " " + str(p.get("title") or ""), re.I):
+            continue
+        text = f"{p.get('title') or ''} {p.get('abstract') or ''}"
+        if _names_any(text, exp_t) and _names_any(text, out_t):
+            out.append(dict(p))
+    query = " ".join(t for f in FIELDS for t in expansion.get(f"{f}_terms", []))
+    if not out:
+        return []
+    scores = bm25_scores(query, [dict(p, full_text=str(p.get("abstract") or "")) for p in out])
+    order = sorted(range(len(out)), key=lambda i: -scores[i])
+    return [out[i] for i in order[:limit]]
+
+
+def review_check(reviews: Sequence[Mapping[str, Any]], expansion: Mapping[str, Any],
+                 verdict: Mapping[str, Any], want: str) -> dict[str, Any]:
+    """Each review's pooled ratio on the outcome (rule parser), compared with the verdict.
+
+    disagrees: a significant pooled result the other way, or, under SUPPORTED/REFUTED, a pooled no-clear-difference
+    whose interval excludes an appreciable effect (0.75 to 1.25). agrees: a significant pooled result in the
+    verdict's direction. Reviews never change the verdict; a disagreeing review lowers certainty in the appraisal."""
+    out_t = list(expansion.get("outcome_terms") or [])
+    rows = []
+    vdir = verdict.get("direction")
+    for p in reviews:
+        sheet = paper_sheet(p)
+        best = None
+        for sid, s in sheet["sentences"].items():
+            if out_t and not _names_any(s["text"], out_t):
+                continue
+            for e in s["effects"]:
+                if e["measure"] == "ratio" and e.get("ci") and e["direction"] in ("increase", "decrease", "none"):
+                    best = best or (sid, s["text"], e)
+        if best is None:
+            rows.append({"paper_id": sheet["paper_id"], "title": p.get("title"), "reading": "no pooled ratio read"})
+            continue
+        sid, text, e = best
+        d = {"none": "no_clear_difference"}.get(e["direction"], e["direction"])
+        if e["significant"] and d in ("increase", "decrease"):
+            state = "agrees" if d == vdir else "disagrees" if vdir in ("increase", "decrease") else "points " + d
+        elif vdir in ("increase", "decrease") and verdict.get("causal_status") in ("SUPPORTED", "REFUTED") \
+                and e["ci"][0] >= 0.75 and e["ci"][1] <= 1.25:
+            state = "disagrees"
+        else:
+            state = "no clear difference"
+        rows.append({"paper_id": sheet["paper_id"], "title": p.get("title"), "sentence_id": sid, "quote": text,
+                     "pooled": {"point": e["point"], "ci": e["ci"], "direction": d, "significant": e["significant"]},
+                     "reading": state})
+    dis = [r for r in rows if r["reading"] == "disagrees"]
+    return {"reviews": rows, "disagreeing": [r["paper_id"] for r in dis],
+            "note": "Systematic reviews are read as a cross-check only; their trials are not counted again."}
+
+
 # --------------------------------------------------------------------------- stage 2: rerank
 
 RERANK_BATCH = 40
@@ -430,7 +612,12 @@ def rerank(sheets: Sequence[Mapping[str, Any]], question: str, proposition: Mapp
                      if guards else (sheet["tier"] in sa.RANDOMISED, ""))
         if dwhy:
             log.append(f"{dwhy.split(':')[0]}_design: {pid}{dwhy[3:]}")
-        judged[pid] = {"fits": fits, "full_match": all(v["verified"] for v in fits.values()),
+        scope = scope_problem(" ".join([str(sheet.get("title") or "")] + [v["text"] for v in sheet["sentences"].values()]),
+                              proposition)
+        if scope:
+            log.append(f"floor: {pid} {scope}")
+        judged[pid] = {"fits": fits, "full_match": all(v["verified"] for v in fits.values()) and not scope,
+                       "scope_problem": scope,
                        "design_llm": str(item.get("design") or ""), "tier": sheet["tier"], "randomised": rnd,
                        "design_guard": dwhy,
                        "skew": [str(x)[:200] for x in item.get("skew") or []],
@@ -787,6 +974,9 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     strong_rct = [c for c in checked if usable(c) and randomised(c["paper_id"])
                   and c["claimed"].get("significant")]
     dirs = {c["claimed"]["direction"] for c in strong_rct}
+    null_rct = [c for c in checked if usable(c) and randomised(c["paper_id"])
+                and c["claimed"].get("direction") == "no_clear_difference"]
+    sizes = {pid: (sh.get("evidence") or {}).get("design", {}).get("sample_size") for pid, sh in sheets.items()}
     # R12: weigh disagreement by design, quality, integrity and size, not by count of papers.
     balance = eq.weigh_contradiction([{"paper_id": c["paper_id"], "direction": c["claimed"]["direction"],
                                        "significant": c["claimed"].get("significant"),
@@ -816,6 +1006,15 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     elif status == "ASSOCIATION_ONLY":
         ok = any(c["status"] == "verified" and c["claimed"].get("significant") for c in checked)
         why = "R6: needs a verified significant result"
+    # R14: a big randomised trial with no clear difference counts against SUPPORTED/REFUTED when its interval rules
+    # out the supporting estimates and it carries at least as much information (gap 1 of the 2026-12-19 review).
+    if ok and status in ("SUPPORTED", "REFUTED") and direction in ("increase", "decrease"):
+        blocks = null_outweighs([c for c in checked if usable(c) and c["claimed"].get("significant")
+                                 and c["claimed"]["direction"] == direction], null_rct, direction, sizes)
+        if blocks:
+            ok, why = False, "R14: a larger randomised result with no clear difference rules out the claimed effect: " \
+                + "; ".join(blocks[:3])
+            glog.append("R14_null_outweighs: " + "; ".join(blocks[:3]))
     # GRADE rate-up (R6b): with no usable randomised evidence at all, consistent large effects or a dose-response
     # gradient in two or more independent observational studies may carry SUPPORTED or REFUTED at low certainty.
     # The floor never raises a verdict: this only allows a SUPPORTED/REFUTED that Claude itself proposed.
@@ -823,8 +1022,13 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     if not ok and status in ("SUPPORTED", "REFUTED") and rate_up["met"]:
         wanted = direction == want if status == "SUPPORTED" else direction == other
         if wanted and not any(usable(c) and randomised(c["paper_id"]) for c in checked):
-            ok, why = True, "R6b: observational evidence rated up (" + rate_up["why"] + ")"
-            log.append(f"floor: {status}/{direction} allowed on observational evidence rated up: {rate_up['why']}")
+            blocks = null_outweighs([c for c in checked if usable(c) and c["claimed"].get("significant")
+                                     and c["claimed"]["direction"] == direction], null_rct, direction, sizes)
+            if blocks:
+                log.append("floor: R14 blocks the rate-up: " + "; ".join(blocks[:3]))
+            else:
+                ok, why = True, "R6b: observational evidence rated up (" + rate_up["why"] + ")"
+                log.append(f"floor: {status}/{direction} allowed on observational evidence rated up: {rate_up['why']}")
     raw_verdict = {"causal_status": raw.get("causal_status"), "direction": raw.get("direction"),
                    "strength": raw.get("strength")}
     if not ok and guards:
@@ -861,7 +1065,7 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
     if guards and status == "INSUFFICIENT_EVIDENCE":
         dirs_v = {c["claimed"]["direction"] for c in checked if usable(c) and randomised(c["paper_id"])
                   and c["claimed"].get("significant")}
-        if dirs_v == {want}:
+        if dirs_v == {want} and not any(x.startswith("R14") for x in glog):
             glog.append(f"G15_undercall: verified significant randomised results all point {want}, but the verdict "
                         "abstains (not raised; flagged for a person)")
     rated_up = ok and why.startswith("R6b")
@@ -963,7 +1167,7 @@ def skew_audit(records: list[dict], *, by: Sequence[str]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- Formidable's own reading (RAG-AST + gate)
 
 def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any],
-                        expansion: Mapping[str, Any]) -> dict[str, Any]:
+                        expansion: Mapping[str, Any], matcher: Any = None) -> dict[str, Any]:
     """Formidable's rule reader (structure-aware tree, arms, outcome links) and LightGBM gate for one paper.
 
     The exposure is the first widened exposure term the paper names, so a drug-class question is read against
@@ -977,7 +1181,7 @@ def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any]
     out_term = _names_term(text, expansion.get("outcome_terms") or []) or str(proposition.get("outcome") or "")
     comp_term = _names_term(text, expansion.get("comparator_terms") or []) or str(proposition.get("comparator") or "")
     prof = paper_causal_profile(paper, dict(proposition, exposure=term, outcome=out_term, comparator=comp_term),
-                                mode="model")
+                                mode="model", matcher=matcher)
     out = {}
     for s in prof["sentences"]:
         key = f"{pid}:{s['sentence_id']}"
@@ -1015,7 +1219,7 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
         top_k: int = 5, limit: int = 60, expansion: Mapping[str, Any] | None = None, guards: bool = True,
         verify_client: Any = None, consistency_runs: int = 1,
         registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
-        as_of: str | None = None, nct_lookup: Any = None) -> dict[str, Any]:
+        as_of: str | None = None, nct_lookup: Any = None, matcher: Any = None) -> dict[str, Any]:
     """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor, then the
     deterministic appraisal (``evidence_appraisal``): reasons, null readings, timeline, registry audit, patient
     applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict.
@@ -1027,7 +1231,9 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     sheets = [paper_sheet(p) for p in cands]
     by_pid = {str(c["pmid"]): c for c in cands}
     # Formidable's RAG-AST reading and LightGBM gate for every candidate (stage order: context, gate, ...).
-    fr = {pid: formidable_readings(by_pid[pid], proposition, exp) for pid in by_pid}
+    # ``matcher``: the embedding + NLI transformer (causal_semantic_match.best_available_matcher) when installed; it
+    # adds result sentences the rule reader did not link to the outcome. None keeps the rule reader alone.
+    fr = {pid: formidable_readings(by_pid[pid], proposition, exp, matcher=matcher) for pid in by_pid}
     pre = skew_audit(skew_records(cands, proposition, fr), by=["study_design"])
     pre["same_trial"] = same_trial_pairs(cands)
     rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k, guards=guards, verify_terms=vexp)
@@ -1045,6 +1251,9 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     out = {"guardrails": guard_report, "schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
             "rules": RULES, "expansion": exp, "candidates": [c["pmid"] for c in cands], "selection_log": sel_log,
             "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
+    out["review_check"] = review_check(select_reviews(papers, exp), exp, adj["verdict"],
+                                       str(proposition.get("direction") or "decrease"))
+    out["semantic_matcher"] = matcher.describe() if matcher is not None and hasattr(matcher, "describe") else None
     from . import evidence_appraisal as ea
     out["appraisal"] = ea.appraise(out, cands, registry=registry, patient=patient, as_of=as_of,
                                    sheets={s["paper_id"]: s for s in sheets}, nct_lookup=nct_lookup,

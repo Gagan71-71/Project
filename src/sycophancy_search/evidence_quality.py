@@ -234,8 +234,11 @@ def integrity(record: Mapping[str, Any]) -> dict[str, Any]:
     if rels & {"UpdateIn", "RepublishedIn", "CorrectedandRepublishedIn", "RetractionAndRepublicationIn"}:
         flags.append("newer_version")
         basis.append("a newer or republished version is linked")
+    if any(re.search(r"\bpreprint\b", t, re.I) for t in types) or record.get("is_preprint") is True:
+        flags.append("preprint")
+        basis.append("a preprint (for example medRxiv or bioRxiv): not peer reviewed")
     status = ("excluded" if {"retracted", "retraction_notice"} & set(flags) else
-              "caution" if {"expression_of_concern", "newer_version"} & set(flags) else
+              "caution" if {"expression_of_concern", "newer_version", "preprint"} & set(flags) else
               "corrected" if "corrected" in flags else "no_flag")
     return {"status": status, "flags": flags, "basis": basis,
             "note": "No flag is not proof that no notice exists; it means none was found in the record."}

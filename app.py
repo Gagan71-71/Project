@@ -259,6 +259,15 @@ if page=="New Research":
             if summ.get("source")=="observational_rated_up":
                 st.caption("Carried by observational studies rated up for a large effect or dose-response: low certainty.")
             for r in summ.get("reasons") or []: st.caption(f"Why not stronger: {r}")
+            for a in summ.get("absolute") or []:
+                nn=(a.get("number_needed") or {}).get("text")
+                st.caption(f"Absolute: {a['risk_exposure_pct']}% vs {a['risk_comparator_pct']}%"
+                           + (" a year" if a.get("per_year") else "") + (f", {nn}" if nn else "") + f" ({a['paper_id']})")
+            for h in summ.get("harms") or []:
+                st.markdown(f"**Harm checked: {h['outcome']}:** {h.get('verdict') or h.get('error')}"
+                            + (f" · certainty {h['certainty']}" if h.get("certainty") else ""))
+            for r in summ.get("review_check") or []:
+                if r.get("reading") in ("agrees","disagrees"): st.caption(f"Systematic review {r['reading']}: {r.get('title')}")
             for ev in summ.get("evidence") or []:
                 st.markdown(f"- {ev['role']}: {ev['snippet']}" + (f" ([PubMed]({ev['url']}))" if ev.get("url") else ""))
             st.caption(f"{ce.get('pool_size',0)} papers searched. {summ.get('note','')}")

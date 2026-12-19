@@ -673,6 +673,136 @@ def applicability(patient: Mapping[str, Any] | None, papers: Sequence[Mapping[st
                     "been enrolled even inside the limits."}
 
 
+# --------------------------------------------------------------------------- absolute effects (gap 6)
+
+_PCT_PAIR = re.compile(r"(\d+(?:\.\d+)?)\s?%(?:\s*(?:per|a|/)\s*(?:year|yr|y))?([^%;]{0,80}?)\b(?:vs\.?|versus|compared with|as "
+                       r"compared with|and|than)\b([^%;]{0,60}?)(\d+(?:\.\d+)?)\s?%", re.I)
+_COUNT_PAIR = re.compile(r"\b(\d+)\s*(?:of|/)\s*(\d+)\b(?:\s*\(\d+(?:\.\d+)?\s?%\))?([^;]{0,90}?)\b(?:vs\.?|versus|compared "
+                         r"with|as compared with|and|than)\b([^;]{0,60}?)\b(\d+)\s*(?:of|/)\s*(\d+)\b", re.I)
+_COMPARATOR_WORDS = re.compile(r"\b(?:placebo|control|usual care|standard care|no treatment|comparator|sham)\b", re.I)
+_PER_YEAR = re.compile(r"%\s*(?:per|a|/)\s*(?:year|yr|y)\b|\bper year\b|\bannual\b", re.I)
+
+
+def absolute_effect(sentence: str, direction: str | None = None) -> dict[str, Any] | None:
+    """Risk with the exposure and with the comparator from one sentence ("12.0% vs 12.2%", "257 of 5128 vs 203 of
+    5123"), the absolute difference per 100 people and the number needed to treat (or harm).
+
+    The first rate is taken as the exposure group's unless the words right after it name the comparator (placebo,
+    control, usual care). When ``direction`` is given and the rates point the other way, the order is treated as
+    unclear and no number needed is given. Event rates, not risk of bias: a crude difference, not adjusted."""
+    t = str(sentence or "")
+    a = b = None
+    m = _COUNT_PAIR.search(t)
+    if m and int(m.group(2)) > 0 and int(m.group(6)) > 0:
+        a, b = 100 * int(m.group(1)) / int(m.group(2)), 100 * int(m.group(5)) / int(m.group(6))
+        between, words = m.group(3), m.group(0)
+    else:
+        m = _PCT_PAIR.search(t)
+        if not m:
+            return None
+        a, b = float(m.group(1)), float(m.group(4))
+        between, words = m.group(2), m.group(0)
+    if not (0 <= a <= 100 and 0 <= b <= 100) or a == b:
+        return None
+    exp, ctl = (b, a) if _COMPARATOR_WORDS.search(between or "") else (a, b)
+    diff = round(exp - ctl, 2)
+    out = {"risk_exposure_pct": round(exp, 2), "risk_comparator_pct": round(ctl, 2),
+           "difference_per_100": diff, "per_year": bool(_PER_YEAR.search(words)), "words": words.strip()}
+    consistent = direction not in ("increase", "decrease") or (diff < 0) == (direction == "decrease")
+    if not consistent:
+        out["order"] = "unclear (the rates point the other way from the reading); no number needed given"
+        return out
+    import math
+    n = math.ceil(100 / abs(diff)) if diff else None
+    out["number_needed"] = {"value": n, "kind": "to treat" if diff < 0 else "to harm",
+                            "text": f"about {n} people {'treated' if diff < 0 else 'exposed'}"
+                                    f"{' for a year' if out['per_year'] else ''} for one "
+                                    f"{'event prevented' if diff < 0 else 'extra event'}"} if n else None
+    return out
+
+
+# --------------------------------------------------------------------------- risk of bias from the abstract (gap 9)
+
+_RX = {
+    "randomised": re.compile(r"\brandomi[sz]ed|randomly (?:assigned|allocated)\b", re.I),
+    "concealed": re.compile(r"\b(?:allocation concealment|concealed allocation|central(?:ly|ised|ized)? randomi[sz]|"
+                            r"interactive (?:web|voice)|sealed (?:opaque )?envelopes?)\b", re.I),
+    "blinded": re.compile(r"\b(?:double[- ]blind\w*|triple[- ]blind\w*|placebo[- ]controlled|masked)\b", re.I),
+    "open": re.compile(r"\b(?:open[- ]label|unblinded|not blinded|single[- ]blind\w*)\b", re.I),
+    "assessor_blind": re.compile(r"\b(?:blinded (?:outcome )?(?:assessment|adjudication|assessors?|end ?point)|"
+                                 r"adjudicated by|blinded endpoint|PROBE)\b", re.I),
+    "itt": re.compile(r"\bintention[- ]to[- ]treat|\bITT\b|\bmodified intention", re.I),
+    "per_protocol_only": re.compile(r"\bper[- ]protocol\b", re.I),
+    "lost": re.compile(r"(\d+(?:\.\d+)?)\s?%[^.]{0,40}\b(?:lost to follow-up|withdrew|discontinued|dropped out|"
+                       r"missing (?:outcome )?data)\b|\b(?:lost to follow-up|withdrew|discontinued|dropped out)[^.]{0,40}?"
+                       r"(\d+(?:\.\d+)?)\s?%", re.I),
+    "stopped_early": re.compile(r"\b(?:stopped|terminated|halted) early\b|\bearly (?:stopping|termination)\b|"
+                                r"\bstopped (?:prematurely|for (?:benefit|efficacy))\b", re.I),
+    "post_hoc": re.compile(r"\bpost[- ]hoc\b", re.I),
+    "registered": re.compile(r"\bNCT\d{8}\b|\bISRCTN\d+|\bregistered\b", re.I),
+    "subjective": re.compile(r"\b(?:pain|quality of life|self-reported|patient-reported|symptom\w*|fatigue|satisfaction|"
+                             r"well-being|depress\w*|anxiety|global impression)\b", re.I),
+}
+
+
+def risk_of_bias(paper: Mapping[str, Any]) -> dict[str, Any]:
+    """Cochrane RoB 2 domains judged from the abstract's own words: low, some concerns, high or not reported.
+
+    Abstract-level only: a domain the abstract does not mention is "not reported", never "low". Overall is high when
+    any domain is high, some concerns when any is some concerns, low only when every domain is low."""
+    t = _text(paper)
+    has = {k: rx.search(t) for k, rx in _RX.items()}
+    d = {}
+    if not has["randomised"]:
+        d["randomisation"] = {"level": "high", "why": "not described as randomised"}
+    else:
+        d["randomisation"] = ({"level": "low", "why": "randomised with concealed allocation: " + has["concealed"].group(0)}
+                              if has["concealed"] else {"level": "some concerns",
+                                                        "why": "randomised; allocation concealment not reported"})
+    if has["blinded"]:
+        d["deviations"] = {"level": "low", "why": has["blinded"].group(0)}
+    elif has["open"]:
+        subj = has["subjective"]
+        d["deviations"] = {"level": "high" if subj and not has["assessor_blind"] else "some concerns",
+                           "why": has["open"].group(0) + (f" with a subjective outcome ({subj.group(0)})" if subj else "")}
+    else:
+        d["deviations"] = {"level": "not reported", "why": "blinding not described"}
+    lost = has["lost"]
+    pct = float(next(g for g in lost.groups() if g)) if lost else None
+    if pct is not None and pct >= 20:
+        d["missing_data"] = {"level": "high", "why": f"{pct:g}% lost or withdrawn"}
+    elif pct is not None and pct >= 10:
+        d["missing_data"] = {"level": "some concerns", "why": f"{pct:g}% lost or withdrawn"}
+    elif has["per_protocol_only"] and not has["itt"]:
+        d["missing_data"] = {"level": "high", "why": "per-protocol analysis without intention to treat"}
+    elif has["itt"]:
+        d["missing_data"] = {"level": "low", "why": has["itt"].group(0)}
+    else:
+        d["missing_data"] = {"level": "not reported", "why": "follow-up and analysis set not described"}
+    if has["blinded"] or has["assessor_blind"]:
+        d["measurement"] = {"level": "low", "why": (has["assessor_blind"] or has["blinded"]).group(0)}
+    elif has["open"] and has["subjective"]:
+        d["measurement"] = {"level": "high", "why": "outcome judged by people who knew the treatment"}
+    else:
+        d["measurement"] = {"level": "not reported", "why": "outcome assessment not described"}
+    if has["post_hoc"]:
+        d["selective_reporting"] = {"level": "high", "why": "post hoc analysis"}
+    elif has["registered"]:
+        d["selective_reporting"] = {"level": "low", "why": "registered: " + has["registered"].group(0)}
+    else:
+        d["selective_reporting"] = {"level": "not reported", "why": "no registration or prespecified plan named"}
+    levels = [v["level"] for v in d.values()]
+    overall = "high" if "high" in levels else "some concerns" if "some concerns" in levels or "not reported" in levels \
+        else "low"
+    notes = []
+    if has["stopped_early"]:
+        notes.append("stopped early: trials stopped early for benefit tend to overestimate the effect (Bassler 2010)")
+        if overall == "low":
+            overall = "some concerns"
+    return {"domains": d, "overall": overall, "notes": notes,
+            "note": "Judged from the abstract only (Cochrane RoB 2 domains); a full paper may say more."}
+
+
 # --------------------------------------------------------------------------- 7. evidence cards
 
 def _find_value(sentence: str, value: str) -> tuple[int, int] | None:
@@ -747,6 +877,7 @@ def evidence_cards(adjudication: Mapping[str, Any], sheets: Mapping[str, Mapping
                 "rule_reading": {k: v for k, v in (st.get("rule_reading") or {}).items()
                                  if k in ("measure", "point", "ci", "p", "significant", "direction_read")} or None,
                 "null_reading": st.get("null_reading"),
+                "absolute": absolute_effect(text, d) if d in ("increase", "decrease", "no_clear_difference") else None,
                 "check": st.get("floor"), "common_ground": (st.get("common_ground") or {}).get("state"),
                 "claimed": st.get("claimed"), "superseded": st.get("superseded")}})
     return cards
@@ -891,7 +1022,8 @@ def abstention_reasons(adj: Mapping[str, Any], judged: Mapping[str, Any], top: S
 
 def certainty(verdict: Mapping[str, Any], reasons: Sequence[Mapping[str, Any]], *, randomised: bool,
               publication: Mapping[str, Any] | None, applic: Mapping[str, Any] | None,
-              timeline: Mapping[str, Any] | None) -> dict[str, Any]:
+              timeline: Mapping[str, Any] | None, bias: Mapping[str, Mapping[str, Any]] | None = None,
+              reviews: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """GRADE-style level: start high for randomised evidence, low otherwise; down one level per serious domain."""
     if verdict.get("causal_status") == "INSUFFICIENT_EVIDENCE" and not any(
             r["code"] == "CI_INCLUDES_NO_EFFECT" for r in reasons):
@@ -907,11 +1039,20 @@ def certainty(verdict: Mapping[str, Any], reasons: Sequence[Mapping[str, Any]], 
                                "some" if ind == "partly_indirect" else "not serious" if ind else "population level only")
     pb = (publication or {}).get("publication_bias_risk")
     domains["publication_bias"] = {"serious": "serious", "some": "some", "low": "not serious"}.get(pb, "not assessed")
-    domains["risk_of_bias"] = "not assessed (abstract only)"
+    rob = [b.get("overall") for b in (bias or {}).values()]
+    if not rob:
+        domains["risk_of_bias"] = "not assessed (abstract only)"
+    else:
+        high = sum(x == "high" for x in rob)
+        domains["risk_of_bias"] = ("serious" if high * 2 >= len(rob) else "some" if high or "some concerns" in rob
+                                   else "not serious") + " (from abstracts)"
+    if (reviews or {}).get("disagreeing"):
+        domains["inconsistency"] = "serious"
+        domains["inconsistency_note"] = f"systematic review(s) {reviews['disagreeing']} disagree with the verdict"
     if domains["publication_bias"] == "not assessed" and pb == "not assessed":
         domains["publication_bias"] = "not assessed (PubMed not searched by NCT number)"
-    for k in ("imprecision", "inconsistency", "indirectness", "publication_bias"):
-        if domains[k] == "serious":
+    for k in ("imprecision", "inconsistency", "indirectness", "publication_bias", "risk_of_bias"):
+        if str(domains[k]).startswith("serious"):
             level -= 1
     level = max(level, 0)
     caps = []
@@ -997,8 +1138,13 @@ def appraise(result: Mapping[str, Any], papers: Sequence[Mapping[str, Any]], *,
         funding_note = ("every paper carrying the verdict is industry-funded; such trials report favourable results "
                         "more often (Lundh 2017, RR 1.27). Not a reason to discount them on its own.")
     randomised = any((judged.get(p) or {}).get("tier") in RANDOMISED for p in sup_papers or top)
-    cert = certainty(verdict, reasons, randomised=randomised, publication=pub, applic=applic, timeline=timeline)
+    bias = {pid: risk_of_bias(by_pid[pid]) for pid in (sup_papers or top) if pid in by_pid}
+    cert = certainty(verdict, reasons, randomised=randomised, publication=pub, applic=applic, timeline=timeline,
+                     bias=bias, reviews=result.get("review_check"))
+    absolute = [{"paper_id": c["paper_id"], **c["expand"]["absolute"]} for c in cards
+                if c["status"] == "verified" and (c["expand"].get("absolute") or {}).get("number_needed")]
     return {"schema_version": SCHEMA_VERSION, "reasons": reasons, "timeline": timeline, "registry_audit": pub,
             "applicability": applic, "funding": fund, "spin": spins, "industry_share_of_support": industry_share,
-            "funding_note": funding_note, "certainty": cert, "cards": cards,
+            "funding_note": funding_note, "certainty": cert, "cards": cards, "risk_of_bias": bias,
+            "absolute_effects": absolute,
             "card_check": verify_cards(cards, by_pid)}

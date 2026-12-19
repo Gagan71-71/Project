@@ -32,3 +32,21 @@ been tested on real questions yet**; only unit tests ran.
 - The rate-up rule can let a strong observational answer through where the old rule abstained; it is capped at low
   certainty and needs Claude's own SUPPORTED/REFUTED.
 - A big null trial still does not count against SUPPORTED (gap 1 of the review); not in this change.
+
+## Second round (same evening): every remaining gap and every provider
+
+Gagan asked to fix everything left on the review list, include every provider named so far, test on real
+questions and merge.
+
+| Gap | Change | Where |
+|---|---|---|
+| 1 Big no-effect trials ignored | Rule R14: a randomised no-clear-difference result blocks SUPPORTED/REFUTED when its interval rules out every supporting estimate and it carries at least as much information (as many participants as the supporting trials together, or a narrower interval when sizes are unknown). Also blocks an observational rate-up. LIMIT-2 vs ISIS-4 now abstains. | `null_outweighs`, `adjudicate` |
+| 5 No harms | The service names up to two usual harm outcomes (Claude, search only) and runs the same engine on the first one ("does X increase H?"), shown beside the benefit verdict, never mixed into it. | `answer_causal_question(harms=1)` |
+| 6 No absolute numbers | Event rates from the cited sentence ("0.41% vs 2.98% per year", "257 of 5128 vs 203 of 5123"): risk with and without, difference per 100, number needed to treat or harm; withheld when the rates point the other way from the reading. | `absolute_effect`, cards, summary |
+| 7 Timing and dose | R4b: when the proposition states a window or dose, a paper that only enrols past the window (0-6 h, 3-5 h against "within 4.5 hours") or only gives another dose (1.1 mg/kg against 0.9) is not a full match. The proposition parser now keeps `time_window` and `dose`. | `scope_problem`, `rerank` |
+| 8 Reviews dropped | Systematic reviews and meta-analyses in the pool that name the exposure and outcome are read as a cross-check (their pooled ratio against the verdict), never counted as evidence. A disagreeing review makes inconsistency serious in the certainty rating. | `select_reviews`, `review_check`, `certainty` |
+| 9 Bias | Cochrane RoB 2 domains from the abstract's words (randomisation and concealment, blinding and deviations, missing data and analysis set, outcome measurement, selective reporting), plus a stopped-early note. A domain the abstract does not mention is "not reported", never "low". When half or more of the trials carrying the verdict are high risk, certainty goes down one level. | `risk_of_bias`, `certainty` |
+| Transformer in Formidable's reader | `run(matcher=...)` passes the embedding + NLI matcher to Formidable's reader; the service uses `best_available_matcher()` when sentence-transformers is installed and the rule reader alone otherwise. | `formidable_readings`, service |
+| Providers | The service searches PubMed, Europe PMC (including medRxiv and bioRxiv preprints, marked as not peer reviewed), OpenAlex, Semantic Scholar, Crossref and arXiv through the app's provider layer, joins records by PMID, DOI or title, runs the randomised-trial query on PubMed, adds ChEMBL drug synonyms to the search terms and fetches registered trials from ClinicalTrials.gov API v2 for the registry check. All hosts are already on the egress allowlist; no allowlist change. | `causal_engine_service.py`, `evidence_quality.integrity` |
+
+Tests: 26 tests in `tests/test_causal_gap_fixes.py` pass; the suite here has the same 18 failures as #246's head.
