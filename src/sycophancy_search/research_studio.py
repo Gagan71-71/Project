@@ -93,6 +93,82 @@ def _extract_and_save_pdf(store, project_id: str, uploaded_file) -> dict[str, An
     return {"artifact": artifact, "extraction": extraction_record, "evidence_chunks": chunks}
 
 
+def _apa_author_string(authors: Any) -> str:
+    """Format available author metadata conservatively; never invent names."""
+    if not authors:
+        return ""
+    if isinstance(authors, str):
+        names = [part.strip() for part in authors.replace(" and ", ";").split(";") if part.strip()]
+    elif isinstance(authors, list):
+        names = []
+        for author in authors:
+            if isinstance(author, str) and author.strip():
+                names.append(author.strip())
+            elif isinstance(author, dict):
+                name = author.get("name") or " ".join(
+                    str(author.get(key) or "").strip()
+                    for key in ("given", "family")
+                ).strip()
+                if name:
+                    names.append(name)
+    else:
+        return ""
+    formatted = []
+    for name in names[:20]:
+        if "," in name:
+            formatted.append(name)
+        else:
+            bits = name.split()
+            if len(bits) == 1:
+                formatted.append(bits[0])
+            else:
+                formatted.append(bits[-1] + ", " + " ".join(part[0] + "." for part in bits[:-1]))
+    if len(formatted) == 1:
+        return formatted[0]
+    if len(formatted) == 2:
+        return formatted[0] + ", & " + formatted[1]
+    if len(formatted) <= 20:
+        return ", ".join(formatted[:-1]) + ", & " + formatted[-1]
+    return ", ".join(formatted[:19]) + ", … " + formatted[-1]
+
+
+def _apa7_reference(paper: dict[str, Any]) -> tuple[str, list[str]]:
+    """Build APA-like reference only from supplied metadata and report omissions."""
+    missing = []
+    authors = _apa_author_string(paper.get("authors") or paper.get("author"))
+    if not authors:
+        authors = "[Author metadata missing]"
+        missing.append("authors")
+    year = str(paper.get("year") or "[n.d.]")
+    if year == "[n.d.]":
+        missing.append("year")
+    title = str(paper.get("title") or "[Title missing]")
+    if title == "[Title missing]":
+        missing.append("title")
+    venue = str(paper.get("journal") or paper.get("venue") or paper.get("publication") or "")
+    if not venue:
+        missing.append("journal / venue")
+    doi = str(paper.get("doi") or "").strip()
+    url = str(paper.get("url") or "").strip()
+    reference = f"{authors} ({year}). {title}."
+    if venue:
+        reference += f" *{venue}*."
+    if paper.get("volume"):
+        reference += f" *{paper['volume']}*"
+        if paper.get("issue"):
+            reference += f"({paper['issue']})"
+        reference += "."
+    if paper.get("pages"):
+        reference += f" {paper['pages']}."
+    if doi:
+        reference += " https://doi.org/" + doi.removeprefix("https://doi.org/")
+    elif url:
+        reference += " " + url
+    else:
+        missing.append("DOI / URL")
+    return reference, missing
+
+
 def _render_highlighted_page(page_text: str, chunks: list[dict[str, Any]]) -> None:
     """Render escaped source text with exact stored evidence quotes highlighted."""
     import html
@@ -266,6 +342,25 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 st.warning("This document has no page-level extraction records.")
             st.caption("SHA-256: " + str(document_payload.get("sha256") or "not recorded"))
 
+        if saved:
+            st.divider()
+            st.markdown("**Reference list**")
+            references = [_apa7_reference(paper) for paper in saved]
+            reference_text = "\\n\\n".join(reference for reference, _ in references)
+            missing_count = sum(bool(missing) for _, missing in references)
+            st.caption(f"{len(references)} references · {missing_count} require bibliographic completion")
+            st.download_button(
+                "Export APA 7 reference list (draft)",
+                reference_text,
+                file_name="research-references-draft.md",
+                mime="text/markdown",
+                use_container_width=True,
+            )
+            with st.expander("Metadata gaps to resolve"):
+                for paper, (_, missing) in zip(saved, references):
+                    if missing:
+                        st.write(f"{paper.get('title') or 'Untitled'}: " + ", ".join(missing))
+
         if selected_paper:
             st.divider()
             st.markdown("**Selected source for citation**")
@@ -275,12 +370,9 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 doi = selected_paper.get("doi")
                 year = selected_paper.get("year")
                 title = selected_paper.get("title") or "Untitled paper"
-                citation = f"[CITATION NEEDED: {title}"
-                if year:
-                    citation += f", {year}"
-                if doi:
-                    citation += f", DOI: {doi}"
-                citation += "]"
+                citation, missing = _apa7_reference(selected_paper)
+                if missing:
+                    citation = "[VERIFY APA METADATA — missing " + ", ".join(missing) + "] " + citation
                 st.session_state["studio_pending_citation"] = citation
                 st.rerun()
 
