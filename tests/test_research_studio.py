@@ -184,3 +184,24 @@ def test_saved_item_metadata_update_preserves_identity_and_save_order(tmp_path):
     assert updated["saved_at"] == original_saved_at
     assert updated["research_questions"] == ["Causal mechanisms", "Evidence synthesis"]
     assert updated["authors"][0]["family"] == "Doe"
+
+
+
+def test_autosave_content_and_title_change_preserves_revision(tmp_path):
+    store = WorkspaceStore(tmp_path / "workspace")
+    project = store.create_project("Combined edit test")
+    st.session_state.clear()
+    st.session_state["editor_combined"] = "Initial manuscript"
+    st.session_state["title_combined"] = "Initial title"
+    _save_editor(store, project["id"], "editor_combined", "artifact_combined", "title_combined")
+    artifact_id = st.session_state["artifact_combined"]
+
+    st.session_state["editor_combined"] = "Updated manuscript body"
+    st.session_state["title_combined"] = "Updated title"
+    _save_editor(store, project["id"], "editor_combined", "artifact_combined", "title_combined")
+
+    project_after = store.get_project(project["id"])
+    manuscript = next(row for row in project_after["artifacts"] if row["id"] == artifact_id)
+    assert manuscript["title"] == "Updated title"
+    assert manuscript["payload"]["content"] == "Updated manuscript body"
+    assert manuscript["revisions"][-1]["payload"]["content"] == "Initial manuscript"
