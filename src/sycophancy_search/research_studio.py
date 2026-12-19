@@ -342,6 +342,56 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 st.warning("This document has no page-level extraction records.")
             st.caption("SHA-256: " + str(document_payload.get("sha256") or "not recorded"))
 
+        tasks = [row for row in artifacts if row.get("type") == "research_task"]
+        st.divider()
+        st.markdown("**Research tasks and sprint**")
+        completed_tasks = sum(1 for row in tasks if (row.get("payload") or {}).get("status") == "done")
+        task_cols = st.columns(3)
+        task_cols[0].metric("Tasks", len(tasks))
+        task_cols[1].metric("Completed", completed_tasks)
+        task_cols[2].metric("Open", len(tasks) - completed_tasks)
+        if tasks:
+            st.progress(completed_tasks / len(tasks))
+        with st.form("studio_add_task_form", clear_on_submit=True):
+            task_title = st.text_input("Task")
+            task_owner = st.text_input("Owner")
+            task_sprint = st.text_input("Sprint / milestone", placeholder="e.g. Manuscript submission")
+            task_due = st.date_input("Due date")
+            task_priority = st.selectbox("Priority", ["Normal", "High", "Critical"])
+            add_task = st.form_submit_button("Add research task", use_container_width=True)
+        if add_task:
+            if not task_title.strip():
+                st.error("Enter a task title.")
+            else:
+                store.add_artifact(project_id, "research_task", task_title.strip(), {
+                    "owner": task_owner.strip(), "sprint": task_sprint.strip(),
+                    "due_date": task_due.isoformat(), "priority": task_priority,
+                    "status": "todo",
+                })
+                st.success("Task added to the project.")
+                st.rerun()
+        for task in tasks:
+            payload = task.get("payload") or {}
+            with st.container(border=True):
+                st.markdown("**" + str(task.get("title") or "Research task") + "**")
+                st.caption(
+                    f"{payload.get('sprint') or 'Unassigned sprint'} · "
+                    f"{payload.get('owner') or 'Unassigned owner'} · "
+                    f"Due {payload.get('due_date') or 'not set'} · "
+                    f"{payload.get('priority') or 'Normal'}"
+                )
+                current_status = payload.get("status", "todo")
+                status_options = ["todo", "in_progress", "blocked", "done"]
+                new_status = st.selectbox(
+                    "Task status", status_options,
+                    index=status_options.index(current_status) if current_status in status_options else 0,
+                    key="studio_task_status_" + task["id"],
+                )
+                if new_status != current_status and st.button("Update task", key="studio_task_update_" + task["id"]):
+                    updated = {**payload, "status": new_status, "status_updated_at": _utc_now()}
+                    store.update_artifact(project_id, task["id"], updated, event_type="research_task_status_updated")
+                    st.rerun()
+
         if saved:
             st.divider()
             st.markdown("**Reference list**")
