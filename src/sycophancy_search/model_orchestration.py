@@ -201,9 +201,29 @@ def explain_study_disagreement(client: OpenAICompatibleClient, study_a: dict, st
 
 def project_chat_reply(client: OpenAICompatibleClient, question: str, project: dict[str, Any], history: list[dict[str, Any]]) -> str:
     """Project-aware chat bounded to saved research context; asks model to signal gaps."""
+    artifact_context = []
+    remaining_chars = 30000
+    for artifact in reversed(project.get('artifacts', [])[-20:]):
+        if remaining_chars <= 0:
+            break
+        payload = artifact.get('payload') or {}
+        text_value = str(payload.get('content') or payload.get('full_text') or '')
+        excerpt = text_value[:min(6000, remaining_chars)]
+        remaining_chars -= len(excerpt)
+        chunks = payload.get('evidence_chunks') or []
+        artifact_context.append({
+            'type': artifact.get('type'), 'title': artifact.get('title'),
+            'text_excerpt': excerpt,
+            'page_count': payload.get('page_count'),
+            'evidence_chunks': chunks[:12],
+            'source_refs': artifact.get('source_refs', []),
+        })
     context={'project_name':project.get('name'),'description':project.get('description'),
-        'saved_papers':[{'title':p.get('title'),'doi':p.get('doi'),'abstract':p.get('abstract'),'url':p.get('url')} for p in project.get('saved_items',[])[:80]],
+        'saved_papers':[{'title':p.get('title'),'doi':p.get('doi'),'abstract':p.get('abstract'),'url':p.get('url'),
+                         'tags':p.get('tags'),'access_level':p.get('access_level'),
+                         'evidence_completeness_status':p.get('evidence_completeness_status')} for p in project.get('saved_items',[])[:80]],
         'searches':[{'query':s.get('query'),'papers':(s.get('result') or {}).get('papers',[])[:15]} for s in project.get('searches',[]) [-15:]],
+        'project_artifacts': artifact_context,
         'pri_runs':project.get('pri_runs',[]) [-5:],'iasr_runs':project.get('iasr_runs',[]) [-5:]}
     return client.complete_text(
         'You are a careful research workspace assistant. Answer the user using the project context supplied. '
