@@ -404,6 +404,32 @@ class WorkspaceStore:
         self.update_project(p); return p
 
     @_workspace_locked
+    def update_saved_item(self, pid: str, item_id: str, updates: dict[str, Any]):
+        """Update a saved-paper record without changing its stable identity."""
+        pid = self._validate_id(pid, "project")
+        item_id = self._validate_id(item_id, "saved")
+        if not isinstance(updates, dict):
+            raise ValueError("Saved-paper updates must be a mapping")
+        project = self.get_project(pid)
+        for index, item in enumerate(project.get("saved_items", [])):
+            if item.get("id") == item_id:
+                allowed = {
+                    "research_questions", "tags", "authors", "author", "journal",
+                    "venue", "publication", "volume", "issue", "pages", "publisher",
+                    "year", "doi", "url", "title",
+                }
+                clean = {key: value for key, value in updates.items() if key in allowed}
+                updated = {**item, **clean, "id": item_id, "saved_at": item.get("saved_at"), "updated_at": _now()}
+                project["saved_items"][index] = updated
+                project.setdefault("events", []).append({
+                    "type": "saved_item_updated", "item_id": item_id, "at": _now(),
+                    "updated_fields": sorted(clean),
+                })
+                self.update_project(project)
+                return updated
+        raise KeyError(f"Saved item not found: {item_id}")
+
+    @_workspace_locked
     def migrate_legacy_research_maps(self) -> int:
         """Move pre-workspace research maps under the backup root without overwriting data."""
         legacy_root = self.root.parent / "research_maps"
