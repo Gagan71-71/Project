@@ -341,7 +341,8 @@ def test_time_window_and_dose_outside_the_question_are_not_matches():
 
 def test_systematic_reviews_are_a_cross_check_never_a_vote():
     review = _paper("r1", "Magnesium for acute myocardial infarction: a meta-analysis of randomised trials",
-                    "RESULTS: Pooled mortality did not differ (relative risk 1.02, 95% CI 0.96 to 1.08).",
+                    "RESULTS: Pooled mortality with magnesium did not differ (relative risk 1.02, 95% CI 0.96 to 1.08). "
+                    "Mortality with beta-carotene was higher (relative risk 1.20, 95% CI 1.05 to 1.40).",
                     ("Meta-Analysis", "Systematic Review"))
     picked, _ = clp.select_candidates([SMALL, review], MG_EXP)
     assert [p["pmid"] for p in picked] == ["1"]
@@ -420,3 +421,72 @@ def test_service_runs_the_main_harm_beside_the_benefit():
     assert out["harms"][0]["outcome"] == "chronic obstructive pulmonary disease"
     assert out["summary"]["harms"][0]["verdict"] == "INSUFFICIENT_EVIDENCE"
     assert out["result"]["final_verdict"]["causal_status"] == "INSUFFICIENT_EVIDENCE"
+
+
+# ---------------------------------------------------------------- fixes from the 2026-12-19 real-question test
+
+def test_rct_type_beats_background_words_and_sample_size_reads_adjectives():
+    p = _rct("21", "Vitamins E and C in the prevention of cardiovascular disease in men",
+             "CONTEXT: Basic research and observational studies suggest vitamin E may reduce risk. There were 14,641 "
+             "US male physicians enrolled, including 754 men with prevalent disease.")
+    sh = clp.paper_sheet(p)
+    assert sh["tier"] == "rct" and sh["evidence"]["design"]["sample_size"] == 14641
+
+
+def test_section_headings_are_not_trial_names():
+    a = {"pmid": "1", "title": "x", "abstract": "CONTEXT: a. OBJECTIVES: b. MAIN OUTCOMES: c."}
+    b = {"pmid": "2", "title": "y", "abstract": "CONTEXT: d. OBJECTIVES: e. MAIN OUTCOMES: f."}
+    assert clp.same_trial_pairs([a, b]) == []
+
+
+def test_time_windows_need_treatment_timing_words_and_read_strata():
+    prop = {"exposure": "tranexamic acid", "time_window": "within 3 hours of injury"}
+    crash = ("Patients were randomised within 8 h of injury. Treatment given <=1 h from injury reduced death due to "
+             "bleeding, and treatment given between 1 and 3 h also reduced it.")
+    assert clp.scope_problem(crash, prop) == ""
+    assert clp.scope_problem("A second CT scan was done 24-48 hours later.", prop) == ""
+
+
+def test_absolute_effects_skip_null_and_read_middle_dots():
+    a = ea.absolute_effect("Death 18·5% with tranexamic acid vs 19·8% with placebo", "no_clear_difference", False)
+    assert a["risk_exposure_pct"] == 18.5 and a["risk_comparator_pct"] == 19.8 and a["number_needed"] is None
+
+
+def test_review_survival_ratio_on_a_mortality_question_points_the_other_way():
+    review = _paper("r2", "Magnesium in myocardial infarction: meta-analysis",
+                    "RESULTS: Magnesium improved survival free of mortality (odds ratio for survival 1.30, 95% CI 1.10 to 1.50).",
+                    ("Meta-Analysis",))
+    chk = clp.review_check([review], MG_EXP, {"causal_status": "SUPPORTED", "direction": "decrease"}, "decrease")
+    assert chk["reviews"][0]["pooled"]["direction"] == "decrease" and chk["reviews"][0]["reading"] == "agrees"
+
+
+def test_risk_of_bias_low_for_a_blinded_trial_and_failed_lookups_are_not_assessed():
+    blinded = ea.risk_of_bias({"abstract": "In this double-blind, placebo-controlled trial, patients were randomly "
+                                           "assigned. Analysis was by intention to treat."})
+    # Randomisation and registration go unreported in this abstract: two gaps, so not "low" (changed 2026-12-19).
+    assert blinded["overall"] == "not enough reported"
+    full = ea.risk_of_bias({"abstract": "In this double-blind, placebo-controlled trial (NCT00000001), patients were "
+                                        "randomly assigned. Analysis was by intention to treat."})
+    assert full["overall"] == "low"
+
+    def broken(nct):
+        raise RuntimeError("blocked")
+    out = ea.registry_audit([_reg()], [], as_of="2026-12-19", nct_lookup=broken)
+    assert out["publication_bias_risk"] == "not assessed" and out["nct_lookups_failed"] == 1
+
+
+def test_scan_time_is_not_a_treatment_window():
+    from sycophancy_search.causal_llm_pipeline import paper_windows
+    txt = ("The primary outcome was the increase in size of intracranial haemorrhage growth between a CT scan at "
+           "hospital admission and a second scan 24-48 hours later.")
+    assert paper_windows(txt) == []
+    assert paper_windows("Patients were randomised within 8 hours of injury.")[0][1] == 8.0
+
+
+def test_risk_of_bias_low_needs_most_domains_reported():
+    from sycophancy_search.evidence_appraisal import risk_of_bias
+    two_missing = {"title": "A randomised trial", "abstract": "In this double-blind randomised trial, patients were "
+                   "analysed by intention-to-treat."}
+    assert risk_of_bias(two_missing)["overall"] in ("low", "not enough reported")
+    none_reported = {"title": "A randomised trial", "abstract": "Patients were randomised to drug or placebo."}
+    assert risk_of_bias(none_reported)["overall"] == "not enough reported"

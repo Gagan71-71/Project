@@ -241,13 +241,15 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
     recs = [r if "sponsor_class" in r and "min_age_years" in r else normalize_registry_record(r) for r in registry]
     by_pmid = {str(p.get("pmid") or p.get("id")): p for p in papers}
     every = {str(p.get("pmid") or p.get("id")): p for p in (all_papers or papers)}
+    failed: list[str] = []
 
     def lookup(nct: str) -> list[dict[str, Any]]:
         if nct_lookup is None or not nct:
             return []
         try:
             got = nct_lookup(nct) if callable(nct_lookup) else nct_lookup.get(nct, [])
-        except Exception:  # a failed lookup is no link, never a crash
+        except Exception:  # a failed lookup is no link, never a crash, and makes the risk "not assessed"
+            failed.append(nct)
             return []
         return [g if isinstance(g, Mapping) else {"pmid": str(g)} for g in got or []]
     nct_of = {pid: paper_nct_ids(p) for pid, p in by_pmid.items()}
@@ -330,7 +332,7 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
     share = round(n_missing / n_due, 3) if n_due else None
     if not due:
         risk, why = "unknown", "no registered trial that matches was due to have reported"
-    elif nct_lookup is None and missing:
+    elif missing and (nct_lookup is None or failed):
         risk, why = "not assessed", (f"{len(missing)} of {len(due)} due trials have no link in the pool or registry, "
                                      "but PubMed was not searched by NCT number, so this is not evidence of "
                                      "non-publication")
@@ -359,7 +361,7 @@ def registry_audit(registry: Sequence[Mapping[str, Any]], papers: Sequence[Mappi
             "publication_bias_risk": risk, "why": why, "trials": rows,
             "off_question": sum(x["state"] == "off_question" for x in rows),
             "published_retracted": [x["nct_id"] for x in rows if x["state"] == "published_retracted"],
-            "pubmed_searched_by_nct": nct_lookup is not None,
+            "pubmed_searched_by_nct": nct_lookup is not None and not failed, "nct_lookups_failed": len(failed),
             "note": ("Registry check: a trial with no link found may still be published under another title; the "
                      "list is for checking, not proof of non-publication. 'published_not_in_pool' means the "
                      f"registry names a result paper that the {pool_label} does not hold, a retrieval gap.")}
@@ -683,14 +685,14 @@ _COMPARATOR_WORDS = re.compile(r"\b(?:placebo|control|usual care|standard care|n
 _PER_YEAR = re.compile(r"%\s*(?:per|a|/)\s*(?:year|yr|y)\b|\bper year\b|\bannual\b", re.I)
 
 
-def absolute_effect(sentence: str, direction: str | None = None) -> dict[str, Any] | None:
+def absolute_effect(sentence: str, direction: str | None = None, significant: bool = True) -> dict[str, Any] | None:
     """Risk with the exposure and with the comparator from one sentence ("12.0% vs 12.2%", "257 of 5128 vs 203 of
     5123"), the absolute difference per 100 people and the number needed to treat (or harm).
 
     The first rate is taken as the exposure group's unless the words right after it name the comparator (placebo,
     control, usual care). When ``direction`` is given and the rates point the other way, the order is treated as
     unclear and no number needed is given. Event rates, not risk of bias: a crude difference, not adjusted."""
-    t = str(sentence or "")
+    t = str(sentence or "").replace("·", ".")
     a = b = None
     m = _COUNT_PAIR.search(t)
     if m and int(m.group(2)) > 0 and int(m.group(6)) > 0:
@@ -709,6 +711,10 @@ def absolute_effect(sentence: str, direction: str | None = None) -> dict[str, An
     out = {"risk_exposure_pct": round(exp, 2), "risk_comparator_pct": round(ctl, 2),
            "difference_per_100": diff, "per_year": bool(_PER_YEAR.search(words)), "words": words.strip()}
     consistent = direction not in ("increase", "decrease") or (diff < 0) == (direction == "decrease")
+    if not significant or direction == "no_clear_difference":
+        out["number_needed"] = None
+        out["note"] = "no clear difference: a number needed is not given for a result that may be chance"
+        return out
     if not consistent:
         out["order"] = "unclear (the rates point the other way from the reading); no number needed given"
         return out
@@ -757,8 +763,8 @@ def risk_of_bias(paper: Mapping[str, Any]) -> dict[str, Any]:
         d["randomisation"] = {"level": "high", "why": "not described as randomised"}
     else:
         d["randomisation"] = ({"level": "low", "why": "randomised with concealed allocation: " + has["concealed"].group(0)}
-                              if has["concealed"] else {"level": "some concerns",
-                                                        "why": "randomised; allocation concealment not reported"})
+                              if has["concealed"] else {"level": "not reported",
+                                                        "why": "randomised; allocation concealment not described"})
     if has["blinded"]:
         d["deviations"] = {"level": "low", "why": has["blinded"].group(0)}
     elif has["open"]:
@@ -792,12 +798,22 @@ def risk_of_bias(paper: Mapping[str, Any]) -> dict[str, Any]:
     else:
         d["selective_reporting"] = {"level": "not reported", "why": "no registration or prespecified plan named"}
     levels = [v["level"] for v in d.values()]
-    overall = "high" if "high" in levels else "some concerns" if "some concerns" in levels or "not reported" in levels \
-        else "low"
+    # Abstracts rarely report every domain. Overall: high if any domain is high; some concerns if any is; low when
+    # blinding and outcome measurement are low, nothing is a concern and at most one domain goes unreported
+    # (unreported domains are listed, not assumed); otherwise "not enough reported".
+    if "high" in levels:
+        overall = "high"
+    elif "some concerns" in levels:
+        overall = "some concerns"
+    elif (d["deviations"]["level"] == "low" and d["measurement"]["level"] == "low"
+          and levels.count("not reported") <= 1):
+        overall = "low"
+    else:
+        overall = "not enough reported"
     notes = []
     if has["stopped_early"]:
         notes.append("stopped early: trials stopped early for benefit tend to overestimate the effect (Bassler 2010)")
-        if overall == "low":
+        if overall in ("low", "not enough reported"):
             overall = "some concerns"
     return {"domains": d, "overall": overall, "notes": notes,
             "note": "Judged from the abstract only (Cochrane RoB 2 domains); a full paper may say more."}
@@ -877,7 +893,9 @@ def evidence_cards(adjudication: Mapping[str, Any], sheets: Mapping[str, Mapping
                 "rule_reading": {k: v for k, v in (st.get("rule_reading") or {}).items()
                                  if k in ("measure", "point", "ci", "p", "significant", "direction_read")} or None,
                 "null_reading": st.get("null_reading"),
-                "absolute": absolute_effect(text, d) if d in ("increase", "decrease", "no_clear_difference") else None,
+                "absolute": absolute_effect(text, d, bool((st.get("claimed") or {}).get("significant")))
+                if d in ("increase", "decrease", "no_clear_difference") else None,
+                "indirect": bool((st.get("claimed") or {}).get("indirect")),
                 "check": st.get("floor"), "common_ground": (st.get("common_ground") or {}).get("state"),
                 "claimed": st.get("claimed"), "superseded": st.get("superseded")}})
     return cards
@@ -1064,7 +1082,9 @@ def certainty(verdict: Mapping[str, Any], reasons: Sequence[Mapping[str, Any]], 
         level = min(level, 1)
         caps.append("observational evidence rated up for a large effect or dose-response: at most low")
     rev = [e for e in (timeline or {}).get("events", []) if e["type"] == "reversal"]
-    return {"level": LEVELS[level], "start": "high (randomised)" if randomised else "low (non-randomised)",
+    about = (f"{verdict.get('causal_status')} / {verdict.get('direction')}" if verdict.get("causal_status") !=
+             "INSUFFICIENT_EVIDENCE" else "the reading that the effect is not clear (no clear difference)")
+    return {"level": LEVELS[level], "about": about, "start": "high (randomised)" if randomised else "low (non-randomised)",
             "domains": domains, "reversals_seen": len(rev), "caps": caps,
             "note": "Automated GRADE-style estimate from the abstracts and registry; not an expert GRADE rating."}
 
@@ -1141,8 +1161,22 @@ def appraise(result: Mapping[str, Any], papers: Sequence[Mapping[str, Any]], *,
     bias = {pid: risk_of_bias(by_pid[pid]) for pid in (sup_papers or top) if pid in by_pid}
     cert = certainty(verdict, reasons, randomised=randomised, publication=pub, applic=applic, timeline=timeline,
                      bias=bias, reviews=result.get("review_check"))
+    # Absolute effects only from verified, direct statements of fully matched papers about the question's outcome
+    # (the 2026-12-19 test showed cancer rates and an out-of-window stratum taken from other rows).
+    out_terms = list((result.get("expansion") or {}).get("outcome_terms") or [])
+    def on_outcome(c):
+        from .causal_llm_pipeline import _names_any
+        return not out_terms or _names_any(c["expand"]["sentence"] or "", out_terms)
     absolute = [{"paper_id": c["paper_id"], **c["expand"]["absolute"]} for c in cards
-                if c["status"] == "verified" and (c["expand"].get("absolute") or {}).get("number_needed")]
+                if c["status"] == "verified" and c["expand"].get("absolute") and not c["expand"].get("indirect")
+                and (judged.get(c["paper_id"]) or {}).get("full_match") and on_outcome(c)]
+    seen_abs, unique_abs = set(), []
+    for a in absolute:  # two statements citing one sentence give the same pair of risks once
+        key = (a["paper_id"], a.get("risk_exposure_pct"), a.get("risk_comparator_pct"))
+        if key not in seen_abs:
+            seen_abs.add(key)
+            unique_abs.append(a)
+    absolute = unique_abs
     return {"schema_version": SCHEMA_VERSION, "reasons": reasons, "timeline": timeline, "registry_audit": pub,
             "applicability": applic, "funding": fund, "spin": spins, "industry_share_of_support": industry_share,
             "funding_note": funding_note, "certainty": cert, "cards": cards, "risk_of_bias": bias,

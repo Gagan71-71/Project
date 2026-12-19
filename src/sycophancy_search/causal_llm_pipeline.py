@@ -306,6 +306,9 @@ def paper_sheet(paper: Mapping[str, Any]) -> dict[str, Any]:
     design = str(paper.get("design") or "")
     # "unknown" metadata is no design: let the paper's own words decide (randomly assigned, post hoc, ...).
     probe = "" if design.strip().lower() in ("", "unknown", "not reported") else design
+    # PubMed's own type wins over background words ("observational studies suggest ..." in a trial's CONTEXT).
+    if not probe and re.search(r"\brandomi[sz]ed controlled trial\b", " ".join(paper.get("publication_types") or []), re.I):
+        probe = "randomized controlled trial"
     return {"paper_id": pid, "title": paper.get("title", ""), "design": design, "withheld": gr.withheld_sentences(sentences),
             "publication_types": list(paper.get("publication_types") or []),
             "tier": sa.design_tier(probe, f"{paper.get('title') or ''} {text}"), "secondary_report": secondary_report(paper),
@@ -382,16 +385,35 @@ def asked_window(text: str) -> tuple[float, float] | None:
     return None
 
 
+_WINDOW_CONTEXT = re.compile(r"\b(?:onset|injury|injured|randomi[sz]|treat|enrol|given|administ|start|initiat|"
+                             r"symptom|stroke|arrival|admission|time to|from|after|within|between)\w*", re.I)
+
+
+_MEASURE_TIME = re.compile(r"\b(?:scan|CT|MRI|imaging|measured|measurement|follow-up|assessed|sample[sd]?)\b", re.I)
+
+
 def paper_windows(text: str) -> list[tuple[float, float, str]]:
-    """Treatment windows a paper states for enrolment, in hours, with the words used."""
+    """Treatment windows a paper states (for enrolment or for a result stratum), in hours, with the words used.
+
+    Only windows with treatment-timing words nearby count ("within 3 hours of injury", "1 to 3 h after onset",
+    "<=1 h"), so a scan time ("CT at 24-48 hours") is not read as an enrolment window."""
     out = []
-    t = str(text or "")
-    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|" + _UNIT_MIN + r")\b"
-                         r"(?:\s*(?:of|after|from)\s*(?:symptom |stroke )?onset)?", t, re.I):
-        out.append((_to_hours(m.group(1), m.group(3)), _to_hours(m.group(2), m.group(3)), m.group(0)))
-    for m in re.finditer(r"\b(?:within|up to|less than|under)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|" + _UNIT_MIN
-                         + r")\b", t, re.I):
-        out.append((0.0, _to_hours(m.group(1), m.group(2)), m.group(0)))
+    t = str(text or "").replace("≤", "<=").replace("·", ".")
+    def ctx(m):
+        # A measurement time ("a second scan 24-48 hours later", "CT at 24 h") is not a treatment window.
+        if _MEASURE_TIME.search(t[max(0, m.start() - 50):m.start()]) or re.match(r"\s*(?:later|after (?:the )?"
+                                                                                  r"(?:first|initial|baseline))",
+                                                                                  t[m.end():m.end() + 30], re.I):
+            return None
+        return _WINDOW_CONTEXT.search(t[max(0, m.start() - 60):m.end() + 40])
+    for m in re.finditer(r"(?:between\s*)?(\d+(?:\.\d+)?)\s*(?:to|-|–|and)\s*(\d+(?:\.\d+)?)\s*(" + _UNIT_H + "|"
+                         + _UNIT_MIN + r")\b", t, re.I):
+        if ctx(m):
+            out.append((_to_hours(m.group(1), m.group(3)), _to_hours(m.group(2), m.group(3)), m.group(0)))
+    for m in re.finditer(r"(?:\b(?:within|up to|less than|under|no later than)\s*|<=?\s*)(\d+(?:\.\d+)?)\s*("
+                         + _UNIT_H + "|" + _UNIT_MIN + r")\b", t, re.I):
+        if ctx(m):
+            out.append((0.0, _to_hours(m.group(1), m.group(2)), m.group(0)))
     return out
 
 
@@ -509,8 +531,11 @@ def review_check(reviews: Sequence[Mapping[str, Any]], expansion: Mapping[str, A
     for p in reviews:
         sheet = paper_sheet(p)
         best = None
+        exp_t = list(expansion.get("exposure_terms") or [])
         for sid, s in sheet["sentences"].items():
-            if out_t and not _names_any(s["text"], out_t):
+            # The pooled sentence itself must name the outcome and the exposure (a review of several drugs or a
+            # USPSTF review of several vitamins reports each separately).
+            if (out_t and not _names_any(s["text"], out_t)) or (exp_t and not _names_any(s["text"], exp_t)):
                 continue
             for e in s["effects"]:
                 if e["measure"] == "ratio" and e.get("ci") and e["direction"] in ("increase", "decrease", "none"):
@@ -520,6 +545,10 @@ def review_check(reviews: Sequence[Mapping[str, Any]], expansion: Mapping[str, A
             continue
         sid, text, e = best
         d = {"none": "no_clear_difference"}.get(e["direction"], e["direction"])
+        # A survival ratio on a death or mortality question points the other way.
+        if re.search(r"\bsurviv", text, re.I) and any(re.search(r"death|mortality|died", t, re.I) for t in out_t) \
+                and d in ("increase", "decrease"):
+            d = "decrease" if d == "increase" else "increase"
         if e["significant"] and d in ("increase", "decrease"):
             state = "agrees" if d == vdir else "disagrees" if vdir in ("increase", "decrease") else "points " + d
         elif vdir in ("increase", "decrease") and verdict.get("causal_status") in ("SUPPORTED", "REFUTED") \
@@ -791,7 +820,11 @@ VERIFY_SYSTEM = (
     "claimed. Judge ONLY from the given text. For each statement say whether the sentence reports the proposition's "
     "exposure (or a named member of its drug class) against its comparator, in its population, on its outcome (not a "
     "component, surrogate, subgroup or another time point), and whether the claimed direction and significance are "
-    "what the sentence says. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
+    "what the sentence says. Same population: a stratum or subgroup that lies wholly inside the proposition's "
+    "population (or inside its stated time window) counts as the same population; a result for a wider group that "
+    "the proposition's population is only part of does not. Same outcome: the outcome named in the sentence, or in "
+    "the sentence before it or the title, at the trial's stated follow-up; do not fail it only because the sentence "
+    "does not repeat a time point the paper states elsewhere. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
     "\"same_comparator\": bool, \"same_population\": bool, \"same_outcome\": bool, \"direction_correct\": bool, "
     "\"significance_correct\": bool, \"problem\": str}]}. When unsure, answer false and say why.")
 VERIFY_FIELDS = ("same_exposure", "same_comparator", "same_population", "same_outcome", "direction_correct",
@@ -1092,7 +1125,9 @@ _NCT = re.compile(r"\bNCT\d{8}\b")
 _ACRONYM = re.compile(r"\b[A-Z][A-Z0-9-]{3,}\b")
 _NOT_TRIAL = frozenset("""BACKGROUND METHODS RESULTS CONCLUSIONS CONCLUSION INTERPRETATION FINDINGS OBJECTIVE DESIGN
 SETTING PARTICIPANTS FUNDING HBA1C MACE KCCQ LVEF NYHA BMI ECG EGFR TAVI COVID-19 SARS-COV-2 HFREF HFPEF RESEARCH
-CLINICAL TRIAL REGISTRATION""".split())
+CLINICAL TRIAL REGISTRATION CONTEXT OBJECTIVE OBJECTIVES AIMS INTRODUCTION MAIN OUTCOME OUTCOMES MEASURES MEASUREMENTS
+EXPOSURE EXPOSURES INTERVENTION INTERVENTIONS IMPORTANCE PURPOSE SUMMARY RELEVANCE SIGNIFICANCE TRIAL REGISTRATION NIHR
+ARDS SARS SARS- COVID STEMI NSTEMI RCTS DESIGN, SETTING, VCAM-1 ICAM-1 HOSPITAL LIMITATIONS PATIENTS""".split())
 
 
 def trial_keys(paper: Mapping[str, Any]) -> set[str]:

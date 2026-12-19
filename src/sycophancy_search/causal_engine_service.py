@@ -291,7 +291,9 @@ def harm_outcomes(prop: Mapping[str, Any], client: Any) -> list[str]:
     try:
         raw = client.complete_json(HARMS_SYSTEM, {"exposure": prop.get("exposure"), "comparator": prop.get("comparator"),
                                                   "population": prop.get("population")})
-    except Exception:
+    except clp.PendingLLMCall:
+        raise
+    except Exception:  # no harm outcome named is no harm pass, never a failed answer
         return []
     return [_clean(x, 80) for x in raw.get("harm_outcomes") or [] if isinstance(x, str) and _clean(x)][:2]
 
@@ -351,6 +353,8 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
             hres = clp.run(pool, hq, hprop, client, top_k=top_k, guards=True,
                            verify_client=verify_client if verify else None, matcher=matcher)
             harm_results.append({"outcome": h, "question": hq, "summary": summarize(hres), "result": hres})
+        except clp.PendingLLMCall:
+            raise
         except Exception as exc:  # a failed harm pass never hides the benefit verdict
             harm_results.append({"outcome": h, "question": hq, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
     summary = summarize(result)

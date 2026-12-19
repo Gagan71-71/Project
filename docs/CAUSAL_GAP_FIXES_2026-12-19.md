@@ -50,3 +50,52 @@ questions and merge.
 | Providers | The service searches PubMed, Europe PMC (including medRxiv and bioRxiv preprints, marked as not peer reviewed), OpenAlex, Semantic Scholar, Crossref and arXiv through the app's provider layer, joins records by PMID, DOI or title, runs the randomised-trial query on PubMed, adds ChEMBL drug synonyms to the search terms and fetches registered trials from ClinicalTrials.gov API v2 for the registry check. All hosts are already on the egress allowlist; no allowlist change. | `causal_engine_service.py`, `evidence_quality.integrity` |
 
 Tests: 26 tests in `tests/test_causal_gap_fixes.py` pass; the suite here has the same 18 failures as #246's head.
+
+## Third round: tested on four real questions
+
+Reference answers were written first by a separate agent that never saw either engine's output
+(2026-12-19 21:44 UTC). Papers came from PubMed and trial records from ClinicalTrials.gov through the
+connectors, because this container cannot reach the providers directly. A blind judge compared the
+two engines without knowing which was which.
+
+| Question | Reference | main (before) | this branch |
+|---|---|---|---|
+| IV magnesium, death after a heart attack | not enough evidence | SUPPORTED (overclaim from LIMIT-2) | not enough evidence: MAGIC outweighs LIMIT-2 (R14) |
+| Dexamethasone, 28-day death in COVID on oxygen or a ventilator | SUPPORTED | abstained | SUPPORTED, moderate (RECOVERY oxygen and ventilator groups) |
+| Tranexamic acid within 3 h, death due to bleeding | SUPPORTED | abstained | abstained (still a miss) |
+| Vitamin E, major heart events | not enough evidence | right | right |
+
+Branch 3 of 4, main 1 of 4. No question got worse. The dexamethasone result needed one of the fixes
+below, which were written after the first test run, so it is not a fair held-out result.
+
+Fixes made after the first test run (post hoc):
+- The second-Claude check now counts a group inside the asked population or time window as the same
+  population, and may take the outcome from the previous sentence or title.
+- A PubMed "Randomized Controlled Trial" type sets the design, so background words like "observational
+  studies suggest" no longer mark a trial as observational.
+- Sample size reads "14,641 male physicians" (up to three words between the number and the noun).
+- Section headings (OBJECTIVES, MAIN OUTCOMES, NIHR and others) are no longer read as trial names.
+- Time windows need treatment-timing words, and a measurement time ("a second scan 24-48 hours later")
+  is not a treatment window.
+- The review check needs the pooled sentence to name the exposure and the outcome, and turns a survival
+  ratio around on a mortality question.
+- Absolute numbers come only from verified, direct, full-match statements about the asked outcome, read
+  middle-dot decimals, give no number needed to treat for a no-difference result, and show each pair of
+  rates once.
+- Risk of bias is "low" only when blinding and measurement are low and at most one domain goes
+  unreported; otherwise "not enough reported".
+- Certainty says what it is about ("the reading that the effect is not clear").
+- The registry check says "not assessed" when the NCT lookups fail, instead of rating bias.
+
+Still a miss: tranexamic acid. The trial-wide result covers treatment up to 8 hours, so it is correctly
+not taken as a within-3-hours result, but the within-1-hour and 1-to-3-hour groups are read as
+subgroups (indirect), so nothing direct remains. Fixing that needs a rule for time strata that sit
+inside the asked window; it was not tuned on this test.
+
+Harms (first named harm per question): hypotension, hyperglycaemia and vascular occlusive events came
+out not enough evidence, which fits the references. Vitamin E and haemorrhagic stroke: Claude read
+SUPPORTED from PHS II (HR 1.74, 1.04 to 2.91); the floor kept it at not enough evidence, which the
+reference allows.
+
+Not testable here: the live multi-provider search, ChEMBL synonyms, the transformer matcher (not
+installed) and the access tests (`filelock` not installed).
