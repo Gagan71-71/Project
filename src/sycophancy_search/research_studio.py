@@ -6,6 +6,8 @@ from typing import Any
 
 import streamlit as st
 
+from sycophancy_search.research_studio_features import evidence_citation, markdown_wrap, progress_forecast, record_contribution, save_scratchpad
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -273,6 +275,20 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
     manuscripts = [row for row in artifacts if row.get("type") == "manuscript"]
     notes = [row for row in artifacts if row.get("type") in {"research_note", "note"}]
     documents = [row for row in artifacts if row.get("type") == "source_document"]
+    contributions = [row for row in artifacts if row.get("type") == "research_contribution"]
+    scratchpads = [row for row in artifacts if row.get("type") == "research_scratchpad"]
+    saved_scratchpad = (scratchpads[-1].get("payload") or {}).get("content", "") if scratchpads else ""
+
+    st.markdown("#### Research notes")
+    scratchpad_key = "studio_scratchpad_" + str(project_id)
+    if scratchpad_key not in st.session_state:
+        st.session_state[scratchpad_key] = saved_scratchpad
+    st.text_area("Quick notes / scribble pad", key=scratchpad_key, height=100,
+                 placeholder="Capture an idea, question, reminder or rough thought…")
+    if st.button("Save notes", key="studio_save_scratchpad"):
+        save_scratchpad(store, project_id, st.session_state[scratchpad_key])
+        st.success("Research notes saved.")
+    st.caption("Notes are private to this project workspace. Record a contribution below when working in a team.")
 
     left, centre, right = st.columns([1.12, 1.72, 1.12], gap="medium")
 
@@ -388,7 +404,11 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         title_key = "studio_title_" + (selected_manuscript["id"] if selected_manuscript else "new")
         st.session_state.setdefault(title_key, selected_manuscript_name if selected_manuscript else "Working manuscript")
         st.text_input("Title", key=title_key)
-        st.caption("Markdown editor · changes are persisted to the selected project")
+        st.caption("Document editor · Markdown formatting controls · changes are persisted to the selected project")
+        fmt_cols = st.columns(5)
+        for col, (label, kind) in zip(fmt_cols, [("Bold", "bold"), ("Italic", "italic"), ("Heading", "heading"), ("Quote", "quote"), ("Bullets", "bullet")]):
+            if col.button(label, key="studio_format_" + kind, use_container_width=True):
+                st.session_state[state_key] = str(st.session_state.get(state_key, "")) + "\n\n" + markdown_wrap("Selected or new text", kind)
         st.text_area(
             "Manuscript content",
             key=state_key,
@@ -442,6 +462,14 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
         task_cols[2].metric("Open", len(tasks) - completed_tasks)
         if tasks:
             st.progress(completed_tasks / len(tasks))
+        forecast = progress_forecast(tasks)
+        st.markdown("**Deadline and progress outlook**")
+        forecast_cols = st.columns(4)
+        forecast_cols[0].metric("Complete", f"{forecast['completion']:.0%}")
+        forecast_cols[1].metric("Overdue", forecast["overdue"])
+        forecast_cols[2].metric("Due in 7 days", forecast["due_within_7_days"])
+        forecast_cols[3].metric("Undated open", forecast["undated_open"])
+        st.caption(f"Risk: {forecast['risk']}. This is a descriptive warning based only on recorded statuses and due dates, not an AI completion-date prediction. {forecast['basis']}")
         with st.form("studio_add_task_form", clear_on_submit=True):
             task_title = st.text_input("Task")
             task_owner = st.text_input("Owner")
@@ -481,6 +509,31 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                     updated = {**payload, "status": new_status, "status_updated_at": _utc_now()}
                     store.update_artifact(project_id, task["id"], updated, event_type="research_task_status_updated")
                     st.rerun()
+
+        st.divider()
+        st.markdown("**Individual / collaborative research**")
+        mode_key = "studio_mode_" + str(project_id)
+        st.radio("Working mode", ["Individual", "Collaborative"], horizontal=True, key=mode_key)
+        st.caption("Mode controls the contribution log shown below; it does not grant other users access or provide real-time co-editing.")
+        with st.form("studio_contribution_form", clear_on_submit=True):
+            contributor = st.text_input("Contributor")
+            contribution_action = st.selectbox("Contribution type", ["Literature search", "Evidence extraction", "Analysis", "Writing", "Editing", "Reference verification", "Project coordination", "Other"])
+            contribution_detail = st.text_area("Contribution details", height=70)
+            contribution_submit = st.form_submit_button("Log contribution")
+        if contribution_submit:
+            try:
+                record_contribution(store, project_id, contributor, contribution_action, contribution_detail)
+                st.success("Contribution logged with a timestamp.")
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+        if contributions:
+            st.markdown("**Contribution history**")
+            for contribution in reversed(contributions[-30:]):
+                payload = contribution.get("payload") or {}
+                st.caption(f"{payload.get('recorded_at', 'Time unavailable')} · {payload.get('contributor', 'Unknown')} · {payload.get('action', 'Contribution')}")
+                if payload.get("detail"):
+                    st.write(payload["detail"])
 
         st.divider()
         st.markdown("**Supervisor briefing**")
@@ -547,6 +600,17 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
                 st.write(abstract[:3500] + ("…" if len(abstract) > 3500 else ""))
             else:
                 st.warning("No abstract or extracted full text is stored for this saved record.")
+        st.markdown("**Explain selected text**")
+        selected_text = st.text_area("Paste or type the passage to explain", key="studio_selected_text", height=100,
+                                     placeholder="Select text in your manuscript or source, then paste it here.")
+        selected_instruction = st.text_input("Explanation focus", key="studio_selected_text_focus",
+                                             placeholder="e.g. explain the causal claim and its limitations")
+        if st.button("Explain selected passage", key="studio_explain_selected", disabled=not selected_text.strip(), use_container_width=True):
+            st.session_state["studio_assistant_question"] = (
+                "Explain this selected passage using active project context. Separate the text's claims from interpretation, identify assumptions and limitations, and cite supporting project evidence where available.\n\n"
+                + "Passage:\n" + selected_text.strip() + "\n\nFocus: " + (selected_instruction.strip() or "plain-language explanation")
+            )
+            st.rerun()
         question = st.text_area("Ask about your paper or manuscript", key="studio_assistant_question", height=130,
                                 placeholder="Explain this paper in the context of my research gap…")
         if st.button("Ask research assistant", type="primary", use_container_width=True, disabled=not question.strip()):
@@ -570,4 +634,21 @@ def render_research_studio(store, project_id: str, chat_client_factory=None, cha
             st.caption("URL: " + str(selected_paper.get("url") or "missing"))
             st.caption("Access: " + str(selected_paper.get("access_level") or "not recorded"))
             st.caption("Evidence completeness: " + str(selected_paper.get("evidence_completeness_status") or "not assessed"))
+        st.markdown("**Insert source evidence citation**")
+        if documents:
+            evidence_docs = {str(row.get("id")): row for row in documents}
+            evidence_doc_id = st.selectbox("Evidence document", list(evidence_docs),
+                format_func=lambda key: evidence_docs[key].get("title", "Source document"), key="studio_evidence_doc")
+            evidence_doc = evidence_docs[evidence_doc_id]
+            evidence_chunks = (evidence_doc.get("payload") or {}).get("evidence_chunks") or []
+            if evidence_chunks:
+                evidence_labels = {str(index): f"p. {chunk.get('page') or chunk.get('page_start') or '?'} · {str(chunk.get('text') or chunk.get('quote') or '')[:100]}" for index, chunk in enumerate(evidence_chunks)}
+                evidence_index = st.selectbox("Passage", list(evidence_labels), format_func=lambda key: evidence_labels[key], key="studio_evidence_chunk")
+                if st.button("Insert evidence citation into manuscript", key="studio_insert_evidence"):
+                    st.session_state["studio_pending_citation"] = evidence_citation(evidence_doc, evidence_chunks[int(evidence_index)])
+                    st.rerun()
+            else:
+                st.caption("No evidence chunks are stored for this document yet.")
+        else:
+            st.caption("Upload and extract a source PDF to enable page-linked evidence citation insertion.")
         st.info("A saved PDF is not automatically proof of full-text extraction. Full-text passages, page references and indexing must be present before the assistant claims complete-paper coverage.")
