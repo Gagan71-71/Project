@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-19T18:06:47Z",
+  "conclusion": "success",
+  "event_id": "Gagan71-71/Project:50520492419:1",
+  "head_branch": "causal/llm-guardrails",
+  "head_sha": "4f74d214590eb12b66c804cffa1eae0c687cb326",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50520492419",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50520492419,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
