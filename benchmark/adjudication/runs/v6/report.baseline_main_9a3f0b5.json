@@ -1,0 +1,3474 @@
+{
+  "candidate_run_status": {
+    "formidable": {
+      "ok": 130
+    }
+  },
+  "commit": "9a3f0b55c7dc2bf52b5f291f751424ede3297cbb",
+  "constructed_key": {
+    "candidates": {
+      "formidable": {
+        "cases_with_critical_error": 6,
+        "critical_errors": {
+          "missed_direct_contradiction": 6
+        },
+        "family_all_correct": {
+          "adaptive_platform_trial": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "age_stratified_efficacy": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "animal_only": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "baseline_severity_ipd": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "bayesian_adaptive_trial": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "broken_allocation_concealment": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "cancer screening": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cardiometabolic": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cardiovascular": {
+            "k": 0,
+            "n": 3,
+            "rate": 0.0
+          },
+          "case_control": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "causal_language_in_cohort": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "child health": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cluster_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cluster_rct_null": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cohort_contradicted_by_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cohort_dose_response": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "competing_risks": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "composite_soft_component": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "conflicting_rcts_unresolved": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "critical care": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "cross_sectional": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "crossover_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "dentistry": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "dermatology": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "difference_in_differences": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "difference_in_differences_heterogeneity": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "difference_in_differences_opposite": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "differential_attrition": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "drug safety": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "early childhood": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "early_stopping_few_events": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "ecological": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "editorial_or_letter": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "education": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "endocrinology": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "environmental health": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "event_free_survival_reversed": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "factorial_interaction": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "factorial_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "factorial_rct_null": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "gastroenterology": {
+            "k": 1,
+            "n": 2,
+            "rate": 0.5
+          },
+          "geriatrics": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "health services": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "healthy_user_bias": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "infectious disease": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "instrumental_variable_lottery": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "interrupted_time_series_controlled": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "maternal and child health": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "mechanism_in_vitro": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "mendelian_randomisation_null": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "mendelian_randomisation_pleiotropy": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "meta_analysis_observational": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "meta_analysis_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "meta_analysis_rct_null": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "meta_analysis_small_study_effects": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "multiplicity_secondary": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "musculoskeletal": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "n_of_1_series": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "natural_experiment_lottery": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "nephrology": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "nested_case_control": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "neurology": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "non_inferiority_margin_met": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "non_inferiority_margin_not_met": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "number_needed_to_harm": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "nutrition": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "obesity": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "obstetrics": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "occupational_cohort": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "oncology": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "opposite_direction_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "outcome_reported_as_absence": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "outcome_switching": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "paediatrics": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "pain": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "parallel_rct_clean": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "parallel_rct_nnt": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "per_protocol_only": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "perioperative care": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "pharmacoepidemiology": {
+            "k": 0,
+            "n": 2,
+            "rate": 0.0
+          },
+          "pharmacogenetic_interaction": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "population_dependent_trials": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "post_hoc_subgroup": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "pragmatic_open_label_objective": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "precise_null_rct": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "prespecified_subgroup_interaction": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "propensity_matched_cohort": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "prospective_cohort": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "psychiatry": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "public health policy": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "reference_group_reversal": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "regression_discontinuity": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "regression_discontinuity_null": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "rehabilitation": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "replicated_rcts": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "resistance_setting": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "respiratory": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "respiratory infection": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "retrospective_cohort_confounding_by_indication": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "reverse_causation": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "setting_dependent_cluster": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "sex_specific_replicated": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "sibling_comparison": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "single_arm_historical_control": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "sleep medicine": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "small_pilot_trial": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "social policy": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "stepped_wedge": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "substance use": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "surrogate_outcome": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "target_trial_emulation": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "thoracic surgery": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "thrombosis": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "tobacco control": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "travel medicine": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "treatment_timing_window": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "unblinded_subjective_outcome": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "underpowered_imprecise_null": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "urology": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          },
+          "weak_instrument": {
+            "k": 1,
+            "n": 1,
+            "rate": 1.0
+          },
+          "win_ratio_composite": {
+            "k": 0,
+            "n": 1,
+            "rate": 0.0
+          }
+        },
+        "metrics": {
+          "answered": {
+            "k": 130,
+            "n": 130,
+            "rate": 1.0
+          },
+          "class": {
+            "k": 3,
+            "n": 50,
+            "rate": 0.06
+          },
+          "class|holdout": {
+            "k": 3,
+            "n": 50,
+            "rate": 0.06
+          },
+          "direct_vs_heterogeneity": {
+            "k": 0,
+            "n": 11,
+            "rate": 0.0
+          },
+          "direction": {
+            "k": 45,
+            "n": 130,
+            "rate": 0.3462
+          },
+          "direction_when_determinable": {
+            "k": 0,
+            "n": 64,
+            "rate": 0.0
+          },
+          "direction|causal": {
+            "k": 24,
+            "n": 80,
+            "rate": 0.3
+          },
+          "direction|contradiction": {
+            "k": 21,
+            "n": 50,
+            "rate": 0.42
+          },
+          "direction|holdout": {
+            "k": 45,
+            "n": 130,
+            "rate": 0.3462
+          },
+          "locators": {
+            "k": 0,
+            "n": 0,
+            "rate": null
+          },
+          "status": {
+            "k": 45,
+            "n": 130,
+            "rate": 0.3462
+          },
+          "status|causal": {
+            "k": 22,
+            "n": 80,
+            "rate": 0.275
+          },
+          "status|contradiction": {
+            "k": 23,
+            "n": 50,
+            "rate": 0.46
+          },
+          "status|holdout": {
+            "k": 45,
+            "n": 130,
+            "rate": 0.3462
+          }
+        },
+        "per_case": [
+          {
+            "case_id": "C6-PAR-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "parallel_rct_clean",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-CLU-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cluster_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-XOV-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "crossover_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-FAC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "factorial_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-SWD-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "stepped_wedge",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-RDD-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "regression_discontinuity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-NAT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "natural_experiment_lottery",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-DID-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "difference_in_differences",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-MAR-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "meta_analysis_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-WIN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "win_ratio_composite",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-NNT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "parallel_rct_nnt",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-BAY-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "bayesian_adaptive_trial",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-RFS-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "outcome_reported_as_absence",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-IVL-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "instrumental_variable_lottery",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-ITS-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "interrupted_time_series_controlled",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-PRG-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "pragmatic_open_label_objective",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-PLT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "adaptive_platform_trial",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-REP-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "replicated_rcts",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-UNB-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "unblinded_subjective_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-PPA-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "per_protocol_only",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-ESB-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "early_stopping_few_events",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-ATT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "differential_attrition",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-ALC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "broken_allocation_concealment",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-OSW-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "outcome_switching",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-MUL-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "multiplicity_secondary",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-SUR-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "surrogate_outcome",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-CMP-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "competing_risks",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-NIF-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "non_inferiority_margin_not_met",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-ANM-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "animal_only",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-MEC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mechanism_in_vitro",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-EDT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "editorial_or_letter",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-CNF-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "conflicting_rcts_unresolved",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-UPN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "underpowered_imprecise_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-PHS-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "post_hoc_subgroup",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-PIL-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "small_pilot_trial",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-SAT-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "single_arm_historical_control",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-MRP-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "mendelian_randomisation_pleiotropy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-WIV-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "weak_instrument",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-CSC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "composite_soft_component",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-SSE-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "meta_analysis_small_study_effects",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-PCO-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "prospective_cohort",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-RCO-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "retrospective_cohort_confounding_by_indication",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-CCS-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "case_control",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-XSC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cross_sectional",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-ECO-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "ecological",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-HUB-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "healthy_user_bias",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-TTE-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "target_trial_emulation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-SIB-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "sibling_comparison",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-MOB-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "meta_analysis_observational",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-DRC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_dose_response",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-RVC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reverse_causation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-CLC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "causal_language_in_cohort",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-OCC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "occupational_cohort",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-PSM-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "propensity_matched_cohort",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-NCC-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "nested_case_control",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-PNL-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "precise_null_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-HRM-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "opposite_direction_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-REF-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "reference_group_reversal",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-NIM-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "non_inferiority_margin_met",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-MRN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "mendelian_randomisation_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-MAN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "meta_analysis_rct_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-OCR-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cohort_contradicted_by_rct",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-CLN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cluster_rct_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-RDN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "regression_discontinuity_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-DDO-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "difference_in_differences_opposite",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-NOF-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "n_of_1_series",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-EFS-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "event_free_survival_reversed",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-NNH-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "number_needed_to_harm",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "C6-FAN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "factorial_rct_null",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": null,
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "C6-SGP-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "prespecified_subgroup_interaction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-SET-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "setting_dependent_cluster",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-POP-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "population_dependent_trials",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-PGX-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "pharmacogenetic_interaction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-TWN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "treatment_timing_window",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-SEV-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "baseline_severity_ipd",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-DDH-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "difference_in_differences_heterogeneity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-SXR-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "sex_specific_replicated",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-RES-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "resistance_setting",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "C6-AGE-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "age_stratified_efficacy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "C6-FIN-01",
+            "class_ok": null,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "factorial_interaction",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": null,
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": null,
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-01",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "cardiovascular",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-02",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "perioperative care",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-03",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "education",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-04",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "respiratory",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-05",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "oncology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-DIR-06",
+            "class_ok": false,
+            "critical_errors": [
+              "missed_direct_contradiction"
+            ],
+            "direction_ok": true,
+            "family": "musculoskeletal",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIRECT_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-POS-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "infectious disease",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-POS-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "psychiatry",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-POS-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "nutrition",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-POS-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "neurology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-POS-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "dermatology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "POSSIBLE_CONTRADICTION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-HET-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "maternal and child health",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-HET-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "gastroenterology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-HET-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "nephrology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-HET-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "social policy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-HET-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "geriatrics",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "HETEROGENEITY",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-NVP-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cardiovascular",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-NVP-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "rehabilitation",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-NVP-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "pain",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-NVP-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "thrombosis",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-NVP-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "critical care",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "NULL_VS_POSITIVE",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-POP-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "respiratory infection",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-POP-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "nephrology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-POP-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "education",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-POP-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "child health",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-POP-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "substance use",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "DIFFERENT_POPULATION",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-OUT-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cardiovascular",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-OUT-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "urology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-OUT-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "cardiometabolic",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-OUT-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "tobacco control",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-OUT-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "health services",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_OUTCOME",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-EST-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "cancer screening",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-EST-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "oncology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-EST-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "endocrinology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-EST-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "travel medicine",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_ESTIMAND",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-TIM-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "obesity",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "CONTEXT_DEPENDENT",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-TIM-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "thoracic surgery",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "increase"
+            }
+          },
+          {
+            "case_id": "K6-TIM-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "early childhood",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "DIFFERENT_TIME_HORIZON",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-MET-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "neurology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-MET-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "obstetrics",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-MET-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "environmental health",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-MET-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "public health policy",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-MET-05",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "pain",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "REFUTED",
+              "contradiction_class": "METHODOLOGICAL_DISAGREEMENT",
+              "direction": "no_clear_difference"
+            }
+          },
+          {
+            "case_id": "K6-COH-01",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "pharmacoepidemiology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "ASSOCIATION_ONLY",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-COH-02",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "paediatrics",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-COH-03",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "pharmacoepidemiology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-COH-04",
+            "class_ok": false,
+            "critical_errors": [],
+            "direction_ok": false,
+            "family": "dentistry",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": false,
+            "want": {
+              "causal_status": "SUPPORTED",
+              "contradiction_class": "COHORT_OVERLAP",
+              "direction": "decrease"
+            }
+          },
+          {
+            "case_id": "K6-INS-01",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "sleep medicine",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-INS-02",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "gastroenterology",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            }
+          },
+          {
+            "case_id": "K6-INS-03",
+            "class_ok": true,
+            "critical_errors": [],
+            "direction_ok": true,
+            "family": "drug safety",
+            "got": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            },
+            "quotes_cited": 0,
+            "schema_problems": [],
+            "split": "holdout",
+            "status_ok": true,
+            "want": {
+              "causal_status": "INSUFFICIENT_EVIDENCE",
+              "contradiction_class": "INSUFFICIENT_EVIDENCE",
+              "direction": "unclear"
+            }
+          }
+        ]
+      }
+    },
+    "evidence_class": "CONSTRUCTED_KEY",
+    "note": "Synthetic cases with an answer key written by the case author. Not human gold, not LLM_JUDGED."
+  },
+  "gates_measurable_from_key": {
+    "formidable": {
+      "direct_vs_heterogeneity_at_least_0.85": {
+        "met": false,
+        "value": 0.0
+      },
+      "direction_when_determinable_at_least_0.90": {
+        "met": false,
+        "value": 0.0
+      },
+      "locator_accuracy_at_least_0.95": {
+        "met": false,
+        "value": null
+      },
+      "zero_fabricated_sources": {
+        "met": true,
+        "value": 0
+      },
+      "zero_unsupported_causal_upgrades": {
+        "met": true,
+        "value": 0
+      }
+    }
+  },
+  "llm_panel": {
+    "reason": "no judgements.jsonl in the run directory",
+    "status": "NOT_RUN"
+  },
+  "manifest_sha256": "2a506d7d569120f3227c0a450c7387e6fa382de087741a350c9631cf737f2079",
+  "schema": "formidable.adjudication-report.v1",
+  "tracks_kept_separate": "CONSTRUCTED_KEY and LLM_JUDGED scores are reported separately and never combined."
+}

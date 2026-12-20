@@ -8,7 +8,7 @@ This test was run once, in this order. Nothing was changed after the results wer
    `SYNTHETIC_CASES_V2_NOTES.md`). Two cases came from each of the 20 families, and all are held out. The agent
    worked from a brief alone: it read no repository file and none of Formidable's code, and it never saw the gap
    analysis. It listed 14 cases as borderline.
-3. **Manifest frozen.** `manifest.v2.json` was frozen before any candidate ran.
+3. **Manifest frozen.** `manifest.v2_fresh.json` (first committed as `manifest.v2.json`) was frozen before any candidate ran.
 4. **Candidates run.** Formidable and the keyword baseline ran through `run-local`. The Claude arm used one fresh
    agent per case (40 agents). Each agent read only its own exported prompt and wrote only its answer.
 5. **Scored once.** All candidates were scored with the existing `report` stage against the constructed key.
