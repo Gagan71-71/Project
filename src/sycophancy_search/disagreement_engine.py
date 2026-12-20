@@ -414,7 +414,7 @@ def adjudicate_study_synthesis(findings: list[StudyFinding | dict[str, Any]], cl
                                      "note": "Claude annotations do not alter deterministic pairwise classifications."}
     return result
 
-\n
+
 def synthesize_study_findings(
     findings: list[StudyFinding | dict[str, Any]], client: Any = None
 ) -> dict[str, Any]:
