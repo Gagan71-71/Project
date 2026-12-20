@@ -111,6 +111,88 @@ def verify_identifier(kind, value, expected_title="", timeout=12):
         else: status="inconclusive_network_or_registry_error"
         return {"status":status,"identifier":value,"http_status":code,"error":type(exc).__name__}
 
+def _crossref_year(message):
+    for field in ("published-print", "published-online", "issued", "created"):
+        parts=((message.get(field) or {}).get("date-parts") or [])
+        if parts and parts[0] and isinstance(parts[0][0], int):
+            return parts[0][0]
+    return None
+
+
+def _author_name(author):
+    if isinstance(author, str):
+        return " ".join(author.casefold().split())
+    if not isinstance(author, dict):
+        return ""
+    return " ".join(" ".join(str(author.get(k) or "") for k in ("given", "family")).casefold().split())
+
+
+def compare_crossref_metadata(record, message):
+    """Compare available Crossref fields with retrieved publication metadata."""
+    from .link_validation import title_similarity
+    expected_title = str(record.get("title") or record.get("Paper") or "")
+    titles = message.get("title") or []
+    registered_title = str(titles[0] if titles else "")
+    title_score = title_similarity(expected_title, registered_title) if expected_title and registered_title else None
+    title_match = title_score >= 0.88 if title_score is not None else None
+    expected_year = record.get("year") or record.get("publication_year")
+    registered_year = _crossref_year(message)
+    try:
+        expected_year = int(expected_year) if expected_year not in (None, "") else None
+    except (TypeError, ValueError):
+        expected_year = None
+    year_match = (expected_year == registered_year) if expected_year and registered_year else None
+    raw_authors = record.get("authors") or record.get("author") or []
+    if isinstance(raw_authors, str):
+        expected_authors = [x.strip() for x in re.split(r";|\\s+and\\s+", raw_authors) if x.strip()]
+    elif isinstance(raw_authors, list):
+        expected_authors = [str(x.get("name") or x.get("family") or x) if isinstance(x, dict) else str(x) for x in raw_authors]
+    else:
+        expected_authors = []
+    registry_authors = [_author_name(x) for x in (message.get("author") or []) if _author_name(x)]
+    supplied_names = [_author_name(x) for x in expected_authors if _author_name(x)]
+    if supplied_names and registry_authors:
+        # Compare surnames where the provider's display format differs.
+        left = {x.split()[-1] for x in supplied_names if x.split()}
+        right = {x.split()[-1] for x in registry_authors if x.split()}
+        author_match = bool(left and right and (left == right or left.issubset(right) or right.issubset(left)))
+    else:
+        author_match = None
+    available = [x for x in (title_match, year_match, author_match) if x is not None]
+    consistency = "consistent" if available and all(available) else ("inconsistent" if any(x is False for x in available) else "not_assessed")
+    return {
+        "registry": "Crossref", "registered_title": registered_title,
+        "title_similarity": round(title_score, 3) if title_score is not None else None,
+        "registered_year": registered_year, "registered_authors": registry_authors,
+        "doi_belongs_to_publication": title_match is True,
+        "registered_title_match": title_match,
+        "year_match": year_match, "authors_match": author_match,
+        "consistency": consistency,
+        "fields_not_compared": [name for name, value in (("year", year_match), ("authors", author_match)) if value is None],
+    }
+
+
+def verify_doi_metadata(record, timeout=12):
+    """Always verify DOI registry identity against Crossref; unknown is not a pass."""
+    from urllib.parse import quote
+    doi = clean_doi(record.get("doi") or record.get("DOI"))
+    if not doi:
+        return {"status": "missing_doi", "doi_resolves": False, "consistency": "not_assessed"}
+    try:
+        data = _json_get("https://api.crossref.org/works/" + quote(doi, safe="/"), timeout)
+        message = data.get("message") or {}
+        comparison = compare_crossref_metadata(record, message)
+        comparison.update({"status": "verified" if comparison["consistency"] == "consistent" else
+                           ("mismatch" if comparison["consistency"] == "inconsistent" else "partially_assessed"),
+                           "doi": doi, "doi_resolves": True, "crossref_url": message.get("URL", "")})
+        return comparison
+    except Exception as exc:
+        code = getattr(getattr(exc, "response", None), "status_code", None)
+        return {"status": "not_registered_with_crossref" if code == 404 else "inconclusive",
+                "doi": doi, "doi_resolves": False, "http_status": code,
+                "error": type(exc).__name__, "consistency": "not_assessed"}
+
+
 def audit_record(record, timeout=12, require_reachable=True):
     """Audit identity and source access as separate evidence dimensions.
 
@@ -121,10 +203,17 @@ def audit_record(record, timeout=12, require_reachable=True):
     title=str(record.get("title") or record.get("Paper") or "")
     ids=classify_identifiers(record)
     checks={}
+    doi_metadata = verify_doi_metadata(record, timeout) if ids.get("doi", {}).get("value") else None
     for kind,meta in ids.items():
         if meta["value"]:
             if not meta["format_valid"]:
                 checks[kind]={"status":"invalid_format","identifier":meta["value"]}
+            elif kind == "doi" and doi_metadata:
+                checks[kind] = {"status": "verified" if doi_metadata.get("doi_belongs_to_publication") else
+                                ("title_mismatch" if doi_metadata.get("registered_title_match") is False else doi_metadata.get("status")),
+                                "identifier": meta["value"], "registry": "Crossref",
+                                "registry_title": doi_metadata.get("registered_title"),
+                                "title_similarity": doi_metadata.get("title_similarity")}
             else:
                 checks[kind]=verify_identifier(kind,meta["value"],title,timeout)
 
@@ -162,7 +251,7 @@ def audit_record(record, timeout=12, require_reachable=True):
     else:
         decision="quarantine"; reason="no_conclusive_authoritative_identifier_evidence"
 
-    return {"title":title,"identifiers":ids,"identifier_checks":checks,
+    return {"title":title,"identifiers":ids,"identifier_checks":checks,"doi_metadata":doi_metadata,
             "verified_identifier_types":verified,"mismatched_identifier_types":mismatches,
             "transient_identifier_types":transient,"link_check":link,
             "link_checks":link_checks,"publication_decision":decision,
