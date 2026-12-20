@@ -225,6 +225,8 @@ def audit_record(record, timeout=12, require_reachable=True):
 
     verified=[k for k,v in checks.items() if v.get("status")=="verified"]
     mismatches=[k for k,v in checks.items() if v.get("status") in ("title_mismatch","not_found","invalid_format")]
+    if doi_metadata and doi_metadata.get("consistency") == "inconsistent":
+        mismatches.append("doi_metadata")
     transient=[k for k,v in checks.items() if v.get("status") in ("blocked_or_rate_limited","inconclusive_network_or_registry_error")]
 
     supplied_url=str(record.get("url") or record.get("publisher_url") or record.get("landing_page_url") or "").strip()
