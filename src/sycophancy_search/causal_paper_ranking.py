@@ -290,7 +290,7 @@ def adjudicate_ranked(papers: Sequence[Mapping[str, Any]], question: str, propos
         result["llm"]["reason"] = "no LLM client supplied; rule ranking and rule verdict are final"
         return result
 
-    # Only verified material goes to the model: accepted sentences with their parsed numbers, ids and exclusions.
+    # Only verified material goes to the model: accepted sentences, parsed numbers, ids, exclusions, the full source context packet, and quote-matched claim-level transformer readings.
     readings = {r["source_id"]: r for r in rule["readings"]}
     catalogue: dict[str, dict[str, Any]] = {}
     payload_papers = []
@@ -305,8 +305,21 @@ def adjudicate_ranked(papers: Sequence[Mapping[str, Any]], question: str, propos
             sents.append({"id": sid, "quote": s["quote"], "label": s["label"], "effect": s["effect"],
                           "subgroup": s["subgroup"], "accepted": s["label"] != "abstain",
                           "rule_strength": s["strength"]["grade"]})
+        source_paper = by_id.get(r["paper_id"], {})
+        context_packet = source_paper.get("causal_context_packet")
+        claim_readings = []
+        verified_quotes = {s["quote"] for s in sents}
+        for claim in source_paper.get("causal_propositions") or []:
+            if not isinstance(claim, Mapping) or str(claim.get("exact_quote") or "") not in verified_quotes:
+                continue
+            reading = (claim.get("claim_context_reading") or claim.get("claim_context")
+                       or claim.get("scientific_context_reading"))
+            if isinstance(reading, Mapping):
+                claim_readings.append({"evidence_quote": claim["exact_quote"], "reading": dict(reading)})
         payload_papers.append({"paper_id": r["paper_id"], "title": r["title"], "design_tier": prof["design_tier"],
-                               "exclusions": prof["exclusions"], "rule_rank": r["rank"], "sentences": sents})
+                               "exclusions": prof["exclusions"], "rule_rank": r["rank"], "sentences": sents,
+                               "causal_context_packet": dict(context_packet) if isinstance(context_packet, Mapping) else None,
+                               "claim_transformer_readings": claim_readings})
     payload = {"question": question, "proposition": dict(proposition), "papers": payload_papers,
                "rule_verdict": result["rule_verdict"], "audit": ranking.get("representation_audit", {}),
                "meta_weights": meta["weights"], "meta_why": meta["why"]}
