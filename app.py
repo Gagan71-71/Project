@@ -233,7 +233,6 @@ if page=="New Research":
             reranker=st.checkbox("Use local cross-encoder reranking when installed",True)
             if importlib.util.find_spec("sentence_transformers") is None:
                 st.caption('Smart ranking is not installed here, so searches use the basic word ranking. To add it, run: pip install -e ".[semantic]"')
-            verify=st.checkbox("Verify DOI/title against Crossref",True)
             dimensions=st.checkbox("Search across research dimensions",True)
             exact=st.checkbox("Exact query baseline",False)
             causal_analysis=st.checkbox(
@@ -260,7 +259,7 @@ if page=="New Research":
                 result=run_search(
                     query.strip(),iterations,per_provider,citations,
                     use_embeddings=embeddings,use_reranker=reranker,
-                    use_llm_verifier=False,verify_records=verify,
+                    use_llm_verifier=False,verify_records=True,
                     exact_query_only=exact,use_research_dimensions=dimensions,
                     top_k=top_k,causal_extraction_client=causal_client,
                     causal_extraction_limit=causal_limit if causal_client else 0
@@ -400,6 +399,58 @@ if page=="New Research":
                 st.write(p.get("abstract") or "No abstract supplied by the source.")
                 st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
                 st.caption(f"Content access: {p.get('access_level','UNKNOWN')} · Methodological assessment: {p.get('methodological_assessment_status','NOT_ASSESSED')}")
+                identity_audit = p.get("integrity_audit") or {}
+                if identity_audit:
+                    st.markdown("**Publication identity verification (automatic backend check)**")
+                    st.caption(f"DOI registry: {identity_audit.get('integrity_status','unknown')} · Decision: {identity_audit.get('publication_decision','unknown')}")
+                    for identifier, check in (identity_audit.get('identifier_checks') or {}).items():
+                        if identifier == "doi":
+                            st.write(f"DOI / Crossref: {check.get('status','not_checked')} · registered title: {check.get('registry_title','not returned')}")
+                    metadata_detail = identity_audit.get("doi_metadata") or {}
+                    if metadata_detail:
+                        st.write(f"Year match: {metadata_detail.get('year_match','not_assessed')} · Authors match: {metadata_detail.get('authors_match','not_assessed')} · Metadata consistency: {metadata_detail.get('consistency','not_assessed')}")
+                    if identity_audit.get("link_check"):
+                        st.write(f"DOI / landing-page resolution: {identity_audit['link_check'].get('status','not_checked')}")
+                else:
+                    st.caption("Publication identity verification: no audit details returned.")
+                from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
+                licence = summarize_paper_licence(p)
+                st.markdown("**Reuse licence**")
+                st.write(f"Status: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
+                for declared in licence.get("declared_licences") or []:
+                    st.write(f"Declared licence: {declared}")
+                if licence.get("license_url"):
+                    st.link_button("View licence terms", licence["license_url"])
+                st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
+                doi_url = ("https://doi.org/" + str(p.get("doi","")).strip()) if p.get("doi") else ""
+                if doi_url:
+                    st.link_button("Open DOI resolver", doi_url)
+                browser_key = "browser_access_" + __import__("hashlib").sha256(str(p.get("doi") or p.get("url") or title).encode()).hexdigest()[:16]
+                if st.button("Check browser accessibility", key=browser_key):
+                    try:
+                        from sycophancy_search.browser_compatibility import browser_engine_check
+                        import asyncio
+                        target = doi_url or safe_external_url(p.get("url"))
+                        allowed_hosts = {__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(target).hostname}
+                        allowed_hosts.discard(None)
+                        browser_rows = {}
+                        for engine_name in ("chromium", "firefox", "webkit"):
+                            report = asyncio.run(browser_engine_check(engine_name, [target], allowed_hosts, workers=1, timeout_ms=12000))
+                            browser_rows[engine_name] = report
+                        st.session_state[browser_key + "_results"] = browser_rows
+                    except Exception as browser_exc:
+                        st.session_state[browser_key + "_error"] = type(browser_exc).__name__
+                browser_rows = st.session_state.get(browser_key + "_results") or {}
+                if browser_rows:
+                    for engine_name, label in (("chromium","Chrome / Chromium"),("firefox","Firefox"),("webkit","Safari engine / WebKit")):
+                        report = browser_rows.get(engine_name) or {}
+                        entries = report.get("results") or []
+                        nav = (entries[0].get("navigation") or {}) if entries else {}
+                        state = "YES" if nav.get("state") == "loaded" else ("NO" if nav.get("state") == "failed" else "NOT TESTED")
+                        st.write(f"{label}: {state} · {nav.get('final_url') or report.get('availability') or nav.get('error','')}")
+                    st.caption("WebKit is a Safari-engine proxy, not native Safari. Native Safari must be tested on macOS; browser unavailability is not a failed DOI.")
+                if st.session_state.get(browser_key + "_error"):
+                    st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
                 st.write(p.get("explanation",""))
                 causal_claims=p.get("causal_propositions") or []
                 if causal_claims:
