@@ -824,15 +824,21 @@ VERIFY_SYSTEM = (
     "You check statements another reader made about clinical papers. You see the causal proposition and, for each "
     "statement, the exact sentence it cites (with the sentence before it and the paper title) and what the reader "
     "claimed. Judge ONLY from the given text. For each statement say whether the sentence reports the proposition's "
-    "exposure (or a named member of its drug class) against its comparator, in its population, on its outcome (not a "
-    "component, surrogate, subgroup or another time point), and whether the claimed direction and significance are "
-    "what the sentence says. Same population: a stratum or subgroup that lies wholly inside the proposition's "
-    "population (or inside its stated time window) counts as the same population; a result for a wider group that "
-    "the proposition's population is only part of does not. Same outcome: the outcome named in the sentence, or in "
-    "the sentence before it or the title, at the trial's stated follow-up; do not fail it only because the sentence "
-    "does not repeat a time point the paper states elsewhere. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
+    "exposure against its comparator, in its population, on its outcome, and whether the claimed direction and "
+    "significance are what the sentence says. Match in substance, not word for word, the same way the reader must. "
+    "Same exposure: the proposition's exposure or a named member of its drug class; another drug class is not. "
+    "Same comparator: placebo, no treatment, usual care or an untreated control counts as the control, also when "
+    "both arms could take the same background therapy. Same population: a population with the proposition's "
+    "condition counts even if it is a narrower or broader group of it, or a stratum or time window inside it (say how "
+    "it differs in problem); a population with another condition does not. Same outcome: the proposition's outcome "
+    "reported alone, or the primary composite built around it, named in the sentence, the sentence before it or the "
+    "title, at the trial's stated follow-up; do not fail it only because the sentence does not repeat a time point "
+    "the paper states elsewhere. A component of the outcome only, a surrogate or mediator, or a different outcome is "
+    "not the same outcome. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
     "\"same_comparator\": bool, \"same_population\": bool, \"same_outcome\": bool, \"direction_correct\": bool, "
-    "\"significance_correct\": bool, \"problem\": str}]}. When unsure, answer false and say why.")
+    "\"significance_correct\": bool, \"problem\": str}]}. Answer false when the text shows that a field differs, "
+    "or gives no way to tell, and say which field and why; do not answer false only because the match is close "
+    "rather than exact.")
 VERIFY_FIELDS = ("same_exposure", "same_comparator", "same_population", "same_outcome", "direction_correct",
                  "significance_correct")
 
