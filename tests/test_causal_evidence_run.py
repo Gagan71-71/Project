@@ -217,3 +217,29 @@ def test_report_shows_context_consumed_downstream_and_source_hashes():
     assert {h["paper"] for h in hashes} == {f"doi:{d}" for d in CORE}
     for edge in (e for r in report["relationships"] for e in r["validated_edges"]):
         assert edge["context_packet_id"].startswith("ctx-")
+
+
+def test_limit_on_first_call_still_assesses_every_query_without_more_calls():
+    class LimitAtOnce(LimitedClient):
+        def __init__(self):
+            super().__init__()
+            self.attempts = 0
+
+        def complete_json(self, system, payload):
+            from sycophancy_search.claude_code_client import UsageLimitReached
+            self.attempts += 1
+            self.limit = "Claude reported a usage or rate limit"
+            raise UsageLimitReached(self.limit)
+    client = LimitAtOnce()
+    args = types.SimpleNamespace(**vars(ARGS), max_model_calls=15, model_cache="outputs/x.jsonl")
+    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
+            patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
+            patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(CORE)):
+        report = cer.run(args, client=client, model=CONFIGURED)
+    assert client.attempts == 1                                   # stopped after the first refusal
+    sel = report["selection"]
+    assert sel["papers_assessed"] == len(CORE)                    # later queries were still assessed
+    assert sel["eligible_by_relationship"]["R4"] >= 2
+    assert sel["exclusion_and_skip_reasons"].get("stopped:usage_limit_reached", 0) >= 1
+    assert report["extraction"]["stop_reason"] == "usage_limit_reached"
+    assert report["handoff"]["status"] == "PAUSED_AT_LIMIT"

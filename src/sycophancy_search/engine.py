@@ -253,12 +253,13 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                use_embeddings=True, use_reranker=True, use_llm_verifier=True, verify_records=True,
                exact_query_only=False, use_research_dimensions=True, top_k=100,
                causal_extraction_client=None, causal_extraction_limit=0,
-               causal_question="", causal_skip_ids=None, causal_relationships=None):
+               causal_question="", causal_skip_ids=None, causal_relationships=None, causal_stop_reason=None):
     all_records, ledger, errors, seen_queries = [], [], [], set()
     from .causal_context import ContextTelemetry
     causal_telemetry = ContextTelemetry()
     causal_selection = []  # one row per candidate considered: decision and exact reasons
-    causal_stop_reason = None
+    # A run already stopped (usage limit, sign-in) still assesses eligibility, with no model calls.
+    causal_stop_reason = causal_stop_reason or None
     causal_skip_ids = causal_skip_ids if causal_skip_ids is not None else set()
     causal_extraction_processed = 0
     causal_gatekeeper_processed = 0
@@ -351,12 +352,13 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
             continue
         # Optional query-time causal extraction is bounded across the entire search run.
         # Abstract-only evidence is labelled explicitly; missing methods/limitations remain unknown.
-        if causal_extraction_requested and causal_extraction_remaining > 0 and not causal_stop_reason:
+        if causal_extraction_requested and (causal_extraction_remaining > 0 or causal_stop_reason):
             causal_extraction_remaining, causal_extraction_processed, causal_gatekeeper_processed, \
                 causal_gatekeeper_failed, causal_stop_reason = _run_causal_extraction(
                     new, query, causal_extraction_client, causal_extraction_remaining, causal_telemetry,
                     causal_selection, errors, causal_skip_ids, causal_question, causal_relationships,
-                    (causal_extraction_processed, causal_gatekeeper_processed, causal_gatekeeper_failed))
+                    (causal_extraction_processed, causal_gatekeeper_processed, causal_gatekeeper_failed),
+                    causal_stop_reason)
         if use_embeddings:
             semantic, diag = _semantic_scores_with_diagnostic(query, new)
             model_call_diagnostics.append(diag)
@@ -499,7 +501,7 @@ def load_csv(path):
 
 
 def _run_causal_extraction(new, query, client, remaining, telemetry, selection, errors, skip_ids, question,
-                           relationships, totals):
+                           relationships, totals, stop=None):
     """Select eligible papers, build their context packets, extract and adjudicate.
 
     Eligibility (target relationships R1-R4, usable abstract, valid date, design) is
@@ -527,7 +529,6 @@ def _run_causal_extraction(new, query, client, remaining, telemetry, selection, 
         rows.append((cc.selection_priority(eligibility, first_pass[index].get("relevance_score", 0.0)),
                      index, normalized, eligibility))
     rows.sort(key=lambda r: r[0])
-    stop = None
     for _, index, normalized, eligibility in rows:
         paper, pid = new[index], identity(new[index])
         entry = {"paper": pid, "title": paper.get("title"), "year": paper.get("year"),

@@ -359,8 +359,9 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
                          providers=PROVIDERS, use_embeddings=False, use_reranker=False,
                          use_llm_verifier=False, verify_records=False, exact_query_only=True,
                          use_research_dimensions=False, top_k=args.per_provider * len(PROVIDERS),
-                         causal_extraction_client=None if stop_reason else client,
-                         causal_extraction_limit=args.extract_per_query if client and not stop_reason else 0,
+                         causal_extraction_client=client,
+                         causal_extraction_limit=args.extract_per_query if client else 0,
+                         causal_stop_reason=stop_reason,
                          causal_question=QUESTION, causal_skip_ids=processed_ids,
                          causal_relationships=RELATIONSHIP_SET)
         for row in res.get("causal_selection") or []:
