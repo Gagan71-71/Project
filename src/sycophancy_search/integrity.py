@@ -182,14 +182,18 @@ def verify_doi_metadata(record, timeout=12):
         data = _json_get("https://api.crossref.org/works/" + quote(doi, safe="/"), timeout)
         message = data.get("message") or {}
         comparison = compare_crossref_metadata(record, message)
+        resolver_check = request_status("https://doi.org/" + doi, timeout)
         comparison.update({"status": "verified" if comparison["consistency"] == "consistent" else
                            ("mismatch" if comparison["consistency"] == "inconsistent" else "partially_assessed"),
-                           "doi": doi, "doi_resolves": True, "crossref_url": message.get("URL", "")})
+                           "doi": doi, "doi_resolves": resolver_check.get("status") == "reachable",
+                           "doi_resolver_check": resolver_check, "crossref_url": message.get("URL", "")})
         return comparison
     except Exception as exc:
         code = getattr(getattr(exc, "response", None), "status_code", None)
+        resolver_check = request_status("https://doi.org/" + doi, timeout)
         return {"status": "not_registered_with_crossref" if code == 404 else "inconclusive",
-                "doi": doi, "doi_resolves": False, "http_status": code,
+                "doi": doi, "doi_resolves": resolver_check.get("status") == "reachable",
+                "doi_resolver_check": resolver_check, "http_status": code,
                 "error": type(exc).__name__, "consistency": "not_assessed"}
 
 
