@@ -6,6 +6,7 @@ field must cite an exact quote from supplied page text. Unknown values remain un
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from typing import Any
 
 from .causal_propositions import (
@@ -91,7 +92,8 @@ def assign_source_evidence_ids(pages: Any, paper_id: str) -> list[dict[str, Any]
 
 
 def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
-                                paper_id: str, *, model_name: str | None = None) -> dict[str, Any]:
+                                paper_id: str, *, model_name: str | None = None,
+                                context: dict[str, Any] | None = None) -> dict[str, Any]:
     """Call a configured model client and validate every returned source quotation.
 
     The client must implement complete_json(system, payload). This reuses the
@@ -125,7 +127,11 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
     if not source_pages:
         raise ValueError("No source page text supplied")
 
-    result = client.complete_json(SYSTEM_PROMPT, {"paper_id": str(paper_id), "pages": source_pages})
+    payload: dict[str, Any] = {"paper_id": str(paper_id), "pages": source_pages}
+    if context is not None:
+        # Structured study context from causal_context.extraction_context (causal-source-context-v1).
+        payload["source_context"] = context
+    result = client.complete_json(SYSTEM_PROMPT, payload)
     if not isinstance(result, dict):
         raise ValueError("model response must be a JSON object")
 
@@ -247,6 +253,7 @@ def extract_causal_propositions(client: Any, pages: list[dict[str, Any]],
         "source_page_count": len(source_pages),
         "status": "extracted_with_deterministic_quote_validation",
         "model_name": model_name,
+        "context_packet_id": (context or {}).get("packet_id"),
         "limitations": [
             "Exact quote validation proves provenance to supplied text, not semantic correctness.",
             "LLM relationship labels require contextual gatekeeper review and scientific validation.",
@@ -277,6 +284,46 @@ effect sizes, p-values or methodological details.
 """
 
 
+STOP_REASONS = frozenset({"usage_limit_reached", "model_auth_failure"})
+
+
+class GatekeeperFailure(Exception):
+    """A Gatekeeper review that did not produce a valid verdict, with a specific reason."""
+
+    def __init__(self, reason: str, detail: str = "") -> None:
+        super().__init__(reason)
+        self.reason, self.detail = reason, detail
+
+
+def _model_failure_reason(exc: BaseException) -> str:
+    name, text = type(exc).__name__, str(exc).lower()
+    if name == "UsageLimitReached":
+        return "usage_limit_reached"
+    if name == "ClaudeCodeAuthError":
+        return "model_auth_failure"
+    if isinstance(exc, TimeoutError) or "timed out" in text or "timeout" in name.lower():
+        return "timeout"
+    if "not a json object" in text or isinstance(exc, (ValueError, TypeError)) and "json" in text:
+        return "invalid_structured_response"
+    return "model_call_failure"
+
+
+def _gatekeeper_outcome(row: dict[str, Any]) -> str:
+    kind = str(row.get("relationship_type") or "")
+    g = row.get("gatekeeper_assessment") or {}
+    if kind == "null_no_effect" or g.get("negation_detected"):
+        return "valid_null_or_contradictory"
+    if kind in {"direct_causal", "empirical_effect"}:
+        return "valid_direct_causal_evidence"
+    if kind == "association_correlation":
+        return "valid_qualified_association"
+    if kind == "hypothesis_speculation":
+        return "hypothesis_only"
+    if kind == "reverse_direction":
+        return "reverse_direction"
+    return "insufficient_evidence"
+
+
 def _anchor_value(anchor: dict[str, Any], key: str) -> Any:
     value = anchor.get(key)
     return value.get("value") if isinstance(value, dict) else value
@@ -288,8 +335,16 @@ def adjudicate_causal_propositions(
     source_text: str | list[dict[str, Any]] | dict[str, str],
     *,
     paper_id: str,
+    context_packet: dict[str, Any] | None = None,
+    record_src: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Apply a separate contextual Gatekeeper pass to quote-validated claims.
+
+    With ``context_packet`` (causal-source-context-v1) each claim is first matched to a
+    target relationship; off-target claims are rejected without a model call. The
+    Gatekeeper then receives the claim, its exact quote, the transformer's claim-level
+    reading and the study context, and its verdict can only lower the evidence tier
+    and the causal label, never raise them. Every failure keeps a specific reason.
 
     The returned verdict is model-adjudicated, not expert-validated. Failed or
     malformed verdicts remain explicitly pending and cannot earn causal ranking.
@@ -326,14 +381,32 @@ def adjudicate_causal_propositions(
     claims = extraction.get("causal_propositions")
     if not isinstance(claims, list):
         claims = []
+    from . import causal_context as cc
     adjudicated = []
     processed = 0
     failed = 0
+    rejected_relationship = 0
+    failure_reasons: Counter = Counter()
+    outcomes: Counter = Counter()
+    stop_reason = None
+    context_consumed = 0
     for claim in claims:
         if not isinstance(claim, dict):
             failed += 1
+            failure_reasons["claim_not_object"] += 1
             continue
         row = dict(claim)
+        if context_packet is not None:
+            row["context_packet_id"] = context_packet.get("packet_id")
+            row["design_category"] = context_packet["study"]["design_category"]
+            row["evidence_role"] = context_packet["study"]["evidence_role"]
+        if stop_reason:
+            row["gatekeeper_status"] = "pending_or_failed"
+            row["gatekeeper_failure_reason"] = f"not_attempted_after_{stop_reason}"
+            failed += 1
+            failure_reasons[row["gatekeeper_failure_reason"]] += 1
+            adjudicated.append(row)
+            continue
         try:
             quote = str(claim.get("exact_quote") or "")
             claim_source = (
@@ -341,7 +414,25 @@ def adjudicate_causal_propositions(
                 if source_lookup is not None else source_text
             )
             if not isinstance(claim_source, str) or not quote or claim_source.find(quote) < 0:
-                raise ValueError("source_quote_not_found")
+                raise GatekeeperFailure("evidence_quotation_mismatch")
+            if claim.get("source_sha256") and claim["source_sha256"] != hashlib.sha256(claim_source.encode("utf-8")).hexdigest():
+                raise GatekeeperFailure("source_hash_mismatch")
+            cs, ce = claim.get("char_start"), claim.get("char_end")
+            if isinstance(cs, int) and isinstance(ce, int) and claim_source[cs:ce] != quote:
+                raise GatekeeperFailure("source_offset_mismatch")
+            reading = None
+            if context_packet is not None:
+                match = cc.match_claim_relationship(claim, context_packet)
+                row["relationship_match"] = match
+                if match["status"] in {"off_target", "relationship_not_eligible_for_paper"}:
+                    row["gatekeeper_status"] = "rejected_relationship_mismatch"
+                    rejected_relationship += 1
+                    outcomes["relationship_mismatch"] += 1
+                    adjudicated.append(row)
+                    continue
+                if record_src is not None:
+                    reading = cc.claim_context(record_src, quote)
+                    row["claim_context"] = reading
             source = SourceSpan(
                 paper_id=str(paper_id),
                 source_field=str(claim.get("section") or "unknown"),
@@ -370,14 +461,37 @@ def adjudicate_causal_propositions(
                 local_context=claim_source,
                 global_anchor=__import__("json").dumps(anchor, ensure_ascii=False),
             )
-            verdict_raw = client.complete_json(GATEKEEPER_SYSTEM_PROMPT, payload)
-            verdict = validate_gatekeeper_assessment(verdict_raw)
+            if context_packet is not None:
+                payload["study_context"] = cc.gatekeeper_context(context_packet, reading)
+                context_consumed += 1
+            try:
+                verdict_raw = client.complete_json(GATEKEEPER_SYSTEM_PROMPT, payload)
+            except Exception as exc:
+                raise GatekeeperFailure(_model_failure_reason(exc)) from exc
+            try:
+                verdict = validate_gatekeeper_assessment(verdict_raw)
+            except (TypeError, ValueError) as exc:
+                raise GatekeeperFailure("schema_validation_failure", str(exc)) from exc
+            relationship_type = verdict.relationship_type.value
+            guard_caveats: list[str] = []
+            # The verdict may lower the extractor's tier, never raise it; the design caps both.
+            tier, capped = cc.cap_evidence_tier(verdict.evidence_tier.value, str(claim.get("evidence_tier") or "unassessed"))
+            # Design guards apply to the target-relationship run (topic filter applied). The generic
+            # search keeps its existing contract; see docs/CAUSAL_SOURCE_CONTEXT_CONTRACT.md.
+            if context_packet is not None and context_packet["relationship_relevance"].get("topic_filter") == "applied":
+                relationship_type, guard_caveats = cc.guard_relationship_type(relationship_type, context_packet)
+                tier, design_capped = cc.cap_evidence_tier(tier, context_packet["study"]["evidence_tier_cap"])
+                capped = capped or design_capped
+            if capped:
+                guard_caveats.append("evidence tier capped: the Gatekeeper cannot raise the extraction or design tier")
             row.update({
-                "relationship_type": verdict.relationship_type.value,
-                "evidence_tier": verdict.evidence_tier.value,
-                "caveats": list(dict.fromkeys(list(row.get("caveats") or []) + list(verdict.caveats))),
+                "relationship_type": relationship_type,
+                "evidence_tier": tier,
+                "caveats": list(dict.fromkeys(list(row.get("caveats") or []) + list(verdict.caveats) + guard_caveats)),
                 "gatekeeper_status": "model_adjudicated_not_expert_validated",
                 "gatekeeper_assessment": {
+                    "relationship_type_proposed": verdict.relationship_type.value,
+                    "evidence_tier_proposed": verdict.evidence_tier.value,
                     "hedging_detected": verdict.hedging_detected,
                     "negation_detected": verdict.negation_detected,
                     "reverse_direction_detected": verdict.reverse_direction_detected,
@@ -385,12 +499,27 @@ def adjudicate_causal_propositions(
                     "reasoning": verdict.reasoning,
                     "model_name": verdict.model_name,
                     "schema_version": verdict.schema_version,
+                    "context_packet_id": (context_packet or {}).get("packet_id"),
                 },
             })
+            row["gatekeeper_outcome"] = _gatekeeper_outcome(row)
+            outcomes[row["gatekeeper_outcome"]] += 1
             processed += 1
+        except GatekeeperFailure as exc:
+            row["gatekeeper_status"] = "pending_or_failed"
+            row["gatekeeper_failure_reason"] = exc.reason
+            row["gatekeeper_error"] = exc.reason
+            if exc.detail:
+                row["gatekeeper_error_detail"] = exc.detail[:200]
+            failure_reasons[exc.reason] += 1
+            failed += 1
+            if exc.reason in STOP_REASONS:
+                stop_reason = exc.reason
         except Exception as exc:
             row["gatekeeper_status"] = "pending_or_failed"
+            row["gatekeeper_failure_reason"] = "invalid_claim_record"
             row["gatekeeper_error"] = type(exc).__name__
+            failure_reasons["invalid_claim_record"] += 1
             failed += 1
         adjudicated.append(row)
     # Build a provenance-preserving graph projection only after Gatekeeper review.
@@ -423,6 +552,11 @@ def adjudicate_causal_propositions(
             "requested": True,
             "processed": processed,
             "failed_or_pending": failed,
+            "rejected_relationship_mismatch": rejected_relationship,
+            "failure_reasons": dict(failure_reasons),
+            "outcomes": dict(outcomes),
+            "stop_reason": stop_reason,
+            "context_packets_consumed": context_consumed,
             "status": "completed" if failed == 0 else "partially_completed",
             "scientific_validation": "NOT_INDEPENDENTLY_VALIDATED",
         },

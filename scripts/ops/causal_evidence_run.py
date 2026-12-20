@@ -47,6 +47,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from sycophancy_search.runtime_config import load_local_env, proxy_configuration_status  # noqa: E402
+from sycophancy_search import causal_context as cc  # noqa: E402
 
 QUESTION = ("Does sustained high blood pressure cause an increased risk of stroke, and to what "
             "extent is that relationship mediated by vascular damage?")
@@ -77,6 +78,7 @@ RELATIONSHIPS = [
     {"id": "R4", "label": "hypertension -> stroke risk", "cause": "hypertension", "effect": "stroke"},
 ]
 CAUSAL = {"direct_causal", "empirical_effect"}
+RELATIONSHIP_SET = {r["id"]: cc.RELATIONSHIPS[r["id"]] for r in RELATIONSHIPS}
 MODEL_VARS = ("RESEARCH_LLM_ENDPOINT", "RESEARCH_LLM_API_KEY", "RESEARCH_LLM_MODEL")
 PLACEHOLDER_HOSTS = {"your-approved-provider.example"}
 
@@ -164,33 +166,42 @@ def lexical_candidates(papers: list[dict], rel: dict, limit: int = 12) -> list[d
     return out[:limit]
 
 
-def edges_for(graph: dict | None, rel: dict) -> list[dict]:
+def edges_for(graph: dict | None, rel: dict, *, counted_only: bool = True) -> list[dict]:
+    """Edges matched to this relationship by the context packet (exposure, outcome, eligibility).
+
+    Only primary, preclinical and synthesis evidence counts as a validated edge; review
+    and guideline statements are reported separately (``counted_only=False``).
+    """
     if not graph:
         return []
     labels = {n["id"]: n["label"] for n in graph.get("nodes", [])}
-    a, b = _rx(rel["cause"]), _rx(rel["effect"])
     rows = []
     for e in graph.get("edges", []):
         cause, effect = labels.get(e["source"], ""), labels.get(e["target"], "")
-        if a.search(cause) and b.search(effect):
+        if rel["id"] not in (e.get("target_relationships") or []):
+            continue
+        counted = e.get("evidence_role") in cc.COUNTED_ROLES
+        if counted == counted_only:
             rows.append({"paper": e["paper_id"], "cause": cause, "effect": effect,
                          "relationship_type": e["relationship_type"], "edge_class": e["edge_class"],
                          "exact_quote": e["exact_quote"], "evidence_id": e["evidence_id"],
                          "source_sha256": e["source_sha256"], "gatekeeper_status": e.get("gatekeeper_status"),
-                         "evidence_tier": e.get("evidence_tier"), "study_design": e.get("study_design")})
+                         "evidence_tier": e.get("evidence_tier"), "study_design": e.get("study_design"),
+                         "design_category": e.get("design_category"), "evidence_role": e.get("evidence_role"),
+                         "context_packet_id": e.get("context_packet_id"),
+                         "claim_context_classification": e.get("claim_context_classification")})
     return rows
 
 
 def claims_for(papers: list[dict], rel: dict) -> list[dict]:
     """Gatekeeper-reviewed, quote-validated claims for this relationship, including
     the null, negated and hedged ones that the graph projection leaves out."""
-    a, b = _rx(rel["cause"]), _rx(rel["effect"])
     out = []
     for p in papers:
         for c in p.get("causal_propositions") or []:
             if not isinstance(c, dict) or c.get("gatekeeper_status") != "model_adjudicated_not_expert_validated":
                 continue
-            if not (a.search(str(c.get("cause") or "")) and b.search(str(c.get("effect") or ""))):
+            if rel["id"] not in ((c.get("relationship_match") or {}).get("relationships") or []):
                 continue
             g = c.get("gatekeeper_assessment") or {}
             kind = str(g.get("relationship_type") or c.get("relationship_type") or "")
@@ -198,8 +209,59 @@ def claims_for(papers: list[dict], rel: dict) -> list[dict]:
             out.append({"paper": paper_id(p), "title": p.get("title"), "cause": c.get("cause"),
                         "effect": c.get("effect"), "relationship_type": kind, "gatekeeper_flags": flags,
                         "exact_quote": c.get("exact_quote"), "evidence_tier": g.get("evidence_tier") or c.get("evidence_tier"),
-                        "caveats": g.get("caveats") or c.get("caveats") or []})
+                        "caveats": g.get("caveats") or c.get("caveats") or [],
+                        "evidence_role": c.get("evidence_role"), "design_category": c.get("design_category"),
+                        "context_packet_id": c.get("context_packet_id"),
+                        "relationship_match": (c.get("relationship_match") or {}).get("status")})
     return out
+
+
+def selection_report(papers: list[dict], selection: list[dict]) -> dict:
+    """Eligibility and selection telemetry: which papers could inform which relationship, and why not."""
+    latest: dict[str, dict] = {}
+    for row in selection:  # a paper seen by several queries keeps its most advanced decision
+        order = ["excluded", "skipped", "eligible_not_processed", "failed", "processed"]
+        prev = latest.get(row["paper"])
+        if prev is None or order.index(row.get("decision", "excluded")) >= order.index(prev.get("decision", "excluded")):
+            latest[row["paper"]] = row
+    rows = list(latest.values())
+    reasons = Counter(r for row in rows if row.get("decision") != "processed" for r in row.get("reasons") or [])
+    eligible = [r for r in rows if r.get("decision") != "excluded"]
+    return {
+        "papers_assessed": len(rows),
+        "relevant_eligible": len(eligible), "irrelevant_or_excluded": len(rows) - len(eligible),
+        "with_usable_abstract": sum(1 for r in rows if "no_usable_abstract" not in (r.get("reasons") or [])),
+        "eligible_by_relationship": {rid: sum(1 for r in eligible if rid in (r.get("eligible_relationships") or []))
+                                     for rid in cc.RELATIONSHIPS},
+        "design_categories_of_eligible": dict(Counter(r.get("design_category") for r in eligible)),
+        "decisions": dict(Counter(r.get("decision") for r in rows)),
+        "exclusion_and_skip_reasons": dict(reasons),
+        "per_paper": rows,
+    }
+
+
+def extraction_report(papers: list[dict]) -> dict:
+    claims = [c for p in papers for c in (p.get("causal_propositions") or []) if isinstance(c, dict)]
+    gk = Counter()
+    failures = Counter()
+    for p in papers:
+        s = p.get("causal_gatekeeper_summary") or {}
+        failures.update(s.get("failure_reasons") or {})
+    for c in claims:
+        status = c.get("gatekeeper_status")
+        gk["accepted_model_adjudicated" if status == "model_adjudicated_not_expert_validated" else
+           "rejected_relationship_mismatch" if status == "rejected_relationship_mismatch" else "pending_or_failed"] += 1
+    extraction_rejects = Counter(r.get("reason") for p in papers for r in (p.get("causal_extraction_rejected_claims") or []))
+    return {
+        "claims_extracted": len(claims),
+        "claims_by_type": dict(Counter(c.get("relationship_type") for c in claims
+                                       if c.get("gatekeeper_status") == "model_adjudicated_not_expert_validated")),
+        "gatekeeper": dict(gk), "gatekeeper_failure_reasons": dict(failures),
+        "gatekeeper_outcomes": dict(Counter(c.get("gatekeeper_outcome") for c in claims if c.get("gatekeeper_outcome"))),
+        "claims_rejected_at_extraction": dict(extraction_rejects),
+        "papers_failed": {paper_id(p): p["causal_extraction_status"] for p in papers
+                          if str(p.get("causal_extraction_status") or "").startswith("failed:")},
+    }
 
 
 def _is_null(claim: dict) -> bool:
@@ -290,13 +352,25 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
     from sycophancy_search.causal_graph import merge_causal_graphs
 
     retrieval, papers_by_id, graphs, extraction = [], {}, [], Counter()
+    selection, telemetry, processed_ids, stop_reason = [], cc.ContextTelemetry(), set(), None
+    raw_by_provider = Counter()
     for q in QUERIES:
         res = run_search(q["query"], iterations=1, per_provider=args.per_provider, use_citations=False,
                          providers=PROVIDERS, use_embeddings=False, use_reranker=False,
                          use_llm_verifier=False, verify_records=False, exact_query_only=True,
                          use_research_dimensions=False, top_k=args.per_provider * len(PROVIDERS),
                          causal_extraction_client=client,
-                         causal_extraction_limit=args.extract_per_query if client else 0)
+                         causal_extraction_limit=args.extract_per_query if client else 0,
+                         causal_stop_reason=stop_reason,
+                         causal_question=QUESTION, causal_skip_ids=processed_ids,
+                         causal_relationships=RELATIONSHIP_SET)
+        for row in res.get("causal_selection") or []:
+            selection.append({**row, "query": q["id"]})
+        if res.get("causal_context_telemetry"):
+            telemetry.merge(res["causal_context_telemetry"])
+        stop_reason = stop_reason or res.get("causal_stop_reason")
+        for s in res.get("provider_summary", []):
+            raw_by_provider[s.get("provider")] += int(s.get("records_returned") or 0)
         caps = res.get("capability_status") or {}
         for k in ("causal_extraction_processed", "causal_gatekeeper_processed", "causal_gatekeeper_failed_or_pending"):
             extraction[k] += int(caps.get(k) or 0)
@@ -330,11 +404,19 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
                            "with_abstract": sum(1 for p in papers if str(p.get("abstract") or "").strip()),
                            "with_doi": sum(1 for p in papers if p.get("doi")),
                            "with_pmid": sum(1 for p in papers if p.get("pmid"))}
+    report["retrieval"]["records_by_provider_before_dedup"] = dict(raw_by_provider)
+    report["retrieval"]["records_before_dedup"] = sum(raw_by_provider.values())
+    report["retrieval"]["duplicates_removed"] = max(0, sum(raw_by_provider.values()) - len(papers))
+    report["selection"] = selection_report(papers, selection)
+    report["context_transformer"] = telemetry.summary() if client else {
+        "integration_status": "TRANSFORMER_NOT_INVOKED", "reason": "no claim-extraction model configured"}
     report["extraction"] = {"status": ("RAN" if model_ran else
                                        ("NOT_RUN_MODEL_NOT_CONFIGURED" if not client else "RAN_BUT_NO_PAPER_PROCESSED")),
                             **dict(extraction),
                             "basis": "ABSTRACT_ONLY",
-                            "validated_edges": len((graph or {}).get("edges", []))}
+                            "validated_edges": sum(len(edges_for(graph, r)) for r in RELATIONSHIPS),
+                            "graph_edges_total": len((graph or {}).get("edges", [])),
+                            "stop_reason": stop_reason, **extraction_report(papers)}
     report["relationships"] = []
     for rel in RELATIONSHIPS:
         rel_edges = edges_for(graph, rel)
@@ -342,11 +424,20 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
         report["relationships"].append({"id": rel["id"], "relationship": rel["label"],
                                         **verdict(rel_edges, rel_claims, model_ran),
                                         "validated_edges": rel_edges,
+                                        "review_or_unclassified_statements_not_counted":
+                                            edges_for(graph, rel, counted_only=False),
                                         "reviewed_claims_incl_null_and_hedged": rel_claims,
                                         "lexical_candidates_not_evidence": lexical_candidates(papers, rel)})
     report["mediation"] = mediation_report(graph, papers, model_ran)
     usage = client.usage_summary() if hasattr(client, "usage_summary") else None
     report["model_usage"] = usage
+    report["reproducibility"] = {
+        "backend": (model or {}).get("backend"), "model_calls": (usage or {}).get("model_calls"),
+        "cache_hits": (usage or {}).get("cache_hits"), "call_budget": (usage or {}).get("call_budget"),
+        "context_schema_version": cc.SCHEMA_VERSION, "normalization_version": cc.NORMALIZATION_VERSION,
+        "source_hashes": [{"paper": paper_id(p), "normalized_sha256": p["causal_context_packet"]["text"]["normalized_sha256"],
+                           "original_sha256": p["causal_context_packet"]["text"]["original_sha256"]}
+                          for p in papers if isinstance(p.get("causal_context_packet"), dict)]}
     if usage and usage.get("limit_reached"):
         report["handoff"] = {"status": "PAUSED_AT_LIMIT", "reason": usage["limit_reached"],
                              "resume": "Run the same command again later. Answers already received are kept in "
@@ -357,7 +448,9 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
         "NOT_ASSESSED: no claim was extracted or reviewed, so no causal or mediation conclusion is drawn.")
     report["papers"] = [{k: p.get(k) for k in ("title", "doi", "pmid", "pmcid", "year", "venue", "url",
                                                 "source", "sources", "retrieved_by", "abstract",
-                                                "causal_extraction_status", "causal_propositions")}
+                                                "causal_extraction_status", "causal_propositions",
+                                                "causal_eligibility", "causal_context_packet",
+                                                "causal_gatekeeper_summary", "causal_extraction_rejected_claims")}
                         for p in papers]
     report["result"] = "FINISHED"
     return report
@@ -391,10 +484,25 @@ def print_summary(r: dict, out: Path) -> None:
         prov = ", ".join(f"{s['provider']} {s['records_returned']} http={s['http_statuses']}"
                          + (f" err={s['errors']}" if s.get("errors") else "") for s in q["providers"])
         print(f"  {q['id']}: {prov}")
+    print(f"  Records before dedup by provider: {rt.get('records_by_provider_before_dedup')}; "
+          f"duplicates removed: {rt.get('duplicates_removed')}")
+    sel = r.get("selection") or {}
+    if sel:
+        print(f"Selection: {sel['relevant_eligible']} eligible / {sel['irrelevant_or_excluded']} excluded of "
+              f"{sel['papers_assessed']} assessed; by relationship {sel['eligible_by_relationship']}; "
+              f"designs {sel['design_categories_of_eligible']}")
+        print(f"  Exclusion/skip reasons: {sel['exclusion_and_skip_reasons']}")
+    ctx = r.get("context_transformer") or {}
+    print(f"Context Transformer: {ctx.get('integration_status')} counts={ctx.get('counts')} "
+          f"provenance_failures={ctx.get('provenance_failures')}")
     ex = r["extraction"]
     print(f"Claim extraction: {ex['status']} (papers processed={ex.get('causal_extraction_processed', 0)}, "
           f"gatekeeper reviewed={ex.get('causal_gatekeeper_processed', 0)}, "
           f"pending/failed={ex.get('causal_gatekeeper_failed_or_pending', 0)}, validated edges={ex['validated_edges']})")
+    print(f"  Claims by type: {ex.get('claims_by_type')}; gatekeeper {ex.get('gatekeeper')}; "
+          f"failure reasons {ex.get('gatekeeper_failure_reasons')}; extraction rejects {ex.get('claims_rejected_at_extraction')}")
+    if ex.get("stop_reason"):
+        print(f"  Extraction stopped early: {ex['stop_reason']}")
     for rel in r["relationships"]:
         lex = Counter(c["lexical_type"] for c in rel["lexical_candidates_not_evidence"])
         print(f"{rel['id']} {rel['relationship']}: {rel['verdict']} "
