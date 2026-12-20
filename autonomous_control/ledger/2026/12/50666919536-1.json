@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-20T19:02:55Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50666919536:1",
+  "head_branch": "feature/neurosymbolic-evidence-engine",
+  "head_sha": "6bef53b72d90697e09ec2c1e8b43e479b61a809c",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50666919536",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50666919536,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
