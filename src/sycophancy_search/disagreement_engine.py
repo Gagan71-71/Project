@@ -186,7 +186,7 @@ def benjamini_hochberg(p_values: list[float]) -> list[float]:
 
 
 
-def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> dict[str, Any]:
+def _synthesize_study_findings_deterministic(findings: list[StudyFinding | dict[str, Any]]) -> dict[str, Any]:
     """Summarize aligned findings without counting passages/reports as independent studies.
 
     Rows sharing a study_id are collapsed into one study-level record. Distinct
@@ -330,6 +330,89 @@ def synthesize_study_findings(findings: list[StudyFinding | dict[str, Any]]) -> 
             "No overall winner or causal-strength score is produced.",
         ],
     }
+
+
+
+_CROSS_STUDY_SYSTEM = (
+    "You are a cautious cross-study evidence adjudicator. Review only the deterministic pairwise "
+    "comparison packet and its exact source quotations. Do not infer missing cohort independence. "
+    "Do not call contextual heterogeneity, non-comparable outcomes, or unknown scope a contradiction. "
+    "Return JSON {\\"assessments\\":[{\\"study_a\\":str,\\"study_b\\":str,"
+    "\\"assessment\\":\\"supports_candidate\\"|\\"does_not_support_candidate\\"|\\"abstain\\","
+    "\\"evidence_ids\\":[str],\\"reason\\":str}]}. Every assessment must cite supplied evidence IDs."
+)
+
+
+def adjudicate_study_synthesis(findings: list[StudyFinding | dict[str, Any]], client: Any = None) -> dict[str, Any]:
+    """Run Claude only after deterministic study-level comparison has assembled provenance and scope.
+
+    Claude may annotate an already eligible direct-conflict candidate; it cannot upgrade
+    unknown cohort independence, heterogeneous scope, or non-comparable outcomes.
+    """
+    base = _synthesize_study_findings_deterministic(findings)
+    result = dict(base)
+    if client is None:
+        result["claude_adjudication"] = {"status": "abstained", "reason": "claude_client_unavailable"}
+        return result
+    study_by_id = {str(x.get("study_id")): x for x in base.get("studies", [])}
+    finding_by_id: dict[str, list[StudyFinding]] = {}
+    for item in findings:
+        try:
+            row = item if isinstance(item, StudyFinding) else StudyFinding.from_dict(item)
+            finding_by_id.setdefault(row.study_id, []).append(row)
+        except (TypeError, ValueError):
+            continue
+    evidence = []
+    for sid, rows in finding_by_id.items():
+        for index, row in enumerate(rows):
+            if row.evidence_text.strip():
+                evidence.append({"evidence_id": f"{sid}:e{index+1}", "study_id": sid,
+                                 "quote": row.evidence_text, "source": row.source,
+                                 "report_id": row.report_id, "cohort_id": row.cohort_id})
+    payload = {"deterministic_study_synthesis": base,
+               "study_provenance": [{"study_id": sid, "source_records": [
+                   {"source": x.source, "report_id": x.report_id, "cohort_id": x.cohort_id,
+                    "population": x.population, "intervention": x.intervention,
+                    "comparator": x.comparator, "outcome": x.outcome, "timeframe": x.timeframe,
+                    "design": x.design, "measurement": x.measurement}
+                   for x in rows]} for sid, rows in sorted(finding_by_id.items())],
+               "validated_evidence": evidence}
+    if not evidence or any(p.get("independence_status") == "unknown" for p in base["pairwise_comparisons"]):
+        result["claude_adjudication"] = {"status": "abstained",
+            "reason": "missing_validated_quotes_or_unverified_cohort_independence"}
+        return result
+    try:
+        raw = client.complete_json(_CROSS_STUDY_SYSTEM, payload)
+    except Exception as exc:
+        result["claude_adjudication"] = {"status": "abstained",
+            "reason": "claude_unavailable:" + type(exc).__name__}
+        return result
+    allowed = {(p["study_a"], p["study_b"]): p for p in base["pairwise_comparisons"]}
+    evidence_ids = {e["evidence_id"] for e in evidence}
+    accepted = []
+    rejected = []
+    for item in raw.get("assessments", []) if isinstance(raw, dict) else []:
+        if not isinstance(item, dict):
+            rejected.append("malformed_assessment"); continue
+        key = (str(item.get("study_a")), str(item.get("study_b")))
+        pair = allowed.get(key)
+        cites = [x for x in item.get("evidence_ids", []) if x in evidence_ids]
+        if pair is None or not cites:
+            rejected.append("unknown_pair_or_unverified_evidence"); continue
+        if pair.get("independence_status") != "cohort_ids_distinct" or pair.get("classification") != "direct_conflict_candidate":
+            accepted.append({"study_a": key[0], "study_b": key[1], "assessment": "abstain",
+                             "reason": "deterministic_scope_or_independence_guardrail",
+                             "evidence_ids": cites})
+            continue
+        verdict = item.get("assessment")
+        if verdict not in {"supports_candidate", "does_not_support_candidate", "abstain"}:
+            rejected.append("invalid_assessment"); continue
+        accepted.append({"study_a": key[0], "study_b": key[1], "assessment": verdict,
+                         "reason": str(item.get("reason") or "")[:600], "evidence_ids": cites})
+    result["claude_adjudication"] = {"status": "completed" if accepted else "abstained",
+                                     "assessments": accepted, "rejected": rejected,
+                                     "note": "Claude annotations do not alter deterministic pairwise classifications."}
+    return result
 
 
 def study_finding_from_extraction(
