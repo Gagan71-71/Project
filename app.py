@@ -409,8 +409,11 @@ if page=="New Research":
                     metadata_detail = identity_audit.get("doi_metadata") or {}
                     if metadata_detail:
                         st.write(f"Year match: {metadata_detail.get('year_match','not_assessed')} · Authors match: {metadata_detail.get('authors_match','not_assessed')} · Metadata consistency: {metadata_detail.get('consistency','not_assessed')}")
+                    if identity_audit.get("doi_metadata"):
+                        resolver = identity_audit["doi_metadata"].get("doi_resolver_check") or {}
+                        st.write(f"DOI resolver: {'YES' if resolver.get('status') == 'reachable' else ('NO' if resolver.get('status') not in ('unknown_network_error', 'blocked_egress_proxy_unconfigured') else 'UNKNOWN')} · {resolver.get('status','not_checked')}")
                     if identity_audit.get("link_check"):
-                        st.write(f"DOI / landing-page resolution: {identity_audit['link_check'].get('status','not_checked')}")
+                        st.write(f"Publication landing page: {identity_audit['link_check'].get('status','not_checked')}")
                 else:
                     st.caption("Publication identity verification: no audit details returned.")
                 from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
@@ -431,8 +434,13 @@ if page=="New Research":
                         from sycophancy_search.browser_compatibility import browser_engine_check
                         import asyncio
                         target = doi_url or safe_external_url(p.get("url"))
+                        if not target:
+                            raise ValueError("No safe HTTPS DOI or publication URL is available for browser testing.")
                         allowed_hosts = {__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(target).hostname}
                         allowed_hosts.discard(None)
+                        publisher_url = safe_external_url(p.get("url"))
+                        if publisher_url:
+                            allowed_hosts.add(__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(publisher_url).hostname)
                         browser_rows = {}
                         for engine_name in ("chromium", "firefox", "webkit"):
                             report = asyncio.run(browser_engine_check(engine_name, [target], allowed_hosts, workers=1, timeout_ms=12000))
@@ -447,7 +455,10 @@ if page=="New Research":
                         entries = report.get("results") or []
                         nav = (entries[0].get("navigation") or {}) if entries else {}
                         state = "YES" if nav.get("state") == "loaded" else ("NO" if nav.get("state") == "failed" else "NOT TESTED")
-                        st.write(f"{label}: {state} · {nav.get('final_url') or report.get('availability') or nav.get('error','')}")
+                        st.write(f"{label}: {state} · {report.get('availability') or nav.get('error','')}")
+                        tested_url = nav.get("final_url") or doi_url or safe_external_url(p.get("url"))
+                        if tested_url:
+                            st.markdown(f"[Open tested DOI / publication link]({tested_url})")
                     st.caption("WebKit is a Safari-engine proxy, not native Safari. Native Safari must be tested on macOS; browser unavailability is not a failed DOI.")
                 if st.session_state.get(browser_key + "_error"):
                     st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
