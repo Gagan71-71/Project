@@ -414,6 +414,13 @@ def adjudicate_study_synthesis(findings: list[StudyFinding | dict[str, Any]], cl
                                      "note": "Claude annotations do not alter deterministic pairwise classifications."}
     return result
 
+\n
+def synthesize_study_findings(
+    findings: list[StudyFinding | dict[str, Any]], client: Any = None
+) -> dict[str, Any]:
+    """Backward-compatible public entry point with optional guarded Claude adjudication."""
+    return adjudicate_study_synthesis(findings, client=client)
+
 
 def study_finding_from_extraction(
     extraction: dict[str, Any], *, study_id: str, direction: str,
