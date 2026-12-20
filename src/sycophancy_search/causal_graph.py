@@ -105,6 +105,13 @@ def build_causal_graph(
             "source_sha256": claim_source_hash,
             "evidence_tier": claim.get("evidence_tier") or "unassessed",
             "gatekeeper_status": claim.get("gatekeeper_status"),
+            # Context provenance (causal-source-context-v1); None for callers without a packet.
+            "context_packet_id": claim.get("context_packet_id"),
+            "target_relationships": list((claim.get("relationship_match") or {}).get("relationships") or []),
+            "relationship_match_status": (claim.get("relationship_match") or {}).get("status"),
+            "evidence_role": claim.get("evidence_role"),
+            "design_category": claim.get("design_category"),
+            "claim_context_classification": (claim.get("claim_context") or {}).get("classification"),
             "gatekeeper_assessment": dict(claim.get("gatekeeper_assessment") or {}),
             "caveats": list(claim.get("caveats") or []),
             "population": claim.get("population") or "unknown",

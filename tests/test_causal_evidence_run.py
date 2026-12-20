@@ -17,15 +17,30 @@ CONFIGURED = {"configured": True, "endpoint_host": "model.example.test", "reason
 NOT_CONFIGURED = {"configured": False, "endpoint_host": None, "reason": "missing: RESEARCH_LLM_ENDPOINT",
                   "variables_present": {}}
 
+# Fixture abstracts are realistic in length (the targeted run needs at least 120 characters)
+# and state their design, because the design decides whether a causal label can stand.
 ABSTRACTS = {
-    "10.1/htn-stroke": ("Hypertension and stroke",
-                        "In this cohort, sustained hypertension increases the risk of stroke in adults over 10 years."),
-    "10.1/svd-null": ("Small vessel disease",
-                      "Cerebral small vessel disease was not associated with recurrent stroke in this sample."),
-    "10.1/mediation": ("Mediation", "The effect of hypertension on stroke was mediated by white matter "
-                                    "hyperintensities in mediation analysis."),
-    "10.1/chain-a": ("Remodeling", "Hypertension causes arterial remodeling in resistance arteries of patients."),
-    "10.1/chain-b": ("Lacunes", "Arterial remodeling leads to lacunar infarcts in older adults with risk factors."),
+    "10.1/htn-stroke": ("Blood pressure and stroke: a Mendelian randomization study",
+                        "In this Mendelian randomization study of 400,000 adults, sustained hypertension increases "
+                        "the risk of stroke, with genetically predicted systolic blood pressure as the instrument."),
+    "10.1/svd-null": ("Small vessel disease and recurrent stroke: a prospective cohort",
+                      "In a prospective cohort of 1,204 patients followed for five years, cerebral small vessel "
+                      "disease was not associated with recurrent stroke in this sample."),
+    "10.1/mediation": ("Hypertension, white matter hyperintensities and stroke: a cohort study",
+                       "In a population-based cohort of 3,100 adults, the effect of hypertension on stroke was "
+                       "mediated by white matter hyperintensities in mediation analysis."),
+    "10.1/chain-a": ("Arterial remodeling in spontaneously hypertensive rats",
+                     "In spontaneously hypertensive rats compared with normotensive controls, hypertension causes "
+                     "arterial remodeling in resistance arteries over twelve weeks of follow-up."),
+    "10.1/chain-b": ("Arterial remodeling and lacunar infarcts: a Mendelian randomization analysis",
+                     "In this Mendelian randomization analysis of 250,000 adults, genetically proxied arterial "
+                     "remodeling leads to lacunar infarcts in older adults with vascular risk factors."),
+    "10.1/cohort-htn": ("Systolic blood pressure and incident stroke: a prospective cohort",
+                        "In a prospective cohort of 12,000 adults followed for 15 years, higher systolic blood "
+                        "pressure increased the risk of incident stroke after adjustment for age and sex."),
+    "10.1/pah": ("Pulmonary arterial hypertension and right ventricular remodeling",
+                 "Pulmonary arterial hypertension causes pulmonary vascular remodeling and right ventricular "
+                 "failure; we followed 120 patients with PAH for two years and measured pulmonary artery pressure."),
 }
 CLAIMS = {  # doi -> (cause, effect, relationship_type, negation)
     "10.1/htn-stroke": ("hypertension", "stroke", "direct_causal", False),
@@ -33,7 +48,10 @@ CLAIMS = {  # doi -> (cause, effect, relationship_type, negation)
     "10.1/mediation": ("hypertension", "stroke", "direct_causal", False),
     "10.1/chain-a": ("hypertension", "arterial remodeling", "direct_causal", False),
     "10.1/chain-b": ("arterial remodeling", "lacunar infarcts", "direct_causal", False),
+    "10.1/cohort-htn": ("higher systolic blood pressure", "incident stroke", "direct_causal", False),
+    "10.1/pah": ("pulmonary arterial hypertension", "pulmonary vascular remodeling", "direct_causal", False),
 }
+CORE = ["10.1/htn-stroke", "10.1/svd-null", "10.1/mediation", "10.1/chain-a", "10.1/chain-b"]
 
 
 class FakeClient:
@@ -100,7 +118,7 @@ def test_without_model_every_relationship_abstains_and_triage_is_not_evidence():
 
 
 def test_model_run_keeps_causal_null_and_mediation_separate():
-    report = run_with(list(ABSTRACTS), client=FakeClient(), model=CONFIGURED)
+    report = run_with(CORE, client=FakeClient(), model=CONFIGURED)
     assert report["extraction"]["status"] == "RAN"
     assert report["scientific_validity"].startswith("NOT_INDEPENDENTLY_VALIDATED")
     r4 = rel(report, "R4")
@@ -153,9 +171,49 @@ def test_limit_mid_run_pauses_with_a_resume_note_and_keeps_what_finished():
     args = types.SimpleNamespace(**vars(ARGS), max_model_calls=60, model_cache="outputs/x.jsonl")
     with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
             patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
-            patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(list(CLAIMS))):
+            patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(CORE)):
         report = cer.run(args, client=LimitedClient(), model=CONFIGURED)
     assert report["retrieval"]["status"] == "PASS"
     assert report["handoff"]["status"] == "PAUSED_AT_LIMIT"
     assert "x.jsonl" in report["handoff"]["resume"]
     assert report["model_usage"]["limit_reached"]
+
+
+def test_cohort_causal_wording_is_reported_as_association_not_causation():
+    report = run_with(["10.1/cohort-htn"], client=FakeClient(), model=CONFIGURED)
+    r4 = rel(report, "R4")
+    assert r4["verdict"] == "ASSOCIATION_ONLY"
+    edge = r4["validated_edges"][0]
+    assert edge["relationship_type"] == "association_correlation"
+    assert edge["design_category"] == "observational_study"
+    claim = r4["reviewed_claims_incl_null_and_hedged"][0]
+    assert any("causal label lowered" in c for c in claim["caveats"])
+    assert edge["evidence_tier"] == "tier_3_correlational_exploratory"  # capped, never raised
+
+
+def test_pulmonary_hypertension_is_excluded_before_any_model_call():
+    client = FakeClient()
+    calls = []
+    original = client.complete_json
+    client.complete_json = lambda system, payload: (calls.append(payload), original(system, payload))[1]
+    report = run_with(["10.1/pah", "10.1/htn-stroke"], client=client, model=CONFIGURED)
+    sel = report["selection"]
+    pah = next(r for r in sel["per_paper"] if r["paper"] == "doi:10.1/pah")
+    assert pah["decision"] == "excluded"
+    assert any(r.startswith("non_systemic_hypertension_only") for r in pah["reasons"])
+    assert all(p.get("paper_id") != "doi:10.1/pah" for p in calls if "pages" in p)
+    assert sel["irrelevant_or_excluded"] == 1 and sel["relevant_eligible"] == 1
+    assert sel["eligible_by_relationship"]["R4"] == 1
+
+
+def test_report_shows_context_consumed_downstream_and_source_hashes():
+    report = run_with(CORE, client=FakeClient(), model=CONFIGURED)
+    ctx = report["context_transformer"]
+    assert ctx["integration_status"] == "CONTEXT_CONSUMED_DOWNSTREAM"
+    c = ctx["counts"]
+    assert c["packets_valid"] == c["passed_to_extraction"] == c["passed_to_gatekeeper"] == len(CORE)
+    assert report["extraction"]["causal_extraction_processed"] == len(CORE)  # each paper once across six queries
+    hashes = report["reproducibility"]["source_hashes"]
+    assert {h["paper"] for h in hashes} == {f"doi:{d}" for d in CORE}
+    for edge in (e for r in report["relationships"] for e in r["validated_edges"]):
+        assert edge["context_packet_id"].startswith("ctx-")

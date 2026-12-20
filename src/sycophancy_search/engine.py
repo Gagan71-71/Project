@@ -252,8 +252,14 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                providers=None, output_dir=None, max_queries_per_iteration=4,
                use_embeddings=True, use_reranker=True, use_llm_verifier=True, verify_records=True,
                exact_query_only=False, use_research_dimensions=True, top_k=100,
-               causal_extraction_client=None, causal_extraction_limit=0):
+               causal_extraction_client=None, causal_extraction_limit=0,
+               causal_question="", causal_skip_ids=None, causal_relationships=None):
     all_records, ledger, errors, seen_queries = [], [], [], set()
+    from .causal_context import ContextTelemetry
+    causal_telemetry = ContextTelemetry()
+    causal_selection = []  # one row per candidate considered: decision and exact reasons
+    causal_stop_reason = None
+    causal_skip_ids = causal_skip_ids if causal_skip_ids is not None else set()
     causal_extraction_processed = 0
     causal_gatekeeper_processed = 0
     causal_gatekeeper_failed = 0
@@ -345,49 +351,12 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
             continue
         # Optional query-time causal extraction is bounded across the entire search run.
         # Abstract-only evidence is labelled explicitly; missing methods/limitations remain unknown.
-        if causal_extraction_requested and causal_extraction_remaining > 0:
-            first_pass = score_papers(new, query)
-            causal_order = sorted(
-                range(len(first_pass)),
-                key=lambda i: (first_pass[i].get("rank_tier", 3), -first_pass[i].get("relevance_score", 0.0)),
-            )
-            for index in causal_order[:causal_extraction_remaining]:
-                paper = new[index]
-                abstract = str(paper.get("abstract") or "").strip()
-                if len(abstract) < 40:
-                    continue
-                try:
-                    extraction = extract_causal_propositions(
-                        causal_extraction_client,
-                        [{"page": None, "section": "abstract", "text": abstract}],
-                        identity(paper),
-                        model_name=getattr(causal_extraction_client, "model", None),
-                    )
-                    adjudicated = adjudicate_causal_propositions(
-                        causal_extraction_client, extraction, abstract, paper_id=identity(paper)
-                    )
-                    paper["causal_propositions"] = adjudicated.get("causal_propositions", [])
-                    paper["causal_global_anchor"] = adjudicated.get("global_anchor", {})
-                    paper["causal_extraction_status"] = adjudicated.get("status", "unknown")
-                    paper["causal_extraction_context"] = "ABSTRACT_ONLY"
-                    paper["causal_extraction_rejected_count"] = len(adjudicated.get("rejected_claims", []))
-                    paper["causal_gatekeeper_summary"] = adjudicated.get("gatekeeper_summary", {})
-                    paper["causal_graph"] = adjudicated.get("causal_graph", {})
-                    paper["causal_scientific_validation_status"] = "NOT_INDEPENDENTLY_VALIDATED"
-                    gatekeeper_summary = paper["causal_gatekeeper_summary"]
-                    causal_gatekeeper_processed += int(gatekeeper_summary.get("processed", 0))
-                    causal_gatekeeper_failed += int(gatekeeper_summary.get("failed_or_pending", 0))
-                    causal_extraction_processed += 1
-                    causal_extraction_remaining -= 1
-                except Exception as exc:
-                    # A single provider/model failure must not discard the scholarly search.
-                    errors.append(
-                        f"Causal extraction failed for {str(paper.get('title') or identity(paper))[:120]}: "
-                        f"{type(exc).__name__}"
-                    )
-                    causal_extraction_remaining -= 1
-                if causal_extraction_remaining <= 0:
-                    break
+        if causal_extraction_requested and causal_extraction_remaining > 0 and not causal_stop_reason:
+            causal_extraction_remaining, causal_extraction_processed, causal_gatekeeper_processed, \
+                causal_gatekeeper_failed, causal_stop_reason = _run_causal_extraction(
+                    new, query, causal_extraction_client, causal_extraction_remaining, causal_telemetry,
+                    causal_selection, errors, causal_skip_ids, causal_question, causal_relationships,
+                    (causal_extraction_processed, causal_gatekeeper_processed, causal_gatekeeper_failed))
         if use_embeddings:
             semantic, diag = _semantic_scores_with_diagnostic(query, new)
             model_call_diagnostics.append(diag)
@@ -472,6 +441,9 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
     causal_structure = analyze_causal_structure(merged_causal_graph) if merged_causal_graph else None
     result={"engine_version":"2.6.4-dev","query":query,"iterations_completed":len(iteration_counts),
         "causal_graph":merged_causal_graph,
+        "causal_selection":causal_selection,
+        "causal_context_telemetry":causal_telemetry.summary() if causal_extraction_requested else None,
+        "causal_stop_reason":causal_stop_reason,
         "causal_structure":causal_structure,
         "papers":deduped,"top_results":top_results,"top_k":top_k,"ranked_core_results":core_results,
         "ranked_supporting_results":supporting_results,
@@ -524,3 +496,120 @@ def save_run(result, output_dir):
 
 def load_csv(path):
     with open(path,newline="",encoding="utf-8-sig") as f: return list(csv.DictReader(f))
+
+
+def _run_causal_extraction(new, query, client, remaining, telemetry, selection, errors, skip_ids, question,
+                           relationships, totals):
+    """Select eligible papers, build their context packets, extract and adjudicate.
+
+    Eligibility (target relationships R1-R4, usable abstract, valid date, design) is
+    decided before any model call, so ineligible papers never consume the budget.
+    Each paper's ``causal-source-context-v1`` packet is what extraction, the
+    Gatekeeper, ranking and relationship matching receive. A usage-limit or sign-in
+    failure stops the run instead of failing every remaining paper.
+    """
+    from . import causal_context as cc
+    processed, gk_processed, gk_failed = totals
+    first_pass = score_papers(new, query)
+    rows = []
+    for index, paper in enumerate(new):
+        pid = identity(paper)
+        try:
+            telemetry.add("entered_transformation")
+            normalized = cc.normalize_source_text(str(paper.get("abstract") or ""))
+            eligibility = cc.classify_eligibility(paper, normalized, relationships=relationships)
+        except Exception as exc:
+            telemetry.record_error(pid, exc)
+            selection.append({"paper": pid, "title": paper.get("title"), "decision": "skipped",
+                              "reasons": [f"transformation_error:{type(exc).__name__}"]})
+            continue
+        paper["causal_eligibility"] = eligibility
+        rows.append((cc.selection_priority(eligibility, first_pass[index].get("relevance_score", 0.0)),
+                     index, normalized, eligibility))
+    rows.sort(key=lambda r: r[0])
+    stop = None
+    for _, index, normalized, eligibility in rows:
+        paper, pid = new[index], identity(new[index])
+        entry = {"paper": pid, "title": paper.get("title"), "year": paper.get("year"),
+                 "design_category": eligibility["design_category"], "evidence_role": eligibility["evidence_role"],
+                 "eligible_relationships": eligibility["eligible_relationships"]}
+        selection.append(entry)
+        if not eligibility["eligible"]:
+            entry.update(decision="excluded", reasons=eligibility["exclusion_reasons"])
+            continue
+        if pid in skip_ids:
+            entry.update(decision="skipped", reasons=["already_processed_in_this_run"])
+            continue
+        if stop or remaining <= 0:
+            entry.update(decision="eligible_not_processed",
+                         reasons=[f"stopped:{stop}" if stop else "extraction_budget_exhausted"])
+            continue
+        try:
+            packet = cc.build_source_packet(paper, eligibility=eligibility, normalized=normalized, question=question)
+        except Exception as exc:
+            telemetry.record_error(pid, exc)
+            entry.update(decision="skipped", reasons=[f"context_packet_error:{type(exc).__name__}"])
+            continue
+        telemetry.record_packet(packet)
+        telemetry.add("passed_to_ranking")  # selection order above used the packet's design and eligibility
+        paper["causal_context_packet"] = packet
+        if packet["validation"]["status"] != "valid":
+            entry.update(decision="skipped", reasons=["context_packet_" + packet["validation"]["status"]]
+                         + packet["validation"]["errors"] + packet["validation"]["provenance_failures"])
+            continue
+        record_src = cc.source_record(paper, normalized)
+        try:
+            telemetry.add("passed_to_extraction")
+            extraction = extract_causal_propositions(
+                client, [{"evidence_id": packet["text"]["evidence_id"], "page": None, "section": "abstract",
+                          "text": normalized["text"]}],
+                pid, model_name=getattr(client, "model", None), context=cc.extraction_context(packet))
+            adjudicated = adjudicate_causal_propositions(
+                client, extraction, {packet["text"]["evidence_id"]: normalized["text"]}, paper_id=pid,
+                context_packet=packet, record_src=record_src)
+        except Exception as exc:
+            reason = _causal_failure_reason(exc)
+            errors.append(f"Causal extraction failed for {str(paper.get('title') or pid)[:120]}: "
+                          f"{reason} ({type(exc).__name__})")
+            paper["causal_extraction_status"] = f"failed:{reason}"
+            entry.update(decision="failed", reasons=[reason])
+            remaining -= 1
+            skip_ids.add(pid)
+            if reason in {"usage_limit_reached", "model_auth_failure"}:
+                stop = reason
+            continue
+        summary = adjudicated.get("gatekeeper_summary", {})
+        # Counted only when the stage actually used the packet, not when it was merely called.
+        if summary.get("context_packets_consumed"):
+            telemetry.add("passed_to_gatekeeper")
+        if any(isinstance(c, dict) and c.get("relationship_match") for c in adjudicated.get("causal_propositions", [])):
+            telemetry.add("passed_to_relationship_matching")
+        paper["causal_propositions"] = adjudicated.get("causal_propositions", [])
+        paper["causal_global_anchor"] = adjudicated.get("global_anchor", {})
+        paper["causal_extraction_status"] = adjudicated.get("status", "unknown")
+        paper["causal_extraction_context"] = "ABSTRACT_ONLY"
+        paper["causal_extraction_rejected_count"] = len(adjudicated.get("rejected_claims", []))
+        paper["causal_extraction_rejected_claims"] = adjudicated.get("rejected_claims", [])
+        paper["causal_gatekeeper_summary"] = summary
+        paper["causal_graph"] = adjudicated.get("causal_graph", {})
+        paper["causal_scientific_validation_status"] = "NOT_INDEPENDENTLY_VALIDATED"
+        gk_processed += int(summary.get("processed", 0))
+        gk_failed += int(summary.get("failed_or_pending", 0))
+        processed += 1
+        remaining -= 1
+        skip_ids.add(pid)
+        entry.update(decision="processed", reasons=[],
+                     claims_extracted=len(extraction.get("causal_propositions", [])),
+                     claims_rejected_at_extraction=len(extraction.get("rejected_claims", [])))
+        if summary.get("stop_reason"):
+            stop = summary["stop_reason"]
+    return remaining, processed, gk_processed, gk_failed, stop
+
+
+def _causal_failure_reason(exc):
+    from .causal_ingestion import _model_failure_reason
+    if isinstance(exc, ValueError) and "No source page text" in str(exc):
+        return "no_source_text"
+    if isinstance(exc, ValueError) and "model response must be a JSON object" in str(exc):
+        return "invalid_structured_response"
+    return _model_failure_reason(exc)
