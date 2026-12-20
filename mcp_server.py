@@ -21,6 +21,7 @@ from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAI
 from sycophancy_search.research_intelligence_workflows import investigate_study_pair
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, extract_scientific_evidence, explain_study_disagreement, model_assisted_iasr, model_assisted_pri)
 from sycophancy_search.citation_graph import build_citation_graph
+from sycophancy_search import causal_engine_service
 from sycophancy_search.access_control import access_mode, scrub_payload
 
 STORE=WorkspaceStore(os.getenv('RESEARCH_WORKSPACE_DATA','data/workspace'))
@@ -35,6 +36,7 @@ TOOLS=[
  {'name':'investigate_evidence_linked_contradiction','description':'Generate cautious hypotheses for differences between two studies, requiring valid evidence IDs from both studies. Requires configured model credentials.','inputSchema':{'type':'object','properties':{'study_a':{'type':'object'},'study_b':{'type':'object'},'evidence_a':{'type':'array','items':{'type':'object'}},'evidence_b':{'type':'array','items':{'type':'object'}}},'required':['study_a','study_b','evidence_a','evidence_b']}},
  {'name':'run_iasr','description':'Compare supplied interpretations against supplied scholarly records. Model scores are advisory and not calibrated probabilities. Requires configured model credentials.','inputSchema':{'type':'object','properties':{'question':{'type':'string'},'interpretations':{'type':'array','items':{'type':'string'}},'papers':{'type':'array','items':{'type':'object'}}},'required':['question','interpretations','papers']}},
  {'name':'run_pri','description':'Generate candidate research directions grounded in retrieved corpus record IDs. Does not establish field-wide gaps or novelty. Requires configured model credentials.','inputSchema':{'type':'object','properties':{'question':{'type':'string'},'papers':{'type':'array','items':{'type':'object'}}},'required':['question','papers']}},
+ {'name':'answer_causal_question','description':'Answer a causal question (does X change Y in population P?) with the causal engine: PubMed search, Claude rerank and adjudication inside Formidable\'s rules and guardrails, then the evidence appraisal. Abstract-level reading; not an expert review. Uses Claude Code (subscription) and live PubMed access.','inputSchema':{'type':'object','properties':{'question':{'type':'string'},'proposition':{'type':'object','properties':{'population':{'type':'string'},'exposure':{'type':'string'},'comparator':{'type':'string'},'outcome':{'type':'string'},'direction':{'type':'string','enum':['decrease','increase']},'time_window':{'type':'string'},'dose':{'type':'string'}}},'harms':{'type':'integer','minimum':0,'maximum':2,'default':1},'patient':{'type':'object'},'verify':{'type':'boolean','default':True},'top_k':{'type':'integer','minimum':1,'maximum':8,'default':5}},'required':['question']}},
  {'name':'get_citation_map','description':'Build a descriptive citation graph from the references supplied in a saved project. Graph completeness depends on provider metadata.','inputSchema':{'type':'object','properties':{'project_id':{'type':'string'}},'required':['project_id']}},
 ]
 
@@ -78,6 +80,16 @@ def dispatch(name,args):
         return model_assisted_iasr(OpenAICompatibleClient(),str(args['question']),args['interpretations'],args['papers'])
     if name=='run_pri':
         return model_assisted_pri(OpenAICompatibleClient(),str(args['question']),args['papers'])
+    if name=='answer_causal_question':
+        q=str(args.get('question','')).strip()
+        if not q: raise ValueError('question is required')
+        out=causal_engine_service.answer_causal_question(q,proposition=args.get('proposition'),patient=args.get('patient'),
+            verify=bool(args.get('verify',True)),harms=max(0,min(2,int(args.get('harms',1)))),top_k=max(1,min(8,int(args.get('top_k',5)))))
+        return {'summary':out.get('summary'),'proposition':out.get('proposition'),'search_log':out.get('search_log'),
+                'pool_size':out.get('pool_size'),'appraisal':(out.get('result') or {}).get('appraisal'),
+                'verdict':(out.get('result') or {}).get('final_verdict'),'providers':out.get('providers'),
+                'harms':[{k:h.get(k) for k in ('outcome','question','summary','error')} for h in out.get('harms') or []],
+                'error':out.get('error')}
     if name=='get_citation_map':
         project=STORE.get_project(str(args['project_id']))
         records=list(project.get('saved_items',[]))

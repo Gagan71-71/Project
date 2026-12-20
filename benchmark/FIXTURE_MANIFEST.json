@@ -3,10 +3,13 @@
   "files": {
     "benchmark/adjudication/manifest.v1.json": "3f38776125a0dfb017de97eb7006dc83bd00cd64dce19ebb7732ae75e8f20024",
     "benchmark/adjudication/manifest.v2.json": "faafbba2b579d9d3a5dfda0e59ba9ee6884e8c6167b1241cdc9d30a0671acb35",
+    "benchmark/adjudication/manifest.v2_fresh.json": "95fb32bad0942f472601ca4db2e0c85ec00d21b5f6936c3949ea67dc505f1d35",
     "benchmark/adjudication/manifest.v3.json": "a7ebf6f48193a31dce698b519cef83f2d9c95c06fb31f41bab66d9dab9541bec",
     "benchmark/adjudication/manifest.v4.json": "514f3aa0db4f316d79d57bf4d3496ae3814d726ecb49b5eeeda15c26ab4e0d9f",
     "benchmark/adjudication/manifest.v5.json": "ac29922d63d6fc736cc9a1ef304be3ca5115d6f0f5b50de8c5ba607279d0ffaa",
     "benchmark/adjudication/manifest.v6.json": "9d734cb523f3fb5d8a23befbf7efff26e9dbf50b1372e201e86c40d081be3913",
+    "benchmark/adjudication/runs/structured_v1/report.json": "4940a5b3a81446b45ff8b73b1ff92b97ffeb9e90ccb2261d5b7d94709a847bb0",
+    "benchmark/adjudication/runs/structured_v1_postfix/report.json": "c9c99d2ea8d464b6ab38ee01d8dbc3e15d9f88a5f85e3421413b75e6c2e35789",
     "benchmark/adjudication/runs/v1/judging/SEALED_KEY_DO_NOT_SEND.json": "32c2e729f53e418ce884ec37b0df3ddd93e960b55a293381b1f7c8261c7b8f84",
     "benchmark/adjudication/runs/v1/judging/chatgpt_packet.json": "debc8e05a946519a8866d9fbacf0433971583a181f5ed718a9ec92c1991b8d9d",
     "benchmark/adjudication/runs/v1/judging/claude_packet.json": "6d234569e9e04721d86e68bf4658092ba29ec965dbd3819976254742a34f6100",
@@ -15,6 +18,7 @@
     "benchmark/adjudication/runs/v1/report.json": "bf578be8b6f25f6405d9131c874b4e8f6275f8035515cf4ba771503f8a14107f",
     "benchmark/adjudication/runs/v2/report.baseline_main_9a3f0b5.json": "4e3abd866d6214aa8110adecee4044368e976c0c355bac00c4821426a1b9b91f",
     "benchmark/adjudication/runs/v2/report.json": "9fdd9dfe52a83124b8f36afd87c3bd2a367e25d8ea63cdaa86648bb74997c846",
+    "benchmark/adjudication/runs/v2_fresh/report.json": "3d1d4e73f89e7ebb5b263af8f0975bece9b6d50a15ade11cad40e05a7fe7f8f0",
     "benchmark/adjudication/runs/v3/report.baseline_main_9a3f0b5.json": "26f9ff2b9786b600c43918d324141ed5dc6dbe4cbfaff1f1b61a5686b9ddc242",
     "benchmark/adjudication/runs/v3/report.json": "c7dc27ecfe297e4e14f4dc6d8d7210e8247941bf55247b2ce1bfbdc49001dca7",
     "benchmark/adjudication/runs/v4/per_case.baseline_main_9a3f0b5.json": "b48f5ea96393a7d2b49b2c6567e1ff6c879f5e0bd3a79e7806983095eaecdf1f",
@@ -71,6 +75,8 @@
     "benchmark/scientific_assurance_dataset/reviews.template.csv": "ce6e44f74dcebd7743edf34911ad415118082774d1199dd68a90ab8377ec2b6a",
     "benchmark/scopus_133_v2_reranked.csv": "83009e5c7f56ac620d91b9205ca0d1215c7a626333eb5711c83af6e6ee0f4779",
     "benchmark/scopus_common_reranked.csv": "79c6b7132ddaa0784083459ee7a275bce0849c795edbcd393266cbf89e41ce9b",
+    "benchmark/structured_reader/evidence_inference_report.json": "049b02d3f40310f426274b7fecdfa62c73966bcf846293b13b68a4eb2733e415",
+    "benchmark/structured_reader/evidence_inference_report_v2.json": "771637de1865ecb9649e6fa90bcf7d2115a2946a6241cdb13464b76d5cfdd233",
     "benchmark/three_way_all_records_scored.csv": "d0f25216594216e005ee810277efb9f3ad5b30e9d598affabe45776fff46106b",
     "benchmark/three_way_benchmark_report.json": "17a4f74638800e9aa74f88ab6a4576c0e96bad8f92f5a10619b915feb06fe8e7",
     "benchmark/three_way_benchmark_summary.csv": "2cbee1fc434023b811f105a2a9999854a4e7e335e383cc161a44754a8b490270",
@@ -92,6 +98,6 @@
   },
   "purpose": "Detect accidental modification of benchmark and label fixtures.",
   "schema_version": 1,
-  "update_reason": "adjudication v6 (round 3 holdout) cases, notes, manifest and runs; worked cases rebuilt with v5",
-  "updated_at": "2026-12-18T19:27:38.127503+00:00"
+  "update_reason": "Merge main into PR 242: keep both v2 sets (main's 40-case fresh set renamed manifest.v2_fresh.json) plus v3-v6 and main's structured/v2_fresh runs",
+  "updated_at": "2026-12-20T15:13:00.404255+00:00"
 }
