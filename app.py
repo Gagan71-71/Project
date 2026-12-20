@@ -417,7 +417,16 @@ if page=="New Research":
                 else:
                     st.caption("Publication identity verification: no audit details returned.")
                 from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
-                licence = summarize_paper_licence(p)
+                licence_record = dict(p)
+                if not any(licence_record.get(k) for k in ("license", "licence", "license_id", "licence_id", "rights", "license_name")):
+                    declared_terms = []
+                    for provider_access in (licence_record.get("source_access") or {}).values():
+                        for term in ((provider_access.get("licence") or {}).get("terms") or []):
+                            if term.get("term"):
+                                declared_terms.append(term["term"])
+                    if declared_terms:
+                        licence_record["license"] = list(dict.fromkeys(declared_terms))
+                licence = summarize_paper_licence(licence_record)
                 st.markdown("**Reuse licence**")
                 st.write(f"Status: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
                 for declared in licence.get("declared_licences") or []:
