@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-20T20:05:18Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50672398560:1",
+  "head_branch": "causal/ranking-cross-study-claude",
+  "head_sha": "2b1f5e0f56fcaf7fb39017348d43b8e65df0eaf0",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50672398560",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50672398560,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
