@@ -208,10 +208,12 @@ def audit_record(record, timeout=12, require_reachable=True):
         if meta["value"]:
             if not meta["format_valid"]:
                 checks[kind]={"status":"invalid_format","identifier":meta["value"]}
-            elif kind == "doi" and doi_metadata:
-                checks[kind] = {"status": "verified" if doi_metadata.get("doi_belongs_to_publication") else
-                                ("title_mismatch" if doi_metadata.get("registered_title_match") is False else doi_metadata.get("status")),
-                                "identifier": meta["value"], "registry": "Crossref",
+            elif kind == "doi" and doi_metadata and doi_metadata.get("registered_title_match") is True:
+                checks[kind] = {"status": "verified", "identifier": meta["value"], "registry": "Crossref",
+                                "registry_title": doi_metadata.get("registered_title"),
+                                "title_similarity": doi_metadata.get("title_similarity")}
+            elif kind == "doi" and doi_metadata and doi_metadata.get("registered_title_match") is False:
+                checks[kind] = {"status": "title_mismatch", "identifier": meta["value"], "registry": "Crossref",
                                 "registry_title": doi_metadata.get("registered_title"),
                                 "title_similarity": doi_metadata.get("title_similarity")}
             else:
