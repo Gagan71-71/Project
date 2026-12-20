@@ -30,17 +30,22 @@ from reportlab.pdfgen import canvas
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APP_PATH = REPO_ROOT / "app.py"
 
-SECTIONS = (
-    ("New Research", "New research"),
-    ("Research Facets", "Research facets"),
-    ("Access & Evidence", "Access & Evidence Coverage"),
-    ("Evidence Lab", "Evidence Intelligence Lab"),
-    ("Systematic Review", "Systematic Review Workspace"),
-    ("Projects", "Projects"),
-    ("Chats", "Chats"),
-    ("Research Map", "Research Map"),
-    ("Settings", "Settings"),
+# (page id, sidebar button label, page heading). The id is the stable key; the label
+# and heading are the plain-language names shown to people.
+SECTION_PAGES = (
+    ("Projects", "Projects", "Projects"),
+    ("New Research", "New Research", "New Research"),
+    ("Research Facets", "Research Facets", "Research Facets"),
+    ("Access & Evidence", "Find & Collect Sources", "Find & Collect Sources"),
+    ("Evidence Lab", "Extract & Examine Evidence", "Extract & Examine Evidence"),
+    ("Systematic Review", "Systematic Review", "Systematic Review"),
+    ("Research Map", "Research Map", "Research Map"),
+    ("Write", "Manuscript Workspace", "Manuscript Workspace"),
+    ("Chats", "Project Chat", "Project Chat"),
+    ("Settings", "Settings", "Settings"),
 )
+SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
+LABELS = {page_id: label for page_id, label, _ in SECTION_PAGES}
 HEADINGS = dict(SECTIONS)
 
 DEFAULT_TIMEOUT_MS = int(os.environ.get("SYCO_E2E_TIMEOUT_MS", "30000"))
@@ -216,7 +221,7 @@ class StreamlitServer:
 
 def open_app(page, base_url: str) -> None:
     page.goto(base_url, wait_until="domcontentloaded", timeout=60_000)
-    page.get_by_role("heading", name="New research", exact=True).wait_for(timeout=60_000)
+    page.get_by_role("heading", name="New Research", exact=True).wait_for(timeout=60_000)
     wait_idle(page)
 
 
@@ -250,7 +255,8 @@ def wait_idle(page, timeout_ms: int = DEFAULT_TIMEOUT_MS, settle_checks: int = 3
 
 
 def go(page, section: str) -> None:
-    page.get_by_role("button", name=section, exact=True).click()
+    """Open a section by its page id (the sidebar shows its plain-language label)."""
+    page.get_by_test_id("stSidebar").get_by_role("button", name=LABELS[section], exact=True).click()
     page.get_by_role("heading", name=HEADINGS[section], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
     wait_idle(page)
 

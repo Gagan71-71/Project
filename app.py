@@ -41,6 +41,7 @@ from sycophancy_search.ui_role import OWNER, TESTER, current_role, install_teste
 from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_PRINCIPAL, ROLES, apply_retention,
     delete_workspace_data, export_workspace, has_permission)
 from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
+from sycophancy_search import workspace_layout as layout
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -136,21 +137,30 @@ def action_allowed(action,permission="search.run"):
     problem=action_violation(ACCESS,PRINCIPAL,action,permission=permission)
     if problem: st.error(problem)
     return problem is None
-NAV=nav_for(ACCESS,PRINCIPAL.role,["New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Projects","Chats","Research Map","Settings"])
+NAV=nav_for(ACCESS,PRINCIPAL.role,list(layout.NAV_ORDER))
 if "page" not in st.session_state: st.session_state.page="New Research"
-if st.session_state.page not in NAV: st.session_state.page=NAV[0]
+if st.session_state.page not in NAV: st.session_state.page="New Research" if "New Research" in NAV else NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
 if "last_result" not in st.session_state: st.session_state.last_result=None
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
 
+def research_map_count(pid):
+    """Count saved maps without creating folders (read-only, so sidebar renders never write)."""
+    folder=STORE.root/"research_maps"/str(pid)
+    try: return sum(1 for f in folder.glob("map_*.json") if not f.is_symlink()) if folder.is_dir() and not folder.is_symlink() else 0
+    except OSError: return 0
+def active_project_record():
+    pid=st.session_state.get("active_project")
+    if not pid: return None
+    try: return STORE.get_project(pid)
+    except Exception: return None
+
 with st.sidebar:
     st.markdown("## Research Workspace")
-    st.caption("Independent research discovery")
-    for item in NAV:
-        if st.button(item,use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item):
-            st.session_state.page=item; st.rerun()
-    st.divider()
+    st.caption("One project, one flow: find sources, examine the evidence, map directions, then write.")
+    # The active project is the shared context every step reads from and saves to,
+    # so it is chosen first.
     projects=STORE.list_projects()
     if projects:
         active_names={p["name"]:p["id"] for p in projects}
@@ -159,6 +169,15 @@ with st.sidebar:
     else: st.caption("Create a project to retain searches and saved research.")
     if ACCESS is not None and st.session_state.active_project not in {p["id"] for p in projects}:
         st.session_state.active_project=None  # never carry a project id across workspaces
+    _active=active_project_record()
+    if _active:
+        _progress=layout.project_progress(_active,research_map_count(_active["id"]))
+        st.caption(layout.progress_line(_progress))
+    for group,members in layout.grouped_navigation(NAV):
+        st.markdown(f"**{group}**")
+        for item in members:
+            if st.button(layout.label_for(item),use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item):
+                st.session_state.page=item; st.rerun()
     st.divider()
     if ACCESS is None:
         st.caption("Workspace data is stored locally in the project folder.")
@@ -176,6 +195,21 @@ with st.sidebar:
 
 page=st.session_state.page
 
+def page_heading(page_id):
+    """Title plus one line saying where this step sits, and an honest note on its limits."""
+    info=layout.page_info(page_id)
+    if info is None:
+        st.title(page_id); return
+    pos=layout.stage_position(page_id)
+    st.caption(f"{info.group} · step {pos[0]} of {pos[1]}" if pos and info.group!="Workspace" else info.group)
+    st.title(info.label)
+    with st.expander("What this step does and what it does not prove",expanded=False):
+        st.markdown(f"**Purpose:** {info.purpose}")
+        st.markdown(f"**Answers:** {info.answers}")
+        st.markdown(f"**Does not prove:** {info.limits}")
+        if info.needs: st.markdown("**Needs:** "+", ".join(info.needs))
+        st.caption(layout.readiness_text(page_id)+(f" · Formerly called {info.former_name}." if info.former_name and info.former_name!=info.label else ""))
+
 def project_picker(label="Save to project"):
     ps=STORE.list_projects()
     if not ps: st.warning("Create a project first in Projects."); return None
@@ -185,7 +219,7 @@ def project_picker(label="Save to project"):
     return labels[name]
 
 if page=="New Research":
-    st.title("New research")
+    page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
     with st.form("search_form"):
         query=st.text_area("Research question",value="",placeholder="Enter a precise research question or topic",height=90)
@@ -726,7 +760,7 @@ if page=="New Research":
                                 st.success("Reviewer correction recorded with an immutable prior revision.")
 
 elif page=="Research Facets":
-    st.title("Research facets")
+    page_heading("Research Facets")
     st.caption("Search datasets, articles, journals, patents and primary sources together. Every provider reports its own status; a blocked or failed provider is never shown as zero results.")
     from sycophancy_search.facets import search as facet_search
     from sycophancy_search.facets.saved_map import import_items_to_map, result_row
@@ -839,7 +873,7 @@ elif page=="Research Facets":
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
 elif page=="Access & Evidence":
-    st.title("Access & Evidence Coverage")
+    page_heading("Access & Evidence")
     st.caption("Resolve lawful full-text locations, distinguish metadata from full-text access, and analyse large PDF collections with page-level coverage.")
     access_tab, batch_tab = st.tabs(["Paper access resolver", "Multi-document evidence extraction"])
     with access_tab:
@@ -931,23 +965,40 @@ elif page=="Access & Evidence":
             st.download_button("Download evidence register and coverage report", json.dumps(mapped,ensure_ascii=False,indent=2), file_name="hierarchical-evidence-report.json", mime="application/json")
 
 elif page=="Evidence Lab":
-    st.title("Evidence Intelligence Lab")
+    page_heading("Evidence Lab")
     st.caption("Extract source-linked study evidence, assess a research claim, and investigate differences between two studies.")
     st.warning("AI outputs are research aids. Verify every quoted passage and interpretation against the original PDF before citing or publishing.")
+    # Shared project context: PDFs already saved to the active project (for example from
+    # Find & Collect Sources or New Research) can be used here without uploading them again.
+    lab_project=active_project_record()
+    lab_saved_docs=layout.source_documents(lab_project) if lab_project else []
+    chosen_saved_docs=[]
+    if lab_saved_docs:
+        saved_labels={f"{d['file_name']} · {d['page_count']} pages · {str(d['sha256'] or '')[:8]}":d["artifact_id"] for d in lab_saved_docs}
+        picked=st.multiselect(f"Use PDFs already saved in {lab_project['name']}",list(saved_labels),key="evidence_lab_saved_documents",
+            help="These PDFs are read from the project, checked against the checksum recorded when they were saved, and extracted the same way as an upload.")
+        chosen_saved_docs=[saved_labels[x] for x in picked]
+    elif lab_project:
+        st.caption(f"No PDFs saved in {lab_project['name']} yet. Save PDFs in Find & Collect Sources to reuse them here, or upload them below.")
     multi_files=file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
-    if st.button("Extract study corpus",type="primary",disabled=len(multi_files)<2):
+    corpus_size=len(multi_files or [])+len(chosen_saved_docs)
+    if st.button("Extract study corpus",type="primary",disabled=corpus_size<2):
         try:
             import tempfile
             from sycophancy_search.fast_pdf_extraction import extract_pdf,to_evidence_chunks
             client=OpenAICompatibleClient()
             extracted=[]
-            for uploaded in multi_files:
+            corpus_sources=[(uploaded.name,uploaded.getvalue()) for uploaded in (multi_files or [])]
+            for artifact_id in chosen_saved_docs:
+                corpus_sources.append(STORE.read_document_bytes(lab_project["id"],artifact_id))
+            for source_name,source_bytes in corpus_sources:
                 with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as tmp:
-                    tmp.write(uploaded.getvalue()); path=tmp.name
+                    tmp.write(source_bytes); path=tmp.name
                 try:
                     data=extract_pdf(path,ocr_if_needed=True,cache_dir=STORE.root.parent/"extraction_cache")
                 finally:
                     Path(path).unlink(missing_ok=True)
+                data["file_name"]=source_name
                 chunks=to_evidence_chunks(data)
                 science=extract_scientific_evidence(client,chunks)
                 extracted.append({"file_name":data["file_name"],"file_sha256":data.get("file_sha256"),
@@ -1170,7 +1221,7 @@ elif page=="Evidence Lab":
             st.json(reading,expanded=False)
 
 elif page=="Scientific Assurance":
-    st.title("Scientific Assurance")
+    page_heading("Scientific Assurance")
     st.caption("Reproducibility, evidence integrity, independent reviewer adjudication and DOI-held-out scientific evaluation.")
     st.warning("Software checks and model Gatekeeper review are not independent scientific validation. Only real-paper cases adjudicated by qualified independent reviewers can support scientific accuracy claims.")
 
@@ -1530,7 +1581,7 @@ elif page=="Scientific Assurance":
                                file_name="scientific-assurance-benchmark.json", mime="application/json")
 
 elif page=="Systematic Review":
-    st.title("Systematic Review Workspace")
+    page_heading("Systematic Review")
     st.caption("Protocol, deduplication, dual-review screening, extraction provenance and PRISMA-style accounting. Eligibility decisions remain with human reviewers.")
     sr_pid = project_picker("Save systematic-review work to project")
     with st.expander("1. Review protocol", expanded=True):
@@ -1621,7 +1672,7 @@ elif page=="Systematic Review":
             st.caption(result["assumption"])
 
 elif page=="Projects":
-    st.title("Projects"); st.caption("A project is the persistent memory for a research effort: searches, IASR, PRI, saved papers and roadmap context.")
+    page_heading("Projects"); st.caption("A project is the persistent memory for a research effort: searches, IASR, PRI, saved papers and roadmap context.")
     with st.form("new_project"):
         name=st.text_input("Project name",placeholder="e.g. Sycophancy in AI")
         desc=st.text_area("Description",placeholder="Research objective and scope")
@@ -1637,6 +1688,8 @@ elif page=="Projects":
         with st.container(border=True):
             left,right=st.columns([4,1]); left.subheader(p["name"]); left.caption(p.get("description") or "No description")
             left.caption(f"{len(p.get('searches',[]))} searches · {len(p.get('saved_items',[]))} saved items · {len(p.get('iasr_runs',[]))} IASR runs · {len(p.get('pri_runs',[]))} PRI runs")
+            _proj_progress=layout.project_progress(p,research_map_count(p["id"]))
+            left.caption(layout.progress_line(_proj_progress)+f" · Suggested next: {layout.label_for(_proj_progress['suggested_next'])}. {_proj_progress['suggestion']}")
             if right.button("Open",key="open_"+p["id"]): st.session_state.active_project=p["id"]; st.session_state.open_project=p["id"]; st.rerun()
             if st.session_state.get("open_project")==p["id"]:
                 st.markdown("**Project activity**")
@@ -1721,7 +1774,7 @@ elif page=="Projects":
                             st.error(f"Evidence bundle import rejected: {type(exc).__name__}: {exc}")
 
 elif page=="Chats":
-    st.title("Chats"); st.caption("Persistent research conversations, optionally linked to a project. Chat threads are stored locally.")
+    page_heading("Chats"); st.caption("Persistent research conversations, optionally linked to a project. Chat threads are stored locally.")
     projects=STORE.list_projects(); opts={p["name"]:p["id"] for p in projects}
     with st.form("new_chat"):
         title=st.text_input("New chat title",value="New research discussion")
@@ -1761,14 +1814,15 @@ elif page=="Chats":
     else: st.info("No chats yet. Create one above.")
 
 elif page=="Research Map":
-    st.title("Research Map"); st.caption("All saved searches, papers and research directions for a project are gathered here.")
+    page_heading("Research Map"); st.caption("Directions, nested questions and linked papers for a project, plus its saved searches and collections.")
     pid=project_picker("Choose project")
     if pid:
-        p=STORE.get_project(pid); tabs=st.tabs(["Saved research","Roadmap","Research graph","Saved collections"])
-        with tabs[3]:
+        p=STORE.get_project(pid); tabs=st.tabs(["Research graph","Saved papers & searches","Saved collections"])
+        # The output roadmap moved to the Manuscript Workspace (page "Write").
+        with tabs[2]:
             from sycophancy_search.ui_panels.collections_panel import render_collections
             render_collections(STORE.root,p,can_edit=can("project.write"))
-        with tabs[0]:
+        with tabs[1]:
             st.subheader(p["name"])
             st.metric("Saved searches",len(p.get("searches",[])))
             st.markdown("#### Search history")
@@ -1847,46 +1901,11 @@ elif page=="Research Map":
                 st.write("• **"+item.get("title","Untitled")+"**")
                 safe_url=safe_external_url(item.get("url"))
                 if safe_url: st.link_button("Open paper",safe_url)
+            st.info("Planning a paper, thesis or other output? The roadmap is now in the Manuscript Workspace.")
+            if st.button("Open Manuscript Workspace", key="research_map_open_write_"+str(pid)):
+                st.session_state.page="Write"; st.rerun()
             st.download_button("Export Research Map data",json.dumps({"project":p,"map_version":1},ensure_ascii=False,indent=2,default=str),file_name="research-map.json")
-        with tabs[1]:
-            st.subheader("Roadmap")
-            st.caption("Choose the output format. Saved searches and papers are placed into a format-specific sequence.")
-            mode=st.selectbox("I want to create…",list(MODES))
-            roadmap=build_roadmap(mode,p)
-            if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
-                try:
-                    client=OpenAICompatibleClient()
-                    assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
-                    st.session_state["semantic_roadmap_assignments"]=assignments
-                except Exception as exc:
-                    st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
-            ai_assignments=st.session_state.get("semantic_roadmap_assignments")
-            if ai_assignments:
-                st.caption(ai_assignments.get("warning", ""))
-                st.write("AI-proposed source placements (review before accepting)")
-                st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
-                approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
-                if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
-                    STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
-                        source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
-                    st.success("Approved source placements saved to the project.")
-            st.markdown(f"### {mode}")
-            for step in roadmap["steps"]:
-                with st.container(border=True):
-                    st.markdown(f"**{step['order']}. {step['title']}**")
-                    st.caption(step["purpose"])
-                    if step["suggested_searches"]:
-                        st.write("**Relevant saved searches**")
-                        for q in step["suggested_searches"]: st.write("•",q["query"])
-                    if step["suggested_sources"]:
-                        st.write("**Saved sources**")
-                        for src in step["suggested_sources"]: st.write("•",src.get("title"))
-            with st.expander("Roadmap rules and limitations"):
-                for note in roadmap["limitations"]: st.write("•",note)
-            st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json")
-            st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown")
-            st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf")
-        with tabs[2]:
+        with tabs[0]:
             st.subheader("Research graph")
             st.caption("Build a persistent, editable map from a saved paper. Add PRI directions, nested questions and supporting papers; every change is saved locally with an event history.")
             map_store = ResearchMapStore(STORE.root/"research_maps"/pid)
@@ -2008,8 +2027,71 @@ elif page=="Research Map":
             else:
                 st.caption("No research maps exist yet. Create one from a saved paper above.")
 
+elif page=="Write":
+    page_heading("Write")
+    st.caption("Turn the project's saved evidence into a planned output. Choose a format, review the evidence you can draw on, and export an outline with references.")
+    st.info("Early: this workspace plans and outlines. It does not write manuscript text, and nothing here confirms that a claim is true.")
+    pid=project_picker("Choose project for this output")
+    if pid:
+        p=STORE.get_project(pid)
+        st.subheader("1. Plan the output")
+        st.caption("Choose the output format. Saved searches and papers are placed into a format-specific sequence.")
+        mode=st.selectbox("I want to create…",list(MODES))
+        roadmap=build_roadmap(mode,p)
+        if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
+            try:
+                client=OpenAICompatibleClient()
+                assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
+                st.session_state["semantic_roadmap_assignments"]=assignments
+            except Exception as exc:
+                st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
+        ai_assignments=st.session_state.get("semantic_roadmap_assignments")
+        if ai_assignments:
+            st.caption(ai_assignments.get("warning", ""))
+            st.write("AI-proposed source placements (review before accepting)")
+            st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
+            approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
+            if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
+                STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
+                    source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
+                st.success("Approved source placements saved to the project.")
+        st.markdown(f"### {mode}")
+        for step in roadmap["steps"]:
+            with st.container(border=True):
+                st.markdown(f"**{step['order']}. {step['title']}**")
+                st.caption(step["purpose"])
+                if step["suggested_searches"]:
+                    st.write("**Relevant saved searches**")
+                    for q in step["suggested_searches"]: st.write("•",q["query"])
+                if step["suggested_sources"]:
+                    st.write("**Saved sources**")
+                    for src in step["suggested_sources"]: st.write("•",src.get("title"))
+        with st.expander("Roadmap rules and limitations"):
+            for note in roadmap["limitations"]: st.write("•",note)
+        st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json")
+        st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown")
+        st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf")
+        st.subheader("2. Evidence you can draw on")
+        inventory=layout.evidence_inventory(p)
+        if inventory:
+            reviewed=sum(1 for r in inventory if r["reviewed"])
+            st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
+            st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
+        else:
+            st.caption("No evidence saved yet. Extract & Examine Evidence and Research Quality Check save their results here.")
+        st.subheader("3. References")
+        refs=layout.reference_list(p)
+        if refs:
+            for i,ref in enumerate(refs,1): st.write(f"{i}. {ref}")
+        else:
+            st.caption("No saved papers yet. Save papers from New Research to build the reference list.")
+        st.subheader("4. Export the outline")
+        st.download_button("Download manuscript outline (Markdown)",layout.manuscript_outline_markdown(p,roadmap),
+            file_name="manuscript-outline.md",mime="text/markdown",key="write_outline_download_"+str(pid))
+        st.caption("The outline lists sections, the evidence records with their review status, and references. It contains no generated prose.")
+
 elif page=="Settings":
-    st.title("Settings"); st.caption("Workspace configuration")
+    page_heading("Settings"); st.caption("Workspace configuration")
     st.markdown("#### Research providers")
     st.write("Scholarly metadata providers are configured through environment variables and the provider modules. API keys are not displayed in this interface.")
     st.markdown("#### AI model connection")
@@ -2047,7 +2129,7 @@ elif page=="Settings":
     st.write("Relevance scores are retrieval-ranking signals, not calibrated probabilities or paper-quality scores. PRI undercoverage is not proof of a field-wide research gap. Licence status is not legal advice.")
 
 elif page=="Access Admin":
-    st.title("Access administration")
+    page_heading("Access Admin")
     st.caption(f"Workspace: {PRINCIPAL.workspace_id}. Operators see this workspace; administrators see every workspace.")
     chain=ACCESS.audit.verify()
     (st.success if chain["ok"] else st.error)(f"Audit log: {chain['entries']} entries, chain {'intact' if chain['ok'] else 'BROKEN: '+str(chain['problem'])}.")
@@ -2118,5 +2200,16 @@ elif page=="Access Admin":
                 removed=delete_workspace_data(RAW_STORE,ACCESS.registry,all_ws[delete_ws],confirm_name=confirm)
                 ACCESS.log("data.delete",PRINCIPAL,detail={"deleted_workspace":all_ws[delete_ws],**removed}); st.success(f"Deleted: {removed}")
             except ValueError as exc: st.error(str(exc))
+
+# Guided flow: every step in the research flow offers the next one, so the order
+# question -> sources -> evidence -> quality -> map -> writing is visible on every page.
+_next_page=layout.next_step(page,NAV)
+if _next_page:
+    st.divider()
+    _next_info=layout.page_info(_next_page)
+    _c1,_c2=st.columns([3,1])
+    _c1.caption(f"Next step: {_next_info.label}. {_next_info.purpose}")
+    if _c2.button(f"Go to {_next_info.label}",key="next_step_"+page,use_container_width=True):
+        st.session_state.page=_next_page; st.rerun()
 
 st.sidebar.caption("Build: Research Workspace · Phase 1.4")

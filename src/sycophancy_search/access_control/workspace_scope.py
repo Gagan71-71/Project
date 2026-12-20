@@ -129,6 +129,9 @@ class ScopedWorkspaceStore:
             self._registry.assign("document", f"{self.workspace_id}.{sha}", self.workspace_id, replace=True)
         return row
 
+    def read_document_bytes(self, pid, artifact_id):
+        return self._store.read_document_bytes(self._project(pid), artifact_id)
+
     def update_artifact(self, pid, *args, **kwargs):
         return self._store.update_artifact(self._project(pid), *args, **kwargs)
 

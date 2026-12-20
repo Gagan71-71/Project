@@ -14,8 +14,9 @@ from sycophancy_search.access_control import AccessStore, find_secret_leaks
 
 PASS = "correct horse battery staple"
 ROOT = Path(__file__).resolve().parents[2]
-ALL_PAGES = ("New Research", "Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
-             "Systematic Review", "Projects", "Chats", "Research Map", "Settings", "Access Admin")
+# Page ids in grouped navigation order (Start, Evidence & Analysis, Plan & Write, Workspace).
+ALL_PAGES = ("Projects", "New Research", "Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
+             "Systematic Review", "Research Map", "Write", "Chats", "Settings", "Access Admin")
 SECRETS = {"RESEARCH_LLM_API_KEY": "sk-test-app-secret-abcdefghijklmnop",
            "RESEARCH_LLM_ENDPOINT": "https://gateway.internal-lab.example/v1",
            "SYCO_PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
@@ -56,7 +57,8 @@ def _sign_in(app, email, passphrase=PASS):
 
 
 def _nav(app):
-    return [b.label for b in app.sidebar.button if (b.key or "").startswith("nav_")]
+    # Page ids come from the stable button keys; button labels are display names.
+    return [b.key[len("nav_"):] for b in app.sidebar.button if (b.key or "").startswith("nav_")]
 
 
 def _rendered(app):
@@ -91,10 +93,10 @@ def test_wrong_passphrase_is_refused(app_env):
 
 
 @pytest.mark.parametrize("role,expected", [
-    ("tester", ["New Research", "Research Facets", "Access & Evidence", "Systematic Review", "Projects", "Chats",
-                "Research Map"]),
-    ("researcher", ["New Research", "Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
-                    "Systematic Review", "Projects", "Chats", "Research Map"]),
+    ("tester", ["Projects", "New Research", "Research Facets", "Access & Evidence", "Systematic Review",
+                "Research Map", "Write", "Chats"]),
+    ("researcher", ["Projects", "New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
+                    "Scientific Assurance", "Systematic Review", "Research Map", "Write", "Chats"]),
     ("operator", list(ALL_PAGES)),
     ("administrator", list(ALL_PAGES)),
 ])

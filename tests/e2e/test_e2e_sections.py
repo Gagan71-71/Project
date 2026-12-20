@@ -13,7 +13,7 @@ import re
 import zipfile
 
 from e2e_support import (
-    SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, expand, go,
+    LABELS, SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, expand, go,
     load_projects, open_app, open_project_and_export, selected_value, send_chat, set_checkbox, sha256_file, timed, upload, wait_idle, write_pdf,
 )
 
@@ -25,11 +25,11 @@ def test_startup_and_navigation_across_all_eight_sections(page, server, diagnost
     for label, _heading in list(SECTIONS[1:]) + [SECTIONS[0]]:
         with timed(f"navigate {label}", diagnostics.steps):
             go(page, label)
-        assert active_section(page) == label, f"{label} navigation did not change the active section"
+        assert active_section(page) == LABELS[label], f"{label} navigation did not change the active section"
         assert_no_app_exception(page)
     # A full reload starts a new session at the default section; it must render cleanly.
     page.reload(wait_until="domcontentloaded")
-    page.get_by_role("heading", name="New research", exact=True).wait_for()
+    page.get_by_role("heading", name="New Research", exact=True).wait_for()
     assert active_section(page) == "New Research"
 
 

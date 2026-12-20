@@ -75,7 +75,7 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
         page = browser.new_page()
         try:
             page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
-            page.get_by_role("heading", name="New research").wait_for(timeout=30000)
+            page.get_by_role("heading", name="New Research").wait_for(timeout=30000)
             # The causal toggle lives in the collapsed "Search controls" expander; a
             # visibility check without opening it can never pass (it was previously
             # masked because CI skipped this module without SYCO_BROWSER_E2E=1).
@@ -87,8 +87,8 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
             assert not causal_toggle.get_by_role("checkbox").is_checked(), "causal extraction must be opt-in"
             assert page.get_by_text("Maximum papers for causal extraction").first.is_visible()
 
-            page.get_by_role("button", name="Evidence Lab").click()
-            page.get_by_role("heading", name="Evidence Intelligence Lab").wait_for(timeout=15000)
+            page.get_by_role("button", name="Extract & Examine Evidence").click()
+            page.get_by_role("heading", name="Extract & Examine Evidence").wait_for(timeout=15000)
             # The heading renders before the uploader; is_visible() does not wait, so
             # waiting for the uploader itself removes a race seen once in CI.
             page.get_by_label("Study PDFs (upload two or more)").wait_for(state="visible", timeout=15000)

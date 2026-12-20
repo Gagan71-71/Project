@@ -147,6 +147,9 @@ APP_PAGE_PERMISSIONS: dict[str, str] = {
     "Projects": "project.read",
     "Chats": "chat.use",
     "Research Map": "map.use",
+    # The Manuscript Workspace holds the output roadmap formerly under Research Map,
+    # so it keeps the same permission.
+    "Write": "map.use",
     # Evidence Lab shows local-verifier configuration; Scientific Assurance
     # manifests embed prompts and model identifiers.
     "Evidence Lab": "view.model_details",
