@@ -333,14 +333,14 @@ def _synthesize_study_findings_deterministic(findings: list[StudyFinding | dict[
 
 
 
-_CROSS_STUDY_SYSTEM = (
-    "You are a cautious cross-study evidence adjudicator. Review only the deterministic pairwise "
-    "comparison packet and its exact source quotations. Do not infer missing cohort independence. "
-    "Do not call contextual heterogeneity, non-comparable outcomes, or unknown scope a contradiction. "
-    "Return JSON {\\"assessments\\":[{\\"study_a\\":str,\\"study_b\\":str,"
-    "\\"assessment\\":\\"supports_candidate\\"|\\"does_not_support_candidate\\"|\\"abstain\\","
-    "\\"evidence_ids\\":[str],\\"reason\\":str}]}. Every assessment must cite supplied evidence IDs."
-)
+_CROSS_STUDY_SYSTEM = """
+You are a cautious cross-study evidence adjudicator. Review only the deterministic pairwise
+comparison packet and its exact source quotations. Do not infer missing cohort independence.
+Do not call contextual heterogeneity, non-comparable outcomes, or unknown scope a contradiction.
+Return one JSON object with an assessments array. Each assessment has study_a, study_b,
+assessment (supports_candidate, does_not_support_candidate, or abstain), evidence_ids, and reason.
+Every assessment must cite supplied evidence IDs.
+"""
 
 
 def adjudicate_study_synthesis(findings: list[StudyFinding | dict[str, Any]], client: Any = None) -> dict[str, Any]:
