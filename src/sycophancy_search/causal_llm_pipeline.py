@@ -63,9 +63,13 @@ RULES = {
     "R3_strength": "Grade strength from the numbers: ratio |ln| < 0.11 small (mild), < 0.36 moderate, otherwise "
                    "large (strong); an interval bound within 5% of no effect is mild; non-randomised evidence is at "
                    "most mild as causal evidence; no clear difference is none.",
-    "R4_fit": "Population, exposure, comparator and outcome must match the proposition. A named member of a drug "
-              "class counts as the class. A different composite, a component only, or another population is not a "
-              "match; say which field differs.",
+    "R4_fit": "Population, exposure, comparator and outcome must match the proposition in substance, not word for "
+              "word. A named member of a drug class counts as the class. Placebo, no treatment, usual care or an "
+              "untreated control counts as the control, also when both arms could take the same background therapy. "
+              "A population with the proposition's condition counts even if it is a narrower or broader group of it "
+              "(say how it differs). The proposition's outcome counts when reported alone or as the primary composite "
+              "built around it. A different outcome, a component only, another condition, or another drug class is "
+              "not a match; say which field differs.",
     "R5_indirect": "Indirect links do not establish the outcome: a surrogate or mediator (for example HbA1c or "
                    "blood pressure), a different outcome, a result conditional on another event (for example after "
                    "hypoglycaemia), or a subgroup. Report them as indirect and do not use them as the main reading.",
@@ -88,7 +92,9 @@ RULES = {
     "R8_verdict": "SUPPORTED needs significant randomised evidence in the proposition's direction from matching "
                   "papers. REFUTED needs significant randomised evidence the other way or an excluded margin. "
                   "Results that differ go to CONTEXT_DEPENDENT only when a stated context difference explains them; "
-                  "otherwise INSUFFICIENT_EVIDENCE.",
+                  "otherwise INSUFFICIENT_EVIDENCE. Do not abstain only because the best trials match closely rather "
+                  "than exactly: when matching randomised trials agree and are significant, give the verdict and note "
+                  "the differences.",
     "R9_quote": "Use only the sentences given. Cite sentence ids and the exact number a statement relies on. "
                 "Add no facts, numbers or studies.",
     "R10_quality": "Use each paper's quality signals (randomised, blinded or placebo, registered, prespecified "
@@ -818,15 +824,21 @@ VERIFY_SYSTEM = (
     "You check statements another reader made about clinical papers. You see the causal proposition and, for each "
     "statement, the exact sentence it cites (with the sentence before it and the paper title) and what the reader "
     "claimed. Judge ONLY from the given text. For each statement say whether the sentence reports the proposition's "
-    "exposure (or a named member of its drug class) against its comparator, in its population, on its outcome (not a "
-    "component, surrogate, subgroup or another time point), and whether the claimed direction and significance are "
-    "what the sentence says. Same population: a stratum or subgroup that lies wholly inside the proposition's "
-    "population (or inside its stated time window) counts as the same population; a result for a wider group that "
-    "the proposition's population is only part of does not. Same outcome: the outcome named in the sentence, or in "
-    "the sentence before it or the title, at the trial's stated follow-up; do not fail it only because the sentence "
-    "does not repeat a time point the paper states elsewhere. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
+    "exposure against its comparator, in its population, on its outcome, and whether the claimed direction and "
+    "significance are what the sentence says. Match in substance, not word for word, the same way the reader must. "
+    "Same exposure: the proposition's exposure or a named member of its drug class; another drug class is not. "
+    "Same comparator: placebo, no treatment, usual care or an untreated control counts as the control, also when "
+    "both arms could take the same background therapy. Same population: a population with the proposition's "
+    "condition counts even if it is a narrower or broader group of it, or a stratum or time window inside it (say how "
+    "it differs in problem); a population with another condition does not. Same outcome: the proposition's outcome "
+    "reported alone, or the primary composite built around it, named in the sentence, the sentence before it or the "
+    "title, at the trial's stated follow-up; do not fail it only because the sentence does not repeat a time point "
+    "the paper states elsewhere. A component of the outcome only, a surrogate or mediator, or a different outcome is "
+    "not the same outcome. Return JSON: {\"checks\": [{\"id\": str, \"same_exposure\": bool, "
     "\"same_comparator\": bool, \"same_population\": bool, \"same_outcome\": bool, \"direction_correct\": bool, "
-    "\"significance_correct\": bool, \"problem\": str}]}. When unsure, answer false and say why.")
+    "\"significance_correct\": bool, \"problem\": str}]}. Answer false when the text shows that a field differs, "
+    "or gives no way to tell, and say which field and why; do not answer false only because the match is close "
+    "rather than exact.")
 VERIFY_FIELDS = ("same_exposure", "same_comparator", "same_population", "same_outcome", "direction_correct",
                  "significance_correct")
 

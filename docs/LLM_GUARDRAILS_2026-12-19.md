@@ -127,3 +127,43 @@ Static: written rules that behave the same way every time and do not learn from 
 the outcome and drug terms the checks use come from Claude's search expansion for that question (cleaned by G03), and
 the optional verifier (G16) is a fresh Claude call that judges each deciding statement anew. Changing a rule means
 editing code and re-testing.
+
+## Looser matching (R4, R8) and an aligned verifier (G16), Dec 19-20
+
+**Change 1 (1ed9d27):** R4 asks for a match in substance, R8 says not to abstain only over close matches.
+Fair test on 4 new questions (PCSK9, COVID steroids, EGDT, ESA haemoglobin targets): Claude's own verdicts inside
+the pipeline 4/4; pipeline 2/4, both misses from the verifier rejecting RECOVERY and TREAT as "not the same
+population"; Claude alone 3/4.
+
+**Change 2 (2e951da, frozen 02:30Z Dec 20 before the next questions existed):** the verifier prompt now uses R4's
+wording: a narrower or broader group with the condition, or a stratum inside it, is the same population; placebo or
+usual care with shared background therapy is the control; the primary composite built around the outcome is the
+outcome. It still fails another drug class, another condition, a component only, a surrogate or a different outcome,
+and fails when the text gives no way to tell, but not only because a match is close.
+
+**Fair test on 4 more new questions** (references written 02:32Z by a separate Claude; papers collected from PubMed
+by four more; every pipeline call and the Claude-alone answer by a fresh Claude; blind Claude judge with shuffled
+labels):
+
+| Question (accepted answer) | Pipeline | Claude inside the pipeline | Claude alone |
+|---|---|---|---|
+| U1 albumin vs crystalloid in critical illness, death (no clear difference) | right (cautious) | right (cautious) | right |
+| U2 class I antiarrhythmics after heart attack, death (REFUTED/increase) | wrong (abstained) | right | right |
+| U3 antenatal steroids, neonatal death (SUPPORTED) | wrong (abstained) | wrong (abstained) | right, from background sentences only |
+| U4 magnesium in pre-eclampsia, eclampsia (SUPPORTED) | right | right | right |
+
+- The verifier checked 2 statements (Magpie, Coetzee 1998), kept both, and the judge agreed. It set nothing aside.
+- U2: the floor's number reader did not read CAST's "relative risk, 2.5; 95 percent confidence interval, 1.6 to 4.5"
+  ("95 percent" spelled out), so the significant harm stayed unverified and R8 abstained.
+- U3: the paper pool had none of the placebo trials reporting neonatal death (Liggins and Howie, ACTION-I); the
+  pipeline leaves reviews out as non-primary. The judge called abstaining defensible from the papers given.
+- Reader statements: 15 usable, 16 indirect, 0 misread. Guards set aside 4, all called indirect by the judge.
+
+**Recheck of the 3 old verifier calls with the new prompt (post hoc, the cases the change was made for; one fresh
+Claude each):** RECOVERY and TREAT now pass. The three PCSK9 statements (FOURIER, ODYSSEY) now all fail
+"same_outcome", because the verifier sees only the cited sentence, the one before it and the title, and those do not
+spell out what the primary composite contains; the old prompt passed two of them. So the new wording trades two
+false rejections for up to three new ones when a trial's outcome is defined elsewhere in the abstract.
+
+Not done (would be after the fact): give the verifier the sentence that defines the outcome, and read "95 percent
+confidence interval". Data: `/mnt/project-files/guardrails-test/fresh3/`, `fresh4/` (with `vcheck/`).
