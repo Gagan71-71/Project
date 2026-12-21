@@ -146,6 +146,9 @@ APP_PAGE_PERMISSIONS: dict[str, str] = {
     "Systematic Review": "project.write",
     "Projects": "project.read",
     "Chats": "chat.use",
+    "Saved Papers": "project.read",
+    "Plugins": "search.run",
+    "Trash": "project.write",
     "Research Map": "map.use",
     # The Manuscript Workspace holds the output roadmap formerly under Research Map,
     # so it keeps the same permission.
