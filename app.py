@@ -2127,6 +2127,14 @@ elif page=="Chats":
         if chat.get("project_id"):
             try: st.caption("Project: "+STORE.get_project(chat["project_id"])["name"])
             except FileNotFoundError: pass
+        notes = chat.get("notes", [])
+        with st.expander(f"Chat notes ({len(notes)})", expanded=bool(notes)):
+            if not notes:
+                st.caption("No saved notes for this chat yet. Use the note action beside the chat in the sidebar.")
+            for note in notes:
+                st.markdown("**" + str(note.get("title") or "Untitled note") + "**")
+                st.write(note.get("content", ""))
+                st.caption(str(note.get("created_at", "")))
         for msg in chat.get("messages",[]):
             role=msg.get("role","assistant")
             with st.chat_message("user" if role=="user" else "assistant"):
