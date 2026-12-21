@@ -74,11 +74,12 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
         try:
             page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
             page.get_by_role("heading", name="New Research").wait_for(timeout=30000)
-            label = "Also answer this as a causal question (NeuroSync)"
+            page.get_by_role("button", name="Developer options").click()
+            label = "NeuroSync causal answer"
             causal_toggle = page.get_by_test_id("stCheckbox").filter(has_text=label)
             causal_toggle.get_by_text(label, exact=True).wait_for(state="visible", timeout=15000)
-            assert causal_toggle.get_by_role("checkbox").count() == 1
-            assert not causal_toggle.get_by_role("checkbox").is_checked(), "NeuroSync must be opt-in"
+            assert causal_toggle.locator("input").is_checked(), "NeuroSync is on by default"
+            page.keyboard.press("Escape")
 
             # The evidence tools left the sidebar: walk the workflow with the next-step buttons.
             page.get_by_role("button", name="Go to Find & Collect Sources").click()
