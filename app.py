@@ -1098,6 +1098,7 @@ elif page=="Research Facets":
 
 elif page=="Saved Papers":
     st.title("Saved Papers")
+    st.caption("Your central research library. Browse, annotate, ask questions and write with your saved evidence.")
     pid = st.session_state.get("active_project")
     if not pid:
         pid = project_picker("Project")
@@ -1107,103 +1108,179 @@ elif page=="Saved Papers":
         project = STORE.get_project(pid)
         saved_items = list(project.get("saved_items", []))
         st.caption(f"{project.get('name', 'Project')} · {len(saved_items)} saved paper(s)")
-        deliverable_filter = st.selectbox(
-            "Filter by deliverable",
-            ["All papers"] + list(DELIVERABLES),
-            key="saved_papers_deliverable_filter",
-        )
-        visible_items = [
-            item for item in saved_items
-            if deliverable_filter == "All papers" or deliverable_filter in (item.get("deliverables") or [])
-        ]
-        if not visible_items:
-            st.info("No papers are saved in this view yet.")
-        for item in visible_items:
-            item_id = item.get("id")
-            title = item.get("title") or "Untitled paper"
-            selected = st.session_state.get("selected_saved_paper_id") == item_id
-            with st.container(border=True):
-                st.markdown(f"**{title}**")
-                st.caption(f"{item.get('year') or 'Year unavailable'} · {item.get('venue') or 'Source unavailable'} · {item.get('doi') or 'DOI unavailable'}")
-                access = item.get("access_status") or item.get("access_level") or "access not recorded"
-                st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
-                with st.expander("Paper details and analysis", expanded=selected):
-                    if item.get("abstract"):
-                        st.write(item["abstract"])
-                    if item.get("authors"):
-                        st.caption("Authors: " + str(item.get("authors")))
-                    if item.get("url"):
-                        safe_url = safe_external_url(item.get("url"))
-                        if safe_url:
-                            st.link_button("Open source record", safe_url)
-                    if item.get("doi"):
-                        st.link_button("Open DOI", "https://doi.org/" + str(item["doi"]).removeprefix("https://doi.org/"))
-                    analysis_refs = {str(item_id or ""), str(item.get("doi") or ""), str(item.get("url") or ""), str(item.get("title") or "")}
-                    linked_artifacts = []
-                    for artifact in project.get("artifacts", []):
-                        payload = artifact.get("payload") or {}
-                        refs = {str(x) for x in artifact.get("source_refs", [])}
-                        payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
-                        if (analysis_refs - {""}) & (refs | payload_refs):
-                            linked_artifacts.append(artifact)
-                    analysis_tabs = st.tabs(["Evidence & claims", "Causal analysis", "Quality & integrity", "Review history"])
-                    with analysis_tabs[0]:
-                        if item.get("evidence_completeness_status"):
-                            st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
-                        evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES]
-                        if evidence_rows:
-                            for artifact in evidence_rows:
+        # ── Top-level view tabs: library vs evidence assistant ──
+        saved_papers_view = st.tabs(["Library", "Evidence assistant"])
+        # ══════════════════════════════════════════════════════════
+        # Tab 1: Library — browse, filter, annotate, analyse papers
+        # ══════════════════════════════════════════════════════════
+        with saved_papers_view[0]:
+            _sp_filter_cols = st.columns([2, 1])
+            deliverable_filter = _sp_filter_cols[0].selectbox(
+                "Filter by deliverable",
+                ["All papers"] + list(DELIVERABLES),
+                key="saved_papers_deliverable_filter",
+            )
+            _sp_sort = _sp_filter_cols[1].selectbox("Sort by", ["Title", "Year (newest)", "Year (oldest)"], key="saved_papers_sort")
+            visible_items = [
+                item for item in saved_items
+                if deliverable_filter == "All papers" or deliverable_filter in (item.get("deliverables") or [])
+            ]
+            if _sp_sort == "Year (newest)":
+                visible_items = sorted(visible_items, key=lambda x: str(x.get("year") or "0"), reverse=True)
+            elif _sp_sort == "Year (oldest)":
+                visible_items = sorted(visible_items, key=lambda x: str(x.get("year") or "9999"))
+            if not visible_items:
+                st.info("No papers are saved in this view yet.")
+            for item in visible_items:
+                item_id = item.get("id")
+                title = item.get("title") or "Untitled paper"
+                selected = st.session_state.get("selected_saved_paper_id") == item_id
+                with st.container(border=True):
+                    st.markdown(f"**{title}**")
+                    st.caption(f"{item.get('year') or 'Year unavailable'} · {item.get('venue') or 'Source unavailable'} · {item.get('doi') or 'DOI unavailable'}")
+                    access = item.get("access_status") or item.get("access_level") or "access not recorded"
+                    st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
+                    with st.expander("Paper details and analysis", expanded=selected):
+                        if item.get("abstract"):
+                            st.write(item["abstract"])
+                        if item.get("authors"):
+                            st.caption("Authors: " + str(item.get("authors")))
+                        if item.get("url"):
+                            safe_url = safe_external_url(item.get("url"))
+                            if safe_url:
+                                st.link_button("Open source record", safe_url)
+                        if item.get("doi"):
+                            st.link_button("Open DOI", "https://doi.org/" + str(item["doi"]).removeprefix("https://doi.org/"))
+                        analysis_refs = {str(item_id or ""), str(item.get("doi") or ""), str(item.get("url") or ""), str(item.get("title") or "")}
+                        linked_artifacts = []
+                        for artifact in project.get("artifacts", []):
+                            payload = artifact.get("payload") or {}
+                            refs = {str(x) for x in artifact.get("source_refs", [])}
+                            payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
+                            if (analysis_refs - {""}) & (refs | payload_refs):
+                                linked_artifacts.append(artifact)
+                        analysis_tabs = st.tabs(["Evidence & claims", "Causal analysis", "Quality & integrity", "Notes", "Review history"])
+                        with analysis_tabs[0]:
+                            if item.get("evidence_completeness_status"):
+                                st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
+                            evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES]
+                            if evidence_rows:
+                                for artifact in evidence_rows:
+                                    st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
+                                    st.json(artifact.get("payload") or {}, expanded=False)
+                            else:
+                                st.caption("No linked evidence-extraction artifact has been saved for this paper yet.")
+                        with analysis_tabs[1]:
+                            propositions = item.get("causal_propositions") or []
+                            if propositions:
+                                for proposition in propositions:
+                                    with st.expander(str(proposition.get("cause") or "Causal proposition") + " → " + str(proposition.get("effect") or "")):
+                                        st.write(proposition.get("normalized_text") or proposition.get("proposition") or "")
+                                        st.write("Source quotation: " + str(proposition.get("exact_quote") or "Not supplied"))
+                                        st.write("Gatekeeper: " + str(proposition.get("gatekeeper_status") or "not recorded"))
+                            causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"]
+                            for artifact in causal_rows:
+                                st.markdown("**" + str(artifact.get("title") or "Causal extraction") + "**")
+                                st.json(artifact.get("payload") or {}, expanded=False)
+                            if not propositions and not causal_rows:
+                                st.caption("No linked causal analysis has been saved for this paper yet.")
+                        with analysis_tabs[2]:
+                            quality_rows = [a for a in linked_artifacts if a.get("type") in layout.QUALITY_TYPES or a.get("type") in {"dataset_provenance_manifest", "publication_currency_check"}]
+                            if item.get("methodological_assessment_status"):
+                                st.write("Methodological assessment: " + str(item["methodological_assessment_status"]))
+                            if item.get("integrity_audit"):
+                                st.markdown("**Publication identity and integrity**")
+                                st.json(item["integrity_audit"], expanded=False)
+                            for artifact in quality_rows:
                                 st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
                                 st.json(artifact.get("payload") or {}, expanded=False)
-                        else:
-                            st.caption("No linked evidence-extraction artifact has been saved for this paper yet.")
-                    with analysis_tabs[1]:
-                        propositions = item.get("causal_propositions") or []
-                        if propositions:
-                            for proposition in propositions:
-                                with st.expander(str(proposition.get("cause") or "Causal proposition") + " → " + str(proposition.get("effect") or "")):
-                                    st.write(proposition.get("normalized_text") or proposition.get("proposition") or "")
-                                    st.write("Source quotation: " + str(proposition.get("exact_quote") or "Not supplied"))
-                                    st.write("Gatekeeper: " + str(proposition.get("gatekeeper_status") or "not recorded"))
-                        causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"]
-                        for artifact in causal_rows:
-                            st.markdown("**" + str(artifact.get("title") or "Causal extraction") + "**")
-                            st.json(artifact.get("payload") or {}, expanded=False)
-                        if not propositions and not causal_rows:
-                            st.caption("No linked causal analysis has been saved for this paper yet.")
-                    with analysis_tabs[2]:
-                        quality_rows = [a for a in linked_artifacts if a.get("type") in layout.QUALITY_TYPES or a.get("type") in {"dataset_provenance_manifest", "publication_currency_check"}]
-                        if item.get("methodological_assessment_status"):
-                            st.write("Methodological assessment: " + str(item["methodological_assessment_status"]))
-                        if item.get("integrity_audit"):
-                            st.markdown("**Publication identity and integrity**")
-                            st.json(item["integrity_audit"], expanded=False)
-                        for artifact in quality_rows:
-                            st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
-                            st.json(artifact.get("payload") or {}, expanded=False)
-                        if not quality_rows and not item.get("integrity_audit") and not item.get("methodological_assessment_status"):
-                            st.caption("No linked quality or integrity assessment has been saved for this paper yet.")
-                    with analysis_tabs[3]:
-                        if linked_artifacts:
-                            for artifact in sorted(linked_artifacts, key=lambda x: str(x.get("created_at", "")), reverse=True):
-                                st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
-                        else:
-                            st.caption("Analysis history will appear here as paper-linked records are saved.")
-                    action_cols = st.columns(3)
-                    if action_cols[0].button("Extract & examine", key="saved_extract_" + str(item_id)):
-                        st.session_state["selected_saved_paper_id"] = item_id
-                        st.session_state["page"] = "Evidence Lab"
-                        st.rerun()
-                    if action_cols[1].button("Research quality", key="saved_quality_" + str(item_id)):
-                        st.session_state["selected_saved_paper_id"] = item_id
-                        st.session_state["page"] = "Scientific Assurance"
-                        st.rerun()
-                    with action_cols[2].popover("Assign deliverable"):
-                        deliverable = st.selectbox("Deliverable", DELIVERABLES, key="saved_assign_" + str(item_id))
-                        if st.button("Assign", key="saved_assign_submit_" + str(item_id)):
-                            STORE.assign_item_deliverable(pid, item_id, deliverable)
-                            st.success("Paper assigned.")
+                            if not quality_rows and not item.get("integrity_audit") and not item.get("methodological_assessment_status"):
+                                st.caption("No linked quality or integrity assessment has been saved for this paper yet.")
+                        # ── Notes tab (moved from manuscript left panel) ──
+                        with analysis_tabs[3]:
+                            _sp_note_key = f"saved_paper_note_{item_id}"
+                            _sp_existing_note = st.session_state.get(_sp_note_key, "")
+                            _sp_new_note = st.text_area(
+                                "Your notes on this paper",
+                                value=_sp_existing_note,
+                                key=f"saved_paper_note_input_{item_id}",
+                                height=150,
+                                placeholder="Add observations, key findings, questions or ideas about this paper."
+                            )
+                            if _sp_new_note != _sp_existing_note:
+                                st.session_state[_sp_note_key] = _sp_new_note
+                            # Quick causal propositions in the notes context
+                            _sp_props = item.get("causal_propositions") or []
+                            if _sp_props:
+                                st.divider()
+                                st.caption(f"{len(_sp_props)} causal proposition(s) for quick reference")
+                                for _sp_prop in _sp_props[:5]:
+                                    st.write(f"• {_sp_prop.get('cause','')} → {_sp_prop.get('effect','')}")
+                            if item.get("evidence_completeness_status"):
+                                st.caption(f"Evidence status: {item['evidence_completeness_status']}")
+                        with analysis_tabs[4]:
+                            if linked_artifacts:
+                                for artifact in sorted(linked_artifacts, key=lambda x: str(x.get("created_at", "")), reverse=True):
+                                    st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
+                            else:
+                                st.caption("Analysis history will appear here as paper-linked records are saved.")
+                        action_cols = st.columns(4)
+                        if action_cols[0].button("Extract & examine", key="saved_extract_" + str(item_id)):
+                            st.session_state["selected_saved_paper_id"] = item_id
+                            st.session_state["page"] = "Evidence Lab"
                             st.rerun()
+                        if action_cols[1].button("Research quality", key="saved_quality_" + str(item_id)):
+                            st.session_state["selected_saved_paper_id"] = item_id
+                            st.session_state["page"] = "Scientific Assurance"
+                            st.rerun()
+                        if action_cols[2].button("Write with this paper", key="saved_write_" + str(item_id)):
+                            st.session_state["write_selected_paper"] = item_id
+                            st.session_state["page"] = "Write"
+                            st.rerun()
+                        with action_cols[3].popover("Assign deliverable"):
+                            deliverable = st.selectbox("Deliverable", DELIVERABLES, key="saved_assign_" + str(item_id))
+                            if st.button("Assign", key="saved_assign_submit_" + str(item_id)):
+                                STORE.assign_item_deliverable(pid, item_id, deliverable)
+                                st.success("Paper assigned.")
+                                st.rerun()
+        # ══════════════════════════════════════════════════════════
+        # Tab 2: Evidence assistant (moved from manuscript right panel)
+        # ══════════════════════════════════════════════════════════
+        with saved_papers_view[1]:
+            st.caption("Ask questions about your saved papers and evidence. Responses are generated interpretations, not source text.")
+            _sp_qa_history_key = f"saved_papers_qa_history_{pid}"
+            if _sp_qa_history_key not in st.session_state:
+                st.session_state[_sp_qa_history_key] = []
+            _sp_qa_question = st.text_input("Ask about your evidence", key=f"saved_papers_qa_input_{pid}", placeholder="What does the evidence say about…")
+            if _sp_qa_question and st.button("Ask", key=f"saved_papers_qa_submit_{pid}"):
+                try:
+                    client = OpenAICompatibleClient()
+                    _sp_context_papers = "\n".join(
+                        f"- {x.get('title','Untitled')} ({x.get('year','')}) DOI:{x.get('doi','none')}: {(x.get('abstract') or '')[:200]}"
+                        for x in saved_items[:20]
+                    )
+                    _sp_qa_prompt = f"The user asks about their saved research evidence. Papers:\n{_sp_context_papers}\n\nQuestion: {_sp_qa_question}\n\nAnswer concisely based only on what the saved papers contain. If the papers do not address this, say so. Do not invent findings."
+                    _sp_qa_resp = client.chat([{"role": "user", "content": _sp_qa_prompt}])
+                    _sp_qa_answer = _sp_qa_resp.get("content") or str(_sp_qa_resp)
+                    st.session_state[_sp_qa_history_key].append({"q": _sp_qa_question, "a": _sp_qa_answer})
+                except Exception as exc:
+                    st.session_state[_sp_qa_history_key].append({"q": _sp_qa_question, "a": f"Evidence assistant unavailable: {type(exc).__name__}"})
+                st.rerun()
+            for _sp_qa in reversed(st.session_state.get(_sp_qa_history_key, [])):
+                with st.container(border=True):
+                    st.markdown(f"**Q:** {_sp_qa['q']}")
+                    st.write(_sp_qa["a"])
+            # Cross-paper evidence summary
+            st.divider()
+            st.markdown("#### Evidence overview")
+            inventory = layout.evidence_inventory(project)
+            if inventory:
+                reviewed = sum(1 for r in inventory if r["reviewed"])
+                st.caption(f"{len(inventory)} evidence records; {reviewed} reviewed.")
+                st.dataframe([{"Record": r["title"], "Kind": r["type"].replace("_", " "), "Status": r["review_status"]} for r in inventory], use_container_width=True, hide_index=True)
+            else:
+                st.caption("No evidence saved yet.")
+        # ── Project-level sections (outside tabs) ──
         with st.expander("Project-level quality overview", expanded=False):
             quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
             st.write(f"{len(quality_artifacts)} saved quality / reproducibility record(s).")
@@ -2418,13 +2495,16 @@ elif page=="Write":
         write_tabs = st.tabs(["Manuscript", "Plan & outline"])
         # ── Tab 1: Three-panel manuscript workspace ──
         with write_tabs[0]:
-            st.caption("Write with your saved research on the left and evidence assistant on the right. Nothing here confirms that a claim is true.")
+            st.caption("Write with your saved research at hand. Select a paper from the sidebar for citation insertion. Nothing here confirms that a claim is true.")
             left_col, centre_col, right_col = st.columns([1, 2, 1])
-            # ── Left panel: saved research library ──
+            # ── Left panel: paper selector for citation (compact — full library is in Saved Papers) ──
             with left_col:
-                st.markdown("#### Saved research")
+                st.markdown("#### Papers")
                 if not saved_items:
                     st.info("Save papers from New Research to populate the library.")
+                if st.button("Open full library", key="write_open_saved_papers", use_container_width=True):
+                    st.session_state["page"] = "Saved Papers"
+                    st.rerun()
                 for _si, _item in enumerate(saved_items):
                     _item_title = _item.get("title") or "Untitled paper"
                     _item_id = _item.get("id", _si)
@@ -2436,7 +2516,7 @@ elif page=="Write":
                         _year = _item.get("year") or ""
                         _doi = _item.get("doi") or ""
                         st.caption(f"{_year} · {_doi}" if _year or _doi else "No metadata")
-                # Notes for the selected paper
+                # Selected paper summary (compact — notes are in Saved Papers)
                 _sel_paper_id = st.session_state.get("write_selected_paper")
                 _sel_paper = None
                 if _sel_paper_id is not None:
@@ -2449,12 +2529,11 @@ elif page=="Write":
                             st.write(_sel_paper["abstract"])
                     if _sel_paper.get("authors"):
                         st.caption(f"Authors: {_sel_paper['authors']}")
-                    # Highlights and notes stored in session
-                    _note_key = f"write_note_{_sel_paper_id}"
-                    _existing_note = st.session_state.get(_note_key, "")
-                    _new_note = st.text_area("Notes on this paper", value=_existing_note, key=f"write_note_input_{_sel_paper_id}", height=100)
-                    if _new_note != _existing_note:
-                        st.session_state[_note_key] = _new_note
+                    # Show notes from Saved Papers (shared session key)
+                    _sp_note = st.session_state.get(f"saved_paper_note_{_sel_paper_id}", "")
+                    if _sp_note:
+                        with st.expander("Your notes", expanded=False):
+                            st.write(_sp_note)
             # ── Centre panel: manuscript editor ──
             with centre_col:
                 st.markdown("#### Manuscript")
@@ -2516,7 +2595,8 @@ elif page=="Write":
             with right_col:
                 st.markdown("#### Evidence assistant")
                 st.caption("Ask questions about your saved papers and evidence. Responses are generated interpretations, not source text.")
-                _qa_history_key = f"write_qa_history_{pid}"
+                # Share Q&A history with the Saved Papers evidence assistant
+                _qa_history_key = f"saved_papers_qa_history_{pid}"
                 if _qa_history_key not in st.session_state:
                     st.session_state[_qa_history_key] = []
                 _qa_question = st.text_input("Ask about your evidence", key=f"write_qa_input_{pid}", placeholder="What does the evidence say about…")
@@ -2534,7 +2614,7 @@ elif page=="Write":
                     except Exception as exc:
                         st.session_state[_qa_history_key].append({"q": _qa_question, "a": f"Evidence assistant unavailable: {type(exc).__name__}"})
                     st.rerun()
-                # Display Q&A history
+                # Display shared Q&A history
                 for _qa in reversed(st.session_state.get(_qa_history_key, [])):
                     with st.container(border=True):
                         st.markdown(f"**Q:** {_qa['q']}")
