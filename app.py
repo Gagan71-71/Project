@@ -147,6 +147,10 @@ NAV=nav_for(ACCESS,PRINCIPAL.role,list(layout.NAV_ORDER))
 if "page" not in st.session_state: st.session_state.page="New Research"
 if st.session_state.page not in NAV: st.session_state.page="New Research" if "New Research" in NAV else NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
+if st.session_state.active_project is None:
+    _existing_projects = STORE.list_projects()
+    if _existing_projects:
+        st.session_state.active_project = _existing_projects[0]["id"]
 if "last_result" not in st.session_state: st.session_state.last_result=None
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
@@ -2020,6 +2024,12 @@ elif page=="Projects":
                 raise ValueError("A project with this name already exists. Choose a different name.")
             p=STORE.create_project(name,desc); st.session_state.active_project=p["id"]; st.success("Project created."); st.rerun()
         except ValueError as e: st.error(str(e))
+    _project_rows = STORE.list_projects()
+    if _project_rows:
+        _project_labels = {p["name"]: p["id"] for p in _project_rows}
+        _active_index = next((i for i, value in enumerate(_project_labels.values()) if value == st.session_state.get("active_project")), 0)
+        _active_name = st.selectbox("Active project", list(_project_labels), index=_active_index, key="projects_active_project")
+        st.session_state.active_project = _project_labels[_active_name]
     st.divider()
     for p in STORE.list_projects():
         with st.container(border=True):
