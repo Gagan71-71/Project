@@ -42,6 +42,12 @@ from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_
     delete_workspace_data, export_workspace, has_permission)
 from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
 from sycophancy_search import workspace_layout as layout
+from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
+from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
+from sycophancy_search.research_discovery import (
+    FACET_TREE, FACET_BY_ID, ARTICLE_DEFAULT_FIELDS, selected_provider_facets,
+    field_scoped_records, worth_looking_papers, suggested_search_rows,
+)
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -141,6 +147,10 @@ NAV=nav_for(ACCESS,PRINCIPAL.role,list(layout.NAV_ORDER))
 if "page" not in st.session_state: st.session_state.page="New Research"
 if st.session_state.page not in NAV: st.session_state.page="New Research" if "New Research" in NAV else NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
+if st.session_state.active_project is None:
+    _existing_projects = STORE.list_projects()
+    if _existing_projects:
+        st.session_state.active_project = _existing_projects[0]["id"]
 if "last_result" not in st.session_state: st.session_state.last_result=None
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
@@ -156,42 +166,7 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-with st.sidebar:
-    st.markdown("## Research Workspace")
-    st.caption("One project, one flow: find sources, examine the evidence, map directions, then write.")
-    # The active project is the shared context every step reads from and saves to,
-    # so it is chosen first.
-    projects=STORE.list_projects()
-    if projects:
-        active_names={p["name"]:p["id"] for p in projects}
-        selected=st.selectbox("Active project",list(active_names),index=next((i for i,n in enumerate(active_names) if active_names[n]==st.session_state.active_project),0))
-        st.session_state.active_project=active_names[selected]
-    else: st.caption("Create a project to retain searches and saved research.")
-    if ACCESS is not None and st.session_state.active_project not in {p["id"] for p in projects}:
-        st.session_state.active_project=None  # never carry a project id across workspaces
-    _active=active_project_record()
-    if _active:
-        _progress=layout.project_progress(_active,research_map_count(_active["id"]))
-        st.caption(layout.progress_line(_progress))
-    for group,members in layout.grouped_navigation(NAV):
-        st.markdown(f"**{group}**")
-        for item in members:
-            if st.button(layout.label_for(item),use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item):
-                st.session_state.page=item; st.rerun()
-    st.divider()
-    if ACCESS is None:
-        st.caption("Workspace data is stored locally in the project folder.")
-        if UI_ROLE==TESTER: st.caption("Tester view: engineering diagnostics are hidden.")
-    else:
-        st.caption(f"Signed in as {PRINCIPAL.email} ({PRINCIPAL.role}).")
-        if can("workspace.export"):
-            st.download_button("Export this workspace",export_workspace(RAW_STORE,ACCESS.registry,PRINCIPAL.workspace_id),
-                file_name="workspace-export.zip",mime="application/zip",key="access_workspace_export",
-                on_click=lambda: ACCESS.log("data.export",PRINCIPAL,resource_kind="export",resource_id=PRINCIPAL.workspace_id,detail={"surface":"app"}))
-        if st.button("Sign out",key="access_sign_out"):
-            ACCESS.accounts.revoke_session(PRINCIPAL.session_id,reason="logout")
-            ACCESS.log("auth.logout",PRINCIPAL,detail={"surface":"app"})
-            st.session_state.pop("access_session_token",None); st.rerun()
+render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace)
 
 page=st.session_state.page
 
@@ -203,12 +178,13 @@ def page_heading(page_id):
     pos=layout.stage_position(page_id)
     st.caption(f"{info.group} · step {pos[0]} of {pos[1]}" if pos and info.group!="Workspace" else info.group)
     st.title(info.label)
-    with st.expander("What this step does and what it does not prove",expanded=False):
-        st.markdown(f"**Purpose:** {info.purpose}")
-        st.markdown(f"**Answers:** {info.answers}")
-        st.markdown(f"**Does not prove:** {info.limits}")
-        if info.needs: st.markdown("**Needs:** "+", ".join(info.needs))
-        st.caption(layout.readiness_text(page_id)+(f" · Formerly called {info.former_name}." if info.former_name and info.former_name!=info.label else ""))
+    if page_id != "New Research":
+        with st.expander("About this workspace step",expanded=False):
+            st.markdown(f"**Purpose:** {info.purpose}")
+            st.markdown(f"**Answers:** {info.answers}")
+            st.markdown(f"**Does not prove:** {info.limits}")
+            if info.needs: st.markdown("**Needs:** "+", ".join(info.needs))
+            st.caption(layout.readiness_text(page_id)+(f" · Formerly called {info.former_name}." if info.former_name and info.former_name!=info.label else ""))
 
 def project_picker(label="Save to project"):
     ps=STORE.list_projects()
@@ -218,56 +194,179 @@ def project_picker(label="Save to project"):
     name=st.selectbox(label,list(labels),index=default,key=label+"_select")
     return labels[name]
 
+
+def run_workspace_search(query, config):
+    """Run the existing scholarly engine plus selected cross-facet provider adapters."""
+    from sycophancy_search.engine import merge_records
+    from sycophancy_search.facets.search import run_facet_search
+
+    result = {"papers": [], "top_results": [], "capability_status": {},
+              "convergence_note": "Results combine the existing scholarly engine and selected research-facet providers."}
+    papers, restricted = [], []
+    if config.get("run_articles"):
+        causal_client = None
+        if config.get("causal_analysis"):
+            try:
+                causal_client = OpenAICompatibleClient()
+            except Exception:
+                causal_client = None
+        result = run_search(
+            query, config["iterations"], config["per_provider"], True,
+            use_embeddings=config["embeddings"], use_reranker=config["reranker"],
+            use_llm_verifier=False, verify_records=True,
+            exact_query_only=config["exact"], use_research_dimensions=True,
+            top_k=config["top_k"], causal_extraction_client=causal_client,
+            causal_extraction_limit=config["causal_limit"] if causal_client else 0,
+        )
+        papers.extend(result.get("papers", []))
+    provider_facets = config.get("provider_facets") or []
+    facet_result = None
+    if provider_facets:
+        provider_selection = {}
+        if "clinical" in (config.get("selected_categories") or []) and not config.get("all_facets"):
+            # The clinical facet maps to the primary-sources adapter family, but must
+            # not fan out into unrelated government, court, archive or SEC providers.
+            provider_selection["primary_sources"] = ["ClinicalTrials.gov"]
+        facet_result = run_facet_search(
+            query, provider_facets, per_provider=config["per_provider"],
+            providers=provider_selection or None,
+        )
+        def as_record(ranked):
+            item = ranked["item"]
+            row = item.to_model_record()
+            coverage = float((ranked.get("relevance") or {}).get("query_term_coverage") or 0)
+            row.update({
+                "relevance_score": float((ranked.get("relevance") or {}).get("relevance") or 0),
+                "relevance_band": "direct" if coverage >= 0.60 else "adjacent",
+                "access_level": item.access_status,
+                "access_status": item.access_status,
+                "license_status": item.license_status,
+                "sources": [item.provider],
+                "facet_relevance": ranked.get("relevance"),
+                "facet_credibility": ranked.get("credibility"),
+            })
+            return row
+        papers.extend(as_record(row) for row in facet_result.get("results", []))
+        restricted.extend(as_record(row) for row in facet_result.get("restricted_results", []))
+        result["facet_provider_diagnostics"] = facet_result.get("provider_diagnostics", [])
+        result["facet_status"] = facet_result.get("facet_status", {})
+        result["facet_duplicates_merged"] = facet_result.get("duplicates_merged", [])
+    if not config.get("all_facets"):
+        papers = field_scoped_records(papers, query, config.get("selected_fields", []))
+    unique = merge_records(papers)
+    result["papers"] = unique
+    result["top_results"] = unique[:config["top_k"]]
+    result["restricted_papers"] = restricted
+    result["facet_selection"] = {
+        "all": bool(config.get("all_facets")),
+        "categories": list(config.get("selected_categories") or []),
+        "fields": list(config.get("selected_fields") or []),
+        "provider_facets": provider_facets,
+    }
+    if config.get("run_articles") and not unique and papers == []:
+        result["field_scope_warning"] = "No records matched the selected metadata fields. Broaden the field selection or choose All."
+    pri = generate_recommendations(query, unique, max_recommendations=8)
+    return result, pri
+
+
 if page=="New Research":
     page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
+    pending_query = st.session_state.pop("pending_search_query", None)
+    if pending_query:
+        st.session_state["research_question"] = pending_query
+    query = st.text_area("Research question", value="", key="research_question",
+                         placeholder="Enter a precise research question or topic", height=90)
+
+    st.markdown("### Research Facets")
+    st.caption("Choose research material and the metadata fields to search.")
+    all_facets = st.checkbox("All research facets", value=False, key="research_facets_all")
+    left_facets, right_facets = st.columns([1.15, 1])
+    selected_categories = []
+    selected_fields = []
+    with left_facets:
+        for facet in FACET_TREE:
+            facet_id = facet["id"]
+            default_parent = facet_id == "articles"
+            selected = st.checkbox(facet["label"] + (" (default)" if default_parent else ""),
+                                   value=default_parent, key="facet_category_" + facet_id)
+            if selected:
+                selected_categories.append(facet_id)
+            with st.expander(f"{facet['label']} fields", expanded=facet_id == "articles"):
+                checked_fields = []
+                for field_id, field_label in facet["fields"]:
+                    default_field = facet_id == "articles" and field_id in ARTICLE_DEFAULT_FIELDS
+                    checked = st.checkbox(field_label, value=default_field,
+                                          key=f"facet_field_{facet_id}_{field_id}")
+                    if checked:
+                        checked_fields.append(field_id)
+                if selected and not checked_fields:
+                    selected_fields.extend(field_id for field_id, _ in facet["fields"])
+                else:
+                    selected_fields.extend(checked_fields)
+    with right_facets:
+        st.markdown("**Selected facets**")
+        if all_facets:
+            st.info("All research facets are included.")
+        else:
+            selected_labels = [FACET_BY_ID["articles"]["label"] if x == "articles" else FACET_BY_ID[x]["label"]
+                               for x in selected_categories]
+            st.write(" · ".join(selected_labels) if selected_labels else "No facet selected.")
+            st.caption("Selected fields: " + (", ".join(selected_fields) if selected_fields else "all fields within selected categories"))
+        st.caption("Article title, abstract, keywords and authors are selected by default. Select All to search every registered research facet.")
+    if all_facets:
+        provider_facets = selected_provider_facets([], all_facets=True)
+        run_articles = True
+    else:
+        provider_facets = selected_provider_facets(selected_categories)
+        run_articles = any(x in selected_categories for x in ("articles", "citations", "funding", "identifiers"))
+    if not all_facets and not selected_categories:
+        st.warning("Choose at least one research facet, or select All research facets.")
+
     with st.form("search_form"):
-        query=st.text_area("Research question",value="",placeholder="Enter a precise research question or topic",height=90)
         a,b,c=st.columns(3)
-        iterations=a.slider("Discovery depth",1,8,4)
-        per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40)
-        top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50)
+        iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
+        per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
+        top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50,key="search_results_to_display")
         with st.expander("Search controls"):
-            citations=st.checkbox("Expand through citations",True)
-            embeddings=st.checkbox("Use local semantic embeddings when installed",True)
-            reranker=st.checkbox("Use local cross-encoder reranking when installed",True)
+            embeddings=st.checkbox("Use local semantic embeddings when installed",True,key="search_embeddings")
+            reranker=st.checkbox("Use local cross-encoder reranking when installed",True,key="search_reranker")
             if importlib.util.find_spec("sentence_transformers") is None:
-                st.caption('Smart ranking is not installed here, so searches use the basic word ranking. To add it, run: pip install -e ".[semantic]"')
-            dimensions=st.checkbox("Search across research dimensions",True)
-            exact=st.checkbox("Exact query baseline",False)
+                st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
+            exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
             causal_analysis=st.checkbox(
                 "Extract causal relationships from retrieved abstracts",
                 value=False,
+                key="search_causal_extraction",
                 help="Uses the configured model on a bounded number of abstracts. Exact quotations are checked against each abstract; methods and limitations remain unassessed."
             )
-            causal_limit=st.slider(
-                "Maximum papers for causal extraction", 1, 20, 8,
-                disabled=not causal_analysis
-            )
+            causal_limit=st.slider("Maximum papers for causal extraction",1,20,8,
+                                   disabled=not causal_analysis,key="search_causal_limit")
         submitted=st.form_submit_button("Search literature",type="primary")
     if submitted and not query.strip():
         st.warning("Enter a research question before searching.")
-    if submitted and query.strip() and action_allowed("literature_search"):
-        with st.spinner("Searching scholarly providers, extracting selected causal claims and ranking retrieved records…"):
-            try:
-                causal_client = None
-                if causal_analysis:
-                    try:
-                        causal_client = OpenAICompatibleClient()
-                    except Exception as exc:
-                        st.warning(f"Causal extraction was not started because the configured model is unavailable: {type(exc).__name__}. Standard scholarly search will continue.")
-                result=run_search(
-                    query.strip(),iterations,per_provider,citations,
-                    use_embeddings=embeddings,use_reranker=reranker,
-                    use_llm_verifier=False,verify_records=True,
-                    exact_query_only=exact,use_research_dimensions=dimensions,
-                    top_k=top_k,causal_extraction_client=causal_client,
-                    causal_extraction_limit=causal_limit if causal_client else 0
-                )
-                st.session_state.last_result=result; st.session_state.last_query=query.strip()
-                st.session_state.last_pri=generate_recommendations(query.strip(),result.get("papers",[]),max_recommendations=8)
-                st.session_state.last_iasr=None
-            except Exception as e: st.error(f"Search failed: {type(e).__name__}: {e}")
+    if (submitted or pending_query) and query.strip() and action_allowed("literature_search"):
+        if not all_facets and not selected_categories:
+            st.warning("Choose at least one research facet before searching.")
+        else:
+            config = {
+                "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
+                "embeddings": embeddings, "reranker": reranker, "exact": exact,
+                "causal_analysis": causal_analysis, "causal_limit": causal_limit,
+                "all_facets": all_facets, "selected_categories": list(selected_categories),
+                "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
+                "run_articles": run_articles,
+            }
+            with st.spinner("Searching selected research facets, expanding citations and ranking evidence…"):
+                try:
+                    result, pri = run_workspace_search(query.strip(), config)
+                    st.session_state.last_result=result
+                    st.session_state.last_query=query.strip()
+                    st.session_state.last_pri=pri
+                    st.session_state.last_iasr=None
+                    st.session_state.last_search_config=config
+                except Exception as exc:
+                    st.error(f"Search failed: {type(exc).__name__}: {exc}")
     with st.expander("Causal question: run the causal engine", expanded=False):
         st.caption("Searches PubMed, has Claude rerank and judge the papers inside Formidable's rules and guardrails, "
                    "then appraises the evidence. Abstract-level reading, not an expert review. Uses Claude Code "
@@ -370,28 +469,69 @@ if page=="New Research":
                 st.write("Interpretation-level alignment results")
                 st.dataframe([{"Rank":r.get("advanced_display_rank"),"Title":r.get("title"),"Alignment score":r.get("advanced_alignment_score")} for r in st.session_state.last_iasr.get("results",[])],use_container_width=True,hide_index=True)
                 st.caption("IASR scores are heuristic alignment scores, not calibrated probabilities or scientific-quality ratings.")
-        with st.expander("PRI — research directions",expanded=False):
-            st.caption(pri.get("important_note","Suggestions are based on the retrieved corpus only."))
+        pri_rows = suggested_search_rows(pri)
+        worth_rows = worth_looking_papers(
+            list(result.get("restricted_papers") or []) + list(papers)
+        )
+        if worth_rows:
+            suggested_col, worth_col = st.columns(2)
+        else:
+            suggested_col = st.container()
+            worth_col = None
+        with suggested_col:
+            st.subheader("Suggested searches")
+            st.caption(pri.get("important_note", "Research directions are based on the retrieved corpus."))
             if st.button("Generate AI-assisted research directions", key="model_pri", disabled=not papers):
                 try:
                     client = OpenAICompatibleClient()
-                    st.session_state["model_pri_result"] = model_assisted_pri(client, st.session_state.get("last_query", query), papers)
+                    st.session_state["model_pri_result"] = model_assisted_pri(
+                        client, st.session_state.get("last_query", query), papers
+                    )
                     st.session_state.last_pri = {**pri, "model_assisted": st.session_state["model_pri_result"]}
                 except Exception as exc:
                     st.error(f"AI-assisted PRI unavailable: {type(exc).__name__}: {exc}")
-            if st.session_state.get("model_pri_result"):
-                st.caption(st.session_state["model_pri_result"].get("warning", ""))
-                for direction in st.session_state["model_pri_result"].get("directions", []):
+            model_pri = st.session_state.get("model_pri_result") or {}
+            if model_pri:
+                st.caption(model_pri.get("warning", ""))
+                for direction in model_pri.get("directions", []):
                     with st.container(border=True):
-                        st.markdown("**" + direction["title"] + "**")
-                        st.write(direction["description"])
-                        st.write("Motivating source IDs:", ", ".join(direction["supporting_paper_ids"]))
-                        st.write("Proposed question:", direction["proposed_question"])
-            for rec in pri.get("recommendations",[]):
-                with st.expander(f"{rec.get('label')} · {rec.get('coverage_count')}/{rec.get('corpus_size')} in this collection"):
-                    st.write(rec.get("description")); st.write(rec.get("rationale"))
-                    st.write("Suggested searches")
-                    for q in rec.get("suggested_queries",[]): st.code(q)
+                        st.markdown(f"**{direction.get('title', 'Research direction')}**")
+                        st.write(direction.get("description", ""))
+                        st.caption("Proposed question: " + str(direction.get("proposed_question") or "Not supplied"))
+                        proposed = str(direction.get("proposed_question") or "").strip()
+                        if proposed and st.button("Run this direction", key="model_pri_run_" + __import__("hashlib").sha256(proposed.encode()).hexdigest()[:12]):
+                            st.session_state["pending_search_query"] = proposed
+                            st.rerun()
+            for row in pri_rows:
+                with st.container(border=True):
+                    st.caption(row["dimension"])
+                    st.write(row["query"])
+                    if row.get("coverage_status"):
+                        st.caption("Current corpus coverage: " + str(row["coverage_status"]).replace("_", " "))
+                    key = "pri_suggested_" + __import__("hashlib").sha256(row["query"].encode("utf-8")).hexdigest()[:16]
+                    if st.button("Run suggested search", key=key):
+                        st.session_state["pending_search_query"] = row["query"]
+                        st.rerun()
+        if worth_col is not None:
+            with worth_col:
+                st.subheader("Worth Looking")
+                st.caption("Highly relevant abstracts with explicitly restricted, paywalled or embargoed access. No access restriction is bypassed.")
+                for index, paper in enumerate(worth_rows, 1):
+                    with st.container(border=True):
+                        st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
+                        st.caption(f"{paper.get('year') or 'Year unavailable'} · {paper.get('worth_looking_access_status', 'restricted access')}")
+                        abstract = str(paper.get("abstract") or paper.get("summary") or "")
+                        st.write(abstract[:420] + ("…" if len(abstract) > 420 else ""))
+                        safe_url = safe_external_url(paper.get("url"))
+                        if safe_url:
+                            st.link_button("Publisher / source record", safe_url)
+                        if st.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
+                            pid = st.session_state.get("active_project")
+                            if not pid:
+                                st.warning("Choose a project before saving this paper.")
+                            else:
+                                STORE.save_item(pid, paper)
+                                st.success("Saved to project.")
         st.markdown("#### Papers")
         for p in result.get("top_results",[]):
             title=p.get("title") or "Untitled paper"
@@ -497,10 +637,19 @@ if page=="New Research":
                     st.caption("No quote-validated structured causal proposition was extracted from this abstract; no causal-direction boost was applied.")
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
-                if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90]):
-                    pid=st.session_state.active_project
-                    if not pid: st.warning("Select or create a project in the left menu first.")
-                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}); st.success("Saved to project Research Map.")
+                with st.popover("🔖 Save to deliverable"):
+                    pid=st.session_state.get("active_project")
+                    deliverable=st.selectbox("Organise this paper under",DELIVERABLES,key="save_deliverable_"+str(p.get("doi") or title)[:60])
+                    if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],disabled=not pid):
+                        item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}
+                        item["deliverables"]=[deliverable]
+                        saved_project=STORE.save_item(pid, {**item, "causal_propositions": p.get("causal_propositions"), "causal_global_anchor": p.get("causal_global_anchor"), "causal_gatekeeper_summary": p.get("causal_gatekeeper_summary"), "causal_extraction_status": p.get("causal_extraction_status"), "causal_extraction_context": p.get("causal_extraction_context")})
+                        saved_item=next((x for x in saved_project.get("saved_items",[]) if
+                                         str(x.get("doi") or x.get("url") or x.get("title") or "").casefold()==
+                                         str(p.get("doi") or p.get("url") or title or "").casefold()),None)
+                        if saved_item:
+                            STORE.assign_item_deliverable(pid,saved_item["id"],deliverable)
+                        st.success("Saved and organised under "+deliverable+".")
         with st.expander("Save this search and its IASR / PRI context",expanded=True):
             pid=project_picker()
             if st.button("Save search to project",type="primary",disabled=not pid):
@@ -942,6 +1091,127 @@ elif page=="Research Facets":
                             query=facet_result["query"], can_edit=can("project.write"))
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
+
+elif page=="Saved Papers":
+    st.title("Saved Papers")
+    pid = st.session_state.get("active_project")
+    if not pid:
+        pid = project_picker("Project")
+    if not pid:
+        st.info("Create or select a project to see its saved papers.")
+    else:
+        project = STORE.get_project(pid)
+        saved_items = list(project.get("saved_items", []))
+        st.caption(f"{project.get('name', 'Project')} · {len(saved_items)} saved paper(s)")
+        deliverable_filter = st.selectbox(
+            "Filter by deliverable",
+            ["All papers"] + list(DELIVERABLES),
+            key="saved_papers_deliverable_filter",
+        )
+        visible_items = [
+            item for item in saved_items
+            if deliverable_filter == "All papers" or deliverable_filter in (item.get("deliverables") or [])
+        ]
+        if not visible_items:
+            st.info("No papers are saved in this view yet.")
+        for item in visible_items:
+            item_id = item.get("id")
+            title = item.get("title") or "Untitled paper"
+            selected = st.session_state.get("selected_saved_paper_id") == item_id
+            with st.container(border=True):
+                st.markdown(f"**{title}**")
+                st.caption(f"{item.get('year') or 'Year unavailable'} · {item.get('venue') or 'Source unavailable'} · {item.get('doi') or 'DOI unavailable'}")
+                access = item.get("access_status") or item.get("access_level") or "access not recorded"
+                st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
+                with st.expander("Paper details and analysis", expanded=selected):
+                    if item.get("abstract"):
+                        st.write(item["abstract"])
+                    if item.get("authors"):
+                        st.caption("Authors: " + str(item.get("authors")))
+                    if item.get("url"):
+                        safe_url = safe_external_url(item.get("url"))
+                        if safe_url:
+                            st.link_button("Open source record", safe_url)
+                    if item.get("doi"):
+                        st.link_button("Open DOI", "https://doi.org/" + str(item["doi"]).removeprefix("https://doi.org/"))
+                    analysis_refs = {str(item_id or ""), str(item.get("doi") or ""), str(item.get("url") or ""), str(item.get("title") or "")}
+                    linked_artifacts = []
+                    for artifact in project.get("artifacts", []):
+                        payload = artifact.get("payload") or {}
+                        refs = {str(x) for x in artifact.get("source_refs", [])}
+                        payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
+                        if (analysis_refs - {""}) & (refs | payload_refs):
+                            linked_artifacts.append(artifact)
+                    analysis_tabs = st.tabs(["Evidence & claims", "Causal analysis", "Quality & integrity", "Review history"])
+                    with analysis_tabs[0]:
+                        if item.get("evidence_completeness_status"):
+                            st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
+                        evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES]
+                        if evidence_rows:
+                            for artifact in evidence_rows:
+                                st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
+                                st.json(artifact.get("payload") or {}, expanded=False)
+                        else:
+                            st.caption("No linked evidence-extraction artifact has been saved for this paper yet.")
+                    with analysis_tabs[1]:
+                        propositions = item.get("causal_propositions") or []
+                        if propositions:
+                            for proposition in propositions:
+                                with st.expander(str(proposition.get("cause") or "Causal proposition") + " → " + str(proposition.get("effect") or "")):
+                                    st.write(proposition.get("normalized_text") or proposition.get("proposition") or "")
+                                    st.write("Source quotation: " + str(proposition.get("exact_quote") or "Not supplied"))
+                                    st.write("Gatekeeper: " + str(proposition.get("gatekeeper_status") or "not recorded"))
+                        causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"]
+                        for artifact in causal_rows:
+                            st.markdown("**" + str(artifact.get("title") or "Causal extraction") + "**")
+                            st.json(artifact.get("payload") or {}, expanded=False)
+                        if not propositions and not causal_rows:
+                            st.caption("No linked causal analysis has been saved for this paper yet.")
+                    with analysis_tabs[2]:
+                        quality_rows = [a for a in linked_artifacts if a.get("type") in layout.QUALITY_TYPES or a.get("type") in {"dataset_provenance_manifest", "publication_currency_check"}]
+                        if item.get("methodological_assessment_status"):
+                            st.write("Methodological assessment: " + str(item["methodological_assessment_status"]))
+                        if item.get("integrity_audit"):
+                            st.markdown("**Publication identity and integrity**")
+                            st.json(item["integrity_audit"], expanded=False)
+                        for artifact in quality_rows:
+                            st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
+                            st.json(artifact.get("payload") or {}, expanded=False)
+                        if not quality_rows and not item.get("integrity_audit") and not item.get("methodological_assessment_status"):
+                            st.caption("No linked quality or integrity assessment has been saved for this paper yet.")
+                    with analysis_tabs[3]:
+                        if linked_artifacts:
+                            for artifact in sorted(linked_artifacts, key=lambda x: str(x.get("created_at", "")), reverse=True):
+                                st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
+                        else:
+                            st.caption("Analysis history will appear here as paper-linked records are saved.")
+                    action_cols = st.columns(3)
+                    if action_cols[0].button("Extract & examine", key="saved_extract_" + str(item_id)):
+                        st.session_state["selected_saved_paper_id"] = item_id
+                        st.session_state["page"] = "Evidence Lab"
+                        st.rerun()
+                    if action_cols[1].button("Research quality", key="saved_quality_" + str(item_id)):
+                        st.session_state["selected_saved_paper_id"] = item_id
+                        st.session_state["page"] = "Scientific Assurance"
+                        st.rerun()
+                    with action_cols[2].popover("Assign deliverable"):
+                        deliverable = st.selectbox("Deliverable", DELIVERABLES, key="saved_assign_" + str(item_id))
+                        if st.button("Assign", key="saved_assign_submit_" + str(item_id)):
+                            STORE.assign_item_deliverable(pid, item_id, deliverable)
+                            st.success("Paper assigned.")
+                            st.rerun()
+        with st.expander("Project-level quality overview", expanded=False):
+            quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
+            st.write(f"{len(quality_artifacts)} saved quality / reproducibility record(s).")
+            for artifact in quality_artifacts:
+                st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
+                st.json(artifact.get("payload") or {}, expanded=False)
+        with st.expander("Project-level systematic reviews", expanded=False):
+            review_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.REVIEW_TYPES]
+            st.write(f"{len(review_artifacts)} systematic-review record(s).")
+            if st.button("Open Systematic Reviews", key="saved_open_systematic_reviews"):
+                st.session_state["page"] = "Systematic Review"
+                st.rerun()
 
 elif page=="Access & Evidence":
     page_heading("Access & Evidence")
@@ -1754,6 +2024,12 @@ elif page=="Projects":
                 raise ValueError("A project with this name already exists. Choose a different name.")
             p=STORE.create_project(name,desc); st.session_state.active_project=p["id"]; st.success("Project created."); st.rerun()
         except ValueError as e: st.error(str(e))
+    _project_rows = STORE.list_projects()
+    if _project_rows:
+        _project_labels = {p["name"]: p["id"] for p in _project_rows}
+        _active_index = next((i for i, value in enumerate(_project_labels.values()) if value == st.session_state.get("active_project")), 0)
+        _active_name = st.selectbox("Active project", list(_project_labels), index=_active_index, key="projects_active_project")
+        st.session_state.active_project = _project_labels[_active_name]
     st.divider()
     for p in STORE.list_projects():
         with st.container(border=True):
@@ -1767,6 +2043,15 @@ elif page=="Projects":
                 for s in reversed(p.get("searches",[]) [-10:]): st.write("•",s.get("query"),"—",s.get("created_at",""))
                 st.markdown("**Saved papers**")
                 for item in p.get("saved_items",[]): st.write("•",item.get("title","Untitled"))
+                st.markdown("**Project notes**")
+                project_notes = [a for a in p.get("artifacts", []) if a.get("type") == "project_note"]
+                if project_notes:
+                    for note in project_notes:
+                        with st.expander(note.get("title", "Project note")):
+                            st.write((note.get("payload") or {}).get("content", ""))
+                            st.caption(str((note.get("payload") or {}).get("created_at", note.get("created_at", ""))))
+                else:
+                    st.caption("No project notes yet. Add one from the project actions in the sidebar.")
                 st.markdown("**Evidence and analysis artefacts**")
                 for artifact in p.get("artifacts",[]): st.write("•",artifact.get("type"),"—",artifact.get("title"))
                 st.download_button("Export project JSON",json.dumps(p,ensure_ascii=False,indent=2,default=str),file_name=f"{p['name'].replace(' ','_')}.json",key="export_"+p["id"])
@@ -1861,6 +2146,14 @@ elif page=="Chats":
         if chat.get("project_id"):
             try: st.caption("Project: "+STORE.get_project(chat["project_id"])["name"])
             except FileNotFoundError: pass
+        notes = chat.get("notes", [])
+        with st.expander(f"Chat notes ({len(notes)})", expanded=bool(notes)):
+            if not notes:
+                st.caption("No saved notes for this chat yet. Use the note action beside the chat in the sidebar.")
+            for note in notes:
+                st.markdown("**" + str(note.get("title") or "Untitled note") + "**")
+                st.write(note.get("content", ""))
+                st.caption(str(note.get("created_at", "")))
         for msg in chat.get("messages",[]):
             role=msg.get("role","assistant")
             with st.chat_message("user" if role=="user" else "assistant"):
@@ -2198,6 +2491,52 @@ elif page=="Settings":
     st.caption("The monitor reports provider-returned retraction/correction metadata when available. Provider absence or a missing record is not proof of retraction.")
     st.markdown("#### Research integrity")
     st.write("Relevance scores are retrieval-ranking signals, not calibrated probabilities or paper-quality scores. PRI undercoverage is not proof of a field-wide research gap. Licence status is not legal advice.")
+
+elif page=="Plugins":
+    page_heading("Plugins")
+    st.caption("Research integrations and provider capabilities. Availability is determined by configured adapters and runtime credentials.")
+    from sycophancy_search.facets.search import FACET_PROVIDERS
+    for facet_id, providers in FACET_PROVIDERS.items():
+        with st.container(border=True):
+            st.markdown("**" + str(facet_id).replace("_", " ").title() + "**")
+            for provider in providers:
+                st.write("• " + str(provider))
+            if not providers:
+                st.caption("No provider adapters are registered for this facet.")
+    st.caption("Provider registration does not establish current endpoint reachability, lawful full-text access, or source quality. Check provider diagnostics in search results.")
+
+elif page=="Trash":
+    page_heading("Trash")
+    st.caption("Restore deleted projects and chats, or permanently delete selected items. Permanent deletion cannot be undone.")
+    trash_items = STORE.list_trash()
+    if not trash_items:
+        st.info("Trash is empty.")
+    for item in trash_items:
+        with st.container(border=True):
+            st.markdown("**" + str(item.get("title") or "Untitled") + "**")
+            st.caption(str(item.get("kind", "item")).title() + " · Deleted " + str(item.get("deleted_at", "date unavailable")))
+            col_restore, col_delete = st.columns(2)
+            if col_restore.button("Restore", key="trash_restore_" + item["kind"] + "_" + item["id"]):
+                try:
+                    if item["kind"] == "project":
+                        STORE.restore_project(item["id"])
+                    else:
+                        STORE.restore_chat(item["id"])
+                    st.success("Restored.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Restore failed: {type(exc).__name__}: {exc}")
+            confirmed = col_delete.checkbox("Confirm permanent deletion", key="trash_confirm_" + item["kind"] + "_" + item["id"])
+            if col_delete.button("Delete permanently", key="trash_purge_" + item["kind"] + "_" + item["id"], disabled=not confirmed):
+                try:
+                    if item["kind"] == "project":
+                        STORE.purge_project(item["id"])
+                    else:
+                        STORE.purge_chat(item["id"])
+                    st.success("Permanently deleted.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Permanent deletion failed: {type(exc).__name__}: {exc}")
 
 elif page=="Access Admin":
     page_heading("Access Admin")

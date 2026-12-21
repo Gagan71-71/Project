@@ -681,12 +681,107 @@ class WorkspaceStore:
         p={"id":_id("project"),"name":name.strip(),"description":description.strip(),"created_at":_now(),"updated_at":_now(),"searches":[],"saved_items":[],"iasr_runs":[],"pri_runs":[],"artifacts":[],"events":[]}
         self._write(self.projects/f"{p['id']}.json",p); return p
     @_workspace_locked
-    def list_projects(self):
+    def list_projects(self, *, include_deleted=False):
         rows=[]
         for f in self.projects.glob("*.json"):
-            try: rows.append(self._read(f))
+            try:
+                row=self._read(f)
+                if include_deleted or not row.get("deleted_at"):
+                    rows.append(row)
             except (OSError,ValueError): continue
         return sorted(rows,key=lambda x:x.get("updated_at", ""),reverse=True)
+
+    @_workspace_locked
+    def rename_project(self, pid, name):
+        name=str(name or "").strip()
+        if not name: raise ValueError("Project name is required")
+        project=self.get_project(pid)
+        normalized=unicodedata.normalize("NFC",name).casefold()
+        if any(x["id"]!=pid and unicodedata.normalize("NFC",str(x.get("name","")).strip()).casefold()==normalized
+               for x in self.list_projects()):
+            raise ValueError("A project with this name already exists.")
+        project["name"]=name
+        project.setdefault("events",[]).append({"type":"project_renamed","at":_now()})
+        return self.update_project(project)
+
+    @_workspace_locked
+    def trash_project(self, pid):
+        project=self.get_project(pid)
+        if project.get("deleted_at"): return project
+        project["deleted_at"]=_now()
+        project.setdefault("events",[]).append({"type":"project_trashed","at":project["deleted_at"]})
+        self.update_project(project)
+        for chat in self.list_chats(project_id=pid, include_deleted=True):
+            if not chat.get("deleted_at"):
+                chat["deleted_at"]=project["deleted_at"]
+                chat["deleted_with_project_id"]=pid
+                chat["updated_at"]=_now()
+                self._write(self.chats/f"{chat['id']}.json",chat)
+        return project
+
+    @_workspace_locked
+    def restore_project(self, pid):
+        project=self.get_project(pid)
+        project.pop("deleted_at",None)
+        project.setdefault("events",[]).append({"type":"project_restored","at":_now()})
+        self.update_project(project)
+        for chat in self.list_chats(project_id=pid, include_deleted=True):
+            if chat.get("deleted_with_project_id")==pid:
+                chat.pop("deleted_at",None)
+                chat.pop("deleted_with_project_id",None)
+                chat["updated_at"]=_now()
+                self._write(self.chats/f"{chat['id']}.json",chat)
+        return project
+
+    @_workspace_locked
+    def duplicate_project(self, pid, name=None):
+        source=self.get_project(pid)
+        new_id=_id("project")
+        clone=json.loads(json.dumps(source,ensure_ascii=False,default=str))
+        clone.update({"id":new_id,"name":str(name or (source.get("name","Project")+" copy")).strip(),
+                      "created_at":_now(),"updated_at":_now()})
+        clone.pop("deleted_at",None)
+        if not clone["name"]: raise ValueError("Project name is required")
+        if any(x["name"].casefold()==clone["name"].casefold() for x in self.list_projects()):
+            raise ValueError("A project with this name already exists.")
+        copied=[]
+        try:
+            for root_name in ("documents","research_maps"):
+                source_dir=self.root/root_name/pid
+                target_dir=self.root/root_name/new_id
+                if not source_dir.exists(): continue
+                if source_dir.is_symlink() or any(path.is_symlink() for path in source_dir.rglob("*")):
+                    raise ValueError("Project assets contain a symlink and cannot be duplicated safely.")
+                target_dir.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copytree(source_dir,target_dir)
+                copied.append(target_dir)
+            for artifact in clone.get("artifacts",[]):
+                payload=artifact.get("payload") or {}
+                stored=payload.get("stored_path")
+                if stored:
+                    old=f"documents/{pid}/"
+                    if str(stored).startswith(old):
+                        payload["stored_path"]="documents/"+new_id+"/"+str(stored)[len(old):]
+            clone.setdefault("events",[]).append({"type":"project_duplicated","source_project_id":pid,"at":_now()})
+            self._write(self.projects/f"{new_id}.json",clone)
+            return clone
+        except Exception:
+            for path in copied:
+                shutil.rmtree(path,ignore_errors=True)
+            raise
+
+    @_workspace_locked
+    def list_trash(self):
+        items=[]
+        for project in self.list_projects(include_deleted=True):
+            if project.get("deleted_at"):
+                items.append({"kind":"project","id":project["id"],"title":project.get("name","Project"),
+                              "deleted_at":project["deleted_at"],"project_id":project["id"]})
+        for chat in self.list_chats(include_deleted=True):
+            if chat.get("deleted_at") and not chat.get("deleted_with_project_id"):
+                items.append({"kind":"chat","id":chat["id"],"title":chat.get("title","Chat"),
+                              "deleted_at":chat["deleted_at"],"project_id":chat.get("project_id")})
+        return sorted(items,key=lambda x:x["deleted_at"],reverse=True)
     @_workspace_locked
     def get_project(self,pid):
         pid = self._validate_id(pid, "project")
@@ -792,11 +887,68 @@ class WorkspaceStore:
         p["events"].append({"type":"search_saved","search_id":row["id"],"at":_now()}); self.update_project(p); return row
     @_workspace_locked
     def save_item(self,pid,item):
-        p=self.get_project(pid); key=item.get("doi") or item.get("url") or item.get("title")
-        if not any((x.get("doi") or x.get("url") or x.get("title"))==key for x in p["saved_items"]):
-            item={**item,"id":_id("saved"),"saved_at":_now()}; p["saved_items"].append(item)
-            p["events"].append({"type":"item_saved","item_id":item["id"],"at":_now()})
+        p=self.get_project(pid); key=str(item.get("doi") or item.get("url") or item.get("title") or "").strip().casefold()
+        existing=next((x for x in p["saved_items"]
+                       if str(x.get("doi") or x.get("url") or x.get("title") or "").strip().casefold()==key),None)
+        if existing:
+            saved_id=existing.get("id")
+            prior_deliverables=list(existing.get("deliverables") or [])
+            existing.update({k:v for k,v in item.items() if v not in (None,"",[],{}) and k not in {"id","saved_at","deliverables"}})
+            existing["deliverables"]=list(dict.fromkeys(prior_deliverables+list(item.get("deliverables") or [])))
+            item_id=saved_id
+        else:
+            item={**item,"id":_id("saved"),"saved_at":_now(),"deliverables":list(dict.fromkeys(item.get("deliverables") or []))}
+            p["saved_items"].append(item); item_id=item["id"]
+            p["events"].append({"type":"item_saved","item_id":item_id,"at":_now()})
         self.update_project(p); return p
+
+    @_workspace_locked
+    def assign_item_deliverable(self,pid,item_id,deliverable):
+        allowed={"Article","Audiobook","PPTX","Synthesis","Study Guide"}
+        if deliverable not in allowed: raise ValueError("Unsupported deliverable category.")
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item["deliverables"]=list(dict.fromkeys(list(item.get("deliverables") or [])+[deliverable]))
+        project.setdefault("events",[]).append({"type":"paper_assigned_to_deliverable","item_id":item_id,"deliverable":deliverable,"at":_now()})
+        self.update_project(project); return item
+
+    @_workspace_locked
+    def remove_item_from_deliverable(self,pid,item_id,deliverable):
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item["deliverables"]=[x for x in (item.get("deliverables") or []) if x!=deliverable]
+        project.setdefault("events",[]).append({"type":"paper_removed_from_deliverable","item_id":item_id,"deliverable":deliverable,"at":_now()})
+        self.update_project(project); return item
+
+    @_workspace_locked
+    def purge_chat(self,cid):
+        cid=self._validate_id(cid,"chat")
+        path=self.chats/f"{cid}.json"
+        if path.is_symlink(): raise ValueError("Chat files cannot be symlinks.")
+        if path.exists(): path.unlink()
+        return True
+
+    @_workspace_locked
+    def purge_project(self,pid):
+        pid=self._validate_id(pid,"project")
+        project=self.get_project(pid)
+        if not project.get("deleted_at"):
+            raise ValueError("Move the project to Trash before permanently deleting it.")
+        for chat in self.list_chats(project_id=pid,include_deleted=True):
+            self.purge_chat(chat["id"])
+        for root_name in ("documents","research_maps"):
+            target=self.root/root_name/pid
+            if target.is_symlink(): raise ValueError("Project asset folders cannot be symlinks.")
+            if target.exists():
+                if any(path.is_symlink() for path in target.rglob("*")):
+                    raise ValueError("Project assets contain a symlink; permanent deletion was refused.")
+                shutil.rmtree(target)
+        path=self.projects/f"{pid}.json"
+        if path.is_symlink(): raise ValueError("Project files cannot be symlinks.")
+        if path.exists(): path.unlink()
+        return True
 
     @_workspace_locked
     def migrate_legacy_research_maps(self) -> int:
@@ -1533,12 +1685,77 @@ class WorkspaceStore:
         c={"id":_id("chat"),"title":title,"project_id":project_id,"created_at":_now(),"updated_at":_now(),"messages":[]}
         self._write(self.chats/f"{c['id']}.json",c); return c
     @_workspace_locked
-    def list_chats(self):
+    def list_chats(self, project_id=None, *, include_deleted=False):
         rows=[]
+        if project_id is not None:
+            project_id=self._validate_id(project_id,"project")
         for f in self.chats.glob("*.json"):
-            try: rows.append(self._read(f))
+            try:
+                row=self._read(f)
+                if not include_deleted and row.get("deleted_at"): continue
+                if project_id is not None and row.get("project_id")!=project_id: continue
+                rows.append(row)
             except (OSError,ValueError): continue
         return sorted(rows,key=lambda x:x.get("updated_at", ""),reverse=True)
+
+    @_workspace_locked
+    def rename_chat(self, cid, title):
+        title=str(title or "").strip()
+        if not title: raise ValueError("Chat title is required")
+        chat=self.get_chat(cid); chat["title"]=title; chat["updated_at"]=_now()
+        chat.setdefault("events",[]).append({"type":"chat_renamed","at":chat["updated_at"]})
+        self._write(self.chats/f"{chat['id']}.json",chat); return chat
+
+    @_workspace_locked
+    def trash_chat(self, cid):
+        chat=self.get_chat(cid)
+        if not chat.get("deleted_at"):
+            chat["deleted_at"]=_now(); chat["updated_at"]=chat["deleted_at"]
+            chat.setdefault("events",[]).append({"type":"chat_trashed","at":chat["deleted_at"]})
+            self._write(self.chats/f"{chat['id']}.json",chat)
+        return chat
+
+    @_workspace_locked
+    def restore_chat(self, cid):
+        chat=self.get_chat(cid)
+        chat.pop("deleted_at",None); chat.pop("deleted_with_project_id",None)
+        chat["updated_at"]=_now()
+        chat.setdefault("events",[]).append({"type":"chat_restored","at":chat["updated_at"]})
+        self._write(self.chats/f"{chat['id']}.json",chat); return chat
+
+    @_workspace_locked
+    def move_chat(self, cid, project_id=None):
+        if project_id is not None:
+            project_id=self._validate_id(project_id,"project")
+            self.get_project(project_id)
+        chat=self.get_chat(cid); chat["project_id"]=project_id; chat["updated_at"]=_now()
+        chat.setdefault("events",[]).append({"type":"chat_moved","project_id":project_id,"at":chat["updated_at"]})
+        self._write(self.chats/f"{chat['id']}.json",chat); return chat
+
+    @_workspace_locked
+    def duplicate_chat(self, cid, title=None):
+        source=self.get_chat(cid)
+        clone=json.loads(json.dumps(source,ensure_ascii=False,default=str))
+        clone.update({"id":_id("chat"),"title":str(title or (source.get("title","Chat")+" copy")).strip(),
+                      "created_at":_now(),"updated_at":_now()})
+        clone.pop("deleted_at",None); clone.pop("deleted_with_project_id",None)
+        if not clone["title"]: raise ValueError("Chat title is required")
+        self._write(self.chats/f"{clone['id']}.json",clone); return clone
+
+    @_workspace_locked
+    def add_chat_note(self, cid, title, content):
+        title=str(title or "").strip(); content=str(content or "").strip()
+        if not title or not content: raise ValueError("Note title and content are required.")
+        chat=self.get_chat(cid)
+        note={"id":_id("note"),"title":title,"content":content,"created_at":_now()}
+        chat.setdefault("notes",[]).append(note); chat["updated_at"]=_now()
+        self._write(self.chats/f"{chat['id']}.json",chat); return note
+
+    @_workspace_locked
+    def add_project_note(self, pid, title, content):
+        title=str(title or "").strip(); content=str(content or "").strip()
+        if not title or not content: raise ValueError("Note title and content are required.")
+        return self.add_artifact(pid,"project_note",title,{"content":content,"created_at":_now()})
     @_workspace_locked
     def get_chat(self,cid):
         cid = self._validate_id(cid, "chat")
@@ -1548,3 +1765,10 @@ class WorkspaceStore:
         c=self.get_chat(cid); c["messages"].append({"role":role,"content":content,"at":_now()})
         if len(c["messages"])==1 and role=="user":c["title"]=content[:52]
         c["updated_at"]=_now(); self._write(self.chats/f"{cid}.json",c); return c
+
+    @_workspace_locked
+    def update_chat(self, chat):
+        cid=self._validate_id(chat.get("id"),"chat")
+        chat["updated_at"]=_now()
+        self._write(self.chats/f"{cid}.json",chat)
+        return chat

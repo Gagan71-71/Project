@@ -119,6 +119,49 @@ class ScopedWorkspaceStore:
         self._project(project.get("id"))
         return self._store.update_project(project)
 
+    def list_projects(self, *, include_deleted: bool = False) -> list[dict[str, Any]]:
+        owned = self._registry.ids("project", self.workspace_id)
+        return [p for p in self._store.list_projects(include_deleted=include_deleted) if p.get("id") in owned]
+
+    def rename_project(self, pid, name):
+        return self._store.rename_project(self._project(pid), name)
+
+    def trash_project(self, pid):
+        return self._store.trash_project(self._project(pid))
+
+    def restore_project(self, pid):
+        return self._store.restore_project(self._project(pid))
+
+    def duplicate_project(self, pid, name=None):
+        clone = self._store.duplicate_project(self._project(pid), name)
+        self._registry.assign("project", clone["id"], self.workspace_id)
+        return clone
+
+    def list_trash(self):
+        owned_projects = self._registry.ids("project", self.workspace_id)
+        owned_chats = self._registry.ids("chat", self.workspace_id)
+        return [item for item in self._store.list_trash()
+                if (item.get("kind") == "project" and item.get("id") in owned_projects)
+                or (item.get("kind") == "chat" and item.get("id") in owned_chats)]
+
+    def purge_project(self, pid):
+        project_id = self._project(pid)
+        chat_ids = [chat["id"] for chat in self._store.list_chats(project_id=project_id, include_deleted=True)]
+        result = self._store.purge_project(project_id)
+        for chat_id in chat_ids:
+            self._registry.release("chat", chat_id)
+        self._registry.release("project", project_id)
+        return result
+
+    def add_project_note(self, pid, title, content):
+        return self._store.add_project_note(self._project(pid), title, content)
+
+    def assign_item_deliverable(self, pid, item_id, deliverable):
+        return self._store.assign_item_deliverable(self._project(pid), item_id, deliverable)
+
+    def remove_item_from_deliverable(self, pid, item_id, deliverable):
+        return self._store.remove_item_from_deliverable(self._project(pid), item_id, deliverable)
+
     def add_artifact(self, pid, *args, **kwargs):
         return self._store.add_artifact(self._project(pid), *args, **kwargs)
 
@@ -159,9 +202,11 @@ class ScopedWorkspaceStore:
         return self._store.save_monitor_snapshot(self._monitor(monitor_id), records)
 
     # --------------------------------------------------------------- chats
-    def list_chats(self) -> list[dict[str, Any]]:
+    def list_chats(self, project_id=None, *, include_deleted: bool = False) -> list[dict[str, Any]]:
         owned = self._registry.ids("chat", self.workspace_id)
-        return [c for c in self._store.list_chats() if c.get("id") in owned]
+        scoped_project = self._project(project_id) if project_id is not None else None
+        return [c for c in self._store.list_chats(scoped_project, include_deleted=include_deleted)
+                if c.get("id") in owned]
 
     def get_chat(self, cid: Any) -> dict[str, Any]:
         return self._store.get_chat(self._chat(cid))
@@ -175,6 +220,33 @@ class ScopedWorkspaceStore:
 
     def add_message(self, cid, role, content):
         return self._store.add_message(self._chat(cid), role, content)
+
+    def rename_chat(self, cid, title):
+        return self._store.rename_chat(self._chat(cid), title)
+
+    def trash_chat(self, cid):
+        return self._store.trash_chat(self._chat(cid))
+
+    def restore_chat(self, cid):
+        return self._store.restore_chat(self._chat(cid))
+
+    def move_chat(self, cid, project_id=None):
+        scoped_project = self._project(project_id) if project_id is not None else None
+        return self._store.move_chat(self._chat(cid), scoped_project)
+
+    def duplicate_chat(self, cid, title=None):
+        clone = self._store.duplicate_chat(self._chat(cid), title)
+        self._registry.assign("chat", clone["id"], self.workspace_id)
+        return clone
+
+    def purge_chat(self, cid):
+        chat_id = self._chat(cid)
+        result = self._store.purge_chat(chat_id)
+        self._registry.release("chat", chat_id)
+        return result
+
+    def add_chat_note(self, cid, title, content):
+        return self._store.add_chat_note(self._chat(cid), title, content)
 
     # ----------------------------------------------- whole-store operations
     def migrate_legacy_research_maps(self) -> int:
