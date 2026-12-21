@@ -45,7 +45,7 @@ from sycophancy_search import workspace_layout as layout
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
-    FACET_TREE, ARTICLE_DEFAULT_FIELDS, selected_provider_facets,
+    FACET_TREE, FACET_BY_ID, ARTICLE_DEFAULT_FIELDS, selected_provider_facets,
     field_scoped_records, worth_looking_papers, suggested_search_rows,
 )
 
@@ -463,28 +463,69 @@ if page=="New Research":
                 st.write("Interpretation-level alignment results")
                 st.dataframe([{"Rank":r.get("advanced_display_rank"),"Title":r.get("title"),"Alignment score":r.get("advanced_alignment_score")} for r in st.session_state.last_iasr.get("results",[])],use_container_width=True,hide_index=True)
                 st.caption("IASR scores are heuristic alignment scores, not calibrated probabilities or scientific-quality ratings.")
-        with st.expander("PRI — research directions",expanded=False):
-            st.caption(pri.get("important_note","Suggestions are based on the retrieved corpus only."))
+        pri_rows = suggested_search_rows(pri)
+        worth_rows = worth_looking_papers(
+            list(result.get("restricted_papers") or []) + list(papers)
+        )
+        if worth_rows:
+            suggested_col, worth_col = st.columns(2)
+        else:
+            suggested_col = st.container()
+            worth_col = None
+        with suggested_col:
+            st.subheader("Suggested searches")
+            st.caption(pri.get("important_note", "Research directions are based on the retrieved corpus."))
             if st.button("Generate AI-assisted research directions", key="model_pri", disabled=not papers):
                 try:
                     client = OpenAICompatibleClient()
-                    st.session_state["model_pri_result"] = model_assisted_pri(client, st.session_state.get("last_query", query), papers)
+                    st.session_state["model_pri_result"] = model_assisted_pri(
+                        client, st.session_state.get("last_query", query), papers
+                    )
                     st.session_state.last_pri = {**pri, "model_assisted": st.session_state["model_pri_result"]}
                 except Exception as exc:
                     st.error(f"AI-assisted PRI unavailable: {type(exc).__name__}: {exc}")
-            if st.session_state.get("model_pri_result"):
-                st.caption(st.session_state["model_pri_result"].get("warning", ""))
-                for direction in st.session_state["model_pri_result"].get("directions", []):
+            model_pri = st.session_state.get("model_pri_result") or {}
+            if model_pri:
+                st.caption(model_pri.get("warning", ""))
+                for direction in model_pri.get("directions", []):
                     with st.container(border=True):
-                        st.markdown("**" + direction["title"] + "**")
-                        st.write(direction["description"])
-                        st.write("Motivating source IDs:", ", ".join(direction["supporting_paper_ids"]))
-                        st.write("Proposed question:", direction["proposed_question"])
-            for rec in pri.get("recommendations",[]):
-                with st.expander(f"{rec.get('label')} · {rec.get('coverage_count')}/{rec.get('corpus_size')} in this collection"):
-                    st.write(rec.get("description")); st.write(rec.get("rationale"))
-                    st.write("Suggested searches")
-                    for q in rec.get("suggested_queries",[]): st.code(q)
+                        st.markdown(f"**{direction.get('title', 'Research direction')}**")
+                        st.write(direction.get("description", ""))
+                        st.caption("Proposed question: " + str(direction.get("proposed_question") or "Not supplied"))
+                        proposed = str(direction.get("proposed_question") or "").strip()
+                        if proposed and st.button("Run this direction", key="model_pri_run_" + __import__("hashlib").sha256(proposed.encode()).hexdigest()[:12]):
+                            st.session_state["pending_search_query"] = proposed
+                            st.rerun()
+            for row in pri_rows:
+                with st.container(border=True):
+                    st.caption(row["dimension"])
+                    st.write(row["query"])
+                    if row.get("coverage_status"):
+                        st.caption("Current corpus coverage: " + str(row["coverage_status"]).replace("_", " "))
+                    key = "pri_suggested_" + __import__("hashlib").sha256(row["query"].encode("utf-8")).hexdigest()[:16]
+                    if st.button("Run suggested search", key=key):
+                        st.session_state["pending_search_query"] = row["query"]
+                        st.rerun()
+        if worth_col is not None:
+            with worth_col:
+                st.subheader("Worth Looking")
+                st.caption("Highly relevant abstracts with explicitly restricted, paywalled or embargoed access. No access restriction is bypassed.")
+                for index, paper in enumerate(worth_rows, 1):
+                    with st.container(border=True):
+                        st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
+                        st.caption(f"{paper.get('year') or 'Year unavailable'} · {paper.get('worth_looking_access_status', 'restricted access')}")
+                        abstract = str(paper.get("abstract") or paper.get("summary") or "")
+                        st.write(abstract[:420] + ("…" if len(abstract) > 420 else ""))
+                        safe_url = safe_external_url(paper.get("url"))
+                        if safe_url:
+                            st.link_button("Publisher / source record", safe_url)
+                        if st.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
+                            pid = st.session_state.get("active_project")
+                            if not pid:
+                                st.warning("Choose a project before saving this paper.")
+                            else:
+                                STORE.save_item(pid, paper)
+                                st.success("Saved to project.")
         st.markdown("#### Papers")
         for p in result.get("top_results",[]):
             title=p.get("title") or "Untitled paper"
