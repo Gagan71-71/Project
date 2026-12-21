@@ -152,6 +152,9 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
     from . import workspace_layout as layout
 
     allowed = set(allowed_pages)
+    # These destinations remain available through contextual controls or workspace
+    # integrations, but are not part of the stable role-filtered primary navigation.
+    primary_allowed = allowed - {"Saved Papers", "Plugins", "Trash"}
     projects = store.list_projects()
     chats = store.list_chats()
     active_project = st.session_state.get("active_project")
@@ -241,7 +244,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                 st.rerun()
 
         # Preserve stable page ids and role-filtered navigation keys.
-        for group, members in layout.grouped_navigation(allowed):
+        for group, members in layout.grouped_navigation(primary_allowed):
             st.markdown(f"**{group}**")
             for page_id in members:
                 if st.button(layout.label_for(page_id), use_container_width=True,
@@ -252,6 +255,9 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
         if access is None:
             st.caption("Workspace data is stored locally in the project folder.")
         else:
+            from .access_control.roles import has_permission
+            if not has_permission(principal.role, "view.diagnostics"):
+                st.caption("Tester view · diagnostic details are hidden.")
             st.caption(f"Signed in as {principal.email} ({principal.role}).")
             if export_workspace_fn is not None and raw_store is not None:
                 from .access_control.roles import has_permission
