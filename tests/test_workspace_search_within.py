@@ -140,6 +140,7 @@ def test_new_research_shows_search_within_instead_of_research_facets(tmp_path, m
     assert not app.exception
     assert any(m.value == "#### Search within" for m in app.markdown)
     assert not any(m.value == "#### Source types" for m in app.markdown)
+    assert not [p for p in app.get("button_group") if getattr(p, "key", None) == "sw_source_types"]  # no source-type chips
     assert app.selectbox(key="sw_field_0").value == "title_abs_key"
     app.button(key="sw_add_row").click().run(timeout=30)
     assert app.selectbox(key="sw_op_1").value == "AND"

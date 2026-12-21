@@ -1,4 +1,4 @@
-"""New Research search controls: source-type chips and Scopus-style "Search within" rows.
+"""New Research search controls: Scopus-style "Search within" rows (articles).
 
 Replaces the Research Facets picker. Rows, the year range and the advanced
 query live in ``st.session_state`` so they survive reruns; the advanced query is
@@ -12,9 +12,8 @@ from typing import Any
 import streamlit as st
 
 from .. import search_within as sw
-from ..research_discovery import ARTICLE_DEFAULT_FIELDS, FACET_TREE, selected_provider_facets
+from ..research_discovery import ARTICLE_DEFAULT_FIELDS, FACET_TREE
 
-SOURCE_TYPES = {"articles": "Articles", "patents": "Patents", "datasets": "Datasets", "clinical": "Clinical"}
 ROWS_KEY = "sw_row_ids"
 
 
@@ -63,12 +62,8 @@ def _apply_advanced() -> None:
 def render_search_within() -> dict[str, Any]:
     """Draw the controls and return the search configuration they describe."""
     st.markdown("#### Search within")
-    chosen = st.pills("Source types", options=list(SOURCE_TYPES), format_func=SOURCE_TYPES.get,
-                      selection_mode="multi", default=["articles"], key="sw_source_types",
-                      help="Which kinds of records to search. Articles are always searched with the scholarly engine.")
-    chosen = list(chosen or [])
-    all_types = set(chosen) == set(SOURCE_TYPES)
-    options = sw.field_options(chosen or ["articles"])
+    # Articles only. Patents, datasets and clinical sources are searched in Source Tools.
+    options = sw.field_options(["articles"])
 
     for index, row_id in enumerate(_row_ids()):
         cols = st.columns([0.16, 0.34, 0.44, 0.06]) if index else [None, *st.columns([0.38, 0.62])]
@@ -113,20 +108,12 @@ def render_search_within() -> dict[str, Any]:
     if active or year_from or year_to:
         st.caption("Filter: " + sw.to_advanced_query(active, year_from, year_to))
 
-    # Mapping onto the existing search configuration.
-    if all_types:
-        provider_facets = selected_provider_facets([], all_facets=True)
-    else:
-        provider_facets = selected_provider_facets(chosen)
-    default_fields: list[str] = []
-    for facet in FACET_TREE:  # the old default scope, used when no row has terms
-        if facet["id"] in chosen:
-            default_fields += [fid for fid, _ in facet["fields"]
-                               if facet["id"] != "articles" or fid in ARTICLE_DEFAULT_FIELDS]
+    # Mapping onto the existing search configuration (articles only; no extra provider facets).
+    default_fields = [fid for facet in FACET_TREE if facet["id"] == "articles"
+                      for fid, _ in facet["fields"] if fid in ARTICLE_DEFAULT_FIELDS]
     return {
-        "all_facets": all_types, "selected_categories": chosen or ["articles"],
+        "all_facets": False, "selected_categories": ["articles"],
         "selected_fields": list(dict.fromkeys([r["field"] for r in active] or default_fields)),
-        "provider_facets": list(provider_facets),
-        "run_articles": "articles" in chosen or all_types or not chosen,
+        "provider_facets": [], "run_articles": True,
         "search_within_rows": active, "year_from": year_from, "year_to": year_to,
     }
