@@ -146,13 +146,18 @@ def _chat_actions(st, store, chat: dict[str, Any], projects: list[dict[str, Any]
                 except Exception as exc:
                     st.error(f"Chat could not be moved to Trash: {type(exc).__name__}: {exc}")
 
-def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...]) -> None:
+def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
+                  access=None, principal=None, raw_store=None, export_workspace_fn=None) -> None:
+    """Render project/chat navigation and preserve stable research page ids."""
+    from . import workspace_layout as layout
+
     allowed = set(allowed_pages)
     projects = store.list_projects()
     chats = store.list_chats()
     active_project = st.session_state.get("active_project")
     with st.sidebar:
         st.markdown("## Research Workspace")
+        st.caption("Find sources, examine evidence, map directions, and write.")
         st.button("＋  New Chat", type="primary", use_container_width=True, key="workspace_new_chat",
                   on_click=lambda: _navigate(st, "Chats", project_id=active_project,
                                              chat_id=store.create_chat("New chat", active_project)["id"]))
@@ -195,7 +200,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...]) -> Non
                         st.session_state["expanded_saved_project"] = None if saved_open else pid
                         st.rerun()
                     if saved_open:
-                        if st.button(f"All Papers ({len(saved)})", key="project_all_papers_" + pid):
+                        if "Saved Papers" in allowed and st.button(f"All Papers ({len(saved)})", key="project_all_papers_" + pid):
                             _navigate(st, "Saved Papers", project_id=pid)
                         for deliverable in DELIVERABLES:
                             members = [x for x in saved if deliverable in (x.get("deliverables") or [])]
@@ -206,7 +211,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...]) -> Non
                                         if st.button(label, key=f"paper_{pid}_{paper.get('id')}_{deliverable}", use_container_width=True):
                                             _navigate(st, "Saved Papers", project_id=pid, paper_id=paper.get("id"))
                     reviews = [a for a in project.get("artifacts", []) if str(a.get("type", "")).startswith("systematic_review") or a.get("type") == "prisma_flow_audit"]
-                    if st.button(f"Systematic Reviews ({len(reviews)})", key="project_reviews_" + pid):
+                    if "Systematic Review" in allowed and st.button(f"Systematic Reviews ({len(reviews)})", key="project_reviews_" + pid):
                         _navigate(st, "Systematic Review", project_id=pid)
                     project_chats = store.list_chats(project_id=pid)
                     chats_open = st.session_state.get("expanded_chat_project") == pid
@@ -234,17 +239,30 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...]) -> Non
                                              key="recent_show_more"):
                 st.session_state["show_all_recent"] = not st.session_state.get("show_all_recent", False)
                 st.rerun()
-        st.divider()
-        if "Saved Papers" in allowed:
-            if st.button("Saved Papers", key="nav_saved_papers", use_container_width=True):
-                _navigate(st, "Saved Papers", project_id=active_project)
-        if "Research Map" in allowed:
-            if st.button("Research Map", key="nav_research_map", use_container_width=True):
-                _navigate(st, "Research Map", project_id=active_project)
-        bottom = st.columns(3)
-        if bottom[0].button("⚙ Settings", key="nav_settings", use_container_width=True) and "Settings" in allowed:
-            _navigate(st, "Settings")
-        if bottom[1].button("🔌 Plugins", key="nav_plugins", use_container_width=True) and "Plugins" in allowed:
-            _navigate(st, "Plugins")
-        if bottom[2].button("🗑 Trash", key="nav_trash", use_container_width=True) and "Trash" in allowed:
-            _navigate(st, "Trash")
+
+        # Preserve stable page ids and role-filtered navigation keys.
+        for group, members in layout.grouped_navigation(allowed):
+            st.markdown(f"**{group}**")
+            for page_id in members:
+                if st.button(layout.label_for(page_id), use_container_width=True,
+                             type="primary" if st.session_state.get("page") == page_id else "secondary",
+                             key="nav_" + page_id):
+                    _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map") else None)
+
+        if access is None:
+            st.caption("Workspace data is stored locally in the project folder.")
+        else:
+            st.caption(f"Signed in as {principal.email} ({principal.role}).")
+            if export_workspace_fn is not None and raw_store is not None:
+                from .access_control.app_support import has_permission
+                if has_permission(principal.role, "workspace.export"):
+                    st.download_button("Export this workspace",
+                        export_workspace_fn(raw_store, access.registry, principal.workspace_id),
+                        file_name="workspace-export.zip", mime="application/zip", key="access_workspace_export",
+                        on_click=lambda: access.log("data.export", principal, resource_kind="export",
+                                                     resource_id=principal.workspace_id, detail={"surface": "app"}))
+            if st.button("Sign out", key="access_sign_out"):
+                access.accounts.revoke_session(principal.session_id, reason="logout")
+                access.log("auth.logout", principal, detail={"surface": "app"})
+                st.session_state.pop("access_session_token", None)
+                st.rerun()
