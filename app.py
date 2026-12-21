@@ -637,7 +637,7 @@ if page=="New Research":
                     if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],disabled=not pid):
                         item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}
                         item["deliverables"]=[deliverable]
-                        saved_project=STORE.save_item(pid,item)
+                        saved_project=STORE.save_item(pid, {**item, "causal_propositions": p.get("causal_propositions"), "causal_global_anchor": p.get("causal_global_anchor"), "causal_gatekeeper_summary": p.get("causal_gatekeeper_summary"), "causal_extraction_status": p.get("causal_extraction_status"), "causal_extraction_context": p.get("causal_extraction_context")})
                         saved_item=next((x for x in saved_project.get("saved_items",[]) if
                                          str(x.get("doi") or x.get("url") or x.get("title") or "").casefold()==
                                          str(p.get("doi") or p.get("url") or title or "").casefold()),None)
