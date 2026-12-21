@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-21T17:42:24Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50860417630:1",
+  "head_branch": "feature/research-workspace-phase2",
+  "head_sha": "eb1d64c802d0f09311b1218cbbd8bf4753a7bb76",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50860417630",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50860417630,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
