@@ -190,56 +190,177 @@ def project_picker(label="Save to project"):
     name=st.selectbox(label,list(labels),index=default,key=label+"_select")
     return labels[name]
 
+
+def run_workspace_search(query, config):
+    """Run the existing scholarly engine plus selected cross-facet provider adapters."""
+    from sycophancy_search.engine import merge_records
+    from sycophancy_search.facets.search import run_facet_search
+
+    result = {"papers": [], "top_results": [], "capability_status": {},
+              "convergence_note": "Results combine the existing scholarly engine and selected research-facet providers."}
+    papers, restricted = [], []
+    if config.get("run_articles"):
+        causal_client = None
+        if config.get("causal_analysis"):
+            try:
+                causal_client = OpenAICompatibleClient()
+            except Exception:
+                causal_client = None
+        result = run_search(
+            query, config["iterations"], config["per_provider"], True,
+            use_embeddings=config["embeddings"], use_reranker=config["reranker"],
+            use_llm_verifier=False, verify_records=True,
+            exact_query_only=config["exact"], use_research_dimensions=True,
+            top_k=config["top_k"], causal_extraction_client=causal_client,
+            causal_extraction_limit=config["causal_limit"] if causal_client else 0,
+        )
+        papers.extend(result.get("papers", []))
+    provider_facets = config.get("provider_facets") or []
+    facet_result = None
+    if provider_facets:
+        provider_selection = {}
+        if config.get("selected_categories") == ["clinical"]:
+            provider_selection["primary_sources"] = ["ClinicalTrials.gov"]
+        facet_result = run_facet_search(
+            query, provider_facets, per_provider=config["per_provider"],
+            providers=provider_selection or None,
+        )
+        def as_record(ranked):
+            item = ranked["item"]
+            row = item.to_model_record()
+            coverage = float((ranked.get("relevance") or {}).get("query_term_coverage") or 0)
+            row.update({
+                "relevance_score": float((ranked.get("relevance") or {}).get("relevance") or 0),
+                "relevance_band": "direct" if coverage >= 0.60 else "adjacent",
+                "access_level": item.access_status,
+                "access_status": item.access_status,
+                "license_status": item.license_status,
+                "sources": [item.provider],
+                "facet_relevance": ranked.get("relevance"),
+                "facet_credibility": ranked.get("credibility"),
+            })
+            return row
+        papers.extend(as_record(row) for row in facet_result.get("results", []))
+        restricted.extend(as_record(row) for row in facet_result.get("restricted_results", []))
+        result["facet_provider_diagnostics"] = facet_result.get("provider_diagnostics", [])
+        result["facet_status"] = facet_result.get("facet_status", {})
+        result["facet_duplicates_merged"] = facet_result.get("duplicates_merged", [])
+    if not config.get("all_facets"):
+        papers = field_scoped_records(papers, query, config.get("selected_fields", []))
+    unique = merge_records(papers)
+    result["papers"] = unique
+    result["top_results"] = unique[:config["top_k"]]
+    result["restricted_papers"] = restricted
+    result["facet_selection"] = {
+        "all": bool(config.get("all_facets")),
+        "categories": list(config.get("selected_categories") or []),
+        "fields": list(config.get("selected_fields") or []),
+        "provider_facets": provider_facets,
+    }
+    if config.get("run_articles") and not unique and papers == []:
+        result["field_scope_warning"] = "No records matched the selected metadata fields. Broaden the field selection or choose All."
+    pri = generate_recommendations(query, unique, max_recommendations=8)
+    return result, pri
+
+
 if page=="New Research":
     page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
+    pending_query = st.session_state.pop("pending_search_query", None)
+    if pending_query:
+        st.session_state["research_question"] = pending_query
+    query = st.text_area("Research question", value="", key="research_question",
+                         placeholder="Enter a precise research question or topic", height=90)
+
+    st.markdown("### Research Facets")
+    st.caption("Choose research material and the metadata fields to search.")
+    all_facets = st.checkbox("All research facets", value=False, key="research_facets_all")
+    left_facets, right_facets = st.columns([1.15, 1])
+    selected_categories = []
+    selected_fields = []
+    with left_facets:
+        for facet in FACET_TREE:
+            facet_id = facet["id"]
+            default_parent = facet_id == "articles"
+            selected = st.checkbox(facet["label"] + (" (default)" if default_parent else ""),
+                                   value=default_parent, key="facet_category_" + facet_id)
+            if selected:
+                selected_categories.append(facet_id)
+            with st.expander(f"{facet['label']} fields", expanded=facet_id == "articles"):
+                checked_fields = []
+                for field_id, field_label in facet["fields"]:
+                    default_field = facet_id == "articles" and field_id in ARTICLE_DEFAULT_FIELDS
+                    checked = st.checkbox(field_label, value=default_field,
+                                          key=f"facet_field_{facet_id}_{field_id}")
+                    if checked:
+                        checked_fields.append(field_id)
+                if selected and not checked_fields:
+                    selected_fields.extend(field_id for field_id, _ in facet["fields"])
+                else:
+                    selected_fields.extend(checked_fields)
+    with right_facets:
+        st.markdown("**Selected facets**")
+        if all_facets:
+            st.info("All research facets are included.")
+        else:
+            selected_labels = [FACET_BY_ID["articles"]["label"] if x == "articles" else FACET_BY_ID[x]["label"]
+                               for x in selected_categories]
+            st.write(" · ".join(selected_labels) if selected_labels else "No facet selected.")
+            st.caption("Selected fields: " + (", ".join(selected_fields) if selected_fields else "all fields within selected categories"))
+        st.caption("Article title, abstract, keywords and authors are selected by default. Select All to search every registered research facet.")
+    if all_facets:
+        provider_facets = selected_provider_facets([], all_facets=True)
+        run_articles = True
+    else:
+        provider_facets = selected_provider_facets(selected_categories)
+        run_articles = any(x in selected_categories for x in ("articles", "citations", "funding", "identifiers"))
+    if not all_facets and not selected_categories:
+        st.warning("Choose at least one research facet, or select All research facets.")
+
     with st.form("search_form"):
-        query=st.text_area("Research question",value="",placeholder="Enter a precise research question or topic",height=90)
         a,b,c=st.columns(3)
-        iterations=a.slider("Discovery depth",1,8,4)
-        per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40)
-        top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50)
+        iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
+        per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
+        top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50,key="search_results_to_display")
         with st.expander("Search controls"):
-            citations=st.checkbox("Expand through citations",True)
-            embeddings=st.checkbox("Use local semantic embeddings when installed",True)
-            reranker=st.checkbox("Use local cross-encoder reranking when installed",True)
+            embeddings=st.checkbox("Use local semantic embeddings when installed",True,key="search_embeddings")
+            reranker=st.checkbox("Use local cross-encoder reranking when installed",True,key="search_reranker")
             if importlib.util.find_spec("sentence_transformers") is None:
-                st.caption('Smart ranking is not installed here, so searches use the basic word ranking. To add it, run: pip install -e ".[semantic]"')
-            dimensions=st.checkbox("Search across research dimensions",True)
-            exact=st.checkbox("Exact query baseline",False)
+                st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
+            exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
             causal_analysis=st.checkbox(
                 "Extract causal relationships from retrieved abstracts",
                 value=False,
+                key="search_causal_extraction",
                 help="Uses the configured model on a bounded number of abstracts. Exact quotations are checked against each abstract; methods and limitations remain unassessed."
             )
-            causal_limit=st.slider(
-                "Maximum papers for causal extraction", 1, 20, 8,
-                disabled=not causal_analysis
-            )
+            causal_limit=st.slider("Maximum papers for causal extraction",1,20,8,
+                                   disabled=not causal_analysis,key="search_causal_limit")
         submitted=st.form_submit_button("Search literature",type="primary")
     if submitted and not query.strip():
         st.warning("Enter a research question before searching.")
-    if submitted and query.strip() and action_allowed("literature_search"):
-        with st.spinner("Searching scholarly providers, extracting selected causal claims and ranking retrieved records…"):
-            try:
-                causal_client = None
-                if causal_analysis:
-                    try:
-                        causal_client = OpenAICompatibleClient()
-                    except Exception as exc:
-                        st.warning(f"Causal extraction was not started because the configured model is unavailable: {type(exc).__name__}. Standard scholarly search will continue.")
-                result=run_search(
-                    query.strip(),iterations,per_provider,citations,
-                    use_embeddings=embeddings,use_reranker=reranker,
-                    use_llm_verifier=False,verify_records=True,
-                    exact_query_only=exact,use_research_dimensions=dimensions,
-                    top_k=top_k,causal_extraction_client=causal_client,
-                    causal_extraction_limit=causal_limit if causal_client else 0
-                )
-                st.session_state.last_result=result; st.session_state.last_query=query.strip()
-                st.session_state.last_pri=generate_recommendations(query.strip(),result.get("papers",[]),max_recommendations=8)
-                st.session_state.last_iasr=None
-            except Exception as e: st.error(f"Search failed: {type(e).__name__}: {e}")
+    if (submitted or pending_query) and query.strip() and action_allowed("literature_search"):
+        if not all_facets and not selected_categories:
+            st.warning("Choose at least one research facet before searching.")
+        else:
+            config = {
+                "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
+                "embeddings": embeddings, "reranker": reranker, "exact": exact,
+                "causal_analysis": causal_analysis, "causal_limit": causal_limit,
+                "all_facets": all_facets, "selected_categories": list(selected_categories),
+                "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
+                "run_articles": run_articles,
+            }
+            with st.spinner("Searching selected research facets, expanding citations and ranking evidence…"):
+                try:
+                    result, pri = run_workspace_search(query.strip(), config)
+                    st.session_state.last_result=result
+                    st.session_state.last_query=query.strip()
+                    st.session_state.last_pri=pri
+                    st.session_state.last_iasr=None
+                    st.session_state.last_search_config=config
+                except Exception as exc:
+                    st.error(f"Search failed: {type(exc).__name__}: {exc}")
     with st.expander("Causal question: run the causal engine", expanded=False):
         st.caption("Searches PubMed, has Claude rerank and judge the papers inside Formidable's rules and guardrails, "
                    "then appraises the evidence. Abstract-level reading, not an expert review. Uses Claude Code "
