@@ -6,9 +6,12 @@ did with it. It changes no verdict: it only joins inputs and labels outputs.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Mapping
 
 from . import causal_engine_service as svc
+from .licensing.paper_licensing import summarize_paper_licence
+from .link_validation import verify_live_candidate
 
 
 def _keys(paper: Mapping[str, Any]) -> list[str]:
@@ -46,11 +49,24 @@ def _listed_record(record: Mapping[str, Any]) -> dict[str, Any]:
             "url": record.get("url") or (f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/" if pmid.isdigit() else None),
             "sources": list(record.get("providers") or []), "publication_types": record.get("publication_types"),
             "relevance_band": "causal engine",
-            "explanation": "Found by the causal engine's targeted search. Publication identity was not checked."}
+            "explanation": "Found by the causal engine's targeted search."}
+
+
+def _check_identity(paper: dict[str, Any], verify_record: Callable[..., Any]) -> None:
+    """The same DOI/identity and licence checks the search runs; a paper that fails stays listed and says so."""
+    try:
+        passed = verify_record(paper) is not None
+    except Exception as exc:  # one unreachable registry must not lose the answer
+        paper["explanation"] += f" The publication identity check could not run ({type(exc).__name__})."
+    else:
+        if not passed:
+            paper["explanation"] += " It did NOT pass the publication identity check; verify it before citing."
+    paper["licence_summary"] = summarize_paper_licence(paper)
 
 
 def attach_causal_reading(result: dict[str, Any], question: str, *, verify: bool = True,
-                          answer: Callable[..., Mapping[str, Any]] | None = None) -> dict[str, Any]:
+                          answer: Callable[..., Mapping[str, Any]] | None = None,
+                          verify_record: Callable[..., Any] | None = None) -> dict[str, Any]:
     """Run the causal engine on the search's papers plus its own, and put its reading into ``result``.
 
     Sets ``result["neurosync"]`` (verdict summary). Each listed paper the engine read gets ``causal_reading``.
@@ -84,6 +100,10 @@ def attach_causal_reading(result: dict[str, Any], question: str, *, verify: bool
         paper["causal_reading"] = _reading(pid, engine, cards)
         if pid in cards:
             deciding.append(paper)
+
+    if extra:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda p: _check_identity(p, verify_record or verify_live_candidate), extra))
 
     listed, seen = [], set()
     for paper in deciding + list(result.get("top_results", [])) + extra:

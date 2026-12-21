@@ -1,7 +1,23 @@
 """NeuroSync inside the literature search: shared paper pool, labelled readings, one list."""
 from __future__ import annotations
 
+import pytest
+
 from sycophancy_search import causal_search_workflow as wf
+
+
+@pytest.fixture(autouse=True)
+def identity_check(monkeypatch):
+    """No registry calls in tests; records every paper that was checked."""
+    checked = []
+
+    def check(paper):
+        checked.append(paper["title"])
+        paper["integrity_audit"] = {"publication_decision": "publish"}
+        return paper
+
+    monkeypatch.setattr(wf, "verify_live_candidate", check)
+    return checked
 
 
 def _paper(title, doi="", pmid="", abstract="An abstract."):
@@ -25,7 +41,7 @@ def _engine(records, *, top, evidence):
     return answer, calls
 
 
-def test_search_papers_are_handed_to_the_engine_and_readings_land_on_them():
+def test_search_papers_are_handed_to_the_engine_and_readings_land_on_them(identity_check):
     records = [
         {"pmid": "111", "title": FOUND_B["title"], "identifiers": {"doi": "10.1/b"}},
         {"pmid": "222", "title": "A trial only the targeted causal search found", "identifiers": {},
@@ -47,7 +63,18 @@ def test_search_papers_are_handed_to_the_engine_and_readings_land_on_them():
     assert added["relevance_band"] == "causal engine"
     assert added["url"] == "https://pubmed.ncbi.nlm.nih.gov/222/"
     assert added["causal_reading"] == {"status": "read", "full_match": True}
+    # only the engine-only paper still needs the identity and licence checks
+    assert identity_check == [records[1]["title"]]
+    assert added["integrity_audit"] and added["licence_summary"]["reuse_decision"]
     assert result["neurosync"]["summary"]["verdict"] == "SUPPORTED"
+
+
+def test_engine_only_paper_that_fails_the_identity_check_says_so():
+    records = [{"pmid": "222", "title": "A trial with an identifier that does not resolve", "identifiers": {}}]
+    answer, _ = _engine(records, top=[], evidence=[])
+    result = {"papers": [], "top_results": []}
+    wf.attach_causal_reading(result, "q?", answer=answer, verify_record=lambda paper: None)
+    assert "did NOT pass" in result["top_results"][0]["explanation"]
 
 
 def test_deciding_paper_below_the_display_cut_is_shown():
