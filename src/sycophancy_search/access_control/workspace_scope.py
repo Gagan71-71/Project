@@ -145,7 +145,13 @@ class ScopedWorkspaceStore:
                 or (item.get("kind") == "chat" and item.get("id") in owned_chats)]
 
     def purge_project(self, pid):
-        return self._store.purge_project(self._project(pid))
+        project_id = self._project(pid)
+        chat_ids = [chat["id"] for chat in self._store.list_chats(project_id=project_id, include_deleted=True)]
+        result = self._store.purge_project(project_id)
+        for chat_id in chat_ids:
+            self._registry.release("chat", chat_id)
+        self._registry.release("project", project_id)
+        return result
 
     def add_project_note(self, pid, title, content):
         return self._store.add_project_note(self._project(pid), title, content)
@@ -234,7 +240,10 @@ class ScopedWorkspaceStore:
         return clone
 
     def purge_chat(self, cid):
-        return self._store.purge_chat(self._chat(cid))
+        chat_id = self._chat(cid)
+        result = self._store.purge_chat(chat_id)
+        self._registry.release("chat", chat_id)
+        return result
 
     def add_chat_note(self, cid, title, content):
         return self._store.add_chat_note(self._chat(cid), title, content)
