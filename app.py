@@ -2469,12 +2469,12 @@ elif page=="Plugins":
     page_heading("Plugins")
     st.caption("Research integrations and provider capabilities. Availability is determined by configured adapters and runtime credentials.")
     from sycophancy_search.facets.search import FACET_PROVIDERS
-    for facet_id, facet in FACET_PROVIDERS.items():
+    for facet_id, providers in FACET_PROVIDERS.items():
         with st.container(border=True):
             st.markdown("**" + str(facet_id).replace("_", " ").title() + "**")
-            for provider in facet.get("providers", []):
+            for provider in providers:
                 st.write("• " + str(provider))
-            if not facet.get("providers"):
+            if not providers:
                 st.caption("No provider adapters are registered for this facet.")
     st.caption("Provider registration does not establish current endpoint reachability, lawful full-text access, or source quality. Check provider diagnostics in search results.")
 
