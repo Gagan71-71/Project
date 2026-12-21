@@ -253,6 +253,9 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                     _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map") else None)
 
         if access is None:
+            from .ui_role import is_tester
+            if is_tester():
+                st.caption("Tester view · diagnostic details are hidden.")
             st.caption("Workspace data is stored locally in the project folder.")
         else:
             from .access_control.roles import has_permission
