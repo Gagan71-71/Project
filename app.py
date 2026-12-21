@@ -2033,6 +2033,15 @@ elif page=="Projects":
                 for s in reversed(p.get("searches",[]) [-10:]): st.write("•",s.get("query"),"—",s.get("created_at",""))
                 st.markdown("**Saved papers**")
                 for item in p.get("saved_items",[]): st.write("•",item.get("title","Untitled"))
+                st.markdown("**Project notes**")
+                project_notes = [a for a in p.get("artifacts", []) if a.get("type") == "project_note"]
+                if project_notes:
+                    for note in project_notes:
+                        with st.expander(note.get("title", "Project note")):
+                            st.write((note.get("payload") or {}).get("content", ""))
+                            st.caption(str((note.get("payload") or {}).get("created_at", note.get("created_at", ""))))
+                else:
+                    st.caption("No project notes yet. Add one from the project actions in the sidebar.")
                 st.markdown("**Evidence and analysis artefacts**")
                 for artifact in p.get("artifacts",[]): st.write("•",artifact.get("type"),"—",artifact.get("title"))
                 st.download_button("Export project JSON",json.dumps(p,ensure_ascii=False,indent=2,default=str),file_name=f"{p['name'].replace(' ','_')}.json",key="export_"+p["id"])
