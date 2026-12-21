@@ -142,4 +142,4 @@ def test_shipped_settings_are_the_ones_chosen_on_train():
 def test_both_ranking_models_are_on_by_default_in_the_app():
     source = (ROOT / "app.py").read_text()
     for label in ("Use local semantic embeddings when installed", "Use local cross-encoder reranking when installed"):
-        assert f'st.checkbox("{label}",True)' in source
+        assert (f'st.checkbox("{label}",True,' in source or f'st.checkbox("{label}", True,' in source)
