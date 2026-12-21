@@ -276,7 +276,8 @@ def go(page, section: str) -> None:
     """
     if section in PLAN_WRITE_VIEWS:
         _sidebar(page, "Plan & Write")
-        page.get_by_role("button", name=PLAN_WRITE_VIEWS[section], exact=True).first.click()
+        # Research Map / Manuscript are options of the view switch (a segmented control).
+        page.get_by_test_id("stButtonGroup").get_by_text(PLAN_WRITE_VIEWS[section], exact=True).first.click()
         wait_idle(page)
         return
     if section == "Research Facets":
@@ -298,7 +299,10 @@ def go(page, section: str) -> None:
 def active_section(page) -> str:
     """The navigation button Streamlit renders as primary is the active section."""
     sidebar = page.get_by_test_id("stSidebar")
-    return sidebar.get_by_test_id("stBaseButton-primary").inner_text().strip()
+    # Sidebar buttons carry a Material icon whose ligature text (e.g. "search") renders
+    # on its own line before the label; the label is the last non-empty line.
+    text = sidebar.get_by_test_id("stBaseButton-primary").first.inner_text()
+    return [line.strip() for line in text.splitlines() if line.strip()][-1]
 
 
 def assert_no_app_exception(page) -> None:

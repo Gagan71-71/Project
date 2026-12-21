@@ -39,7 +39,7 @@ def test_startup_and_navigation_across_all_eight_sections(page, server, diagnost
 def test_new_research_rejects_an_empty_query_without_calling_providers(page, server, diagnostics):
     open_app(page, server.base_url)
     click(page, "Search literature")
-    alert(page, "warning", "Enter a research question before searching.")
+    alert(page, "warning", "Enter a research question or search terms before searching.")
     assert page.get_by_role("heading", name="Search results").count() == 0
     assert not any("openalex" in r["url"] or "crossref" in r["url"] for r in diagnostics.request_failures)
 
