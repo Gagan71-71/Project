@@ -42,6 +42,12 @@ from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_
     delete_workspace_data, export_workspace, has_permission)
 from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
 from sycophancy_search import workspace_layout as layout
+from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
+from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
+from sycophancy_search.research_discovery import (
+    FACET_TREE, ARTICLE_DEFAULT_FIELDS, selected_provider_facets,
+    field_scoped_records, worth_looking_papers, suggested_search_rows,
+)
 
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
@@ -156,42 +162,7 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-with st.sidebar:
-    st.markdown("## Research Workspace")
-    st.caption("One project, one flow: find sources, examine the evidence, map directions, then write.")
-    # The active project is the shared context every step reads from and saves to,
-    # so it is chosen first.
-    projects=STORE.list_projects()
-    if projects:
-        active_names={p["name"]:p["id"] for p in projects}
-        selected=st.selectbox("Active project",list(active_names),index=next((i for i,n in enumerate(active_names) if active_names[n]==st.session_state.active_project),0))
-        st.session_state.active_project=active_names[selected]
-    else: st.caption("Create a project to retain searches and saved research.")
-    if ACCESS is not None and st.session_state.active_project not in {p["id"] for p in projects}:
-        st.session_state.active_project=None  # never carry a project id across workspaces
-    _active=active_project_record()
-    if _active:
-        _progress=layout.project_progress(_active,research_map_count(_active["id"]))
-        st.caption(layout.progress_line(_progress))
-    for group,members in layout.grouped_navigation(NAV):
-        st.markdown(f"**{group}**")
-        for item in members:
-            if st.button(layout.label_for(item),use_container_width=True,type="primary" if st.session_state.page==item else "secondary",key="nav_"+item):
-                st.session_state.page=item; st.rerun()
-    st.divider()
-    if ACCESS is None:
-        st.caption("Workspace data is stored locally in the project folder.")
-        if UI_ROLE==TESTER: st.caption("Tester view: engineering diagnostics are hidden.")
-    else:
-        st.caption(f"Signed in as {PRINCIPAL.email} ({PRINCIPAL.role}).")
-        if can("workspace.export"):
-            st.download_button("Export this workspace",export_workspace(RAW_STORE,ACCESS.registry,PRINCIPAL.workspace_id),
-                file_name="workspace-export.zip",mime="application/zip",key="access_workspace_export",
-                on_click=lambda: ACCESS.log("data.export",PRINCIPAL,resource_kind="export",resource_id=PRINCIPAL.workspace_id,detail={"surface":"app"}))
-        if st.button("Sign out",key="access_sign_out"):
-            ACCESS.accounts.revoke_session(PRINCIPAL.session_id,reason="logout")
-            ACCESS.log("auth.logout",PRINCIPAL,detail={"surface":"app"})
-            st.session_state.pop("access_session_token",None); st.rerun()
+render_sidebar(st, STORE, NAV)
 
 page=st.session_state.page
 
@@ -203,12 +174,13 @@ def page_heading(page_id):
     pos=layout.stage_position(page_id)
     st.caption(f"{info.group} · step {pos[0]} of {pos[1]}" if pos and info.group!="Workspace" else info.group)
     st.title(info.label)
-    with st.expander("What this step does and what it does not prove",expanded=False):
-        st.markdown(f"**Purpose:** {info.purpose}")
-        st.markdown(f"**Answers:** {info.answers}")
-        st.markdown(f"**Does not prove:** {info.limits}")
-        if info.needs: st.markdown("**Needs:** "+", ".join(info.needs))
-        st.caption(layout.readiness_text(page_id)+(f" · Formerly called {info.former_name}." if info.former_name and info.former_name!=info.label else ""))
+    if page_id != "New Research":
+        with st.expander("About this workspace step",expanded=False):
+            st.markdown(f"**Purpose:** {info.purpose}")
+            st.markdown(f"**Answers:** {info.answers}")
+            st.markdown(f"**Does not prove:** {info.limits}")
+            if info.needs: st.markdown("**Needs:** "+", ".join(info.needs))
+            st.caption(layout.readiness_text(page_id)+(f" · Formerly called {info.former_name}." if info.former_name and info.former_name!=info.label else ""))
 
 def project_picker(label="Save to project"):
     ps=STORE.list_projects()
