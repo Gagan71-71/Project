@@ -72,7 +72,7 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "How reliable and consistent is this evidence?",
                   "Software checks are not independent scientific validation; qualified reviewers decide.",
                   former_name="Scientific Assurance"),
-    WorkspacePage("Systematic Review", "Systematic Reviews", "Evidence & Analysis",
+    WorkspacePage("Systematic Review", "Systematic Review", "Evidence & Analysis",
                   "Run a protocol-driven review for a project: deduplicate, screen, extract and account for every record.",
                   "Which studies belong in my review, and why were others excluded?",
                   "Eligibility decisions stay with human reviewers."),
