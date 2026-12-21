@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-21T02:03:50Z",
+  "conclusion": "cancelled",
+  "event_id": "Gagan71-71/Project:50711523380:1",
+  "head_branch": "feature/research-workspace-unified-ux",
+  "head_sha": "6a35d30c0504fca617adb0a34af2e54e375b889a",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50711523380",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50711523380,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
