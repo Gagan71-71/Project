@@ -183,7 +183,7 @@ class ClaudeCodeClient:
         self.auth_error: str | None = None
         self.last_error_detail: str | None = None
         proxy = configured_public_egress_proxy() if environ is None else _proxy_from(env)
-        self.model = (model or env.get("RESEARCH_CLAUDE_MODEL") or "").strip() or None
+        self.model = (model or env.get("RESEARCH_CLAUDE_MODEL") or "sonnet").strip() or "sonnet"
         self.timeout = int(timeout)
         self.max_calls = max(0, int(max_calls))
         self.calls = 0
