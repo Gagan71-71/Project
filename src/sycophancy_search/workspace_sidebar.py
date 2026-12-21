@@ -254,7 +254,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
         else:
             st.caption(f"Signed in as {principal.email} ({principal.role}).")
             if export_workspace_fn is not None and raw_store is not None:
-                from .access_control.app_support import has_permission
+                from .access_control.roles import has_permission
                 if has_permission(principal.role, "workspace.export"):
                     st.download_button("Export this workspace",
                         export_workspace_fn(raw_store, access.registry, principal.workspace_id),
