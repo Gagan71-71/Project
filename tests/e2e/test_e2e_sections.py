@@ -22,10 +22,13 @@ def test_startup_and_navigation_across_all_eight_sections(page, server, diagnost
     with timed("first render", diagnostics.steps):
         open_app(page, server.base_url)
     assert active_section(page) == "New Research"
-    for label, _heading in list(SECTIONS[1:]) + [SECTIONS[0]]:
+    for label, heading in list(SECTIONS[1:]) + [SECTIONS[0]]:
         with timed(f"navigate {label}", diagnostics.steps):
             go(page, label)
-        assert active_section(page) == LABELS[label], f"{label} navigation did not change the active section"
+        if LABELS[label]:  # a sidebar section is highlighted when open
+            assert active_section(page) == LABELS[label], f"{label} navigation did not change the active section"
+        else:  # reached through the work; its heading is shown instead
+            assert page.get_by_role("heading", name=heading, exact=True).is_visible(), label
         assert_no_app_exception(page)
     # A full reload starts a new session at the default section; it must render cleanly.
     page.reload(wait_until="domcontentloaded")

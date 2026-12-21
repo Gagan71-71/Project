@@ -69,7 +69,7 @@ def test_app_page_searches_reports_status_and_imports_only_ticked_results(tmp_pa
     pid = project["id"] if isinstance(project, dict) else project
 
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.button(key="nav_Research Facets").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
     assert not app.exception
     app.button(key="facet_search_submit").click().run(timeout=30)
     assert any("Enter a research question" in w.value for w in app.warning)

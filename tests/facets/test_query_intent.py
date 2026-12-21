@@ -73,7 +73,7 @@ def test_app_applies_a_suggestion_only_when_asked(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.button(key="nav_Research Facets").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
     app.text_input(key="facet_query").input("datasets on rainfall").run(timeout=30)
     assert not app.exception
     assert len(app.multiselect(key="facet_choice").value) == 5

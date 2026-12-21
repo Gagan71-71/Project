@@ -19,7 +19,7 @@ def test_evidence_lab_atomic_claim_check_runs_without_verifier(tmp_path, monkeyp
         monkeypatch.delenv(name, raising=False)
     app = AppTest.from_file(str(tmp_path / "app.py"))
     app.run(timeout=30)
-    app.button(key="nav_Evidence Lab").click().run(timeout=30)
+    app.session_state["page"] = "Evidence Lab"; app.run(timeout=30)
     assert not app.exception
     next(t for t in app.text_area if t.label == "Research claim").set_value("Drug X reduced mortality by 20%.")
     app.text_area(key="claim_evidence_json").set_value(json.dumps(

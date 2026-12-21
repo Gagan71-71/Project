@@ -43,7 +43,7 @@ def _app(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     app = AppTest.from_file(str(app_copy)).run(timeout=30)
-    app.button(key="nav_Research Facets").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
     assert not app.exception
     return app
 

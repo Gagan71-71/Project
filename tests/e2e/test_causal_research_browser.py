@@ -87,7 +87,10 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
             assert not causal_toggle.get_by_role("checkbox").is_checked(), "causal extraction must be opt-in"
             assert page.get_by_text("Maximum papers for causal extraction").first.is_visible()
 
-            page.get_by_role("button", name="Extract & Examine Evidence").click()
+            # The evidence tools left the sidebar: walk the workflow with the next-step buttons.
+            page.get_by_role("button", name="Go to Find & Collect Sources").click()
+            page.get_by_role("heading", name="Find & Collect Sources").wait_for(timeout=15000)
+            page.get_by_role("button", name="Go to Extract & Examine Evidence").click()
             page.get_by_role("heading", name="Extract & Examine Evidence").wait_for(timeout=15000)
             # The heading renders before the uploader; is_visible() does not wait, so
             # waiting for the uploader itself removes a race seen once in CI.

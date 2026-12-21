@@ -141,7 +141,7 @@ def authorize_route(role: str | None, method: str, path: str) -> None:
 # Streamlit page -> permission needed to open it. A page not listed is closed.
 APP_PAGE_PERMISSIONS: dict[str, str] = {
     "New Research": "search.run",
-    "Research Facets": "search.run",
+    "Research Facets": "search.run",  # "Source Tools", opened from New Research
     "Access & Evidence": "evidence.run",
     "Systematic Review": "project.write",
     "Projects": "project.read",
@@ -150,6 +150,8 @@ APP_PAGE_PERMISSIONS: dict[str, str] = {
     "Plugins": "search.run",
     "Trash": "project.write",
     "Research Map": "map.use",
+    # "Plan & Write" shows Research Map and the Manuscript Workspace together.
+    "Plan & Write": "map.use",
     # The Manuscript Workspace holds the output roadmap formerly under Research Map,
     # so it keeps the same permission.
     "Write": "map.use",

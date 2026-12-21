@@ -31,7 +31,7 @@ def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
     pid = workspace.create_project("Collections test")["id"]
 
     app = start()
-    app.button(key="nav_Research Facets").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
     app.multiselect(key="facet_choice").set_value(["datasets"])
     app.text_input(key="facet_query").input("glucose sensor")
     app.button(key="facet_search_submit").click().run(timeout=30)
@@ -47,7 +47,7 @@ def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
     assert (row["name"], row["record_count"], row["facets"]) == ("Sensors", 1, ["datasets"])
 
     fresh = start()  # a new session: everything below comes from disk
-    fresh.button(key="nav_Research Map").click().run(timeout=30)
+    fresh.session_state["page"] = "Research Map"; fresh.run(timeout=30)
     assert not fresh.exception
     assert any("Glucose sensor dataset" in e.label for e in fresh.expander)
     cid = row["id"]
@@ -74,7 +74,7 @@ def test_damaged_collection_is_shown_and_restored(tmp_path, monkeypatch):
     store.add_records(cid, [{"record_id": "a", "title": "A"}])
     (store.directory / f"{cid}.json").write_text("{", encoding="utf-8")
     app = start()
-    app.button(key="nav_Research Map").click().run(timeout=30)
+    app.session_state["page"] = "Research Map"; app.run(timeout=30)
     assert not app.exception
     assert any("cannot be read" in e.value for e in app.error)
     app.button(key="collection_recover_" + cid).click().run(timeout=30)

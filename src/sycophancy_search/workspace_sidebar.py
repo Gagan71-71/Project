@@ -197,25 +197,10 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                 if pid in expanded_ids:
                     st.caption(project.get("description") or "Project")
                     saved = project.get("saved_items", [])
-                    saved_open = st.session_state.get("expanded_saved_project") == pid
-                    if st.button(f"▾ Saved Papers ({len(saved)})" if saved_open else f"▸ Saved Papers ({len(saved)})",
-                                 key="project_saved_toggle_" + pid):
-                        st.session_state["expanded_saved_project"] = None if saved_open else pid
-                        st.rerun()
-                    if saved_open:
-                        if "Saved Papers" in allowed and st.button(f"All Papers ({len(saved)})", key="project_all_papers_" + pid):
-                            _navigate(st, "Saved Papers", project_id=pid)
-                        for deliverable in DELIVERABLES:
-                            members = [x for x in saved if deliverable in (x.get("deliverables") or [])]
-                            if members:
-                                with st.expander(f"{deliverable} ({len(members)})", expanded=False):
-                                    for paper in members:
-                                        label = (paper.get("title") or "Untitled paper")[:58]
-                                        if st.button(label, key=f"paper_{pid}_{paper.get('id')}_{deliverable}", use_container_width=True):
-                                            _navigate(st, "Saved Papers", project_id=pid, paper_id=paper.get("id"))
-                    reviews = [a for a in project.get("artifacts", []) if str(a.get("type", "")).startswith("systematic_review") or a.get("type") == "prisma_flow_audit"]
-                    if "Systematic Review" in allowed and st.button(f"Systematic Reviews ({len(reviews)})", key="project_reviews_" + pid):
-                        _navigate(st, "Systematic Review", project_id=pid)
+                    # Deliverable grouping and the evidence tools now live on the Saved Papers page.
+                    if "Saved Papers" in allowed and st.button(f"Saved Papers ({len(saved)})", key="project_saved_open_" + pid,
+                                                               use_container_width=True):
+                        _navigate(st, "Saved Papers", project_id=pid)
                     project_chats = store.list_chats(project_id=pid)
                     chats_open = st.session_state.get("expanded_chat_project") == pid
                     if st.button(f"▾ Chats ({len(project_chats)})" if chats_open else f"▸ Chats ({len(project_chats)})",
@@ -244,13 +229,13 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                 st.rerun()
 
         # Preserve stable page ids and role-filtered navigation keys.
-        for group, members in layout.grouped_navigation(primary_allowed):
+        for group, members in layout.sidebar_navigation(primary_allowed):
             st.markdown(f"**{group}**")
             for page_id in members:
                 if st.button(layout.label_for(page_id), use_container_width=True,
                              type="primary" if st.session_state.get("page") == page_id else "secondary",
                              key="nav_" + page_id):
-                    _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map") else None)
+                    _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map", "Plan & Write") else None)
 
         if access is None:
             from .ui_role import is_tester

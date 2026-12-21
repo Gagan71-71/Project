@@ -92,19 +92,38 @@ def test_wrong_passphrase_is_refused(app_env):
     assert _nav(app) == [] and app.error and "not correct" in app.error[0].value
 
 
+# Sidebar entries per role. The evidence tools open from papers, Research Map and Write
+# are the two views of "Plan & Write", and Source Tools ("Research Facets") opens from
+# New Research, so none of them is a sidebar entry; which of them a role may open is
+# checked in test_pages_reached_from_the_work_follow_role_permissions.
 @pytest.mark.parametrize("role,expected", [
-    ("tester", ["Projects", "New Research", "Research Facets", "Access & Evidence", "Systematic Review",
-                "Research Map", "Write", "Chats"]),
-    ("researcher", ["Projects", "New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
-                    "Scientific Assurance", "Systematic Review", "Research Map", "Write", "Chats"]),
-    ("operator", list(ALL_PAGES)),
-    ("administrator", list(ALL_PAGES)),
+    ("tester", ["Projects", "New Research", "Plan & Write", "Chats"]),
+    ("researcher", ["Projects", "New Research", "Plan & Write", "Chats"]),
+    ("operator", ["Projects", "New Research", "Plan & Write", "Chats", "Settings", "Access Admin"]),
+    ("administrator", ["Projects", "New Research", "Plan & Write", "Chats", "Settings", "Access Admin"]),
 ])
 def test_navigation_is_filtered_by_role(app_env, role, expected):
     app_copy, _ = app_env
     app = _sign_in(_run(app_copy), f"{role}@alpha.example")
     assert not app.exception
     assert _nav(app) == expected
+
+
+@pytest.mark.parametrize("role,allowed", [
+    ("tester", {"Research Facets", "Access & Evidence", "Systematic Review", "Research Map", "Write"}),
+    ("researcher", {"Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
+                    "Systematic Review", "Research Map", "Write"}),
+])
+def test_pages_reached_from_the_work_follow_role_permissions(app_env, role, allowed):
+    app_copy, _ = app_env
+    app = _sign_in(_run(app_copy), f"{role}@alpha.example")
+    for page in ("Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
+                 "Systematic Review", "Research Map", "Write"):
+        app.session_state["page"] = page
+        app.run(timeout=60)
+        assert not app.exception, (role, page)
+        expected = page if page in allowed else "New Research"  # a forbidden page cannot be forced
+        assert app.session_state["page"] == expected, (role, page)
 
 
 def test_tester_cannot_force_a_hidden_page(app_env):
@@ -118,11 +137,17 @@ def test_tester_cannot_force_a_hidden_page(app_env):
 
 def test_every_visible_page_renders_without_secrets_for_each_role(app_env):
     app_copy, _ = app_env
+    from sycophancy_search.access_control.roles import can_view_page
     for role in ("tester", "operator", "administrator"):
         app = _sign_in(_run(app_copy), f"{role}@alpha.example")
-        for page in _nav(app):
-            app.button(key="nav_" + page).click().run(timeout=60)
+        # Every page the role may open, including those reached from papers rather than the sidebar.
+        pages = [p for p in ALL_PAGES + ("Plan & Write",) if can_view_page(role, p)]
+        assert set(_nav(app)) <= set(pages)
+        for page in pages:
+            app.session_state["page"] = page
+            app.run(timeout=60)
             assert not app.exception, (role, page)
+            assert app.session_state["page"] == page, (role, page)
             rendered = _rendered(app)
             assert f"Signed in as {role}@alpha.example" in rendered
             assert find_secret_leaks(rendered, env=SECRETS) == [], (role, page)

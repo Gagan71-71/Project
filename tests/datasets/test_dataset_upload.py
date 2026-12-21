@@ -347,7 +347,7 @@ def _app(tmp_path, monkeypatch):
     project = WorkspaceStore().create_project("Upload test")
     pid = project["id"] if isinstance(project, dict) else project
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.button(key="nav_Research Facets").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
     assert not app.exception
     return app, pid
 
