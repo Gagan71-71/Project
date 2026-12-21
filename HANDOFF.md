@@ -226,13 +226,13 @@ Managed egress enforcement is implemented across outbound application clients an
 ## Causal relationship search workflow — 2026-12-09
 
 1. Open New Research and enter a directional question such as “Does caffeine cause insomnia?”
-2. Open Search controls and enable Extract causal relationships from retrieved abstracts. Set the maximum number of papers to analyze.
-3. Run the search with the configured model client available.
-4. Inspect each displayed proposition, exact abstract quotation, relationship type, evidence tier, Gatekeeper status/reasoning and directional alignment.
-5. Claims with failed/pending Gatekeeper review or association/null/hypothesis/hedged/negated/reverse-ambiguous labels do not receive a causal-direction boost.
-6. Save individual papers or the full search to a project to preserve the causal fields and provenance.
+2. Tick "Also answer this as a causal question (NeuroSync)" under the search settings.
+3. Run the search. NeuroSync uses Claude Code (subscription) and judges the search's papers together with its own targeted search.
+4. Read the verdict, direction, certainty and evidence statements above the results.
+5. Expand a paper to see whether NeuroSync used it, compared it or only read it. Papers only the engine found are labelled CAUSAL ENGINE; their publication identity is not checked.
+6. Save individual papers or the full search to a project to preserve the reading.
 
-The workflow is abstract-only. It does not assess full-text methods, results tables or limitations unless those sources are separately supplied through Evidence Lab. Model Gatekeeper review is not independent expert validation.
+The reading is abstract-only and is not independent expert validation. Single-paper PDF extraction is on Extract & Examine Evidence, under the Single paper tab.
 
 
 For uploaded PDFs, the causal extraction action runs both exact-quote extraction and the separate Gatekeeper pass. Inspect the Gatekeeper status and reasoning for each claim. The UI separates quote-validated claims from Gatekeeper-reviewed claims; neither status substitutes for independent expert validation.
