@@ -52,6 +52,7 @@ from sycophancy_search.research_discovery import (
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
 .block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1450px}
+.st-key-developer_options{margin-top:2.6rem}  /* clear of Streamlit's top toolbar */
 [data-testid="stSidebar"]{border-right:1px solid rgba(128,128,128,.18)}
 [data-testid="stMetric"]{background:rgba(128,128,128,.07);padding:14px;border-radius:12px}
 div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radius:10px}
@@ -152,6 +153,9 @@ if st.session_state.active_project is None:
     if _existing_projects:
         st.session_state.active_project = _existing_projects[0]["id"]
 if "last_result" not in st.session_state: st.session_state.last_result=None
+# Developer options start on. Re-assigning keeps a choice when another page is open and the toggles are not drawn.
+for _option in ("search_neurosync","search_causal_verify"):
+    st.session_state[_option]=st.session_state.get(_option,True)
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
 
@@ -615,6 +619,22 @@ def render_saved_claims(p):
                 if claim.get("caveats"):
                     st.write("Caveats:", claim["caveats"])
 
+def browser_access_rows(reports, fallback_link):
+    """One row per browser engine: which browser it stands for, whether the link loaded, and the link tried."""
+    reasons={"egress_proxy_unconfigured":"No approved network proxy is set (SYCO_PUBLIC_EGRESS_PROXY)",
+             "browser_binary_unavailable":"This browser engine is not installed for Playwright",
+             "playwright_not_installed":"Playwright is not installed"}
+    rows=[]
+    for name,browser,engine in (("chromium","Chrome","Blink (Chromium)"),("firefox","Firefox","Gecko"),("webkit","Safari","WebKit")):
+        report=reports.get(name) or {}
+        entries=report.get("results") or []
+        nav=(entries[0].get("navigation") or {}) if entries else {}
+        state={"loaded":"YES","failed":"NO"}.get(nav.get("state"),"NOT TESTED")
+        rows.append({"Browser":browser,"Engine":engine,"Link loads":state,
+                     "Reason":reasons.get(report.get("availability")) or nav.get("error") or "",
+                     "Link":nav.get("final_url") or fallback_link or "no safe link"})
+    return rows
+
 def render_causal_reading(reading):
     """What NeuroSync did with one paper."""
     status=(reading or {}).get("status")
@@ -628,6 +648,15 @@ def render_causal_reading(reading):
         st.caption("NeuroSync read this paper; it was not among the deciding papers."+match)
 
 if page=="New Research":
+    with st.columns([3,1])[1],st.container(key="developer_options"):
+        with st.popover("Developer options",use_container_width=True):
+            neurosync=st.toggle(
+                "NeuroSync causal answer",key="search_neurosync",
+                help="Each search is also answered as a causal question. Searches scholarly providers, then Claude reranks and "
+                     "judges the papers inside Formidable's rules. Abstract-level reading, not an expert review. Uses extra "
+                     "calls on your Claude Code subscription.")
+            causal_verify=st.toggle("Second Claude check of each deciding statement (one more call)",
+                                    key="search_causal_verify",disabled=not neurosync)
     page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
     pending_query = st.session_state.pop("pending_search_query", None)
@@ -660,16 +689,6 @@ if page=="New Research":
             if importlib.util.find_spec("sentence_transformers") is None:
                 st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
             exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
-            causal_verify=st.checkbox("NeuroSync: second Claude check of each deciding statement (one more call)",
-                                      True,key="search_causal_verify")
-        neurosync=st.checkbox(
-            "Also answer this as a causal question (NeuroSync)",
-            value=False,
-            key="search_neurosync",
-            help="For questions such as 'does X reduce Y in P?'. Searches scholarly providers, then Claude reranks and judges "
-                 "the papers inside Formidable's rules. Abstract-level reading, not an expert review. Uses Claude Code "
-                 "(your subscription)."
-        )
         submitted=st.form_submit_button("Search literature",type="primary")
     from sycophancy_search.search_within import provider_query
     search_text = provider_query(query, search_scope["search_within_rows"])
@@ -899,16 +918,8 @@ if page=="New Research":
                         st.session_state[browser_key + "_error"] = type(browser_exc).__name__
                 browser_rows = st.session_state.get(browser_key + "_results") or {}
                 if browser_rows:
-                    for engine_name, label in (("chromium","Chrome / Chromium"),("firefox","Firefox"),("webkit","Safari engine / WebKit")):
-                        report = browser_rows.get(engine_name) or {}
-                        entries = report.get("results") or []
-                        nav = (entries[0].get("navigation") or {}) if entries else {}
-                        state = "YES" if nav.get("state") == "loaded" else ("NO" if nav.get("state") == "failed" else "NOT TESTED")
-                        st.write(f"{label}: {state} · {report.get('availability') or nav.get('error','')}")
-                        tested_url = nav.get("final_url") or doi_url or safe_external_url(p.get("url"))
-                        if tested_url:
-                            st.markdown(f"[Open tested DOI / publication link]({tested_url})")
-                    st.caption("WebKit is a Safari-engine proxy, not native Safari. Native Safari must be tested on macOS; browser unavailability is not a failed DOI.")
+                    st.table(browser_access_rows(browser_rows, doi_url or safe_external_url(p.get("url"))))
+                    st.caption("WebKit stands in for Safari; native Safari must be tested on macOS. NOT TESTED is not a failed DOI.")
                 if st.session_state.get(browser_key + "_error"):
                     st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
                 st.write(p.get("explanation",""))
