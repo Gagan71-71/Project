@@ -887,11 +887,68 @@ class WorkspaceStore:
         p["events"].append({"type":"search_saved","search_id":row["id"],"at":_now()}); self.update_project(p); return row
     @_workspace_locked
     def save_item(self,pid,item):
-        p=self.get_project(pid); key=item.get("doi") or item.get("url") or item.get("title")
-        if not any((x.get("doi") or x.get("url") or x.get("title"))==key for x in p["saved_items"]):
-            item={**item,"id":_id("saved"),"saved_at":_now()}; p["saved_items"].append(item)
-            p["events"].append({"type":"item_saved","item_id":item["id"],"at":_now()})
+        p=self.get_project(pid); key=str(item.get("doi") or item.get("url") or item.get("title") or "").strip().casefold()
+        existing=next((x for x in p["saved_items"]
+                       if str(x.get("doi") or x.get("url") or x.get("title") or "").strip().casefold()==key),None)
+        if existing:
+            saved_id=existing.get("id")
+            prior_deliverables=list(existing.get("deliverables") or [])
+            existing.update({k:v for k,v in item.items() if v not in (None,"",[],{}) and k not in {"id","saved_at","deliverables"}})
+            existing["deliverables"]=list(dict.fromkeys(prior_deliverables+list(item.get("deliverables") or [])))
+            item_id=saved_id
+        else:
+            item={**item,"id":_id("saved"),"saved_at":_now(),"deliverables":list(dict.fromkeys(item.get("deliverables") or []))}
+            p["saved_items"].append(item); item_id=item["id"]
+            p["events"].append({"type":"item_saved","item_id":item_id,"at":_now()})
         self.update_project(p); return p
+
+    @_workspace_locked
+    def assign_item_deliverable(self,pid,item_id,deliverable):
+        allowed={"Article","Audiobook","PPTX","Synthesis","Study Guide"}
+        if deliverable not in allowed: raise ValueError("Unsupported deliverable category.")
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item["deliverables"]=list(dict.fromkeys(list(item.get("deliverables") or [])+[deliverable]))
+        project.setdefault("events",[]).append({"type":"paper_assigned_to_deliverable","item_id":item_id,"deliverable":deliverable,"at":_now()})
+        self.update_project(project); return item
+
+    @_workspace_locked
+    def remove_item_from_deliverable(self,pid,item_id,deliverable):
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item["deliverables"]=[x for x in (item.get("deliverables") or []) if x!=deliverable]
+        project.setdefault("events",[]).append({"type":"paper_removed_from_deliverable","item_id":item_id,"deliverable":deliverable,"at":_now()})
+        self.update_project(project); return item
+
+    @_workspace_locked
+    def purge_chat(self,cid):
+        cid=self._validate_id(cid,"chat")
+        path=self.chats/f"{cid}.json"
+        if path.is_symlink(): raise ValueError("Chat files cannot be symlinks.")
+        if path.exists(): path.unlink()
+        return True
+
+    @_workspace_locked
+    def purge_project(self,pid):
+        pid=self._validate_id(pid,"project")
+        project=self.get_project(pid)
+        if not project.get("deleted_at"):
+            raise ValueError("Move the project to Trash before permanently deleting it.")
+        for chat in self.list_chats(project_id=pid,include_deleted=True):
+            self.purge_chat(chat["id"])
+        for root_name in ("documents","research_maps"):
+            target=self.root/root_name/pid
+            if target.is_symlink(): raise ValueError("Project asset folders cannot be symlinks.")
+            if target.exists():
+                if any(path.is_symlink() for path in target.rglob("*")):
+                    raise ValueError("Project assets contain a symlink; permanent deletion was refused.")
+                shutil.rmtree(target)
+        path=self.projects/f"{pid}.json"
+        if path.is_symlink(): raise ValueError("Project files cannot be symlinks.")
+        if path.exists(): path.unlink()
+        return True
 
     @_workspace_locked
     def migrate_legacy_research_maps(self) -> int:
