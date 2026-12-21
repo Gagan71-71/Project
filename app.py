@@ -631,10 +631,19 @@ if page=="New Research":
                     st.caption("No quote-validated structured causal proposition was extracted from this abstract; no causal-direction boost was applied.")
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
-                if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90]):
-                    pid=st.session_state.active_project
-                    if not pid: st.warning("Select or create a project in the left menu first.")
-                    else: STORE.save_item(pid,{k:p.get(k) for k in ["title","doi","url","year","abstract","relevance_score","relevance_band","sources","tags","access_level","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}); st.success("Saved to project Research Map.")
+                with st.popover("🔖 Save to deliverable"):
+                    pid=st.session_state.get("active_project")
+                    deliverable=st.selectbox("Organise this paper under",DELIVERABLES,key="save_deliverable_"+str(p.get("doi") or title)[:60])
+                    if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],disabled=not pid):
+                        item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}
+                        item["deliverables"]=[deliverable]
+                        saved_project=STORE.save_item(pid,item)
+                        saved_item=next((x for x in saved_project.get("saved_items",[]) if
+                                         str(x.get("doi") or x.get("url") or x.get("title") or "").casefold()==
+                                         str(p.get("doi") or p.get("url") or title or "").casefold()),None)
+                        if saved_item:
+                            STORE.assign_item_deliverable(pid,saved_item["id"],deliverable)
+                        st.success("Saved and organised under "+deliverable+".")
         with st.expander("Save this search and its IASR / PRI context",expanded=True):
             pid=project_picker()
             if st.button("Save search to project",type="primary",disabled=not pid):
