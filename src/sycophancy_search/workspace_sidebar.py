@@ -21,120 +21,133 @@ def _navigate(st, page: str, *, project_id: str | None = None, chat_id: str | No
     st.rerun()
 
 
+ROW_MENU_CSS = """
+<style>
+div[data-testid="stVerticalBlock"][class*="st-key-rowmenu_"],
+[class*="st-key-rowmenu_"] div[data-testid="stVerticalBlock"] { gap: 0; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] {
+    justify-content: flex-start; border: none; background: transparent; box-shadow: none;
+    min-height: 1.85rem; height: 1.85rem; padding: 0 0.55rem; border-radius: 0.4rem; width: 100%; }
+[class*="st-key-rowmenu_"] div[data-testid="stForm"] div[data-testid="stVerticalBlock"] { gap: 0.35rem; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] > div { justify-content: flex-start; width: 100%; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"]:hover { background: rgba(49, 51, 63, 0.07); }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] p { font-size: 0.92rem; }
+[class*="st-key-menu_delete_"] button, [class*="st-key-menu_delete_"] button p { color: #c0392b; }
+[class*="st-key-rowmenu_"] hr { margin: 0.3rem 0; }
+[class*="st-key-rowmenu_"] div[data-testid="stForm"] { border: none; padding: 0.2rem 0.3rem; }
+[class*="st-key-rowmenu_"] label p { font-size: 0.8rem; }
+</style>
+"""
+
+
+def _menu_item(st, label: str, key: str, mode_key: str, mode: str, icon: str | None = None) -> None:
+    st.button(label, key=key, icon=icon, type="tertiary", use_container_width=True,
+              on_click=lambda: st.session_state.update({mode_key: mode}))
+
+
+def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str, Any]] | None = None) -> None:
+    """A compact ⋯ menu: one line per action; a clicked action opens its small form in place."""
+    oid = obj["id"]
+    mode_key = f"menu_mode_{kind}_{oid}"
+    mode = st.session_state.get(mode_key)
+    back = lambda: st.session_state.pop(mode_key, None)
+    with st.popover("", icon=":material/more_horiz:", help="Project actions" if kind == "project" else "Chat actions"):
+        with st.container(key=f"rowmenu_{kind}_{oid}"):
+            if mode is None:
+                _menu_item(st, "Rename", f"menu_rename_{kind}_{oid}", mode_key, "rename", ":material/edit:")
+                _menu_item(st, "Write note", f"menu_note_{kind}_{oid}", mode_key, "note", ":material/sticky_note_2:")
+                _menu_item(st, "Export  ›", f"menu_export_{kind}_{oid}", mode_key, "export", ":material/download:")
+                if kind == "chat":
+                    _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{oid}", mode_key, "move",
+                               ":material/drive_file_move:")
+                if st.button("Duplicate", key=f"{kind}_duplicate_{oid}", icon=":material/content_copy:",
+                             type="tertiary", use_container_width=True):
+                    try:
+                        if kind == "project":
+                            clone = store.duplicate_project(oid)
+                            st.session_state["active_project"] = clone["id"]
+                        else:
+                            clone = store.duplicate_chat(oid)
+                            st.session_state["active_chat"] = clone["id"]
+                            st.session_state["page"] = "Chats"
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not duplicate: {type(exc).__name__}: {exc}")
+                st.divider()
+                with st.container(key=f"menu_delete_{kind}_{oid}"):
+                    _menu_item(st, "Delete", f"menu_delete_btn_{kind}_{oid}", mode_key, "delete", ":material/delete:")
+                return
+            st.button("‹ Back", key=f"menu_back_{kind}_{oid}", type="tertiary", on_click=back)
+            if mode == "rename":
+                with st.form(f"{kind}_rename_{oid}", border=False):
+                    value = st.text_input("Name", value=obj.get("name" if kind == "project" else "title", ""))
+                    if st.form_submit_button("Save"):
+                        try:
+                            (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Rename failed: {type(exc).__name__}: {exc}")
+            elif mode == "note":
+                with st.form(f"{kind}_note_{oid}", border=False):
+                    title = st.text_input("Title", value="Project note" if kind == "project" else "Chat note")
+                    body = st.text_area("Note", height=90)
+                    if st.form_submit_button("Save note"):
+                        try:
+                            (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
+                            st.success("Note saved.")
+                        except Exception as exc:
+                            st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
+            elif mode == "export":
+                formats = ((("zip", "Complete project (ZIP)"), ("ris", "Saved papers (RIS)"),
+                            ("bibtex", "Bibliography (BibTeX)"), ("csv", "Metadata (CSV)"),
+                            ("markdown", "Notes (Markdown)"), ("json", "Project (JSON)")) if kind == "project" else
+                           (("pdf", "PDF"), ("md", "Markdown"), ("docx", "DOCX"), ("txt", "TXT"),
+                            ("sources_zip", "With sources (ZIP)")))
+                for fmt, label in formats:
+                    try:
+                        data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
+                        st.download_button(label, data, file_name=filename, mime=mime, type="tertiary",
+                                           icon=":material/description:", key=f"{kind}_export_{oid}_{fmt}")
+                    except Exception as exc:
+                        st.caption(f"{label}: unavailable ({type(exc).__name__})")
+            elif mode == "move":
+                destinations = [("No project", None)] + [(p["name"], p["id"]) for p in projects or []]
+                for name, target in destinations:
+                    if target == obj.get("project_id"):
+                        continue
+                    if st.button(name, key=f"chat_move_{oid}_{target}", type="tertiary", icon=":material/folder:",
+                                 use_container_width=True):
+                        try:
+                            store.move_chat(oid, target)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Chat could not be moved: {type(exc).__name__}: {exc}")
+            elif mode == "delete":
+                st.caption("Moves it to Trash" + (" with its chats." if kind == "project" else ".")
+                           + " You can restore it from Trash.")
+                with st.container(key=f"menu_delete_confirm_{kind}_{oid}"):
+                    if st.button("Delete", key=f"{kind}_trash_{oid}", icon=":material/delete:", type="tertiary",
+                                 use_container_width=True):
+                        try:
+                            if kind == "project":
+                                store.trash_project(oid)
+                                if st.session_state.get("active_project") == oid:
+                                    st.session_state["active_project"] = None
+                            else:
+                                store.trash_chat(oid)
+                                if st.session_state.get("active_chat") == oid:
+                                    st.session_state.pop("active_chat", None)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Could not move to Trash: {type(exc).__name__}: {exc}")
+
+
 def _project_actions(st, store, project: dict[str, Any]) -> None:
-    """One ⋯ menu per project: rename, note, export, duplicate, delete."""
-    pid = project["id"]
-    with st.popover("", icon=":material/more_horiz:", help="Project actions"):
-        with st.form("project_rename_" + pid):
-            name = st.text_input("Rename project", value=project.get("name", ""))
-            if st.form_submit_button("Save name"):
-                try:
-                    store.rename_project(pid, name)
-                    st.success("Project renamed.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Rename failed: {type(exc).__name__}: {exc}")
-        with st.form("project_note_" + pid):
-            title = st.text_input("Note title", value="Project note")
-            body = st.text_area("Write a note")
-            if st.form_submit_button("Save note"):
-                try:
-                    store.add_project_note(pid, title, body)
-                    st.success("Note saved to project.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
-        st.markdown("**Export project**")
-        for fmt, label in (("zip", "Complete project ZIP"), ("ris", "Saved papers (RIS)"),
-                           ("bibtex", "Bibliography (BibTeX)"), ("csv", "Metadata (CSV)"),
-                           ("markdown", "Project notes (Markdown)"), ("json", "Project JSON")):
-            try:
-                data, mime, filename = project_export_bytes(store, pid, fmt)
-                st.download_button(label, data, file_name=filename, mime=mime, key=f"project_export_{pid}_{fmt}")
-            except Exception as exc:
-                st.caption(f"{label}: unavailable ({type(exc).__name__})")
-        st.divider()
-        if st.button("Duplicate project", key="project_duplicate_" + pid):
-            try:
-                clone = store.duplicate_project(pid)
-                st.session_state["active_project"] = clone["id"]
-                st.success("Project duplicated.")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Project could not be duplicated: {type(exc).__name__}: {exc}")
-        confirm = st.checkbox("Confirm move to Trash", key="project_trash_confirm_" + pid)
-        if st.button("Delete project", key="project_trash_" + pid, disabled=not confirm):
-            try:
-                store.trash_project(pid)
-                if st.session_state.get("active_project") == pid:
-                    st.session_state["active_project"] = None
-                st.success("Project and its chats moved to Trash.")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Project could not be moved to Trash: {type(exc).__name__}: {exc}")
+    _row_menu(st, store, "project", project)
 
 
 def _chat_actions(st, store, chat: dict[str, Any], projects: list[dict[str, Any]]) -> None:
-    """One ⋯ menu per chat: rename, note, export, move, duplicate, delete."""
-    cid = chat["id"]
-    with st.popover("", icon=":material/more_horiz:", help="Chat actions"):
-        with st.form("chat_rename_" + cid):
-            title = st.text_input("Rename chat", value=chat.get("title", ""))
-            if st.form_submit_button("Save title"):
-                try:
-                    store.rename_chat(cid, title)
-                    st.success("Chat renamed.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Rename failed: {type(exc).__name__}: {exc}")
-        with st.form("chat_note_" + cid):
-            title = st.text_input("Note title", value="Chat note")
-            body = st.text_area("Write a note")
-            if st.form_submit_button("Save note"):
-                try:
-                    store.add_chat_note(cid, title, body)
-                    st.success("Note saved to chat.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
-        st.markdown("**Export chat**")
-        for fmt, label in (("pdf", "PDF"), ("md", "Markdown"), ("docx", "DOCX"),
-                           ("txt", "TXT"), ("sources_zip", "Export with sources (ZIP)")):
-            try:
-                data, mime, filename = chat_export_bytes(store, cid, fmt)
-                st.download_button(label, data, file_name=filename, mime=mime, key=f"chat_export_{cid}_{fmt}")
-            except Exception as exc:
-                st.caption(f"{label}: unavailable ({type(exc).__name__})")
-        st.divider()
-        destinations = [("No project", None)] + [(p["name"], p["id"]) for p in projects]
-        labels = [row[0] for row in destinations]
-        current = next((i for i, row in enumerate(destinations) if row[1] == chat.get("project_id")), 0)
-        selected = st.selectbox("Move to project", labels, index=current, key="chat_move_select_" + cid)
-        if st.button("Move chat", key="chat_move_" + cid):
-            try:
-                store.move_chat(cid, dict(destinations)[selected])
-                st.success("Chat moved.")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Chat could not be moved: {type(exc).__name__}: {exc}")
-        if st.button("Duplicate chat", key="chat_duplicate_" + cid):
-            try:
-                clone = store.duplicate_chat(cid)
-                st.session_state["active_chat"] = clone["id"]
-                st.session_state["page"] = "Chats"
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Chat could not be duplicated: {type(exc).__name__}: {exc}")
-        confirm = st.checkbox("Confirm move to Trash", key="chat_trash_confirm_" + cid)
-        if st.button("Delete chat", key="chat_trash_" + cid, disabled=not confirm):
-            try:
-                store.trash_chat(cid)
-                if st.session_state.get("active_chat") == cid:
-                    st.session_state.pop("active_chat", None)
-                st.success("Chat moved to Trash.")
-                st.rerun()
-            except Exception as exc:
-                st.error(f"Chat could not be moved to Trash: {type(exc).__name__}: {exc}")
+    _row_menu(st, store, "chat", chat, projects)
 
 
 SIDEBAR_CSS = """
@@ -198,7 +211,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
     chats = store.list_chats()
     active_project = st.session_state.get("active_project")
     with st.sidebar:
-        st.markdown(SIDEBAR_CSS, unsafe_allow_html=True)
+        st.markdown(SIDEBAR_CSS + ROW_MENU_CSS, unsafe_allow_html=True)
         st.markdown("### :material/science: Research Workspace")
         st.button("New Chat", icon=":material/edit_square:", type="secondary", use_container_width=True,
                   key="workspace_new_chat",
