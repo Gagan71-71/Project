@@ -52,9 +52,37 @@ from sycophancy_search.research_discovery import (
 st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide",initial_sidebar_state="expanded")
 st.markdown("""<style>
 .block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1450px}
+/* Sidebar styling */
 [data-testid="stSidebar"]{border-right:1px solid rgba(128,128,128,.18)}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h1{font-size:1.3rem;font-weight:700}
+/* Metric cards */
 [data-testid="stMetric"]{background:rgba(128,128,128,.07);padding:14px;border-radius:12px}
+/* Buttons and expanders */
 div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radius:10px}
+/* Primary buttons red accent */
+div.stButton>button[kind="primary"],
+div.stFormSubmitButton>button[kind="primary"],
+button[kind="primary"]{background-color:#c62828;border-color:#c62828}
+/* Quick-select source type buttons */
+.source-btn-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.source-btn-row .active{background:#c62828!important;color:#fff!important;border-color:#c62828!important}
+/* Facet chips */
+.facet-chip{display:inline-flex;align-items:center;gap:4px;background:rgba(198,40,40,.08);
+border:1px solid rgba(198,40,40,.25);border-radius:18px;padding:4px 12px;font-size:.85rem;
+margin:3px 4px;color:#c62828;font-weight:500}
+/* Suggested search dimension labels */
+.dim-label{display:inline-block;padding:2px 10px;border-radius:4px;font-size:.78rem;
+font-weight:600;min-width:68px;text-align:center}
+.dim-causal{background:#c62828;color:#fff} .dim-method{background:#1565c0;color:#fff}
+.dim-data{background:#2e7d32;color:#fff} .dim-policy{background:#e65100;color:#fff}
+.dim-application{background:#6a1b9a;color:#fff} .dim-other{background:#546e7a;color:#fff}
+/* Worth looking badges */
+.access-badge{display:inline-block;padding:2px 10px;border-radius:4px;font-size:.75rem;
+font-weight:600;border:1px solid rgba(198,40,40,.3);color:#c62828;background:rgba(198,40,40,.06)}
+/* Search results header */
+.results-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.results-count{font-size:1.3rem;font-weight:700;color:#333}
+.results-actions{display:flex;gap:8px;align-items:center}
 .small-muted{opacity:.68;font-size:.88rem}
 </style>""",unsafe_allow_html=True)
 # Tester role (FORMIDABLE_UI_ROLE=tester): message text is scrubbed of gateway addresses,
@@ -278,24 +306,78 @@ if page=="New Research":
     query = st.text_area("Research question", value="", key="research_question",
                          placeholder="Enter a precise research question or topic", height=90)
 
-    st.markdown("#### Source types")
+    # --- Research Facets: quick-select buttons + selected facet chips ---
     all_facet_ids = [f["id"] for f in FACET_TREE]
     all_facet_labels = {f["id"]: f["label"] for f in FACET_TREE}
-    default_categories = ["articles"]
-    all_facets = st.toggle("Search all source types", value=False, key="research_facets_all")
+    # Quick-select source type categories
+    _quick_select_cats = ["articles", "patents", "datasets", "clinical"]
+    _other_cats = [fid for fid in all_facet_ids if fid not in _quick_select_cats]
+    st.markdown("#### Research Facets")
+    st.caption("Select the types of research material and specific fields to include in the search.")
+    # Initialise selected categories in session state
+    if "rcc_selected_cats" not in st.session_state:
+        st.session_state["rcc_selected_cats"] = ["articles"]
+    # Quick-select row
+    qs_cols = st.columns([1.2] + [1]*len(_quick_select_cats) + [0.6])
+    qs_cols[0].markdown("**Quick select:**")
+    for qi, qcat in enumerate(_quick_select_cats, 1):
+        label = all_facet_labels.get(qcat, qcat).title()
+        is_active = qcat in st.session_state["rcc_selected_cats"]
+        btn_label = f"{'✓ ' if is_active else ''}{label}" + (" (default)" if qcat == "articles" and is_active else "")
+        if qs_cols[qi].button(btn_label, key=f"qs_{qcat}", type="primary" if is_active else "secondary"):
+            if is_active:
+                st.session_state["rcc_selected_cats"] = [c for c in st.session_state["rcc_selected_cats"] if c != qcat]
+            else:
+                st.session_state["rcc_selected_cats"].append(qcat)
+            st.rerun()
+    # "All" / other categories toggle
+    all_facets = False
+    with qs_cols[-1].popover("···"):
+        st.markdown("**Additional source types**")
+        if st.checkbox("Search all source types", value=False, key="research_facets_all"):
+            all_facets = True
+        else:
+            for ocat in _other_cats:
+                olabel = all_facet_labels.get(ocat, ocat)
+                is_sel = ocat in st.session_state["rcc_selected_cats"]
+                if st.checkbox(olabel, value=is_sel, key=f"qs_other_{ocat}"):
+                    if not is_sel:
+                        st.session_state["rcc_selected_cats"].append(ocat)
+                else:
+                    if is_sel:
+                        st.session_state["rcc_selected_cats"] = [c for c in st.session_state["rcc_selected_cats"] if c != ocat]
     if all_facets:
         selected_categories = list(all_facet_ids)
     else:
-        selected_categories = st.multiselect(
-            "Choose source types to search",
-            options=all_facet_ids,
-            default=default_categories,
-            format_func=lambda x: all_facet_labels.get(x, x),
-            key="research_facet_categories",
-        )
-    # Field selection — compact expander only when needed
+        selected_categories = list(st.session_state["rcc_selected_cats"])
+    # Field selection — expandable facet tree with chip display
     selected_fields = []
     if selected_categories:
+        # Build default field selections
+        _default_field_set = set()
+        for facet in FACET_TREE:
+            if facet["id"] not in selected_categories:
+                continue
+            for fid, _ in facet["fields"]:
+                if facet["id"] == "articles" and fid in ARTICLE_DEFAULT_FIELDS:
+                    _default_field_set.add(fid)
+                elif facet["id"] != "articles":
+                    _default_field_set.add(fid)
+        # Show selected facets as chips
+        _all_field_labels = {}
+        for facet in FACET_TREE:
+            for fid, flabel in facet["fields"]:
+                _all_field_labels[fid] = flabel
+        if "rcc_selected_fields" not in st.session_state:
+            st.session_state["rcc_selected_fields"] = list(_default_field_set)
+        active_fields = st.session_state["rcc_selected_fields"]
+        if active_fields:
+            chip_html = '<div style="margin:6px 0 10px 0"><strong style="font-size:.88rem;color:#555">Selected facets</strong><br>'
+            for fid in active_fields:
+                flabel = _all_field_labels.get(fid, fid).replace("_", " ").title()
+                chip_html += f'<span class="facet-chip">{flabel} ✕</span>'
+            chip_html += '</div>'
+            st.markdown(chip_html, unsafe_allow_html=True)
         with st.expander("Customise search fields", expanded=False):
             st.caption("By default, all fields within each selected source type are searched. Narrow the search by selecting specific fields below.")
             for facet in FACET_TREE:
@@ -313,6 +395,7 @@ if page=="New Research":
                     key=f"facet_fields_{facet['id']}",
                 )
                 selected_fields.extend(chosen)
+            st.session_state["rcc_selected_fields"] = list(selected_fields)
         if not selected_fields:
             # Fallback: include all fields for selected categories
             for facet in FACET_TREE:
@@ -410,7 +493,19 @@ if page=="New Research":
     result=st.session_state.last_result
     if result:
         papers=result.get("papers",[]); pri=st.session_state.last_pri or {}
-        st.divider(); st.subheader("Search results")
+        st.divider()
+        # Search Results header with count and action buttons
+        sr_left, sr_right = st.columns([3, 2])
+        with sr_left:
+            st.markdown(f'<div class="results-header"><span class="results-count">Search Results</span>'
+                        f'<span style="font-size:1rem;color:#666;font-weight:500;margin-left:12px">{len(papers)} results</span></div>',
+                        unsafe_allow_html=True)
+        with sr_right:
+            ac1, ac2, ac3 = st.columns(3)
+            ac1.button("📥 Export ▾", key="rcc_export_results", disabled=not papers)
+            pid = st.session_state.get("active_project")
+            ac2.button("💾 Save to Project", key="rcc_save_to_project", disabled=not papers or not pid)
+            ac3.button("🔗 Synthesize", key="rcc_synthesize", disabled=not papers)
         x,y,z=st.columns(3); x.metric("Unique papers",len(papers)); y.metric("Direct matches",sum(p.get("relevance_band")=="direct" for p in papers)); z.metric("Adjacent matches",sum(p.get("relevance_band")=="adjacent" for p in papers))
         st.caption(result.get("convergence_note","Results are ordered by the configured relevance policy."))
         causal_status=result.get("capability_status",{})
@@ -483,8 +578,8 @@ if page=="New Research":
             suggested_col = st.container()
             worth_col = None
         with suggested_col:
-            st.subheader("Suggested searches")
-            st.caption(pri.get("important_note", "Research directions are based on the retrieved corpus."))
+            st.markdown("#### 🔍 Suggested searches")
+            st.caption("Refined queries to explore related angles across dimensions.")
             if st.button("Generate AI-assisted research directions", key="model_pri", disabled=not papers):
                 try:
                     client = OpenAICompatibleClient()
@@ -506,30 +601,47 @@ if page=="New Research":
                         if proposed and st.button("Run this direction", key="model_pri_run_" + __import__("hashlib").sha256(proposed.encode()).hexdigest()[:12]):
                             st.session_state["pending_search_query"] = proposed
                             st.rerun()
+            # Dimension label CSS class map
+            _dim_css = {"causal": "dim-causal", "method": "dim-method", "data": "dim-data",
+                        "policy": "dim-policy", "application": "dim-application"}
             for row in pri_rows:
                 with st.container(border=True):
-                    st.caption(row["dimension"])
+                    dim_raw = str(row.get("dimension") or "other").lower()
+                    dim_class = _dim_css.get(dim_raw, "dim-other")
+                    dim_display = dim_raw.title()
+                    st.markdown(f'<span class="dim-label {dim_class}">{dim_display}</span>', unsafe_allow_html=True)
                     st.write(row["query"])
                     if row.get("coverage_status"):
                         st.caption("Current corpus coverage: " + str(row["coverage_status"]).replace("_", " "))
                     key = "pri_suggested_" + __import__("hashlib").sha256(row["query"].encode("utf-8")).hexdigest()[:16]
-                    if st.button("Run suggested search", key=key):
+                    if st.button("▸ Run", key=key):
                         st.session_state["pending_search_query"] = row["query"]
                         st.rerun()
         if worth_col is not None:
             with worth_col:
-                st.subheader("Worth Looking")
-                st.caption("Highly relevant abstracts with explicitly restricted, paywalled or embargoed access. No access restriction is bypassed.")
+                st.markdown("#### ⭐ Worth looking")
+                st.caption("High-value papers with restricted access (license or purchase) and strong relevance.")
                 for index, paper in enumerate(worth_rows, 1):
                     with st.container(border=True):
-                        st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
-                        st.caption(f"{paper.get('year') or 'Year unavailable'} · {paper.get('worth_looking_access_status', 'restricted access')}")
-                        abstract = str(paper.get("abstract") or paper.get("summary") or "")
-                        st.write(abstract[:420] + ("…" if len(abstract) > 420 else ""))
+                        title_text = paper.get('title') or 'Untitled paper'
+                        # Truncate long titles
+                        if len(title_text) > 80:
+                            title_text = title_text[:77] + "…"
+                        access_status = paper.get('worth_looking_access_status', 'restricted access')
+                        access_label = access_status.replace("_", " ").title()
+                        st.markdown(f"**{index}. {title_text}**")
+                        year_text = paper.get('year') or 'Year unavailable'
+                        # Show journal if available
+                        journal = paper.get('journal') or paper.get('source') or ''
+                        meta_parts = [str(journal)] if journal else []
+                        meta_parts.append(str(year_text))
+                        st.caption(" · ".join(meta_parts))
+                        st.markdown(f'<span class="access-badge">{access_label}</span>', unsafe_allow_html=True)
                         safe_url = safe_external_url(paper.get("url"))
+                        url_col, save_col = st.columns([1, 1])
                         if safe_url:
-                            st.link_button("Publisher / source record", safe_url)
-                        if st.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
+                            url_col.link_button("Publisher / source record", safe_url)
+                        if save_col.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
                             pid = st.session_state.get("active_project")
                             if not pid:
                                 st.warning("Choose a project before saving this paper.")

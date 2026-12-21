@@ -244,10 +244,20 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                 st.rerun()
 
         # Preserve stable page ids and role-filtered navigation keys.
+        _nav_icons = {
+            "Find & Collect Sources": "🔍", "Extract & Examine Evidence": "📋",
+            "Research Quality Check": "✅", "Systematic Review": "📊",
+            "New Research": "🔬", "Research Facets": "🧩",
+            "Projects": "📁", "Research Map": "🗺️", "Write": "✍️",
+            "Settings": "⚙️", "Plugins": "🔌", "Trash": "🗑️",
+        }
         for group, members in layout.grouped_navigation(primary_allowed):
             st.markdown(f"**{group}**")
             for page_id in members:
-                if st.button(layout.label_for(page_id), use_container_width=True,
+                _label = layout.label_for(page_id)
+                _icon = _nav_icons.get(_label, "")
+                display_label = f"{_icon}  {_label}" if _icon else _label
+                if st.button(display_label, use_container_width=True,
                              type="primary" if st.session_state.get("page") == page_id else "secondary",
                              key="nav_" + page_id):
                     _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map") else None)

@@ -226,10 +226,16 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
     app = _app(tmp_path, monkeypatch).run(timeout=30)
     assert not app.exception
     labels = _labels(app)
-    assert labels["nav_Access & Evidence"] == "Find & Collect Sources"
-    assert labels["nav_Evidence Lab"] == "Extract & Examine Evidence"
-    assert labels["nav_Scientific Assurance"] == "Research Quality Check"
-    assert labels["nav_Write"] == "Manuscript Workspace"
+    # Sidebar buttons now carry optional icon prefixes for the Research Command
+    # Centre design.  Strip any leading emoji+whitespace to verify the stable
+    # human-readable label that must remain intact.
+    import re
+    def _strip_icon(text):
+        return re.sub(r"^[\U00010000-\U0010ffff\u2600-\u27bf\u2300-\u23ff\ufe0f\u200d]+\s*", "", text)
+    assert _strip_icon(labels["nav_Access & Evidence"]) == "Find & Collect Sources"
+    assert _strip_icon(labels["nav_Evidence Lab"]) == "Extract & Examine Evidence"
+    assert _strip_icon(labels["nav_Scientific Assurance"]) == "Research Quality Check"
+    assert _strip_icon(labels["nav_Write"]) == "Manuscript Workspace"
     groups = [m.value for m in app.sidebar.markdown]
     for group in ("**Start**", "**Evidence & Analysis**", "**Plan & Write**", "**Workspace**"):
         assert group in groups
