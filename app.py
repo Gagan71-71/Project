@@ -2463,6 +2463,52 @@ elif page=="Settings":
     st.markdown("#### Research integrity")
     st.write("Relevance scores are retrieval-ranking signals, not calibrated probabilities or paper-quality scores. PRI undercoverage is not proof of a field-wide research gap. Licence status is not legal advice.")
 
+elif page=="Plugins":
+    page_heading("Plugins")
+    st.caption("Research integrations and provider capabilities. Availability is determined by configured adapters and runtime credentials.")
+    from sycophancy_search.facets.search import FACET_PROVIDERS
+    for facet_id, facet in FACET_PROVIDERS.items():
+        with st.container(border=True):
+            st.markdown("**" + str(facet_id).replace("_", " ").title() + "**")
+            for provider in facet.get("providers", []):
+                st.write("• " + str(provider))
+            if not facet.get("providers"):
+                st.caption("No provider adapters are registered for this facet.")
+    st.caption("Provider registration does not establish current endpoint reachability, lawful full-text access, or source quality. Check provider diagnostics in search results.")
+
+elif page=="Trash":
+    page_heading("Trash")
+    st.caption("Restore deleted projects and chats, or permanently delete selected items. Permanent deletion cannot be undone.")
+    trash_items = STORE.list_trash()
+    if not trash_items:
+        st.info("Trash is empty.")
+    for item in trash_items:
+        with st.container(border=True):
+            st.markdown("**" + str(item.get("title") or "Untitled") + "**")
+            st.caption(str(item.get("kind", "item")).title() + " · Deleted " + str(item.get("deleted_at", "date unavailable")))
+            col_restore, col_delete = st.columns(2)
+            if col_restore.button("Restore", key="trash_restore_" + item["kind"] + "_" + item["id"]):
+                try:
+                    if item["kind"] == "project":
+                        STORE.restore_project(item["id"])
+                    else:
+                        STORE.restore_chat(item["id"])
+                    st.success("Restored.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Restore failed: {type(exc).__name__}: {exc}")
+            confirmed = col_delete.checkbox("Confirm permanent deletion", key="trash_confirm_" + item["kind"] + "_" + item["id"])
+            if col_delete.button("Delete permanently", key="trash_purge_" + item["kind"] + "_" + item["id"], disabled=not confirmed):
+                try:
+                    if item["kind"] == "project":
+                        STORE.purge_project(item["id"])
+                    else:
+                        STORE.purge_chat(item["id"])
+                    st.success("Permanently deleted.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Permanent deletion failed: {type(exc).__name__}: {exc}")
+
 elif page=="Access Admin":
     page_heading("Access Admin")
     st.caption(f"Workspace: {PRINCIPAL.workspace_id}. Operators see this workspace; administrators see every workspace.")
