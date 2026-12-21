@@ -187,7 +187,7 @@ def test_chats_create_and_persist_notes_across_restart(page, context, server):
     fresh = context.new_page()
     open_app(fresh, server.base_url)
     go(fresh, "Chats")
-    fresh.get_by_text("Question needing a model").wait_for()
+    fresh.get_by_test_id("stMainBlockContainer").get_by_text("Question needing a model").wait_for()
     # The app renames a chat to its first user message.
     chats = {c["messages"][0]["content"]: c for c in
              (json.loads(p.read_text(encoding="utf-8")) for p in (server.workspace / "chats").glob("*.json"))}
