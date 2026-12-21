@@ -154,3 +154,36 @@ def test_pri_suggestions_keep_dimension_and_rationale():
     assert rows[0]["dimension"] == "Methods"
     assert rows[0]["rationale"] == "Coverage is thin"
     assert rows[0]["query"] == "causal inference robustness"
+
+
+def test_scoped_workspace_lifecycle_cannot_cross_workspace_boundaries(tmp_path):
+    from sycophancy_search.access_control import AccessStore
+    from sycophancy_search.access_control.workspace_scope import ResourceRegistry, ScopedWorkspaceStore
+
+    raw = _store(tmp_path)
+    accounts = AccessStore(tmp_path / "access")
+    alpha = accounts.create_workspace("Alpha")["id"]
+    beta = accounts.create_workspace("Beta")["id"]
+    registry = ResourceRegistry(accounts)
+    a = ScopedWorkspaceStore(raw, registry, alpha)
+    b = ScopedWorkspaceStore(raw, registry, beta)
+
+    project = a.create_project("Alpha research")
+    chat = a.create_chat("Alpha discussion", project["id"])
+    assert [row["id"] for row in a.list_projects()] == [project["id"]]
+    assert [row["id"] for row in a.list_chats(project_id=project["id"])] == [chat["id"]]
+    with pytest.raises(Exception):
+        b.rename_project(project["id"], "Cross-workspace rename")
+    with pytest.raises(Exception):
+        b.rename_chat(chat["id"], "Cross-workspace rename")
+    with pytest.raises(Exception):
+        b.move_chat(chat["id"], None)
+
+    clone = a.duplicate_project(project["id"])
+    assert clone["id"] in {row["id"] for row in a.list_projects()}
+    assert clone["id"] not in {row["id"] for row in b.list_projects()}
+    a.trash_project(project["id"])
+    assert project["id"] in {row["id"] for row in [dict(id=x["id"]) for x in a.list_trash()]}
+    assert not b.list_trash()
+    a.restore_project(project["id"])
+    assert project["id"] in {row["id"] for row in a.list_projects()}
