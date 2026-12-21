@@ -246,10 +246,13 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
         assert hidden not in labels
     assert labels["nav_Plan & Write"] == "Plan & Write"
     assert layout.label_for("Evidence Lab") == "Extract & Examine Evidence"
+    # ChatGPT-style order: work pages, the project tree, recent chats, then workspace tools.
+    assert list(labels) == ["nav_New Research", "nav_Plan & Write", "nav_Projects", "nav_Chats",
+                            "nav_Settings", "nav_Plugins", "nav_Trash"]
+    assert labels["nav_Chats"] == "Recent"
+    assert app.sidebar.button(key="workspace_new_chat").label == "New Chat"
     groups = [m.value for m in app.sidebar.markdown]
-    for group in ("**Start**", "**Plan & Write**", "**Workspace**"):
-        assert group in groups
-    assert "**Evidence & Analysis**" not in groups and "**Evidence workflow**" not in groups
+    assert "**Evidence & Analysis**" not in groups and "**Start**" not in groups
     assert app.session_state["page"] == "New Research"
     assert [t.value for t in app.title] == ["New Research"]
 

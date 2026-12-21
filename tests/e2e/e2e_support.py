@@ -43,7 +43,7 @@ SECTION_PAGES = (
     ("Research Map", None, "Plan & Write"),
     ("Write", None, "Plan & Write"),
     ("Plan & Write", "Plan & Write", "Plan & Write"),
-    ("Chats", "Project Chat", "Project Chat"),
+    ("Chats", "Recent", "Project Chat"),
     ("Settings", "Settings", "Settings"),
 )
 SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)

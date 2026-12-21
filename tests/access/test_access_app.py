@@ -97,10 +97,11 @@ def test_wrong_passphrase_is_refused(app_env):
 # New Research, so none of them is a sidebar entry; which of them a role may open is
 # checked in test_pages_reached_from_the_work_follow_role_permissions.
 @pytest.mark.parametrize("role,expected", [
-    ("tester", ["Projects", "New Research", "Plan & Write", "Chats"]),
-    ("researcher", ["Projects", "New Research", "Plan & Write", "Chats"]),
-    ("operator", ["Projects", "New Research", "Plan & Write", "Chats", "Settings", "Access Admin"]),
-    ("administrator", ["Projects", "New Research", "Plan & Write", "Chats", "Settings", "Access Admin"]),
+    ("tester", ["New Research", "Plan & Write", "Projects", "Chats", "Plugins", "Trash"]),
+    ("researcher", ["New Research", "Plan & Write", "Projects", "Chats", "Plugins", "Trash"]),
+    ("operator", ["New Research", "Plan & Write", "Projects", "Chats", "Settings", "Plugins", "Trash", "Access Admin"]),
+    ("administrator", ["New Research", "Plan & Write", "Projects", "Chats", "Settings", "Plugins", "Trash",
+                       "Access Admin"]),
 ])
 def test_navigation_is_filtered_by_role(app_env, role, expected):
     app_copy, _ = app_env
@@ -141,7 +142,7 @@ def test_every_visible_page_renders_without_secrets_for_each_role(app_env):
     for role in ("tester", "operator", "administrator"):
         app = _sign_in(_run(app_copy), f"{role}@alpha.example")
         # Every page the role may open, including those reached from papers rather than the sidebar.
-        pages = [p for p in ALL_PAGES + ("Plan & Write",) if can_view_page(role, p)]
+        pages = [p for p in ALL_PAGES + ("Plan & Write", "Plugins", "Trash") if can_view_page(role, p)]
         assert set(_nav(app)) <= set(pages)
         for page in pages:
             app.session_state["page"] = page
