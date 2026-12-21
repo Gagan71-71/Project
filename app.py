@@ -219,7 +219,9 @@ def run_workspace_search(query, config):
     facet_result = None
     if provider_facets:
         provider_selection = {}
-        if config.get("selected_categories") == ["clinical"]:
+        if "clinical" in (config.get("selected_categories") or []) and not config.get("all_facets"):
+            # The clinical facet maps to the primary-sources adapter family, but must
+            # not fan out into unrelated government, court, archive or SEC providers.
             provider_selection["primary_sources"] = ["ClinicalTrials.gov"]
         facet_result = run_facet_search(
             query, provider_facets, per_provider=config["per_provider"],
