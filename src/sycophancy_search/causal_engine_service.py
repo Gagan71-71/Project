@@ -305,10 +305,13 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
                            registry: Sequence[Mapping[str, Any]] | None = None, use_registry: bool = True,
                            use_chembl: bool = True, harms: int = 1, matcher: Any = "auto",
                            patient: Mapping[str, Any] | None = None, top_k: int = 5,
-                           as_of: str | None = None) -> dict[str, Any]:
+                           as_of: str | None = None,
+                           extra_papers: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Question in, causal verdict with appraisal (and the main harm beside it) out.
 
     ``papers`` skips the literature search (caller-supplied pool); ``registry`` skips the ClinicalTrials.gov fetch.
+    ``extra_papers`` are judged together with the engine's own search, and the return then carries
+    ``candidate_records`` (the papers the engine read).
     ``search``/``trial_search``/``http_get`` are injectable for tests; defaults use the app's provider layer."""
     question = _clean(question, 4000)
     if not question:
@@ -334,6 +337,10 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
         pool, search_log = build_pool(question, expansion, search, trial_search)
     else:
         pool, search_log = merge_records(papers), [{"kind": "caller-supplied", "records": len(papers)}]
+    if extra_papers:
+        # Engine records first: they carry PMIDs and publication types the app's records may lack.
+        pool = merge_records(list(pool) + list(extra_papers))
+        search_log = list(search_log) + [{"kind": "workspace search", "records": len(extra_papers)}]
     if registry is None and use_registry:
         registry, log["registry"] = fetch_registry(expansion, http_get)
     if not pool:
@@ -361,6 +368,10 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
     summary["harms"] = [{"outcome": h["outcome"], **{k: (h.get("summary") or {}).get(k) for k in
                                                      ("verdict", "direction", "certainty", "absolute")},
                          **({"error": h["error"]} if h.get("error") else {})} for h in harm_results]
-    return {"schema_version": SCHEMA_VERSION, "question": question, "proposition": prop, "search_log": search_log,
+    out = {"schema_version": SCHEMA_VERSION, "question": question, "proposition": prop, "search_log": search_log,
             "source_log": log, "pool_size": len(pool), "providers": sorted({p for r in pool for p in r.get("providers") or []}),
             "summary": summary, "result": result, "harms": harm_results}
+    if extra_papers is not None:
+        read = set(result.get("candidates") or [])
+        out["candidate_records"] = [r for r in pool if str(r.get("pmid")) in read]
+    return out
