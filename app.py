@@ -2469,7 +2469,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
             # ── Tab 1: Three-panel manuscript workspace ──
             with write_tabs[0]:
                 st.caption("Write with your saved research on the left and evidence assistant on the right. Nothing here confirms that a claim is true.")
-                left_col, centre_col, right_col = st.columns([1, 2, 1])
+                left_col, centre_col, right_col = st.columns([1, 1.7, 1.4])
                 # ── Left panel: saved research library ──
                 with left_col:
                     st.markdown("#### Saved research")
@@ -2562,48 +2562,10 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                             st.dataframe([{"Record": r["title"], "Kind": r["type"].replace("_", " "), "Status": r["review_status"]} for r in inventory], use_container_width=True, hide_index=True)
                         else:
                             st.caption("No evidence saved yet.")
-                # ── Right panel: paper Q&A and evidence assistant ──
+                # ── Right panel: evidence assistant (LLM chat run through the evidence engine) ──
                 with right_col:
-                    st.markdown("#### Evidence assistant")
-                    st.caption("Ask questions about your saved papers and evidence. Responses are generated interpretations, not source text.")
-                    _qa_history_key = f"write_qa_history_{pid}"
-                    if _qa_history_key not in st.session_state:
-                        st.session_state[_qa_history_key] = []
-                    _qa_question = st.text_input("Ask about your evidence", key=f"write_qa_input_{pid}", placeholder="What does the evidence say about…")
-                    if _qa_question and st.button("Ask", key=f"write_qa_submit_{pid}"):
-                        try:
-                            client = OpenAICompatibleClient()
-                            _context_papers = "\n".join(
-                                f"- {x.get('title','Untitled')} ({x.get('year','')}) DOI:{x.get('doi','none')}: {(x.get('abstract') or '')[:200]}"
-                                for x in saved_items[:20]
-                            )
-                            _qa_prompt = f"The user asks about their saved research evidence. Papers:\n{_context_papers}\n\nQuestion: {_qa_question}\n\nAnswer concisely based only on what the saved papers contain. If the papers do not address this, say so. Do not invent findings."
-                            _qa_resp = client.chat([{"role": "user", "content": _qa_prompt}])
-                            _qa_answer = _qa_resp.get("content") or str(_qa_resp)
-                            st.session_state[_qa_history_key].append({"q": _qa_question, "a": _qa_answer})
-                        except Exception as exc:
-                            st.session_state[_qa_history_key].append({"q": _qa_question, "a": f"Evidence assistant unavailable: {type(exc).__name__}"})
-                        st.rerun()
-                    # Display Q&A history
-                    for _qa in reversed(st.session_state.get(_qa_history_key, [])):
-                        with st.container(border=True):
-                            st.markdown(f"**Q:** {_qa['q']}")
-                            st.write(_qa["a"])
-                    # Quick evidence lookup
-                    st.divider()
-                    st.markdown("#### Quick lookup")
-                    if _sel_paper:
-                        _paper_props = _sel_paper.get("causal_propositions") or []
-                        if _paper_props:
-                            st.caption(f"{len(_paper_props)} causal proposition(s)")
-                            for _prop in _paper_props[:5]:
-                                st.write(f"• {_prop.get('cause','')} → {_prop.get('effect','')}")
-                        else:
-                            st.caption("No causal propositions extracted for this paper.")
-                        if _sel_paper.get("evidence_completeness_status"):
-                            st.caption(f"Evidence: {_sel_paper['evidence_completeness_status']}")
-                    else:
-                        st.caption("Select a paper from the left panel to see its evidence.")
+                    from sycophancy_search.ui_panels.manuscript_assistant_panel import render_assistant
+                    render_assistant(STORE, p, saved_items, _sel_paper)
             # ── Tab 2: Plan & outline (original planning workflow) ──
             with write_tabs[1]:
                 st.caption("Choose an output format and plan the structure before writing. Saved searches and papers are placed into a format-specific sequence.")
