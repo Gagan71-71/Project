@@ -162,7 +162,7 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-render_sidebar(st, STORE, NAV)
+render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace)
 
 page=st.session_state.page
 
