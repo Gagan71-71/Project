@@ -24,7 +24,7 @@ def test_analyse_then_export_and_detect_a_stale_analysis(tmp_path, monkeypatch):
     store.add_records(cid, [paper])
 
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.button(key="nav_Research Map").click().run(timeout=30)
+    app.session_state["page"] = "Research Map"; app.run(timeout=30)
     app.text_input(key="collection_exposure_" + cid).set_value("statins")
     app.button(key="collection_analyse_" + cid).click().run(timeout=30)
     assert any("both an exposure and an outcome" in w.value for w in app.warning)

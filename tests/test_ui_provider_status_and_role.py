@@ -137,7 +137,7 @@ def _run(tmp_path, monkeypatch, role):
     else:
         monkeypatch.delenv("FORMIDABLE_UI_ROLE", raising=False)
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=60)
-    app.button(key="nav_Research Facets").click().run(timeout=60)
+    app.button(key="open_source_tools").click().run(timeout=60)
     app.text_input(key="facet_query").input("glucose").run(timeout=60)
     app.multiselect(key="facet_choice").set_value(["datasets", "articles", "patents_ip"]).run(timeout=60)
     app.button(key="facet_search_submit").click().run(timeout=60)

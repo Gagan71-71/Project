@@ -45,16 +45,30 @@ def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
     assert layout.label_for("unknown page") == "unknown page"
 
 
-def test_research_map_is_separate_from_evidence_and_analysis():
+def test_research_map_is_separate_from_the_evidence_workflow():
     assert layout.PAGE_BY_ID["Research Map"].group == "Plan & Write"
-    evidence = [p.page_id for p in layout.PAGES if p.group == "Evidence & Analysis"]
+    evidence = [p.page_id for p in layout.PAGES if p.group == "Evidence workflow"]
     assert evidence == ["Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review"]
+    assert tuple(evidence) == layout.EVIDENCE_WORKFLOW
 
 
 def test_grouped_navigation_keeps_order_and_only_visible_pages():
     groups = layout.grouped_navigation(["Chats", "Research Map", "New Research", "Evidence Lab", "Projects"])
-    assert groups == [("Start", ["Projects", "New Research"]), ("Evidence & Analysis", ["Evidence Lab"]),
+    assert groups == [("Start", ["Projects", "New Research"]), ("Evidence workflow", ["Evidence Lab"]),
                       ("Plan & Write", ["Research Map"]), ("Workspace", ["Chats"])]
+
+
+def test_sidebar_navigation_hides_pages_opened_from_the_work():
+    everything = list(layout.NAV_ORDER)
+    groups = dict(layout.sidebar_navigation(everything))
+    shown = {pid for members in groups.values() for pid in members}
+    assert not shown & set(layout.EVIDENCE_WORKFLOW)            # opened from each paper
+    assert not shown & {"Research Map", "Write", "Research Facets"}
+    assert groups["Plan & Write"] == ["Plan & Write"]           # one unit
+    assert "Evidence workflow" not in groups
+    # A role that may open only Research Map still gets the Plan & Write entry.
+    assert dict(layout.sidebar_navigation(["New Research", "Research Map"]))["Plan & Write"] == ["Plan & Write"]
+    assert "Plan & Write" not in dict(layout.sidebar_navigation(["New Research"]))
     assert layout.grouped_navigation(["Mystery"]) == [("Other", ["Mystery"])]
     assert list(layout.NAV_ORDER)[:2] == ["Projects", "New Research"]
     assert "Access Admin" not in layout.NAV_ORDER  # appended by the access layer
@@ -226,13 +240,19 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
     app = _app(tmp_path, monkeypatch).run(timeout=30)
     assert not app.exception
     labels = _labels(app)
-    assert labels["nav_Access & Evidence"] == "Find & Collect Sources"
-    assert labels["nav_Evidence Lab"] == "Extract & Examine Evidence"
-    assert labels["nav_Scientific Assurance"] == "Research Quality Check"
-    assert labels["nav_Write"] == "Manuscript Workspace"
+    # Evidence tools open from papers; Research Map and Manuscript are views of Plan & Write.
+    for hidden in ("nav_Access & Evidence", "nav_Evidence Lab", "nav_Scientific Assurance",
+                   "nav_Systematic Review", "nav_Write", "nav_Research Map", "nav_Research Facets"):
+        assert hidden not in labels
+    assert labels["nav_Plan & Write"] == "Plan & Write"
+    assert layout.label_for("Evidence Lab") == "Extract & Examine Evidence"
+    # ChatGPT-style order: work pages, the project tree, recent chats, then workspace tools.
+    assert list(labels) == ["nav_New Research", "nav_Plan & Write", "nav_Projects", "nav_Chats",
+                            "nav_Settings", "nav_Plugins", "nav_Trash"]
+    assert labels["nav_Chats"] == "Recent"
+    assert app.sidebar.button(key="workspace_new_chat").label == "New Chat"
     groups = [m.value for m in app.sidebar.markdown]
-    for group in ("**Start**", "**Evidence & Analysis**", "**Plan & Write**", "**Workspace**"):
-        assert group in groups
+    assert "**Evidence & Analysis**" not in groups and "**Start**" not in groups
     assert app.session_state["page"] == "New Research"
     assert [t.value for t in app.title] == ["New Research"]
 
@@ -258,7 +278,7 @@ def test_evidence_lab_offers_pdfs_saved_in_the_active_project(tmp_path, monkeypa
     app = _app(tmp_path, monkeypatch)
     _seed_project_with_pdf(tmp_path)
     app.run(timeout=30)
-    app.button(key="nav_Evidence Lab").click().run(timeout=30)
+    app.session_state["page"] = "Evidence Lab"; app.run(timeout=30)
     assert not app.exception
     picker = app.multiselect(key="evidence_lab_saved_documents")
     assert picker.label == "Use PDFs already saved in Sycophancy"
@@ -269,9 +289,11 @@ def test_manuscript_workspace_holds_the_roadmap_outline_and_references(tmp_path,
     app = _app(tmp_path, monkeypatch)
     _seed_project_with_pdf(tmp_path)
     app.run(timeout=30)
-    app.button(key="nav_Write").click().run(timeout=30)
+    app.session_state["page"] = "Write"; app.run(timeout=30)
     assert not app.exception
-    assert [t.value for t in app.title] == ["Manuscript Workspace"]
+    # "Write" opens Plan & Write on its Manuscript view (one unit with Research Map).
+    assert [t.value for t in app.title] == ["Plan & Write"]
+    assert app.session_state["plan_write_view"] == "Manuscript"
     # Phase 4: Write page now has two tabs — Manuscript and Plan & outline.
     assert [t.label for t in app.tabs if t.label in ("Manuscript", "Plan & outline")] == ["Manuscript", "Plan & outline"]
     assert any(m.value == "1. Sycophancy and decisions (2025). https://doi.org/10.1/sd" for m in app.markdown)
@@ -284,7 +306,7 @@ def test_research_map_keeps_the_graph_and_points_to_the_manuscript_workspace(tmp
     app = _app(tmp_path, monkeypatch)
     _seed_project_with_pdf(tmp_path)
     app.run(timeout=30)
-    app.button(key="nav_Research Map").click().run(timeout=30)
+    app.session_state["page"] = "Research Map"; app.run(timeout=30)
     assert not app.exception
     assert [t.label for t in app.tabs] == ["Research graph", "Saved papers & searches", "Saved collections"]
     app.button(key=next(b.key for b in app.button if (b.key or "").startswith("research_map_open_write_"))).click().run(timeout=30)

@@ -18,10 +18,17 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     monkeypatch.setenv("DISABLE_EMBEDDINGS","1")
     app=AppTest.from_file(str(app_copy)).run(timeout=30)
     assert not app.exception
-    sections=("Projects","New Research","Research Facets","Access & Evidence","Evidence Lab","Scientific Assurance",
-              "Systematic Review","Research Map","Write","Chats","Settings")
-    for section in sections:
+    # Sidebar sections. The evidence tools open from papers, Research Map and Write are the
+    # two views of Plan & Write, and Source Tools opens from New Research.
+    for section in ("Projects","New Research","Plan & Write","Chats","Settings"):
         app.button(key="nav_"+section).click().run(timeout=30)
+        assert not app.exception, f"section {section} raised an app exception"
+        assert app.session_state["page"]==section
+    app.button(key="nav_New Research").click().run(timeout=30)
+    app.button(key="open_source_tools").click().run(timeout=30)
+    assert not app.exception and app.session_state["page"]=="Research Facets"
+    for section in ("Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Research Map","Write"):
+        app.session_state["page"]=section; app.run(timeout=30)
         assert not app.exception, f"section {section} raised an app exception"
         assert app.session_state["page"]==section
 
@@ -73,7 +80,7 @@ def test_evidence_lab_runs_reviewer_confirmed_synthesis_end_to_end(tmp_path, mon
          "extraction":{"study":base_study,"claims":[{"statement":quote_c,"evidence":[{"evidence_id":"c1","page":1,"quote":quote_c}]}]}},
     ]
     app.run(timeout=30)
-    app.button(key="nav_Evidence Lab").click().run(timeout=30)
+    app.session_state["page"] = "Evidence Lab"; app.run(timeout=30)
     assert not app.exception
     app.selectbox(key="study_synthesis_direction_0").set_value("positive")
     app.selectbox(key="study_synthesis_direction_1").set_value("negative")
@@ -111,6 +118,6 @@ def test_scientific_assurance_page_renders_without_app_errors(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS","1")
     app=AppTest.from_file(str(app_copy)).run(timeout=30)
-    app.button(key="nav_Scientific Assurance").click().run(timeout=30)
+    app.session_state["page"] = "Scientific Assurance"; app.run(timeout=30)
     assert not app.exception
     assert app.session_state["page"]=="Scientific Assurance"

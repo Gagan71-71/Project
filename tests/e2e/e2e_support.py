@@ -31,22 +31,29 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 APP_PATH = REPO_ROOT / "app.py"
 
 # (page id, sidebar button label, page heading). The id is the stable key; the label
-# and heading are the plain-language names shown to people.
+# and heading are the plain-language names shown to people. A label of None means the
+# page is not in the sidebar and is reached through the work (see ``go``).
 SECTION_PAGES = (
     ("Projects", "Projects", "Projects"),
     ("New Research", "New Research", "New Research"),
-    ("Research Facets", "Research Facets", "Research Facets"),
-    ("Access & Evidence", "Find & Collect Sources", "Find & Collect Sources"),
-    ("Evidence Lab", "Extract & Examine Evidence", "Extract & Examine Evidence"),
-    ("Systematic Review", "Systematic Review", "Systematic Review"),
-    ("Research Map", "Research Map", "Research Map"),
-    ("Write", "Manuscript Workspace", "Manuscript Workspace"),
-    ("Chats", "Project Chat", "Project Chat"),
+    ("Research Facets", None, "Source Tools"),
+    ("Access & Evidence", None, "Find & Collect Sources"),
+    ("Evidence Lab", None, "Extract & Examine Evidence"),
+    ("Systematic Review", None, "Systematic Review"),
+    ("Research Map", None, "Plan & Write"),
+    ("Write", None, "Plan & Write"),
+    ("Plan & Write", "Plan & Write", "Plan & Write"),
+    ("Chats", "Recent", "Project Chat"),
     ("Settings", "Settings", "Settings"),
 )
 SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
 LABELS = {page_id: label for page_id, label, _ in SECTION_PAGES}
 HEADINGS = dict(SECTIONS)
+# Evidence tools: opened from papers, or along the workflow with the next-step button.
+EVIDENCE_FLOW = ("Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review")
+FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources", "Evidence Lab": "Extract & Examine Evidence",
+               "Scientific Assurance": "Research Quality Check", "Systematic Review": "Systematic Review"}
+PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Manuscript"}
 
 DEFAULT_TIMEOUT_MS = int(os.environ.get("SYCO_E2E_TIMEOUT_MS", "30000"))
 
@@ -254,17 +261,48 @@ def wait_idle(page, timeout_ms: int = DEFAULT_TIMEOUT_MS, settle_checks: int = 3
             stable = 0
 
 
-def go(page, section: str) -> None:
-    """Open a section by its page id (the sidebar shows its plain-language label)."""
+def _sidebar(page, section: str) -> None:
     page.get_by_test_id("stSidebar").get_by_role("button", name=LABELS[section], exact=True).click()
     page.get_by_role("heading", name=HEADINGS[section], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
     wait_idle(page)
 
 
+def go(page, section: str) -> None:
+    """Open a section by its page id, the way a person reaches it.
+
+    Sidebar sections are clicked in the sidebar. Research Map and the Manuscript
+    Workspace are the two views of Plan & Write. Source Tools opens from New
+    Research. The evidence tools are walked to with each page's next-step button.
+    """
+    if section in PLAN_WRITE_VIEWS:
+        _sidebar(page, "Plan & Write")
+        # Research Map / Manuscript are options of the view switch (a segmented control).
+        page.get_by_test_id("stButtonGroup").get_by_text(PLAN_WRITE_VIEWS[section], exact=True).first.click()
+        wait_idle(page)
+        return
+    if section == "Research Facets":
+        _sidebar(page, "New Research")
+        page.get_by_role("button", name=re.compile(r"^Source tools:")).click()
+        page.get_by_role("heading", name=HEADINGS[section], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
+        wait_idle(page)
+        return
+    if section in EVIDENCE_FLOW:
+        _sidebar(page, "New Research")
+        for step in EVIDENCE_FLOW[:EVIDENCE_FLOW.index(section) + 1]:
+            page.get_by_role("button", name=f"Go to {FLOW_LABELS[step]}", exact=True).click()
+            page.get_by_role("heading", name=FLOW_LABELS[step], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
+            wait_idle(page)
+        return
+    _sidebar(page, section)
+
+
 def active_section(page) -> str:
     """The navigation button Streamlit renders as primary is the active section."""
     sidebar = page.get_by_test_id("stSidebar")
-    return sidebar.get_by_test_id("stBaseButton-primary").inner_text().strip()
+    # Sidebar buttons carry a Material icon whose ligature text (e.g. "search") renders
+    # on its own line before the label; the label is the last non-empty line.
+    text = sidebar.get_by_test_id("stBaseButton-primary").first.inner_text()
+    return [line.strip() for line in text.splitlines() if line.strip()][-1]
 
 
 def assert_no_app_exception(page) -> None:

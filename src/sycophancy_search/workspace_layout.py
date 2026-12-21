@@ -34,10 +34,10 @@ READINESS = {
     "early": "Early: covered by offline tests only",
 }
 
-GROUP_ORDER = ("Start", "Evidence & Analysis", "Plan & Write", "Workspace")
+GROUP_ORDER = ("Start", "Evidence workflow", "Plan & Write", "Workspace")
 GROUP_HELP = {
     "Start": "Set up a project and find papers.",
-    "Evidence & Analysis": "What do the studies say, and how strong is the evidence?",
+    "Evidence workflow": "What do the studies say, and how strong is the evidence? Opened from each paper.",
     "Plan & Write": "What connects to my question, what should I investigate next, and how do I write it up?",
     "Workspace": "Discuss the project and manage the workspace.",
 }
@@ -52,27 +52,27 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "Which papers might be relevant to my question?",
                   "Relevance scores rank search results; they do not show that a paper is correct or complete.",
                   needs=("internet sources",)),
-    WorkspacePage("Research Facets", "Research Facets", "Start",
-                  "Search datasets, journals, patents and primary sources alongside articles.",
+    WorkspacePage("Research Facets", "Source Tools", "Start",
+                  "Patent image search, dataset upload and per-provider searches of datasets, journals, patents and primary sources.",
                   "What other kinds of sources exist for this topic?",
-                  "Facet results depend on what each provider returns.",
-                  needs=("internet sources",)),
-    WorkspacePage("Access & Evidence", "Find & Collect Sources", "Evidence & Analysis",
+                  "Results depend on what each provider returns.",
+                  needs=("internet sources",), former_name="Research Facets"),
+    WorkspacePage("Access & Evidence", "Find & Collect Sources", "Evidence workflow",
                   "Check whether full text is lawfully available and bring PDFs into the project.",
                   "Do I have the full paper, or only its abstract and metadata?",
                   "A listed access location is not proof that the full PDF was read or may be redistributed.",
                   needs=("internet sources for access checks",), former_name="Access & Evidence"),
-    WorkspacePage("Evidence Lab", "Extract & Examine Evidence", "Evidence & Analysis",
+    WorkspacePage("Evidence Lab", "Extract & Examine Evidence", "Evidence workflow",
                   "Pull study details, claims and page-linked quotations out of PDFs and test a claim against them.",
                   "What do these papers actually say, and does a passage support my claim?",
                   "An extracted passage still has to be checked against the original PDF.",
                   needs=("a configured AI model for extraction",), former_name="Evidence Lab"),
-    WorkspacePage("Scientific Assurance", "Research Quality Check", "Evidence & Analysis",
+    WorkspacePage("Scientific Assurance", "Research Quality Check", "Evidence workflow",
                   "Record reproducibility, evidence integrity and independent reviewer decisions.",
                   "How reliable and consistent is this evidence?",
                   "Software checks are not independent scientific validation; qualified reviewers decide.",
                   former_name="Scientific Assurance"),
-    WorkspacePage("Systematic Review", "Systematic Review", "Evidence & Analysis",
+    WorkspacePage("Systematic Review", "Systematic Review", "Evidence workflow",
                   "Run a protocol-driven review for a project: deduplicate, screen, extract and account for every record.",
                   "Which studies belong in my review, and why were others excluded?",
                   "Eligibility decisions stay with human reviewers."),
@@ -88,6 +88,10 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "Restore or permanently delete projects and conversations that were moved to Trash.",
                   "What has been deleted, and can it be restored?",
                   "Permanent deletion cannot be undone."),
+    WorkspacePage("Plan & Write", "Plan & Write", "Plan & Write",
+                  "Map research directions and plan the output in one place: Research Map and Manuscript.",
+                  "What connects to my question, what should I investigate next, and how do I write it up?",
+                  "A mapped link is not a causal relationship, and an outline is not a manuscript; check every claim against its source."),
     WorkspacePage("Research Map", "Research Map", "Plan & Write",
                   "Organise research directions, nested questions and linked papers as a saved map.",
                   "What topics connect to my question, and what should I investigate next?",
@@ -113,6 +117,26 @@ PAGES: tuple[WorkspacePage, ...] = (
 )
 
 PAGE_BY_ID = {page.page_id: page for page in PAGES}
+
+# Pages reached from the work itself rather than from the sidebar. The evidence tools
+# open from each paper (search results and Saved Papers); Research Map and the
+# Manuscript Workspace open as the two views of "Plan & Write". They stay routable
+# page ids, so links, permissions and the guided flow keep working.
+EVIDENCE_WORKFLOW: tuple[str, ...] = ("Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review")
+PLAN_WRITE_VIEWS: tuple[str, ...] = ("Research Map", "Write")
+SIDEBAR_HIDDEN = frozenset(EVIDENCE_WORKFLOW + PLAN_WRITE_VIEWS + ("Research Facets",))
+
+
+def sidebar_navigation(visible: Iterable[str]) -> list[tuple[str, list[str]]]:
+    """Sidebar groups: :func:`grouped_navigation` without the pages opened from the work.
+
+    "Plan & Write" appears when the user may open either of its views.
+    """
+    visible = list(visible)
+    shown = [pid for pid in visible if pid not in SIDEBAR_HIDDEN]
+    if "Plan & Write" not in shown and any(pid in visible for pid in PLAN_WRITE_VIEWS):
+        shown.append("Plan & Write")
+    return grouped_navigation(shown)
 
 # The guided research flow, in order. Settings, chat and admin sit outside it.
 FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence", "Evidence Lab",

@@ -12,8 +12,6 @@ import pytest
 playwright = pytest.importorskip("playwright.sync_api")
 from playwright.sync_api import sync_playwright
 
-from e2e_support import expand
-
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_NATIVE_BROWSER_E2E") != "1",
@@ -76,21 +74,20 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
         try:
             page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
             page.get_by_role("heading", name="New Research").wait_for(timeout=30000)
-            # The causal toggle lives in the collapsed "Search controls" expander; a
-            # visibility check without opening it can never pass (it was previously
-            # masked because CI skipped this module without SYCO_BROWSER_E2E=1).
-            expand(page, "Search controls")
-            label = "Extract causal relationships from retrieved abstracts"
+            label = "Also answer this as a causal question (NeuroSync)"
             causal_toggle = page.get_by_test_id("stCheckbox").filter(has_text=label)
             causal_toggle.get_by_text(label, exact=True).wait_for(state="visible", timeout=15000)
             assert causal_toggle.get_by_role("checkbox").count() == 1
-            assert not causal_toggle.get_by_role("checkbox").is_checked(), "causal extraction must be opt-in"
-            assert page.get_by_text("Maximum papers for causal extraction").first.is_visible()
+            assert not causal_toggle.get_by_role("checkbox").is_checked(), "NeuroSync must be opt-in"
 
-            page.get_by_role("button", name="Extract & Examine Evidence").click()
+            # The evidence tools left the sidebar: walk the workflow with the next-step buttons.
+            page.get_by_role("button", name="Go to Find & Collect Sources").click()
+            page.get_by_role("heading", name="Find & Collect Sources").wait_for(timeout=15000)
+            page.get_by_role("button", name="Go to Extract & Examine Evidence").click()
             page.get_by_role("heading", name="Extract & Examine Evidence").wait_for(timeout=15000)
             # The heading renders before the uploader; is_visible() does not wait, so
             # waiting for the uploader itself removes a race seen once in CI.
+            page.get_by_role("tab", name="Compare studies").click()
             page.get_by_label("Study PDFs (upload two or more)").wait_for(state="visible", timeout=15000)
         finally:
             browser.close()

@@ -15,7 +15,7 @@ def test_evidence_lab_reads_a_claim_in_context(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.button(key="nav_Evidence Lab").click().run(timeout=30)
+    app.session_state["page"] = "Evidence Lab"; app.run(timeout=30)
     app.text_area(key="context_paper_text").set_value("We followed a cohort of adults. Drug A reduced stroke.")
     app.text_input(key="context_claim").set_value("Drug A reduced stroke.")
     app.button(key="context_read_submit").click().run(timeout=30)

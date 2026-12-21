@@ -21,236 +21,304 @@ def _navigate(st, page: str, *, project_id: str | None = None, chat_id: str | No
     st.rerun()
 
 
+ROW_MENU_CSS = """
+<style>
+div[data-testid="stVerticalBlock"][class*="st-key-rowmenu_"],
+[class*="st-key-rowmenu_"] div[data-testid="stVerticalBlock"] { gap: 0; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] {
+    justify-content: flex-start; border: none; background: transparent; box-shadow: none;
+    min-height: 1.85rem; height: 1.85rem; padding: 0 0.55rem; border-radius: 0.4rem; width: 100%; }
+[class*="st-key-rowmenu_"] div[data-testid="stForm"] div[data-testid="stVerticalBlock"] { gap: 0.35rem; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] > div { justify-content: flex-start; width: 100%; }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"]:hover { background: rgba(49, 51, 63, 0.07); }
+[class*="st-key-rowmenu_"] button[data-testid^="stBaseButton"] p { font-size: 0.92rem; }
+[class*="st-key-menu_delete_"] button, [class*="st-key-menu_delete_"] button p { color: #c0392b; }
+[class*="st-key-rowmenu_"] hr { margin: 0.3rem 0; }
+[class*="st-key-rowmenu_"] div[data-testid="stForm"] { border: none; padding: 0.2rem 0.3rem; }
+[class*="st-key-rowmenu_"] label p { font-size: 0.8rem; }
+</style>
+"""
+
+
+def _menu_item(st, label: str, key: str, mode_key: str, mode: str, icon: str | None = None) -> None:
+    st.button(label, key=key, icon=icon, type="tertiary", use_container_width=True,
+              on_click=lambda: st.session_state.update({mode_key: mode}))
+
+
+def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str, Any]] | None = None) -> None:
+    """A compact ⋯ menu: one line per action; a clicked action opens its small form in place."""
+    oid = obj["id"]
+    mode_key = f"menu_mode_{kind}_{oid}"
+    mode = st.session_state.get(mode_key)
+    back = lambda: st.session_state.pop(mode_key, None)
+    with st.popover("", icon=":material/more_horiz:", help="Project actions" if kind == "project" else "Chat actions"):
+        with st.container(key=f"rowmenu_{kind}_{oid}"):
+            if mode is None:
+                _menu_item(st, "Rename", f"menu_rename_{kind}_{oid}", mode_key, "rename", ":material/edit:")
+                _menu_item(st, "Write note", f"menu_note_{kind}_{oid}", mode_key, "note", ":material/sticky_note_2:")
+                _menu_item(st, "Export  ›", f"menu_export_{kind}_{oid}", mode_key, "export", ":material/download:")
+                if kind == "chat":
+                    _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{oid}", mode_key, "move",
+                               ":material/drive_file_move:")
+                if st.button("Duplicate", key=f"{kind}_duplicate_{oid}", icon=":material/content_copy:",
+                             type="tertiary", use_container_width=True):
+                    try:
+                        if kind == "project":
+                            clone = store.duplicate_project(oid)
+                            st.session_state["active_project"] = clone["id"]
+                        else:
+                            clone = store.duplicate_chat(oid)
+                            st.session_state["active_chat"] = clone["id"]
+                            st.session_state["page"] = "Chats"
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not duplicate: {type(exc).__name__}: {exc}")
+                st.divider()
+                with st.container(key=f"menu_delete_{kind}_{oid}"):
+                    _menu_item(st, "Delete", f"menu_delete_btn_{kind}_{oid}", mode_key, "delete", ":material/delete:")
+                return
+            st.button("‹ Back", key=f"menu_back_{kind}_{oid}", type="tertiary", on_click=back)
+            if mode == "rename":
+                with st.form(f"{kind}_rename_{oid}", border=False):
+                    value = st.text_input("Name", value=obj.get("name" if kind == "project" else "title", ""))
+                    if st.form_submit_button("Save"):
+                        try:
+                            (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Rename failed: {type(exc).__name__}: {exc}")
+            elif mode == "note":
+                with st.form(f"{kind}_note_{oid}", border=False):
+                    title = st.text_input("Title", value="Project note" if kind == "project" else "Chat note")
+                    body = st.text_area("Note", height=90)
+                    if st.form_submit_button("Save note"):
+                        try:
+                            (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
+                            st.success("Note saved.")
+                        except Exception as exc:
+                            st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
+            elif mode == "export":
+                formats = ((("zip", "Complete project (ZIP)"), ("ris", "Saved papers (RIS)"),
+                            ("bibtex", "Bibliography (BibTeX)"), ("csv", "Metadata (CSV)"),
+                            ("markdown", "Notes (Markdown)"), ("json", "Project (JSON)")) if kind == "project" else
+                           (("pdf", "PDF"), ("md", "Markdown"), ("docx", "DOCX"), ("txt", "TXT"),
+                            ("sources_zip", "With sources (ZIP)")))
+                for fmt, label in formats:
+                    try:
+                        data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
+                        st.download_button(label, data, file_name=filename, mime=mime, type="tertiary",
+                                           icon=":material/description:", key=f"{kind}_export_{oid}_{fmt}")
+                    except Exception as exc:
+                        st.caption(f"{label}: unavailable ({type(exc).__name__})")
+            elif mode == "move":
+                destinations = [("No project", None)] + [(p["name"], p["id"]) for p in projects or []]
+                for name, target in destinations:
+                    if target == obj.get("project_id"):
+                        continue
+                    if st.button(name, key=f"chat_move_{oid}_{target}", type="tertiary", icon=":material/folder:",
+                                 use_container_width=True):
+                        try:
+                            store.move_chat(oid, target)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Chat could not be moved: {type(exc).__name__}: {exc}")
+            elif mode == "delete":
+                st.caption("Moves it to Trash" + (" with its chats." if kind == "project" else ".")
+                           + " You can restore it from Trash.")
+                with st.container(key=f"menu_delete_confirm_{kind}_{oid}"):
+                    if st.button("Delete", key=f"{kind}_trash_{oid}", icon=":material/delete:", type="tertiary",
+                                 use_container_width=True):
+                        try:
+                            if kind == "project":
+                                store.trash_project(oid)
+                                if st.session_state.get("active_project") == oid:
+                                    st.session_state["active_project"] = None
+                            else:
+                                store.trash_chat(oid)
+                                if st.session_state.get("active_chat") == oid:
+                                    st.session_state.pop("active_chat", None)
+                            back(); st.rerun()
+                        except Exception as exc:
+                            st.error(f"Could not move to Trash: {type(exc).__name__}: {exc}")
+
+
 def _project_actions(st, store, project: dict[str, Any]) -> None:
-    pid = project["id"]
-    actions = st.columns(3)
-    with actions[0]:
-        with st.popover("✎", help="Rename project"):
-            with st.form("project_rename_" + pid):
-                name = st.text_input("Project name", value=project.get("name", ""))
-                if st.form_submit_button("Save name"):
-                    try:
-                        store.rename_project(pid, name)
-                        st.success("Project renamed.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Rename failed: {type(exc).__name__}: {exc}")
-    with actions[1]:
-        with st.popover("▤", help="Write a project note"):
-            with st.form("project_note_" + pid):
-                title = st.text_input("Note title", value="Project note")
-                body = st.text_area("Note")
-                if st.form_submit_button("Save note"):
-                    try:
-                        store.add_project_note(pid, title, body)
-                        st.success("Note saved to project.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
-    with actions[2]:
-        with st.popover("⋯", help="Project actions"):
-            st.markdown("**Export project**")
-            for fmt, label in (("zip", "Complete project ZIP"), ("ris", "Saved papers (RIS)"),
-                               ("bibtex", "Bibliography (BibTeX)"), ("csv", "Metadata (CSV)"),
-                               ("markdown", "Project notes (Markdown)"), ("json", "Project JSON")):
-                try:
-                    data, mime, filename = project_export_bytes(store, pid, fmt)
-                    st.download_button(label, data, file_name=filename, mime=mime, key=f"project_export_{pid}_{fmt}")
-                except Exception as exc:
-                    st.caption(f"{label}: unavailable ({type(exc).__name__})")
-            st.divider()
-            if st.button("Duplicate project", key="project_duplicate_" + pid):
-                try:
-                    clone = store.duplicate_project(pid)
-                    st.session_state["active_project"] = clone["id"]
-                    st.success("Project duplicated.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Project could not be duplicated: {type(exc).__name__}: {exc}")
-            confirm = st.checkbox("Confirm move to Trash", key="project_trash_confirm_" + pid)
-            if st.button("Delete project", key="project_trash_" + pid, disabled=not confirm):
-                try:
-                    store.trash_project(pid)
-                    if st.session_state.get("active_project") == pid:
-                        st.session_state["active_project"] = None
-                    st.success("Project and its chats moved to Trash.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Project could not be moved to Trash: {type(exc).__name__}: {exc}")
+    _row_menu(st, store, "project", project)
 
 
 def _chat_actions(st, store, chat: dict[str, Any], projects: list[dict[str, Any]]) -> None:
-    cid = chat["id"]
-    actions = st.columns(3)
-    with actions[0]:
-        with st.popover("✎", help="Rename chat"):
-            with st.form("chat_rename_" + cid):
-                title = st.text_input("Chat title", value=chat.get("title", ""))
-                if st.form_submit_button("Save title"):
-                    try:
-                        store.rename_chat(cid, title)
-                        st.success("Chat renamed.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Rename failed: {type(exc).__name__}: {exc}")
-    with actions[1]:
-        with st.popover("▤", help="Write a chat note"):
-            with st.form("chat_note_" + cid):
-                title = st.text_input("Note title", value="Chat note")
-                body = st.text_area("Note")
-                if st.form_submit_button("Save note"):
-                    try:
-                        store.add_chat_note(cid, title, body)
-                        st.success("Note saved to chat.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
-    with actions[2]:
-        with st.popover("⋯", help="Chat actions"):
-            st.markdown("**Export chat**")
-            for fmt, label in (("pdf", "PDF"), ("md", "Markdown"), ("docx", "DOCX"),
-                               ("txt", "TXT"), ("sources_zip", "Export with sources (ZIP)")):
-                try:
-                    data, mime, filename = chat_export_bytes(store, cid, fmt)
-                    st.download_button(label, data, file_name=filename, mime=mime, key=f"chat_export_{cid}_{fmt}")
-                except Exception as exc:
-                    st.caption(f"{label}: unavailable ({type(exc).__name__})")
-            st.divider()
-            destinations = [("No project", None)] + [(p["name"], p["id"]) for p in projects]
-            labels = [row[0] for row in destinations]
-            current = next((i for i, row in enumerate(destinations) if row[1] == chat.get("project_id")), 0)
-            selected = st.selectbox("Move to project", labels, index=current, key="chat_move_select_" + cid)
-            if st.button("Move chat", key="chat_move_" + cid):
-                try:
-                    store.move_chat(cid, dict(destinations)[selected])
-                    st.success("Chat moved.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Chat could not be moved: {type(exc).__name__}: {exc}")
-            if st.button("Duplicate chat", key="chat_duplicate_" + cid):
-                try:
-                    clone = store.duplicate_chat(cid)
-                    st.session_state["active_chat"] = clone["id"]
-                    st.session_state["page"] = "Chats"
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Chat could not be duplicated: {type(exc).__name__}: {exc}")
-            confirm = st.checkbox("Confirm move to Trash", key="chat_trash_confirm_" + cid)
-            if st.button("Delete chat", key="chat_trash_" + cid, disabled=not confirm):
-                try:
-                    store.trash_chat(cid)
-                    if st.session_state.get("active_chat") == cid:
-                        st.session_state.pop("active_chat", None)
-                    st.success("Chat moved to Trash.")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Chat could not be moved to Trash: {type(exc).__name__}: {exc}")
+    _row_menu(st, store, "chat", chat, projects)
+
+
+SIDEBAR_CSS = """
+<style>
+section[data-testid="stSidebar"] div[data-testid="stVerticalBlock"] { gap: 0.15rem; }
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton"] {
+    justify-content: flex-start; text-align: left; border: none; background: transparent;
+    padding: 0.3rem 0.55rem; min-height: 2.1rem; border-radius: 0.5rem; box-shadow: none; }
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton"] > div { justify-content: flex-start; width: 100%; }
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton"] p { font-size: 0.95rem; text-align: left; }
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-tertiary"] { color: inherit; }
+section[data-testid="stSidebar"] button[data-testid="stPopoverButton"] {
+    border: none; background: transparent; box-shadow: none; padding: 0.2rem 0.35rem; min-height: 2rem; }
+section[data-testid="stSidebar"] button[data-testid="stPopoverButton"]:hover { background: rgba(49, 51, 63, 0.07); }
+section[data-testid="stSidebar"] button[data-testid="stPopoverButton"] div[aria-hidden="true"] { display: none; }
+section[data-testid="stSidebar"] button[data-testid^="stBaseButton"]:hover { background: rgba(49, 51, 63, 0.07); }
+section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
+    background: rgba(49, 51, 63, 0.10); color: inherit; font-weight: 600; }
+section[data-testid="stSidebar"] .st-key-workspace_new_chat button {
+    background: #8c1d40; color: #fff; font-weight: 600; margin: 0.3rem 0 0.6rem; }
+section[data-testid="stSidebar"] .st-key-workspace_new_chat button > div { justify-content: center; }
+section[data-testid="stSidebar"] .st-key-workspace_new_chat button:hover { background: #6f1733; color: #fff; }
+section[data-testid="stSidebar"] .st-key-nav_Projects, section[data-testid="stSidebar"] .st-key-nav_Chats { margin-top: 0.7rem; }
+section[data-testid="stSidebar"] .sidebar-heading {
+    font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: rgba(49, 51, 63, 0.6);
+    margin: 0.9rem 0 0.1rem 0.55rem; }
+</style>
+"""
+
+PAGE_ICONS = {
+    "New Research": ":material/search:", "Plan & Write": ":material/edit_note:", "Projects": ":material/folder:",
+    "Chats": ":material/history:", "Settings": ":material/settings:", "Plugins": ":material/extension:",
+    "Trash": ":material/delete:", "Access Admin": ":material/admin_panel_settings:",
+}
+# Sidebar order (ChatGPT style): work at the top, workspace tools at the bottom. The evidence
+# tools open from papers, Research Map and Write are views of Plan & Write, Source Tools opens
+# from New Research and Saved Papers from each project, so none of them is listed here.
+SIDEBAR_TOP = ("New Research", "Plan & Write")
+SIDEBAR_BOTTOM = ("Settings", "Plugins", "Trash", "Access Admin")
+
+
+def _heading(st, text: str) -> None:
+    st.markdown(f'<div class="sidebar-heading">{text}</div>', unsafe_allow_html=True)
+
+
+def _nav_button(st, page_id: str, label: str, active_project: str | None) -> None:
+    if st.button(label, key="nav_" + page_id, icon=PAGE_ICONS.get(page_id), use_container_width=True,
+                 type="primary" if st.session_state.get("page") == page_id else "tertiary"):
+        _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Plan & Write") else None)
+
 
 def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                   access=None, principal=None, raw_store=None, export_workspace_fn=None) -> None:
-    """Render project/chat navigation and preserve stable research page ids."""
-    from . import workspace_layout as layout
+    """ChatGPT-style sidebar: New Chat, work pages, a project tree, recent chats, workspace tools.
 
+    Page ids (``nav_<id>`` keys) stay stable for sessions, permissions and tests.
+    """
     allowed = set(allowed_pages)
-    # These destinations remain available through contextual controls or workspace
-    # integrations, but are not part of the stable role-filtered primary navigation.
-    primary_allowed = allowed - {"Saved Papers", "Plugins", "Trash"}
+    can_plan_write = bool(allowed & {"Plan & Write", "Research Map", "Write"})
     projects = store.list_projects()
     chats = store.list_chats()
     active_project = st.session_state.get("active_project")
     with st.sidebar:
-        st.markdown("## Research Workspace")
-        st.caption("Find sources, examine evidence, map directions, and write.")
-        st.button("＋  New Chat", type="secondary", use_container_width=True, key="workspace_new_chat",
+        st.markdown(SIDEBAR_CSS + ROW_MENU_CSS, unsafe_allow_html=True)
+        st.markdown("### :material/science: Research Workspace")
+        st.button("New Chat", icon=":material/edit_square:", type="secondary", use_container_width=True,
+                  key="workspace_new_chat",
                   on_click=lambda: _navigate(st, "Chats", project_id=active_project,
                                              chat_id=store.create_chat("New chat", active_project)["id"]))
-        with st.expander("Projects", expanded=True):
-            with st.popover("＋ New Project"):
-                with st.form("workspace_create_project"):
-                    name = st.text_input("Project name")
-                    description = st.text_area("Description")
-                    if st.form_submit_button("Create project"):
-                        try:
-                            project = store.create_project(name, description)
-                            st.session_state["active_project"] = project["id"]
-                            st.success("Project created.")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Project could not be created: {type(exc).__name__}: {exc}")
-            if not projects:
-                st.caption("No projects yet.")
-            for project in projects:
-                pid = project["id"]
-                expanded_ids = set(st.session_state.get("expanded_project_ids", []))
-                row = st.columns([0.57, 0.43])
-                if row[0].button(("▾ " if pid in expanded_ids else "▸ ") + project["name"],
-                                 key="project_toggle_" + pid, use_container_width=True):
-                    if pid in expanded_ids:
-                        expanded_ids.remove(pid)
-                    else:
-                        expanded_ids.add(pid)
-                    st.session_state["expanded_project_ids"] = sorted(expanded_ids)
-                    st.session_state["active_project"] = pid
-                    st.rerun()
-                with row[1]:
-                    _project_actions(st, store, project)
-                if pid in expanded_ids:
-                    st.caption(project.get("description") or "Project")
-                    saved = project.get("saved_items", [])
-                    saved_open = st.session_state.get("expanded_saved_project") == pid
-                    if st.button(f"▾ Saved Papers ({len(saved)})" if saved_open else f"▸ Saved Papers ({len(saved)})",
-                                 key="project_saved_toggle_" + pid):
-                        st.session_state["expanded_saved_project"] = None if saved_open else pid
-                        st.rerun()
-                    if saved_open:
-                        if "Saved Papers" in allowed and st.button(f"All Papers ({len(saved)})", key="project_all_papers_" + pid):
-                            _navigate(st, "Saved Papers", project_id=pid)
-                        for deliverable in DELIVERABLES:
-                            members = [x for x in saved if deliverable in (x.get("deliverables") or [])]
-                            if members:
-                                with st.expander(f"{deliverable} ({len(members)})", expanded=False):
-                                    for paper in members:
-                                        label = (paper.get("title") or "Untitled paper")[:58]
-                                        if st.button(label, key=f"paper_{pid}_{paper.get('id')}_{deliverable}", use_container_width=True):
-                                            _navigate(st, "Saved Papers", project_id=pid, paper_id=paper.get("id"))
-                    reviews = [a for a in project.get("artifacts", []) if str(a.get("type", "")).startswith("systematic_review") or a.get("type") == "prisma_flow_audit"]
-                    if "Systematic Review" in allowed and st.button(f"Systematic Reviews ({len(reviews)})", key="project_reviews_" + pid):
-                        _navigate(st, "Systematic Review", project_id=pid)
-                    project_chats = store.list_chats(project_id=pid)
-                    chats_open = st.session_state.get("expanded_chat_project") == pid
-                    if st.button(f"▾ Chats ({len(project_chats)})" if chats_open else f"▸ Chats ({len(project_chats)})",
-                                 key="project_chats_toggle_" + pid):
-                        st.session_state["expanded_chat_project"] = None if chats_open else pid
-                        st.rerun()
-                    if chats_open:
-                        for chat in project_chats:
-                            c1, c2 = st.columns([0.57, 0.43])
-                            if c1.button(("● " if chat["id"] == st.session_state.get("active_chat") else "○ ") + (chat.get("title") or "New chat")[:42],
-                                         key="chat_open_" + chat["id"], use_container_width=True):
-                                _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
-                            with c2:
-                                _chat_actions(st, store, chat, projects)
-                        if st.button("＋ New Chat in Project", key="new_chat_project_" + pid, use_container_width=True):
-                            chat = store.create_chat("New chat", pid)
-                            _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
-        with st.expander("Recent", expanded=True):
-            recent_limit = 20 if st.session_state.get("show_all_recent") else 8
-            for chat in chats[:recent_limit]:
-                if st.button((chat.get("title") or "New chat")[:58], key="recent_chat_" + chat["id"], use_container_width=True):
-                    _navigate(st, "Chats", project_id=chat.get("project_id"), chat_id=chat["id"])
-            if len(chats) > 8 and st.button("Show more" if not st.session_state.get("show_all_recent") else "Show fewer",
-                                             key="recent_show_more"):
-                st.session_state["show_all_recent"] = not st.session_state.get("show_all_recent", False)
-                st.rerun()
+        for page_id in SIDEBAR_TOP:
+            if page_id in allowed or (page_id == "Plan & Write" and can_plan_write):
+                _nav_button(st, page_id, page_id, active_project)
 
-        # Preserve stable page ids and role-filtered navigation keys.
-        for group, members in layout.grouped_navigation(primary_allowed):
-            st.markdown(f"**{group}**")
-            for page_id in members:
-                if st.button(layout.label_for(page_id), use_container_width=True,
-                             type="primary" if st.session_state.get("page") == page_id else "secondary",
-                             key="nav_" + page_id):
-                    _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Saved Papers", "Research Map") else None)
+        # ---------------------------------------------------------------- Projects
+        head = st.columns([0.62, 0.19, 0.19], vertical_alignment="center")
+        with head[0]:
+            if "Projects" in allowed:
+                _nav_button(st, "Projects", "Projects", active_project)
+            else:
+                _heading(st, "Projects")
+        with head[1].popover("", icon=":material/search:", help="Find a project"):
+            st.text_input("Find a project", key="sidebar_project_filter", placeholder="Project name")
+        with head[2].popover("", icon=":material/add:", help="New project"):
+            with st.form("workspace_create_project"):
+                name = st.text_input("Project name")
+                description = st.text_area("Description")
+                if st.form_submit_button("Create project"):
+                    try:
+                        project = store.create_project(name, description)
+                        st.session_state["active_project"] = project["id"]
+                        st.success("Project created.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Project could not be created: {type(exc).__name__}: {exc}")
+        needle = str(st.session_state.get("sidebar_project_filter") or "").strip().casefold()
+        shown_projects = [p for p in projects if not needle or needle in str(p.get("name", "")).casefold()]
+        if not projects:
+            st.caption("No projects yet. Use + to create one.")
+        elif not shown_projects:
+            st.caption("No project matches that name.")
+        for project in shown_projects:
+            pid = project["id"]
+            expanded_ids = set(st.session_state.get("expanded_project_ids", []))
+            is_open = pid in expanded_ids
+            row = st.columns([0.84, 0.16], vertical_alignment="center")
+            if row[0].button(project["name"], key="project_toggle_" + pid, use_container_width=True,
+                             icon=":material/expand_more:" if is_open else ":material/chevron_right:",
+                             type="primary" if pid == active_project and is_open else "tertiary"):
+                if is_open:
+                    expanded_ids.remove(pid)
+                else:
+                    expanded_ids.add(pid)
+                st.session_state["expanded_project_ids"] = sorted(expanded_ids)
+                st.session_state["active_project"] = pid
+                st.rerun()
+            with row[1]:
+                _project_actions(st, store, project)
+            if not is_open:
+                continue
+            _, tree = st.columns([0.08, 0.92])
+            with tree:
+                saved = project.get("saved_items", [])
+                # Deliverable grouping and the evidence tools live on the Saved Papers page.
+                if "Saved Papers" in allowed and st.button(f"Saved Papers ({len(saved)})", key="project_saved_open_" + pid,
+                                                           icon=":material/bookmarks:", type="tertiary",
+                                                           use_container_width=True):
+                    _navigate(st, "Saved Papers", project_id=pid)
+                project_chats = store.list_chats(project_id=pid)
+                chats_open = st.session_state.get("expanded_chat_project") == pid
+                if st.button(f"Chats ({len(project_chats)})", key="project_chats_toggle_" + pid, type="tertiary",
+                             icon=":material/expand_more:" if chats_open else ":material/chevron_right:",
+                             use_container_width=True):
+                    st.session_state["expanded_chat_project"] = None if chats_open else pid
+                    st.rerun()
+                if chats_open:
+                    for chat in project_chats:
+                        c1, c2 = st.columns([0.84, 0.16], vertical_alignment="center")
+                        if c1.button((chat.get("title") or "New chat")[:42], key="chat_open_" + chat["id"],
+                                     icon=":material/chat_bubble:", use_container_width=True,
+                                     type="primary" if chat["id"] == st.session_state.get("active_chat")
+                                     and st.session_state.get("page") == "Chats" else "tertiary"):
+                            _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
+                        with c2:
+                            _chat_actions(st, store, chat, projects)
+                    if st.button("New Chat in Project", key="new_chat_project_" + pid, icon=":material/add:",
+                                 type="tertiary", use_container_width=True):
+                        chat = store.create_chat("New chat", pid)
+                        _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
+
+        # ---------------------------------------------------------------- Recent chats
+        if "Chats" in allowed:
+            _nav_button(st, "Chats", "Recent", active_project)
+        else:
+            _heading(st, "Recent")
+        recent_limit = 20 if st.session_state.get("show_all_recent") else 8
+        for chat in chats[:recent_limit]:
+            if st.button((chat.get("title") or "New chat")[:58], key="recent_chat_" + chat["id"], type="tertiary",
+                         icon=":material/chat_bubble:", use_container_width=True):
+                _navigate(st, "Chats", project_id=chat.get("project_id"), chat_id=chat["id"])
+        if not chats:
+            st.caption("No chats yet.")
+        if len(chats) > 8 and st.button("Show more" if not st.session_state.get("show_all_recent") else "Show fewer",
+                                         key="recent_show_more", type="tertiary"):
+            st.session_state["show_all_recent"] = not st.session_state.get("show_all_recent", False)
+            st.rerun()
+
+        # ---------------------------------------------------------------- workspace tools
+        st.divider()
+        for page_id in SIDEBAR_BOTTOM:
+            if page_id in allowed:
+                _nav_button(st, page_id, page_id, active_project)
 
         if access is None:
             from .ui_role import is_tester
