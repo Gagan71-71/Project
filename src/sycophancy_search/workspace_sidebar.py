@@ -158,7 +158,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
     with st.sidebar:
         st.markdown("## Research Workspace")
         st.caption("Find sources, examine evidence, map directions, and write.")
-        st.button("＋  New Chat", type="primary", use_container_width=True, key="workspace_new_chat",
+        st.button("＋  New Chat", type="secondary", use_container_width=True, key="workspace_new_chat",
                   on_click=lambda: _navigate(st, "Chats", project_id=active_project,
                                              chat_id=store.create_chat("New chat", active_project)["id"]))
         with st.expander("Projects", expanded=True):
