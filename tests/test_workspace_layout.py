@@ -272,10 +272,11 @@ def test_manuscript_workspace_holds_the_roadmap_outline_and_references(tmp_path,
     app.button(key="nav_Write").click().run(timeout=30)
     assert not app.exception
     assert [t.value for t in app.title] == ["Manuscript Workspace"]
-    assert any(s.value == "1. Plan the output" for s in app.subheader)
+    # Phase 4: Write page now has two tabs — Manuscript and Plan & outline.
+    assert [t.label for t in app.tabs if t.label in ("Manuscript", "Plan & outline")] == ["Manuscript", "Plan & outline"]
     assert any(m.value == "1. Sycophancy and decisions (2025). https://doi.org/10.1/sd" for m in app.markdown)
     assert app.selectbox[0].label == "Choose project for this output"
-    # The roadmap formerly on Research Map is still available here.
+    # The roadmap formerly on Research Map is still available here (now in Tab 2).
     assert any(s.label == "I want to create…" for s in app.selectbox)
 
 
