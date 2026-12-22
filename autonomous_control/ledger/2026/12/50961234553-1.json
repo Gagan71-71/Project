@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-22T03:37:45Z",
+  "conclusion": "failure",
+  "event_id": "Gagan71-71/Project:50961234553:1",
+  "head_branch": "fix/draft-autosave-as-you-type",
+  "head_sha": "cf62cf0abf25b91a86f98d2a12227771a2701cb1",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50961234553",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50961234553,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
