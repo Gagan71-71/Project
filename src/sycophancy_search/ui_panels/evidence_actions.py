@@ -87,7 +87,7 @@ def access_badge(status: str | None) -> str:
 
 
 # --------------------------------------------------------------------------- Streamlit
-def _open(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
+def open_step(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
     focus = build_focus(papers, step, origin)
     st.session_state[FOCUS_KEY] = focus
     if step == "Access & Evidence" and focus["papers"]:
@@ -102,7 +102,7 @@ def paper_menu(st, paper: dict[str, Any], *, origin: str, key_prefix: str) -> No
     with st.popover("Evidence ▾", help="Run the evidence workflow on this paper"):
         for number, (page, label, purpose) in enumerate(STEPS, 1):
             st.button(f"{number}. {label}", key=f"ev_{page}_{key}", help=purpose,
-                      on_click=_open, args=(st, [paper], page, origin), use_container_width=True)
+                      on_click=open_step, args=(st, [paper], page, origin), use_container_width=True)
 
 
 def select_box(st, paper: dict[str, Any], *, key_prefix: str) -> bool:
@@ -129,7 +129,7 @@ def bulk_bar(st, *, origin: str, key_prefix: str) -> None:
         cols[0].markdown(f"**{len(chosen)} selected**" if chosen else "Select papers to run a step on several")
         for col, (page, label, purpose) in zip(cols[1:], STEPS):
             col.button(label, key=f"bulk_{key_prefix}_{page}", help=purpose, disabled=not chosen,
-                       on_click=_open, args=(st, chosen, page, origin), use_container_width=True)
+                       on_click=open_step, args=(st, chosen, page, origin), use_container_width=True)
 
 
 def focus_banner(st, page: str) -> dict[str, Any] | None:
@@ -156,6 +156,6 @@ def focus_banner(st, page: str) -> dict[str, Any] | None:
         nxt = next_step(page)
         if nxt:
             a.button(f"Next: {STEP_LABEL[nxt]} ›", key=f"focus_next_{page}",
-                     on_click=_open, args=(st, papers, nxt, focus.get("origin", "your papers")))
+                     on_click=open_step, args=(st, papers, nxt, focus.get("origin", "your papers")))
         b.button("Clear", key=f"focus_clear_{page}", on_click=lambda: st.session_state.pop(FOCUS_KEY, None))
     return focus
