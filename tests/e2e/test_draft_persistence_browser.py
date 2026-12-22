@@ -182,6 +182,9 @@ def test_text_typed_before_autosave_loads_is_still_saved(server, context):
     page = open_page(context, server)
     question(page).click()
     question(page).press_sequentially("typed before the component loaded")
+    deadline = time.time() + 30  # a slow runner may request the component after the box appears
+    while not held and time.time() < deadline:
+        page.wait_for_timeout(100)
     assert held, "the component request was not intercepted"
     for route in held:
         route.continue_()
