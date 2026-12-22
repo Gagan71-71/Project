@@ -22,7 +22,7 @@ run-name: >-
 
 on:
   push:
-    branches: ["main", "feature/**", "repair/**"]
+    branches: ["main", "feature/**", "feat/**", "repair/**"]
   pull_request:
   schedule:
     - cron: "7,37 * * * *"
