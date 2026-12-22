@@ -154,13 +154,6 @@ if st.session_state.active_project is None:
     _existing_projects = STORE.list_projects()
     if _existing_projects:
         st.session_state.active_project = _existing_projects[0]["id"]
-try:
-    _saved_draft = load_draft(STORE, RESEARCH_SCOPE, st.session_state.active_project)
-    for _draft_key, _draft_value in _saved_draft.items():
-        if _draft_key not in st.session_state:
-            st.session_state[_draft_key] = _draft_value
-except (OSError, ValueError):
-    _saved_draft = {}
 
 if "last_result" not in st.session_state: st.session_state.last_result=None
 # Developer options start on. Re-assigning keeps a choice when another page is open and the toggles are not drawn.
@@ -185,6 +178,21 @@ try:
 except (OSError, ValueError):
     pass
 render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE)
+# Sidebar project selection is now resolved; restore that project's draft before
+# any New Research widgets are instantiated. Switching projects cannot leak fields.
+_draft_project = st.session_state.get("active_project") or "unassigned"
+if st.session_state.get("_draft_loaded_for") != _draft_project:
+    for _draft_key in list(st.session_state):
+        if (_draft_key.startswith(("research_", "search_", "facet_", "search_within"))
+                and _draft_key not in {"search_neurosync", "search_causal_verify"}):
+            st.session_state.pop(_draft_key, None)
+    try:
+        _saved_draft = load_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"))
+        for _draft_key, _draft_value in _saved_draft.items():
+            st.session_state[_draft_key] = _draft_value
+    except (OSError, ValueError):
+        pass
+    st.session_state["_draft_loaded_for"] = _draft_project
 
 page=st.session_state.page
 
