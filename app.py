@@ -176,7 +176,9 @@ def active_project_record():
 # Only persist while a research editor is active. Streamlit removes widget
 # keys when navigating to other pages; saving on those pages would overwrite a
 # valid draft with an empty snapshot before the user returns.
-if st.session_state.get("page") in {"New Research", "Research Facets"}:
+if (st.session_state.get("page") in {"New Research", "Research Facets"}
+        and any(str(key).startswith(("research_", "search_", "facet_", "search_within"))
+                and key not in {"search_neurosync", "search_causal_verify"} for key in st.session_state)):
     try:
         save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
     except (OSError, ValueError):
