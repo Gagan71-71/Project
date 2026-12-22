@@ -44,6 +44,7 @@ from sycophancy_search.access_control.app_support import action_violation, nav_f
 from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
+from sycophancy_search.research_sessions import save_draft, load_draft, create_session, update_session, get_session
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
     field_scoped_records, worth_looking_papers, suggested_search_rows,
@@ -127,6 +128,7 @@ PRINCIPAL=LOCAL_PRINCIPAL
 if ACCESS is not None:
     PRINCIPAL=access_gate(ACCESS)
     STORE=ACCESS.scoped_store(RAW_STORE,PRINCIPAL)
+RESEARCH_SCOPE = str(PRINCIPAL.workspace_id) if ACCESS is not None else "local"
 def can(permission): return has_permission(PRINCIPAL.role,permission)
 if ACCESS is not None:
     # A signed-in user without the diagnostics permission gets the tester view everywhere.
@@ -152,6 +154,14 @@ if st.session_state.active_project is None:
     _existing_projects = STORE.list_projects()
     if _existing_projects:
         st.session_state.active_project = _existing_projects[0]["id"]
+try:
+    _saved_draft = load_draft(STORE, RESEARCH_SCOPE, st.session_state.active_project)
+    for _draft_key, _draft_value in _saved_draft.items():
+        if _draft_key not in st.session_state:
+            st.session_state[_draft_key] = _draft_value
+except (OSError, ValueError):
+    _saved_draft = {}
+
 if "last_result" not in st.session_state: st.session_state.last_result=None
 # Developer options start on. Re-assigning keeps a choice when another page is open and the toggles are not drawn.
 for _option in ("search_neurosync","search_causal_verify"):
@@ -170,7 +180,11 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace)
+try:
+    save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
+except (OSError, ValueError):
+    pass
+render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE)
 
 page=st.session_state.page
 
@@ -662,6 +676,18 @@ if page=="New Research":
     pending_query = st.session_state.pop("pending_search_query", None)
     if pending_query:
         st.session_state["research_question"] = pending_query
+    _active_session_id = st.session_state.get("active_research_session_id")
+    if _active_session_id and not pending_query:
+        try:
+            _active_session = get_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), _active_session_id)
+            if _active_session:
+                st.session_state["research_question"] = _active_session.get("query", "")
+                if _active_session.get("status") == "completed" and _active_session.get("result") is not None:
+                    st.session_state["last_result"] = _active_session["result"]
+                    st.session_state["last_query"] = _active_session.get("query", "")
+                    st.session_state["last_pri"] = _active_session.get("recommendations") or {}
+        except (OSError, ValueError):
+            pass
     query = st.text_area("Research question", value="", key="research_question",
                          placeholder="Enter a precise research question or topic", height=90)
 
@@ -678,7 +704,7 @@ if page=="New Research":
                  key="open_source_tools", type="tertiary"):
         st.session_state.page="Research Facets"
         st.rerun()
-    with st.form("search_form"):
+    with st.container():
         a,b,c=st.columns(3)
         iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
         per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
@@ -689,9 +715,13 @@ if page=="New Research":
             if importlib.util.find_spec("sentence_transformers") is None:
                 st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
             exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
-        submitted=st.form_submit_button("Search literature",type="primary")
+        submitted=st.button("Search literature",type="primary",key="search_literature_submit")
     from sycophancy_search.search_within import provider_query
     search_text = provider_query(query, search_scope["search_within_rows"])
+    try:
+        save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
+    except (OSError, ValueError) as _draft_error:
+        st.warning(f"Draft autosave is temporarily unavailable: {type(_draft_error).__name__}.")
     if submitted and not search_text:
         st.warning("Enter a research question or search terms before searching.")
     if (submitted or pending_query) and search_text and action_allowed("literature_search"):
@@ -705,6 +735,12 @@ if page=="New Research":
             "search_within_rows": search_scope["search_within_rows"],
             "year_from": search_scope["year_from"], "year_to": search_scope["year_to"],
         }
+        research_session = create_session(
+            STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), search_text, config
+        )
+        st.session_state["active_research_session_id"] = research_session["id"]
+        st.session_state["last_research_session_id"] = research_session["id"]
+        st.session_state["last_query"] = search_text
         with st.spinner("Searching, expanding citations and ranking evidence…"):
             try:
                 result, pri = run_workspace_search(search_text, config)
@@ -713,8 +749,12 @@ if page=="New Research":
                 st.session_state.last_pri=pri
                 st.session_state.last_iasr=None
                 st.session_state.last_search_config=config
+                update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
+                               research_session["id"], status="completed", result=result, recommendations=pri)
             except Exception as exc:
                 result=None
+                update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
+                               research_session["id"], status="failed", error=f"{type(exc).__name__}: {exc}")
                 st.error(f"Search failed: {type(exc).__name__}: {exc}")
         if result is not None and neurosync and action_allowed("causal_engine",permission="evidence.run"):
             with st.spinner("NeuroSync is searching and reading the papers…"):
@@ -723,6 +763,10 @@ if page=="New Research":
                     attach_causal_reading(result, search_text, verify=causal_verify, answer=answer_causal_question)
                 except Exception as exc:
                     result["neurosync"]={"error":f"{type(exc).__name__}: {exc}"}
+                finally:
+                    update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
+                                   research_session["id"], status="completed", result=result,
+                                   recommendations=st.session_state.get("last_pri") or {})
     result=st.session_state.last_result
     if result:
         papers=result.get("papers",[]); pri=st.session_state.last_pri or {}
