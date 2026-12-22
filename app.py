@@ -741,6 +741,13 @@ if page=="New Research":
         st.session_state["active_research_session_id"] = research_session["id"]
         st.session_state["last_research_session_id"] = research_session["id"]
         st.session_state["last_query"] = search_text
+        # Surface the just-created item in Recent immediately, while providers are still running.
+        st.sidebar.markdown("**Recent research**")
+        if st.sidebar.button("◌ " + research_session["title"][:52], key="recent_research_running_" + research_session["id"],
+                             type="tertiary", use_container_width=True):
+            st.session_state["active_research_session_id"] = research_session["id"]
+            st.session_state["page"] = "New Research"
+            st.rerun()
         with st.spinner("Searching, expanding citations and ranking evidence…"):
             try:
                 result, pri = run_workspace_search(search_text, config)
