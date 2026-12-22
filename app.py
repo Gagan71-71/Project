@@ -671,6 +671,28 @@ def render_causal_reading(reading):
         match={True:" It matched the whole question.",False:" It did not match the whole question."}.get(reading.get("full_match"),"")
         st.caption("NeuroSync read this paper; it was not among the deciding papers."+match)
 
+def suggest_sharper_searches(question):
+    """Up to 5 {"angle", "question"} rewrites, from the configured model or the free local one."""
+    try:
+        client = OpenAICompatibleClient()
+    except ModelConfigurationError:
+        from sycophancy_search.manuscript_assistant import default_client
+        from sycophancy_search.local_chat_client import DEFAULT_MODEL
+        client = default_client()
+        if client is None:
+            raise RuntimeError("no AI model is running. For a free one, install Ollama and run "
+                               f"`ollama pull {DEFAULT_MODEL}`.") from None
+    response = client.complete_json(
+        "You are a research-scope assistant. Given a research question, write exactly 5 distinct "
+        "research-angle variations, each reframing it by perspective, methodology, population or scope. "
+        'Return a JSON object: {"angles": [{"angle": "short label", "question": "reframed question"}]}',
+        {"research_question": question},
+    )
+    angles = [a for a in response.get("angles", []) if isinstance(a, dict) and str(a.get("question") or "").strip()]
+    if not angles:
+        raise ValueError("the model returned no usable suggestions")
+    return angles[:5]
+
 if page=="New Research":
     with st.columns([3,1])[1],st.container(key="developer_options"):
         with st.popover("Developer options",use_container_width=True):
@@ -726,8 +748,6 @@ if page=="New Research":
                 st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
             exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
         submitted=st.button("Search literature",type="primary",key="search_literature_submit")
-    refine_scope = st.checkbox("Refine scope", value=False, key="refine_scope_toggle",
-                               help="Generate 4–5 research-angle variations before searching, so you can pick the most precise framing.")
     from sycophancy_search.search_within import provider_query
     search_text = provider_query(query, search_scope["search_within_rows"])
     try:
@@ -736,41 +756,47 @@ if page=="New Research":
         st.warning(f"Draft autosave is temporarily unavailable: {type(_draft_error).__name__}.")
     if submitted and not search_text:
         st.warning("Enter a research question or search terms before searching.")
-    # --- Refine scope: show AI-generated angle suggestions before running the search ---
-    # "Use this angle" and "Skip" search through pending_search_query, so only a fresh
-    # form submit reaches this block.
-    if submitted and search_text:
+    # --- Suggest sharper searches: offered as soon as the box is ticked ---
+    # Picking one searches through pending_search_query. "refine_scope_for" records the
+    # question already answered, so suggestions are not regenerated on every rerun.
+    refine_scope = st.session_state.get("refine_scope_toggle", False)
+    if not refine_scope:
         st.session_state.pop("refine_scope_angles", None)
-    if submitted and search_text and refine_scope:
-        try:
-            response = OpenAICompatibleClient().complete_json(
-                "You are a research-scope assistant. Given a research question, write exactly 5 distinct "
-                "research-angle variations, each reframing it by perspective, methodology, population or scope. "
-                'Return a JSON object: {"angles": [{"angle": "short label", "question": "reframed question"}]}',
-                {"research_question": search_text},
-            )
-            angles = [a for a in response.get("angles", []) if isinstance(a, dict) and str(a.get("question") or "").strip()]
-            if not angles:
-                raise ValueError("the model returned no usable angles")
-            st.session_state["refine_scope_angles"] = angles[:5]
-        except Exception as exc:
-            st.warning(f"Could not generate scope refinements, so your original question was searched: {type(exc).__name__}: {exc}")
+        st.session_state.pop("refine_scope_for", None)
+    elif pending_query:
+        st.session_state.pop("refine_scope_angles", None)
+        st.session_state["refine_scope_for"] = search_text
+    with search_scope["suggestions_slot"]:
+        fresh = bool(refine_scope and search_text and st.session_state.get("refine_scope_for") != search_text)
+        if fresh:
+            st.session_state["refine_scope_for"] = search_text
+            st.session_state.pop("refine_scope_angles", None)
+            try:
+                with st.spinner("Writing sharper versions of your question…"):
+                    st.session_state["refine_scope_angles"] = suggest_sharper_searches(search_text)
+            except Exception as exc:
+                outcome = (", so your original question was searched" if submitted
+                           else ". Untick and tick the box to try again")
+                st.warning(f"Could not suggest sharper searches{outcome}: {exc}")
+        elif submitted:
+            # Already seen: pressing Search means "use my own question".
+            st.session_state.pop("refine_scope_angles", None)
+        elif refine_scope and not search_text:
+            st.caption("Type your research question above to get suggestions.")
 
-    if st.session_state.get("refine_scope_angles"):
-        st.markdown("##### Refine your research scope")
-        st.caption("Pick a variation to search with, or dismiss to use your original question.")
-        for idx, angle in enumerate(st.session_state["refine_scope_angles"]):
-            with st.container(border=True):
-                st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
-                st.write(angle.get("question", ""))
-                if st.button("Use this angle", key=f"refine_angle_{idx}"):
-                    del st.session_state["refine_scope_angles"]
-                    st.session_state["pending_search_query"] = angle["question"]
-                    st.rerun()
-        if st.button("Skip — use original question"):
-            del st.session_state["refine_scope_angles"]
-            st.session_state["pending_search_query"] = search_text
-            st.rerun()
+        angles = st.session_state.get("refine_scope_angles")
+        if angles and st.session_state.get("refine_scope_for") == search_text:
+            st.caption("Pick one and it becomes your search. Or press Search literature to keep your own question.")
+            for idx, angle in enumerate(angles):
+                with st.container(border=True):
+                    st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
+                    st.write(angle.get("question", ""))
+                    if st.button("Use this search", key=f"refine_angle_{idx}"):
+                        del st.session_state["refine_scope_angles"]
+                        st.session_state["pending_search_query"] = angle["question"]
+                        st.rerun()
+    # A first Search press with the box ticked waits for the choice.
+    if submitted and fresh and st.session_state.get("refine_scope_angles"):
         st.stop()
 
     if (submitted or pending_query) and search_text and action_allowed("literature_search"):
