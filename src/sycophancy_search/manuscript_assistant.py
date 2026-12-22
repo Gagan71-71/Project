@@ -24,7 +24,7 @@ Every question about the project's papers runs the same mechanisms before any mo
 The model then writes the answer as statements that cite evidence IDs. A deterministic
 gatekeeper (:func:`validate_answer`) drops statements that cite unknown evidence, flags
 uncited source claims and adds a caveat to causal wording that the cited evidence does
-not support. Without a configured model the assistant answers from the evidence alone.
+not support. Without a local model the assistant answers from the evidence alone.
 
 Nothing here is independent scientific validation; every answer says so.
 """
@@ -392,19 +392,13 @@ def answer(question: str, saved_items: list[dict[str, Any]], project: Mapping[st
 
 
 def default_client(workspace_root: Any = None) -> Any:
-    """The configured model: an OpenAI-compatible endpoint, else Claude Code, else None."""
-    from .model_orchestration import OpenAICompatibleClient
+    """The free local model (Ollama on this machine), else None. Never a paid service."""
+    from .local_chat_client import from_env
     try:
-        return OpenAICompatibleClient()
-    except Exception:
-        pass
-    try:
-        from pathlib import Path
-        from .claude_code_client import ClaudeCodeClient
-        cache = Path(workspace_root) / "manuscript_assistant_cache.jsonl" if workspace_root else None
-        return ClaudeCodeClient(max_calls=40, timeout=180, cache_path=cache)
-    except Exception:
+        client = from_env()
+    except ValueError:
         return None
+    return client if client.available() else None
 
 
 def turn_to_json(turn: Mapping[str, Any]) -> str:

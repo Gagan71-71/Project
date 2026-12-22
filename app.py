@@ -951,7 +951,11 @@ if page=="New Research":
                 if st.session_state.get(browser_key + "_error"):
                     st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
                 st.write(p.get("explanation",""))
-                render_causal_reading(p.get("causal_reading"))
+                from sycophancy_search.ui_panels import paper_analysis
+                paper_analysis.render(st, p, question=st.session_state.get("last_query",""), store=STORE,
+                    project_id=st.session_state.get("active_project"), verify=st.session_state.get("search_causal_verify",True),
+                    pages=set(NAV), allowed=lambda: action_allowed("literature_search"),
+                    render_verdict=render_causal_verdict, render_reading=render_causal_reading)
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
                 with st.popover("🔖 Save to deliverable"):
@@ -987,6 +991,27 @@ if page=="New Research":
                     st.dataframe([{ "Tool":"This workspace",**ours_metrics["metrics"][k]} for k in ("10","20","50")]+[{ "Tool":"Uploaded competitor",**competitor_metrics["metrics"][k]} for k in ("10","20","50")],use_container_width=True,hide_index=True)
                     st.caption("Recall is limited to the manually labelled pool. Unlabelled returned records are unjudged, not irrelevant. This is a Phase 1 comparison only; it is not an independent gold-standard certification.")
                 except Exception as e: st.error(f"Could not evaluate benchmark files: {type(e).__name__}: {e}")
+        with st.expander("IASR — compare interpretations",expanded=False):
+            standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
+            i1=st.text_area("Interpretation 1",placeholder="Describe the first meaning or research angle",key="iasr_1")
+            i2=st.text_area("Interpretation 2",placeholder="Describe a distinct second meaning or research angle",key="iasr_2")
+            if st.button("Run IASR",disabled=not (standard and (i1 or i2))):
+                st.session_state.last_iasr=advanced_rerank(papers,standard,[v for v in [i1,i2] if v.strip()])
+            if st.button("Run AI-assisted interpretation alignment", key="model_iasr", disabled=not (standard.strip() and (i1.strip() or i2.strip()) and papers)):
+                try:
+                    client = OpenAICompatibleClient()
+                    model_iasr = model_assisted_iasr(client, standard.strip(), [v.strip() for v in (i1, i2) if v.strip()], papers)
+                    st.session_state["model_iasr_result"] = model_iasr
+                    st.session_state.last_iasr = {"results": [{"title": row["paper_id"], "advanced_alignment_score": row["alignment_score"], "advanced_alignment_report": row} for ev in model_iasr["evaluations"] for row in ev["papers"]], "model_assisted": model_iasr}
+                except Exception as exc:
+                    st.error(f"AI-assisted IASR unavailable: {type(exc).__name__}: {exc}")
+            if st.session_state.get("model_iasr_result"):
+                st.caption(st.session_state["model_iasr_result"].get("warning", ""))
+                st.json(st.session_state["model_iasr_result"].get("evaluations", []))
+            if st.session_state.last_iasr:
+                st.write("Interpretation-level alignment results")
+                st.dataframe([{"Rank":r.get("advanced_display_rank"),"Title":r.get("title"),"Alignment score":r.get("advanced_alignment_score")} for r in st.session_state.last_iasr.get("results",[])],use_container_width=True,hide_index=True)
+                st.caption("IASR scores are heuristic alignment scores, not calibrated probabilities or scientific-quality ratings.")
         pri_rows = suggested_search_rows(pri)
         worth_rows = worth_looking_papers(
             list(result.get("restricted_papers") or []) + list(papers)
@@ -1179,6 +1204,8 @@ elif page=="Research Facets":
         from sycophancy_search.ui_panels.collections_panel import render_save_results
         render_save_results(STORE.root, st.session_state.active_project, selected_ranked,
                             query=facet_result["query"], can_edit=can("project.write"))
+    if st.session_state.get("dataset_focus"):
+        st.info("Dataset work for: " + st.session_state["dataset_focus"] + ". Use the dataset upload below.")
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
@@ -1209,6 +1236,9 @@ elif page=="Saved Papers":
             or (deliverable_filter == "Not assigned" and not (item.get("deliverables") or []))
             or deliverable_filter in (item.get("deliverables") or [])
         ]
+        if saved_items and "Systematic Review" in NAV:
+            st.button(f"Systematic review: whole project ({len(saved_items)} saved paper(s))", key="saved_review_project",
+                      on_click=ev.open_step, args=(st, saved_items, "Systematic Review", "project " + str(project.get("name"))))
         ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved")
         _chosen_keys = {ev.paper_key(x) for x in ev.selected(st, "saved")}
         selected_saved = [x for x in saved_items if ev.paper_key(x) in _chosen_keys]
@@ -2179,6 +2209,11 @@ elif page=="Projects":
             _proj_progress=layout.project_progress(p,research_map_count(p["id"]))
             left.caption(layout.progress_line(_proj_progress)+f" · Suggested next: {layout.label_for(_proj_progress['suggested_next'])}. {_proj_progress['suggestion']}")
             if right.button("Open",key="open_"+p["id"]): st.session_state.active_project=p["id"]; st.session_state.open_project=p["id"]; st.rerun()
+            if p.get("saved_items") and "Systematic Review" in NAV:
+                from sycophancy_search.ui_panels import evidence_actions as ev
+                right.button("Systematic review", key="review_"+p["id"], help="Send every saved paper in this project to a systematic review",
+                    on_click=lambda papers=p["saved_items"], pid=p["id"], name=p["name"]: (
+                        st.session_state.update(active_project=pid), ev.open_step(st, papers, "Systematic Review", "project "+name)))
             if st.session_state.get("open_project")==p["id"]:
                 st.markdown("**Project activity**")
                 for s in reversed(p.get("searches",[]) [-10:]): st.write("•",s.get("query"),"—",s.get("created_at",""))
