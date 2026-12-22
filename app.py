@@ -645,7 +645,7 @@ def render_saved_claims(p):
 
 def browser_access_rows(reports, fallback_link):
     """One row per browser engine: which browser it stands for, whether the link loaded, and the link tried."""
-    reasons={"egress_proxy_unconfigured":"No approved network proxy is set (SYCO_PUBLIC_EGRESS_PROXY)",
+    reasons={"egress_proxy_unconfigured":"No approved network proxy is set (PUBLIC_EGRESS_PROXY)",
              "browser_binary_unavailable":"This browser engine is not installed for Playwright",
              "playwright_not_installed":"Playwright is not installed"}
     rows=[]

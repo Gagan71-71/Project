@@ -79,7 +79,7 @@ def _status_for(exc: Exception) -> str:
         return "blocked_missing_credential"
     name = type(exc).__name__
     text = str(exc)
-    if "SYCO_PUBLIC_EGRESS_PROXY" in text or name == "SecureEgressError":
+    if "PUBLIC_EGRESS_PROXY" in text or name == "SecureEgressError":
         return "blocked_egress_not_configured"
     if "HTTP 429" in text:
         return "rate_limited"

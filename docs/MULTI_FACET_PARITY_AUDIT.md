@@ -116,7 +116,7 @@ The adapters preserve the existing scholarly implementation and its guardrails r
 
 - The current scholarly registry supports optional `OPENALEX_API_KEY`, optional `OPENALEX_MAILTO`, optional `CROSSREF_MAILTO` (or the OpenAlex contact address), and optional `SEMANTIC_SCHOLAR_API_KEY`.
 - arXiv and Europe PMC use their current public search endpoints without API keys.
-- The strict provider-key workflow requires OpenAlex API key plus contact e-mail(s); the large-corpus real-retrieval workflow requires Semantic Scholar key and the approved egress proxy. The ordinary application also requires `SYCO_PUBLIC_EGRESS_PROXY` for live external requests.
+- The strict provider-key workflow requires OpenAlex API key plus contact e-mail(s); the large-corpus real-retrieval workflow requires Semantic Scholar key and the approved egress proxy. The ordinary application also requires `PUBLIC_EGRESS_PROXY` for live external requests.
 - `.env.example` and `docs/PROVIDER_CREDENTIAL_SETUP.md` now list these names and safe setup/verification steps. Repository secret values cannot be read or written through the available GitHub connection; a maintainer must add them in GitHub Settings and run the preflight.
 - No API credential is yet defined for the new facets because their source connectors have not been selected and wired. Do not buy or request credentials before validating official API availability, pricing/quotas, terms, permitted use and secure-host allowlisting.
 

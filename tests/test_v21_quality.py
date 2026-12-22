@@ -28,7 +28,7 @@ class V21QualityTests(unittest.TestCase):
         with patch("sycophancy_search.secure_egress.socket.getaddrinfo",return_value=[public,private]):
             self.assertIsNone(_public_https_url("https://publisher.example.org/paper"))
 
-    @patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
+    @patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
     def test_public_link_policy_revalidates_redirect_destination(self):
         from urllib.parse import urlsplit
         with patch("sycophancy_search.link_validation._public_https_url",side_effect=["https://publisher.example.org/","https://publisher.example.org/",None]), \
@@ -69,7 +69,7 @@ class V21QualityTests(unittest.TestCase):
         out=verify_doi("10.1234/test","Sycophancy in large language models")
         self.assertEqual(out["doi_status"],"verified")
 
-    @patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
+    @patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://egress-proxy.test:8080"})
     @patch("sycophancy_search.link_validation._public_https_url", return_value="https://publisher.example.org/paper")
     @patch("sycophancy_search.link_validation.EGRESS_SESSION.head")
     def test_url_status_distinguishes_reachable(self,head,_validated):

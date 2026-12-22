@@ -223,7 +223,7 @@ def validate_row(row, title_key="title", doi_key="doi", url_key="url", timeout=1
 def verify_live_candidate(paper, timeout=12):
     """Verify identity; require link reachability only when egress is configured."""
     from .integrity import audit_record
-    proxy_configured=bool(os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "").strip())
+    proxy_configured=bool(os.getenv("PUBLIC_EGRESS_PROXY", "").strip())
     audit=audit_record(paper,timeout=timeout,require_reachable=proxy_configured)
     paper["integrity_audit"]=audit
     if audit["publication_decision"] != "publish":

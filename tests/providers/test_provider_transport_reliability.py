@@ -226,7 +226,7 @@ def test_valid_cached_payload_is_a_hit_without_network(transport, monkeypatch):
 # --- Blocked states before any socket ----------------------------------------
 
 def test_egress_not_configured_is_blocked_and_recorded(transport, monkeypatch):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY")
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY")
     rows, errors, diag = _run()
     assert rows == [] and diag["status"] == "blocked_egress_not_configured"
     assert diag["called"] is True and diag["requests"][0]["error_class"] == "egress_not_configured"
@@ -261,7 +261,7 @@ def test_paused_provider_is_classified_as_paused():
 
 @pytest.mark.parametrize("exc", [RuntimeError("x"), ValueError("x"), KeyError("x"),
                                  ProviderRequestError("x", error_class="http_5xx"),
-                                 providers.SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY missing")])
+                                 providers.SecureEgressError("PUBLIC_EGRESS_PROXY missing")])
 def test_no_failure_maps_to_a_success_status(exc):
     status, _ = providers.classify_provider_failure(exc)
     assert status not in providers.SUCCESS_STATUSES

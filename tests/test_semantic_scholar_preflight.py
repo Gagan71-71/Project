@@ -59,7 +59,7 @@ def test_unexpected_status_fails_immediately():
 
 def test_secrets_are_never_logged(monkeypatch, capsys):
     monkeypatch.setenv("SEMANTIC_SCHOLAR_API_KEY", "sk-SECRET-KEY-123")
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://100.64.0.9:3128")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://100.64.0.9:3128")
     monkeypatch.setattr(pf, "_live_fetch", lambda key, proxy: (lambda: (403, None)))
     assert pf.main() == 1
     out = capsys.readouterr().out

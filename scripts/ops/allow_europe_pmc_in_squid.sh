@@ -245,11 +245,11 @@ step "5. Validation"
 PROXY="$("$PY" - <<'PYEOF' 2>/dev/null
 import os
 from pathlib import Path
-v = os.environ.get("SYCO_PUBLIC_EGRESS_PROXY", "")
+v = os.environ.get("PUBLIC_EGRESS_PROXY", "")
 if not v.strip() and Path(".env").is_file():
     try:
         from dotenv import dotenv_values
-        v = dotenv_values(".env").get("SYCO_PUBLIC_EGRESS_PROXY") or ""
+        v = dotenv_values(".env").get("PUBLIC_EGRESS_PROXY") or ""
     except Exception:
         v = ""
 print(v.strip())

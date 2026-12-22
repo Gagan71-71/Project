@@ -1,7 +1,7 @@
 name: Live provider smoke (secure egress)
 
 # Real Crossref and Europe PMC requests through the application's provider
-# transport and the approved tailnet Squid proxy (SYCO_PUBLIC_EGRESS_PROXY).
+# transport and the approved tailnet Squid proxy (PUBLIC_EGRESS_PROXY).
 # Mocks are never used here. The proxy value is never printed; the script reports
 # only presence/validity. PubMed has no adapter and is reported NOT_IMPLEMENTED.
 # Runs only from main because the Tailscale trust credential is bound to
@@ -81,7 +81,7 @@ jobs:
 
       - name: Live Crossref and Europe PMC smoke through the egress proxy
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
         run: python scripts/ops/live_provider_smoke.py --output live-provider-smoke.json
 

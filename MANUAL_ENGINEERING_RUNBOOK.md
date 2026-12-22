@@ -81,7 +81,7 @@ CI runs the full suite on Python 3.11, 3.12 and 3.13, installs Chromium and Tess
 
 ## 5. Configure live network access safely
 
-Outbound scholarly-provider, model and external-link requests fail closed unless `SYCO_PUBLIC_EGRESS_PROXY` is configured. Copy `.env.example` to `.env` and set it only to an approved operator-managed policy proxy.
+Outbound scholarly-provider, model and external-link requests fail closed unless `PUBLIC_EGRESS_PROXY` is configured. Copy `.env.example` to `.env` and set it only to an approved operator-managed policy proxy.
 
 The proxy must enforce public-only destinations (deny loopback, private, link-local, reserved and cloud metadata IP ranges), enforce destination policy after DNS resolution, and safely handle redirects. Application-side DNS checks are not DNS connection pinning. Do not point this setting at an arbitrary public proxy and do not disable the guard to make requests work.
 

@@ -89,9 +89,9 @@ def _live_fetch(key: str, proxy: str) -> Fetch:
 
 def main() -> int:
     key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY", "").strip()
-    proxy = os.environ.get("SYCO_PUBLIC_EGRESS_PROXY", "").strip()
+    proxy = os.environ.get("PUBLIC_EGRESS_PROXY", "").strip()
     if not key or not proxy:
-        print("::error::SEMANTIC_SCHOLAR_API_KEY and SYCO_PUBLIC_EGRESS_PROXY are both required.")
+        print("::error::SEMANTIC_SCHOLAR_API_KEY and PUBLIC_EGRESS_PROXY are both required.")
         return 1
     return 0 if run_preflight(_live_fetch(key, proxy)) else 1
 

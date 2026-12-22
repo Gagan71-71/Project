@@ -95,7 +95,7 @@ https://data.uspto.gov/swagger/index.html and https://data.uspto.gov/apikey (key
 | Status | When |
 |---|---|
 | `blocked_missing_credential` | `USPTO_ODP_API_KEY` is not set. No request is made. |
-| `blocked_egress_not_configured` | `SYCO_PUBLIC_EGRESS_PROXY` is not set. No request is made. |
+| `blocked_egress_not_configured` | `PUBLIC_EGRESS_PROXY` is not set. No request is made. |
 | `blocked_egress_host_not_allowed` | Squid refused the CONNECT (403/407): `api.uspto.gov` is not on the allowlist. |
 | `blocked_provider_refused` | ODP answered 401/403 (for example a wrong or revoked key). |
 | `rate_limited` | ODP still answered 429 after the transport's retries. The transport waits as long as `Retry-After` says (capped at 30 s), up to 4 attempts. |

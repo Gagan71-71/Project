@@ -202,12 +202,12 @@ fi
 # --------------------------------------------------------------- 5. Verify
 if [ "$NETWORK" -eq 1 ] && [ "$MODE" != dry-run ]; then
   step "5. Checking connections through the proxy (no credentials are sent)"
-  PROXY="${SYCO_PUBLIC_EGRESS_PROXY:-}"
+  PROXY="${PUBLIC_EGRESS_PROXY:-}"
   if [ -z "$PROXY" ] && [ -f .env ]; then
     PROXY="$("$PY" - <<'PYEOF' 2>/dev/null
 try:
     from dotenv import dotenv_values
-    print((dotenv_values(".env").get("SYCO_PUBLIC_EGRESS_PROXY") or "").strip())
+    print((dotenv_values(".env").get("PUBLIC_EGRESS_PROXY") or "").strip())
 except Exception:
     pass
 PYEOF
@@ -241,7 +241,7 @@ PYEOF
     case "$port" in *:*) PROXY="http://$port" ;; [0-9]*) PROXY="http://127.0.0.1:$port" ;; esac
   fi
   if [ -z "$PROXY" ]; then
-    say "Skipped: no proxy address in SYCO_PUBLIC_EGRESS_PROXY, ./.env or squid.conf."
+    say "Skipped: no proxy address in PUBLIC_EGRESS_PROXY, ./.env or squid.conf."
   elif ! pgrep -x squid >/dev/null 2>&1; then
     say "Skipped: Squid is not running."
   else

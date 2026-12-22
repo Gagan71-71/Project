@@ -50,7 +50,7 @@ class FakeResponse:
 
 @pytest.fixture
 def session(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     for k, v in SECRETS.items():
         monkeypatch.setenv(k, v)
     providers._OAUTH_TOKENS.clear()

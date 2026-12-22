@@ -26,7 +26,7 @@ class ProviderTests(unittest.TestCase):
         session_factory=factory.start(); self.addCleanup(factory.stop)
         session=session_factory.return_value
         session.get.return_value=response
-        env=patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY":"http://proxy.example:8080"})
+        env=patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY":"http://proxy.example:8080"})
         env.start(); self.addCleanup(env.stop)
         dns=patch("sycophancy_search.providers.validate_public_host")
         dns.start(); self.addCleanup(dns.stop)
@@ -81,7 +81,7 @@ class ProviderTests(unittest.TestCase):
             _request("https://api.openalex.org/works",params={"api_key":"secret-provider-key"},cache=False)
         session.get.assert_called_once()
         with patch.dict("os.environ",{},clear=True), patch("sycophancy_search.providers.requests.Session") as factory:
-            with self.assertRaisesRegex(RuntimeError,"SYCO_PUBLIC_EGRESS_PROXY"):
+            with self.assertRaisesRegex(RuntimeError,"PUBLIC_EGRESS_PROXY"):
                 _request("https://api.openalex.org/works",cache=False)
             factory.assert_not_called()
 
@@ -121,7 +121,7 @@ class ProviderTests(unittest.TestCase):
 
         response = FakeResponse({"results": []})
         with patch("sycophancy_search.providers.requests.Session") as factory, \
-             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
              patch("sycophancy_search.providers.validate_public_host") as validate, \
              patch("sycophancy_search.providers._cache_get", return_value=None), \
              patch("sycophancy_search.providers._cache_put"):
@@ -141,7 +141,7 @@ class ProviderTests(unittest.TestCase):
         from sycophancy_search.providers import _request
 
         with patch("sycophancy_search.providers.requests.Session") as factory, \
-             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
              patch("sycophancy_search.providers.validate_public_host") as validate:
             with self.assertRaisesRegex(ValueError, "allowlist"):
                 _request("https://api.openalex.org./works", cache=False)
@@ -160,7 +160,7 @@ class ProviderTests(unittest.TestCase):
             "https://api.openalex.org\\attacker.org/works",
         )
         with patch("sycophancy_search.providers.requests.Session") as factory, \
-             patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
+             patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"}), \
              patch("sycophancy_search.providers.validate_public_host") as validate:
             for url in invalid_urls:
                 with self.subTest(url=url):

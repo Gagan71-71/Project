@@ -97,7 +97,7 @@ After the OIDC provider and gateway exist, configure only the required values. P
 | `TAILSCALE_OIDC_AUDIENCE` | Variable/secret | Exact expected audience |
 | `OLLAMA_GATEWAY_URL` | Variable | Tailnet HTTPS gateway |
 | `OLLAMA_GATEWAY_TOKEN` | Secret | Gateway authentication |
-| `SYCO_PUBLIC_EGRESS_PROXY` | Secret | Approved proxy URL, the name the application and workflows read; must not contain credentials (rejected by `secure_egress`) |
+| `PUBLIC_EGRESS_PROXY` | Secret | Approved proxy URL, the name the application and workflows read; must not contain credentials (rejected by `secure_egress`) |
 | `SEMANTIC_SCHOLAR_API_KEY` | Secret, if needed | Live scholarly-provider quota |
 
 These are proposed names, not confirmation that the current workflows already consume them. Never put secrets in state JSON, logs, issue comments, artifacts or reports. Keep default workflow token permissions read-only; grant extra permissions per job only. Do not enable paid Codex, OpenAI API calls or Claude repair under the current zero-additional-API budget.
