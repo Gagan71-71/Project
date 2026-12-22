@@ -14,6 +14,12 @@ class ModelResponseError(RuntimeError): pass
 
 class OpenAICompatibleClient:
     def __init__(self, endpoint: str|None=None, api_key: str|None=None, model: str|None=None, timeout: int=60):
+        # Model clients are also constructed by background jobs, CLI tools and
+        # non-Streamlit workflows. Load the repository .env here as a final
+        # bootstrap boundary so secure-egress configuration is available to every
+        # caller, not only app.py. Existing process values retain precedence.
+        from .runtime_config import load_local_env
+        load_local_env()
         self.endpoint=(endpoint or os.getenv('RESEARCH_LLM_ENDPOINT','')).strip().rstrip('/')
         self.api_key=(api_key or os.getenv('RESEARCH_LLM_API_KEY','')).strip()
         self.model=(model or os.getenv('RESEARCH_LLM_MODEL','')).strip()
