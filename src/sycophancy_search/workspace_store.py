@@ -1006,6 +1006,9 @@ class WorkspaceStore:
             nonlocal file_count, total_bytes
             names = sorted(os.listdir(directory_fd))
             for name in names:
+                # Drafts and research history are local session state; restore does not accept them.
+                if not prefix and name == ".research_sessions":
+                    continue
                 _validate_backup_component(name)
                 before = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                 relative_parts = prefix + (name,)

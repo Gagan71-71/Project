@@ -330,7 +330,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                          icon=":material/travel_explore:", use_container_width=True):
                 if research.get("project_id") != "unassigned":
                     st.session_state["active_project"] = research["project_id"]
-                st.session_state["active_research_session_id"] = research["id"]
+                st.session_state["reopen_research_session_id"] = research["id"]
                 st.session_state["page"] = "New Research"
                 st.rerun()
         if not research_sessions:

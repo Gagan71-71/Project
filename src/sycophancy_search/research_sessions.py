@@ -13,6 +13,15 @@ from typing import Any
 from filelock import FileLock
 
 
+# Input widgets only. Buttons cannot be assigned through st.session_state, and
+# results or other page state must never be replaced by a draft.
+DRAFT_KEYS = (
+    "research_question", "search_discovery_depth", "search_records_per_source",
+    "search_results_to_display", "search_embeddings", "search_reranker",
+    "search_exact_baseline", "facet_query", "facet_choice", "facet_per_provider",
+)
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -38,7 +47,7 @@ def _safe_project(store, project_id: str | None) -> str:
 def _paths(store, scope_id: str, project_id: str | None):
     scope = _safe_scope(scope_id)
     project = _safe_project(store, project_id)
-    root = Path(store.root).resolve().parent / ".research_sessions" / scope
+    root = Path(store.root).resolve() / ".research_sessions" / scope
     root.mkdir(parents=True, exist_ok=True)
     return root, project
 
@@ -73,18 +82,23 @@ def save_draft(store, scope_id: str, project_id: str | None, values: dict[str, A
     """Atomically persist serializable search form values without storing secrets."""
     root, project = _paths(store, scope_id, project_id)
     safe_values = {}
-    for key, value in values.items():
-        if not (key.startswith(("research_", "search_", "facet_", "search_within"))):
+    for key in DRAFT_KEYS:
+        if key not in values:
             continue
-        if isinstance(value, (str, int, float, bool, list, dict)) or value is None:
-            try:
-                json.dumps(value)
-                safe_values[key] = value
-            except (TypeError, ValueError):
-                continue
+        try:
+            json.dumps(values[key])
+        except (TypeError, ValueError):
+            continue
+        safe_values[key] = values[key]
     path = root / f"draft-{project}.json"
+    if not path.exists() and not any(str(safe_values.get(key) or "").strip()
+                                    for key in ("research_question", "facet_query")):
+        return  # Nothing typed yet: opening the page must not create a file.
     with _lock(store):
-        _write(path, {"schema_version": 1, "project_id": project, "updated_at": _now(), "values": safe_values})
+        # Keep the inputs of the other research page, which are not in session state now.
+        previous = _read(path, {}).get("values") or {}
+        _write(path, {"schema_version": 1, "project_id": project, "updated_at": _now(),
+                      "values": {**previous, **safe_values}})
 
 
 def load_draft(store, scope_id: str, project_id: str | None) -> dict[str, Any]:
@@ -149,7 +163,7 @@ def get_session(store, scope_id: str, project_id: str | None, session_id: str):
 
 
 def list_sessions(store, scope_id: str, project_id: str | None = None, limit: int = 20):
-    root = Path(store.root).resolve().parent / ".research_sessions" / _safe_scope(scope_id)
+    root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
     if not root.is_dir():
         return []
     allowed_project = _safe_project(store, project_id) if project_id else None
