@@ -173,26 +173,30 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-try:
-    save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
-except (OSError, ValueError):
-    pass
-render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE)
-# Sidebar project selection is now resolved; restore that project's draft before
-# any New Research widgets are instantiated. Switching projects cannot leak fields.
-_draft_project = st.session_state.get("active_project") or "unassigned"
-if st.session_state.get("_draft_loaded_for") != _draft_project:
-    for _draft_key in list(st.session_state):
-        if (_draft_key.startswith(("research_", "search_", "facet_", "search_within"))
-                and _draft_key not in {"search_neurosync", "search_causal_verify"}):
-            st.session_state.pop(_draft_key, None)
+# Only persist while a research editor is active. Streamlit removes widget
+# keys when navigating to other pages; saving on those pages would overwrite a
+# valid draft with an empty snapshot before the user returns.
+if st.session_state.get("page") in {"New Research", "Research Facets"}:
     try:
-        _saved_draft = load_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"))
-        for _draft_key, _draft_value in _saved_draft.items():
-            st.session_state[_draft_key] = _draft_value
+        save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
     except (OSError, ValueError):
         pass
-    st.session_state["_draft_loaded_for"] = _draft_project
+render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE)
+# Sidebar project selection is now resolved; reload the selected project's draft
+# on every rerun before widgets render. This also restores keys Streamlit cleaned
+# up when the user navigated to another page in the previous run.
+_draft_project = st.session_state.get("active_project") or "unassigned"
+for _draft_key in list(st.session_state):
+    if (_draft_key.startswith(("research_", "search_", "facet_", "search_within"))
+            and _draft_key not in {"search_neurosync", "search_causal_verify"}):
+        st.session_state.pop(_draft_key, None)
+try:
+    _saved_draft = load_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"))
+    for _draft_key, _draft_value in _saved_draft.items():
+        st.session_state[_draft_key] = _draft_value
+except (OSError, ValueError):
+    pass
+st.session_state["_draft_loaded_for"] = _draft_project
 
 page=st.session_state.page
 
