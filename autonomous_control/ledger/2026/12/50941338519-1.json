@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-22T01:15:27Z",
+  "conclusion": "failure",
+  "event_id": "Gagan71-71/Project:50941338519:1",
+  "head_branch": "fix/claude-proxy-error-classification",
+  "head_sha": "011a5abc6b0eeaf014b079c98ce569d77e853d92",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/50941338519",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 50941338519,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
