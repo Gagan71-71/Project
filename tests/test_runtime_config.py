@@ -210,6 +210,20 @@ def test_diagnostics_report_empty_env_file_entry(tmp_path):
     assert status["env_file"]["variable"]["valid"] is False
 
 
+def test_model_client_bootstrap_loads_proxy_from_repository_env(tmp_path, monkeypatch):
+    env_file = _write_env(tmp_path, f"{NAME}={SENTINEL_PROXY}\n")
+    monkeypatch.setattr(runtime_config, "DEFAULT_ENV_FILE", env_file)
+    from sycophancy_search.model_orchestration import OpenAICompatibleClient
+
+    # Construction must load configuration without making a network request.
+    OpenAICompatibleClient(
+        endpoint="https://api.example.com/v1",
+        api_key="test-key",
+        model="test-model",
+    )
+    assert configured_public_egress_proxy() == SENTINEL_PROXY
+
+
 # Live smoke harness: deterministic checks of its summary logic (no network).
 def _load_smoke_module():
     path = Path(__file__).resolve().parents[1] / "scripts" / "ops" / "live_provider_smoke.py"
