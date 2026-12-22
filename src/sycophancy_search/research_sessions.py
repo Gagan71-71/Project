@@ -38,7 +38,7 @@ def _safe_project(store, project_id: str | None) -> str:
 def _paths(store, scope_id: str, project_id: str | None):
     scope = _safe_scope(scope_id)
     project = _safe_project(store, project_id)
-    root = Path(store.root).resolve() / "research_sessions" / scope
+    root = Path(store.root).resolve().parent / ".research_sessions" / scope
     root.mkdir(parents=True, exist_ok=True)
     return root, project
 
@@ -149,11 +149,15 @@ def get_session(store, scope_id: str, project_id: str | None, session_id: str):
 
 
 def list_sessions(store, scope_id: str, project_id: str | None = None, limit: int = 20):
-    root = Path(store.root).resolve() / "research_sessions" / _safe_scope(scope_id)
+    root = Path(store.root).resolve().parent / ".research_sessions" / _safe_scope(scope_id)
     if not root.is_dir():
         return []
     allowed_project = _safe_project(store, project_id) if project_id else None
     rows = []
+    # Read the session files under the shared lock, then validate project access
+    # after releasing it. WorkspaceStore.get_project acquires the same lock; doing
+    # that from inside this block deadlocks on a second FileLock instance and
+    # silently filtered every project-scoped session from Recent.
     with _lock(store):
         for path in root.glob("research_*.json"):
             try:
@@ -162,14 +166,18 @@ def list_sessions(store, scope_id: str, project_id: str | None = None, limit: in
                     continue
                 if allowed_project and row.get("project_id") != allowed_project:
                     continue
-                # Do not expose sessions from projects the current scoped store cannot read.
-                pid = row.get("project_id")
-                if pid != "unassigned":
-                    try:
-                        store.get_project(pid)
-                    except Exception:
-                        continue
                 rows.append(row)
             except (OSError, ValueError, TypeError):
                 continue
-    return sorted(rows, key=lambda row: row.get("updated_at", ""), reverse=True)[:max(1, min(int(limit), 100))]
+    visible = []
+    for row in rows:
+        pid = row.get("project_id")
+        if pid == "unassigned":
+            visible.append(row)
+            continue
+        try:
+            store.get_project(pid)
+        except Exception:
+            continue
+        visible.append(row)
+    return sorted(visible, key=lambda row: row.get("updated_at", ""), reverse=True)[:max(1, min(int(limit), 100))]
