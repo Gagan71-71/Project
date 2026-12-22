@@ -200,7 +200,8 @@ def _nav_button(st, page_id: str, label: str, active_project: str | None) -> Non
 
 
 def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
-                  access=None, principal=None, raw_store=None, export_workspace_fn=None) -> None:
+                  access=None, principal=None, raw_store=None, export_workspace_fn=None,
+                  scope_id: str = "local") -> None:
     """ChatGPT-style sidebar: New Chat, work pages, a project tree, recent chats, workspace tools.
 
     Page ids (``nav_<id>`` keys) stay stable for sessions, permissions and tests.
@@ -313,6 +314,27 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                                          key="recent_show_more", type="tertiary"):
             st.session_state["show_all_recent"] = not st.session_state.get("show_all_recent", False)
             st.rerun()
+
+        # Research sessions are created before provider work starts, so they remain
+        # visible here even while searching or after a failed/interrupted run.
+        from .research_sessions import list_sessions
+        try:
+            research_sessions = list_sessions(store, scope_id, limit=20)
+        except (OSError, ValueError):
+            research_sessions = []
+        st.markdown("**Recent research**")
+        status_icon = {"searching": "◌", "completed": "✓", "failed": "!", "interrupted": "Ⅱ"}
+        for research in research_sessions:
+            label = f"{status_icon.get(research.get('status'), '•')} {research.get('title') or research.get('query') or 'Untitled research'}"
+            if st.button(label[:62], key="recent_research_" + research["id"], type="tertiary",
+                         icon=":material/travel_explore:", use_container_width=True):
+                if research.get("project_id") != "unassigned":
+                    st.session_state["active_project"] = research["project_id"]
+                st.session_state["reopen_research_session_id"] = research["id"]
+                st.session_state["page"] = "New Research"
+                st.rerun()
+        if not research_sessions:
+            st.caption("No research sessions yet.")
 
         # ---------------------------------------------------------------- workspace tools
         st.divider()
