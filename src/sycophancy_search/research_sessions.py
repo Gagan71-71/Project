@@ -78,37 +78,135 @@ def _lock(store):
     return FileLock(str(Path(store.root).resolve() / ".workspace.lock"), timeout=30)
 
 
-def save_draft(store, scope_id: str, project_id: str | None, values: dict[str, Any]) -> None:
-    """Atomically persist serializable search form values without storing secrets."""
+_PROJECT_SLOT = re.compile(r"(search|manuscript|assistant|session:research_[0-9a-f]{12})\Z")
+_CHAT_SLOT = re.compile(r"chat:(chat_[0-9a-f]{12})\Z")
+MAX_DRAFT_CHARS = 200_000
+
+
+def _draft_path(store, scope_id: str, project_id: str | None, slot: str):
+    """Return (path, project) for a draft slot after checking the caller may use it."""
+    chat = _CHAT_SLOT.match(slot)
+    if chat:
+        # A chat can move between projects, so its draft follows the chat, not the project.
+        store.get_chat(chat.group(1))  # enforces existence and workspace ownership
+        root, _ = _paths(store, scope_id, None)
+        return root / f"draft-{chat.group(1)}.json", None
+    if not _PROJECT_SLOT.match(slot):
+        raise ValueError("Invalid draft slot")
     root, project = _paths(store, scope_id, project_id)
+    suffix = "" if slot == "search" else "--" + slot.rsplit(":", 1)[-1]
+    return root / f"draft-{project}{suffix}.json", project
+
+
+def save_draft(store, scope_id: str, project_id: str | None, values: dict[str, Any],
+               *, slot: str = "search", known: dict[str, Any] | None = None) -> str | None:
+    """Atomically persist draft fields and verify them by reading the file back.
+
+    ``known`` is what this writer last saw for each field. If the stored text differs
+    from both that and the new text, someone else wrote it: it is kept in ``conflicts``
+    instead of being lost. Returns the save timestamp, or None if nothing was written.
+    """
+    path, project = _draft_path(store, scope_id, project_id, slot)
     safe_values = {}
-    for key in DRAFT_KEYS:
-        if key not in values:
+    for key, value in values.items():
+        if slot == "search" and key not in DRAFT_KEYS:
             continue
+        if isinstance(value, str) and len(value) > MAX_DRAFT_CHARS:
+            raise ValueError("Draft is too large to save")
         try:
-            json.dumps(values[key])
+            json.dumps(value)
         except (TypeError, ValueError):
             continue
-        safe_values[key] = values[key]
-    path = root / f"draft-{project}.json"
-    if not path.exists() and not any(str(safe_values.get(key) or "").strip()
-                                    for key in ("research_question", "facet_query")):
-        return  # Nothing typed yet: opening the page must not create a file.
+        safe_values[key] = value
+    text_keys = [k for k, v in safe_values.items() if isinstance(v, str) and v.strip()]
+    if not path.exists() and not text_keys:
+        return None  # Nothing typed yet: opening the page must not create a file.
     with _lock(store):
-        # Keep the inputs of the other research page, which are not in session state now.
-        previous = _read(path, {}).get("values") or {}
-        _write(path, {"schema_version": 1, "project_id": project, "updated_at": _now(),
-                      "values": {**previous, **safe_values}})
+        stored = _read(path, {})
+        previous = stored.get("values") or {}
+        conflicts = list(stored.get("conflicts") or [])
+        if known is not None:
+            for key, value in safe_values.items():
+                old = previous.get(key)
+                if (isinstance(old, str) and old.strip() and old != value and old != known.get(key)
+                        and not (isinstance(value, str) and value.startswith(old))):
+                    conflicts.append({"field": key, "value": old, "saved_at": stored.get("updated_at")})
+        saved_at = _now()
+        payload = {"schema_version": 1, "project_id": project, "slot": slot, "updated_at": saved_at,
+                   "values": {**previous, **safe_values}, "conflicts": conflicts[-20:]}
+        _write(path, payload)
+        written = _read(path, {}).get("values") or {}
+    if any(written.get(key) != value for key, value in safe_values.items()):
+        raise OSError("Draft verification failed")
+    return saved_at
 
 
-def load_draft(store, scope_id: str, project_id: str | None) -> dict[str, Any]:
-    root, project = _paths(store, scope_id, project_id)
+def read_draft(store, scope_id: str, project_id: str | None, slot: str = "search") -> dict[str, Any]:
+    """Return the stored draft record, or {} when there is none."""
+    path, project = _draft_path(store, scope_id, project_id, slot)
     with _lock(store):
-        payload = _read(root / f"draft-{project}.json", {})
+        payload = _read(path, {})
     if payload.get("schema_version") != 1 or payload.get("project_id") != project:
         return {}
-    values = payload.get("values")
-    return values if isinstance(values, dict) else {}
+    return payload if isinstance(payload.get("values"), dict) else {}
+
+
+def load_draft(store, scope_id: str, project_id: str | None, slot: str = "search") -> dict[str, Any]:
+    return read_draft(store, scope_id, project_id, slot).get("values") or {}
+
+
+def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
+    """Unfinished drafts the caller can still open, newest first."""
+    root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
+    if not root.is_dir():
+        return []
+    submitted = {(r.get("project_id"), r.get("query")) for r in list_sessions(store, scope_id, limit=100)}
+    records = []
+    with _lock(store):
+        for path in root.glob("draft-*.json"):
+            try:
+                records.append((path.name, _read(path, {})))
+            except (OSError, ValueError):
+                continue
+    rows = []
+    for name, record in records:
+        values = record.get("values") or {}
+        chat = re.match(r"draft-(chat_[0-9a-f]{12})\.json\Z", name)
+        slot = "chat:" + chat.group(1) if chat else record.get("slot") or "search"
+        project = record.get("project_id")
+        fields = [k for k, v in values.items() if isinstance(v, str) and v.strip()
+                  and (slot != "search" or k in ("research_question", "facet_query"))]
+        if slot == "search" or slot.startswith("session:"):
+            fields = [k for k in fields if (project, " ".join(values[k].split())) not in submitted]
+        conflicts = record.get("conflicts") or []
+        if not fields and not conflicts:
+            continue
+        try:
+            if chat:
+                project = store.get_chat(chat.group(1)).get("project_id")
+            elif project != "unassigned":
+                store.get_project(project)
+        except Exception:
+            continue
+        field = fields[0] if fields else None
+        rows.append({"slot": slot, "project_id": project, "field": field, "file": name,
+                     "text": values.get(field, "") if field else "", "conflicts": conflicts,
+                     "updated_at": record.get("updated_at", "")})
+    return sorted(rows, key=lambda r: r["updated_at"], reverse=True)[:limit]
+
+
+def save_location(store, scope_id: str, location: dict[str, Any]) -> None:
+    """Remember which page, project and chat were open, so a reload returns to the same draft."""
+    root, _ = _paths(store, scope_id, None)
+    with _lock(store):
+        _write(root / "location.json", {"schema_version": 1, **location})
+
+
+def load_location(store, scope_id: str) -> dict[str, Any]:
+    root, _ = _paths(store, scope_id, None)
+    with _lock(store):
+        value = _read(root / "location.json", {})
+    return value if isinstance(value, dict) and value.get("schema_version") == 1 else {}
 
 
 def create_session(store, scope_id: str, project_id: str | None, query: str,

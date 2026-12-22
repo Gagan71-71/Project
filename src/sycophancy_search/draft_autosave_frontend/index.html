@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;font:12px/20px "Source Sans Pro",system-ui,sans-serif;color:#6b6f76;background:transparent}
+body.bad{color:#b3261e}
+</style></head><body><div id="status" role="status" aria-live="polite">Restoring draft…</div>
+<script>
+(function () {
+  var box = document.getElementById("status");
+  var host = window.parent.document;
+  var nonce = Math.random().toString(36).slice(2);
+  var args = null, seq = 0, acked = 0, dirty = {}, latest = {};
+  var timer = null, firstDirty = 0, watchdog = null, ageTimer = null;
+
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data), "*");
+  }
+  function show(text, bad) { box.textContent = text; document.body.className = bad ? "bad" : ""; }
+  function clock(iso) {
+    var when = new Date(iso);
+    var day = when.toDateString() === new Date().toDateString() ? "" : when.toLocaleDateString() + " ";
+    return day + when.toLocaleTimeString();
+  }
+  function widgetFor(node) {
+    if (!args || !node || !node.closest) return null;
+    for (var i = 0; i < args.fields.length; i++) {
+      var cls = ".st-key-" + args.fields[i].replace(/[^a-zA-Z0-9_-]/g, "-");
+      if (node.closest(cls)) return args.fields[i];
+    }
+    return null;
+  }
+  function flush() {
+    clearTimeout(timer); timer = null; firstDirty = 0;
+    if (!Object.keys(dirty).length) return;
+    seq += 1;
+    send("streamlit:setComponentValue",
+         {dataType: "json", value: {binding: args.binding, nonce: nonce, seq: seq, values: dirty}});
+    clearTimeout(watchdog);
+    watchdog = setTimeout(retry, 8000);
+  }
+  function retry() {
+    show("Unable to save – retrying", true);
+    dirty = Object.assign({}, latest);
+    setTimeout(flush, 2000);
+  }
+  function onInput(event) {
+    var widget = widgetFor(event.target);
+    if (!widget) return;
+    dirty[widget] = latest[widget] = event.target.value;
+    clearTimeout(ageTimer);
+    show("Saving…");
+    if (!firstDirty) firstDirty = Date.now();
+    clearTimeout(timer);
+    timer = setTimeout(flush, Date.now() - firstDirty > 1200 ? 0 : 350);
+  }
+  function onLeave(event) { if (timer && widgetFor(event.target)) flush(); }
+  // Sending a chat message empties the box: forget the pending text so it is not re-saved.
+  function onKey(event) {
+    var widget = widgetFor(event.target);
+    if (widget && event.key === "Enter" && !event.shiftKey && !event.isComposing &&
+        event.target.closest('[data-testid="stChatInput"]')) {
+      clearTimeout(timer); clearTimeout(watchdog); delete dirty[widget]; delete latest[widget];
+      show("Sending…");
+    }
+  }
+  host.addEventListener("input", onInput, true);
+  host.addEventListener("focusout", onLeave, true);
+  host.addEventListener("keydown", onKey, true);
+  window.addEventListener("pagehide", function () {
+    host.removeEventListener("input", onInput, true);
+    host.removeEventListener("focusout", onLeave, true);
+    host.removeEventListener("keydown", onKey, true);
+  });
+
+  window.addEventListener("message", function (event) {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    var first = args === null;
+    args = event.data.args;
+    var ack = args.ack;
+    if (ack && ack.nonce === nonce && ack.seq > acked) {
+      if (!ack.ok) { clearTimeout(watchdog); retry(); return; }
+      acked = ack.seq;
+      if (ack.seq === seq && !timer) {
+        clearTimeout(watchdog); dirty = {};
+        if (ack.saved_at) {
+          show("Saved just now");
+          clearTimeout(ageTimer);
+          ageTimer = setTimeout(function () { show("Saved at " + clock(ack.saved_at)); }, 10000);
+        } else { show("Autosave on"); }
+      }
+    } else if (first) {
+      show(args.stored_at ? "Saved at " + clock(args.stored_at) : "Autosave on");
+    }
+    send("streamlit:setFrameHeight", {height: 22});
+  });
+  send("streamlit:componentReady", {apiVersion: 1});
+  send("streamlit:setFrameHeight", {height: 22});
+})();
+</script></body></html>

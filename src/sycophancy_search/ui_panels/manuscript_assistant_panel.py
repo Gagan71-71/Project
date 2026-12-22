@@ -5,6 +5,7 @@ from typing import Any
 
 import streamlit as st
 
+from .. import draft_autosave
 from .. import manuscript_assistant as ma
 
 READING_LABEL = {
@@ -86,7 +87,7 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
 
 
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
-                     selected_paper: dict[str, Any] | None) -> None:
+                     selected_paper: dict[str, Any] | None, *, draft_scope: str = "local") -> None:
     pid = project["id"]
     history_key = f"assistant_history_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
@@ -106,11 +107,16 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
                        "pressure lowering.” Say “this paper” to ask about the paper selected on the left.")
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
-    question = st.chat_input("Ask about your papers…", key=f"assistant_input_{pid}")
+    composer_key = f"assistant_input_{pid}"
+    binding = draft_autosave.restore(store, draft_scope, pid, "assistant", {composer_key: "composer"},
+                                     name="assistant", committed=False)
+    question = st.chat_input("Ask about your papers…", key=composer_key)
+    draft_autosave.indicator(store, draft_scope, binding, [composer_key])
     if question:
         with st.spinner("Analysing the evidence…"):
             client = ma.default_client(getattr(store, "root", None))
             turn = ma.answer(question, saved_items, project, client=client, pinned=pinned,
                              selected_id=(selected_paper or {}).get("id"), history=history)
         history.append(turn)
+        draft_autosave.clear(store, draft_scope, binding, "composer")
         st.rerun()
