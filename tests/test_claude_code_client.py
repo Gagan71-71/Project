@@ -12,6 +12,7 @@ from sycophancy_search.claude_code_client import (
     ClaudeCodeAuthError,
     ClaudeCodeClient,
     ClaudeCodeError,
+    ClaudeCodeProxyError,
     UsageLimitReached,
     claude_code_status,
 )
@@ -39,6 +40,8 @@ elif mode == "limit":
     sys.exit(1)
 elif mode == "auth":
     print("Invalid API key · Please run /login", file=sys.stderr); sys.exit(1)
+elif mode == "proxy":
+    print("API Error: 407 Proxy Authentication Required", file=sys.stderr); sys.exit(1)
 elif mode == "prose":
     print(json.dumps({"type": "result", "is_error": False, "result": "I cannot answer that."}))
 """
@@ -203,3 +206,11 @@ def test_token_runs_use_a_fresh_config_dir_so_a_saved_login_cannot_override_it(f
     child = calls()[0]["env"]
     assert child["CLAUDE_CONFIG_DIR"].endswith("claude-config")
     assert not child["CLAUDE_CONFIG_DIR"].startswith(env["HOME"])
+
+
+def test_proxy_refusal_is_not_reported_as_rejected_credentials(fake):
+    make, _, _, _ = fake
+    client = make("proxy")
+    with pytest.raises(ClaudeCodeProxyError):
+        client.complete_json("s", {"a": 1})
+    assert client.auth_error is None

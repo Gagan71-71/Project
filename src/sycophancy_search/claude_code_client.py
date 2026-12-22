@@ -41,6 +41,10 @@ _LIMIT_RX = re.compile(r"usage limit|rate limit|limit reached|limit will reset|o
                        r"\b429\b|overloaded", re.IGNORECASE)
 _AUTH_RX = re.compile(r"invalid api key|authentication|unauthori[sz]ed|oauth token|please run /login|"
                       r"not logged in|\b401\b", re.IGNORECASE)
+# The proxy refused the request, so the credentials were never judged. Checked before _AUTH_RX,
+# which would otherwise match "407 Proxy Authentication Required".
+_PROXY_RX = re.compile(r"\b407\b|proxy[ -]authentication|CONNECT tunnel failed|"
+                       r"tunnel(?:ing)? (?:socket|connection)", re.IGNORECASE)
 
 
 class ClaudeCodeError(RuntimeError):
@@ -53,6 +57,10 @@ class UsageLimitReached(ClaudeCodeError):
 
 class ClaudeCodeAuthError(ClaudeCodeError):
     """Claude Code refused the credentials."""
+
+
+class ClaudeCodeProxyError(ClaudeCodeError):
+    """The egress proxy refused the request before the credentials were checked."""
 
 
 _PASS_THROUGH = ("USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS")
@@ -288,6 +296,9 @@ class ClaudeCodeClient:
         if _LIMIT_RX.search(diagnostic) and failed:
             self.limit_reached = "Claude reported a usage or rate limit"
             raise UsageLimitReached(self.limit_reached)
+        if _PROXY_RX.search(diagnostic) and failed:
+            raise ClaudeCodeProxyError("The egress proxy refused Claude Code's request; check that Squid "
+                                       "allows api.anthropic.com")
         if _AUTH_RX.search(diagnostic) and failed:
             self.auth_error = ("Claude Code rejected the credentials" if self.credential_source == "token" else
                                "Claude Code's saved login did not work here (it may need a refresh that "
