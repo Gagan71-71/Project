@@ -5,18 +5,19 @@
 #
 #  What it does, in order:
 #    1. Finds Homebrew, Tailscale and Squid on this Mac.
-#    2. Starts Tailscale and waits until this Mac has its Tailscale address.
-#       (Squid listens ON that address, so Tailscale must be up first.)
-#    3. Checks Squid's settings file for mistakes, then starts Squid.
-#    4. Confirms Squid is really listening on port 3128 at the Tailscale address.
-#    5. Sends one test request through Squid to an allowed site and one to a
-#       blocked site, and shows the result.
-#    6. Keeps the Mac awake and re-checks Tailscale + Squid every 60 seconds,
-#       restarting whichever one has stopped.
-#  Close this window (or press Ctrl+C) when you're done: the Mac may sleep again.
+#    2-5. Starts Tailscale and Squid, tests the proxy, and saves
+#       PUBLIC_EGRESS_PROXY in the project's .env file.
+#    6. Keeps the Mac awake and installs the Python packages if missing.
+#    7. Opens the research app in your browser (log: outputs/app.log).
+#    8. Runs formidable.sh --run: updates the code, adds any missing research
+#       hosts to Squid's allowlist (with a backup), checks the proxy, and runs
+#       the review. The first time, it asks you to approve a Claude token, which
+#       is saved only in .env. The review uses your Claude usage limit.
+#    9. Re-checks Tailscale + Squid every 60 seconds.
+#  Close this window (or press Ctrl+C) to stop the app and let the Mac sleep.
 #
-#  It never changes your Tailscale or Squid settings, and never prints keys.
-#  It does save PUBLIC_EGRESS_PROXY in the project's .env file for local runs.
+#  To start only the proxy:  add --proxy-only
+#  No token or key is ever written in this file.
 # =====================================================================
 
 PORT=3128
@@ -30,6 +31,10 @@ step()  { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 stamp() { date '+%H:%M:%S'; }
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# A copy kept outside the project folder uses ~/Project.
+[ -f "$REPO_ROOT/formidable.sh" ] || REPO_ROOT="$HOME/Project"
+PROXY_ONLY=0
+[ "${1:-}" = "--proxy-only" ] && PROXY_ONLY=1
 
 # ---------- 1. Find the tools --------------------------------------------
 step "1. Finding Homebrew, Tailscale and Squid"
@@ -189,26 +194,62 @@ if [ -f "$REPO_ROOT/.env.example" ]; then
   fi
   rm -f "$TMP"
 else
-  amber "This script is not inside the project folder, so nothing was saved."
+  amber "Project folder not found at $REPO_ROOT, so nothing was saved."
 fi
 
-# ---------- 6. Stay awake and keep watch ---------------------------------
-step "6. Keeping the Mac awake and watching"
+# ---------- 6. Stay awake, set up Python ---------------------------------
+step "6. Keeping the Mac awake and checking Python packages"
 caffeinate -dimsu -w $$ &        # stays awake exactly as long as this window runs
-trap 'echo; green "Stopped. The Mac can sleep again."; exit 0' INT TERM
-echo "Leave this window open while benchmarks run. Close it or press Ctrl+C to stop."
-while true; do
-  sleep "$CHECK_EVERY"
-  NOWIP="$(ts_ip)"
-  if [ -z "$NOWIP" ]; then
-    red "[$(stamp)] Tailscale disconnected; reconnecting..."
-    start_tailscale && green "[$(stamp)] Tailscale back: $(ts_ip)" || red "[$(stamp)] Still disconnected: click Connect in the menu bar."
-    continue
+APP_PID=""; WATCH_PID=""
+cleanup() {
+  [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null
+  if [ -n "$APP_PID" ]; then pkill -P "$APP_PID" 2>/dev/null; kill "$APP_PID" 2>/dev/null; fi
+}
+trap cleanup EXIT
+trap 'echo; green "Stopped. The Mac can sleep again."; exit 0' INT TERM HUP
+
+watch_services() {               # $1 = "quiet" to report only problems
+  while true; do
+    sleep "$CHECK_EVERY"
+    NOWIP="$(ts_ip)"
+    if [ -z "$NOWIP" ]; then
+      red "[$(stamp)] Tailscale disconnected; reconnecting..."
+      start_tailscale && green "[$(stamp)] Tailscale back: $(ts_ip)" || red "[$(stamp)] Still disconnected: click Connect in the menu bar."
+      continue
+    fi
+    if [ -z "$(squid_listen_addr)" ]; then
+      red "[$(stamp)] Squid stopped; restarting..."
+      start_squid && green "[$(stamp)] Squid back on $(squid_listen_addr)" || red "[$(stamp)] Squid failed: see $SQUID_LOG"
+      continue
+    fi
+    [ "${1:-}" = "quiet" ] || echo "[$(stamp)] OK  Tailscale $NOWIP  |  Squid $(squid_listen_addr)"
+  done
+}
+
+if [ "$PROXY_ONLY" -eq 0 ] && [ -f "$REPO_ROOT/formidable.sh" ]; then
+  cd "$REPO_ROOT" || exit 1
+  [ -d .venv ] || python3 -m venv .venv
+  . .venv/bin/activate
+  if ! python -c "import streamlit, requests, pandas, dotenv, sycophancy_search" >/dev/null 2>&1; then
+    echo "Installing Python packages (the first time takes a few minutes)..."
+    python -m pip install -q -e ".[app]" -r requirements.txt ||
+      amber "Package install failed; the app or review may not start. See the messages above."
   fi
-  if [ -z "$(squid_listen_addr)" ]; then
-    red "[$(stamp)] Squid stopped; restarting..."
-    start_squid && green "[$(stamp)] Squid back on $(squid_listen_addr)" || red "[$(stamp)] Squid failed: see $SQUID_LOG"
-    continue
-  fi
-  echo "[$(stamp)] OK  Tailscale $NOWIP  |  Squid $(squid_listen_addr)"
-done
+  mkdir -p outputs
+  watch_services quiet </dev/null &
+  WATCH_PID=$!
+
+  step "7. Opening the research app"
+  bash ./RUN_RESEARCH_WORKSPACE.command </dev/null >outputs/app.log 2>&1 &
+  APP_PID=$!
+  echo "Starting in the background. If no browser tab opens, see outputs/app.log."
+
+  step "8. Running the review"
+  bash ./formidable.sh --run || amber "The review stopped early; the messages above say why."
+
+  kill "$WATCH_PID" 2>/dev/null; WATCH_PID=""
+fi
+
+step "9. Watching the proxy"
+echo "Leave this window open while you work. Close it or press Ctrl+C to stop."
+watch_services
