@@ -1,0 +1,16 @@
+{
+  "completed_at": "2026-12-22T16:23:53Z",
+  "conclusion": "failure",
+  "event_id": "Gagan71-71/Project:51102555748:1",
+  "head_branch": "feature/suggest-sharper-searches",
+  "head_sha": "fa1e0ab67d20e7168a64f5613a14296a9fafa34a",
+  "html_url": "https://github.com/Gagan71-71/Project/actions/runs/51102555748",
+  "repository": "Gagan71-71/Project",
+  "run_attempt": 1,
+  "run_id": 51102555748,
+  "schema_version": 1,
+  "source_event": "workflow_run",
+  "status": "completed",
+  "workflow_name": "Causal Engine Autonomous QA",
+  "workflow_path": ".github/workflows/causal-engine-autonomous-qa.yml"
+}
