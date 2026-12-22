@@ -6,6 +6,9 @@ from typing import Any
 import streamlit as st
 
 from .. import manuscript_assistant as ma
+from .. import manuscript_tools as mt
+from ..local_chat_client import DEFAULT_MODEL
+from . import evidence_actions as ev
 
 READING_LABEL = {
     "direct_causal_assertion": "causal claim", "causal_evidence": "causal evidence",
@@ -19,7 +22,7 @@ FLAG_LABEL = {
 }
 MODE_LABEL = {
     "model_with_evidence_gatekeeper": "Model answer, checked by the evidence gatekeeper",
-    "evidence_only": "Evidence only (no model configured)",
+    "evidence_only": "Evidence only (local model not running)",
     "evidence_only_model_failed": "Evidence only (the model call failed)",
     "no_evidence": "No saved paper addresses this",
 }
@@ -85,6 +88,42 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
                                file_name="evidence-assistant-turn.json", key=f"assistant_dl_{key}")
 
 
+def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: str) -> None:
+    tools = turn.get("tools") or {}
+    neuro = tools.get("neurosync")
+    if neuro:
+        if neuro.get("error"):
+            st.caption(f"NeuroSync could not answer: {neuro['error']}")
+        summary = neuro.get("summary") or {}
+        if summary.get("verdict"):
+            st.markdown(f"**NeuroSync:** {summary['verdict']} · direction {summary.get('direction')} · "
+                        f"strength {summary.get('strength')} · {neuro.get('papers')} abstract(s) read")
+            for reason in summary.get("reasons") or []:
+                st.caption(f"Why not stronger: {reason}")
+    review = tools.get("systematic_review")
+    if review:
+        st.markdown(f"**Systematic review:** {review.get('error') or ''}" if review.get("error") else
+                    f"**Systematic review:** {review['records']} record(s), {review['retained']} kept, "
+                    f"{review['duplicates']} duplicate(s). Screening decisions are still yours.")
+    data = tools.get("datasets")
+    if data:
+        if data.get("error"):
+            st.caption(f"Datasets could not be read: {data['error']}")
+        else:
+            st.markdown(f"**Datasets in this project:** {len(data['records'])}")
+            for row in data["records"]:
+                st.caption(f"{row.get('file') or row['id']} · validation: {row.get('validation') or 'not validated'}")
+    used = {p["paper_id"] for p in turn.get("papers", [])}
+    papers = [x for x in saved_items if ma.paper_ref(x) in used]
+    if "systematic_review" in tools:
+        papers = mt.scope(turn["question"], saved_items, papers)
+    if papers:
+        with st.popover("Open these papers in…"):
+            for step, label, _ in ev.STEPS:
+                st.button(label, key=f"assistant_open_{step}_{key}", on_click=ev.open_step,
+                          args=(st, papers, step, "Manuscript assistant"))
+
+
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
                      selected_paper: dict[str, Any] | None) -> None:
     pid = project["id"]
@@ -96,7 +135,14 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
         st.session_state[history_key] = []
         st.rerun()
     st.caption("Ask about your saved papers. Each answer runs the evidence engine first (context, passages, "
-               "claim reading, causal strength, cross-paper checks) and cites the passages it used.")
+               "claim reading, causal strength, cross-paper checks) and cites the passages it used. Causal questions "
+               "also run NeuroSync; ask about duplicates, screening or datasets to run those.")
+    client = ma.default_client(getattr(store, "root", None))
+    if client is None:
+        st.caption(f"Local model not running, so answers quote the evidence only. Free setup: install Ollama, "
+                   f"then run `ollama pull {DEFAULT_MODEL}`.")
+    else:
+        st.caption(f"Model: {client.model} (free, on this computer)")
     titles = {ma.paper_ref(x): (x.get("title") or "Untitled")[:80] for x in saved_items}
     pinned = st.multiselect("Refer to papers", list(titles), format_func=titles.get, key=f"assistant_refs_{pid}",
                             placeholder="Optional: or name a paper in your question")
@@ -106,11 +152,14 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
                        "pressure lowering.” Say “this paper” to ask about the paper selected on the left.")
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
+            _render_tools(turn, saved_items, f"{pid}_{i}")
     question = st.chat_input("Ask about your papers…", key=f"assistant_input_{pid}")
     if question:
         with st.spinner("Analysing the evidence…"):
-            client = ma.default_client(getattr(store, "root", None))
             turn = ma.answer(question, saved_items, project, client=client, pinned=pinned,
                              selected_id=(selected_paper or {}).get("id"), history=history)
+            used = {p["paper_id"] for p in turn["papers"]}
+            turn["tools"] = mt.run(question, saved_items, [x for x in saved_items if ma.paper_ref(x) in used],
+                                   client=client, store_root=getattr(store, "root", None), project_id=pid)
         history.append(turn)
         st.rerun()
