@@ -76,6 +76,16 @@ def attach_causal_reading(result: dict[str, Any], question: str, *, verify: bool
     found = [p for p in result.get("papers", []) if p.get("title") and p.get("abstract")]
     engine = answer(question, verify=verify, extra_papers=found)
     summary = dict(engine.get("summary") or {})
+    # Handle non-causal or ambiguous questions gracefully: record the status and return
+    # without trying to annotate papers (there are none from the engine).
+    verdict = summary.get("verdict", "")
+    if verdict in ("NOT_CAUSAL", "CLARIFICATION_NEEDED"):
+        result["neurosync"] = {"question": question, "proposition": engine.get("proposition"),
+                               "pool_size": 0, "summary": summary,
+                               "error": engine.get("error"),
+                               "clarification_needed": engine.get("clarification_needed", False),
+                               "clarification_question": engine.get("clarification_question", "")}
+        return result
     cards: dict[str, list] = {}
     for card in summary.get("evidence") or []:
         cards.setdefault(str(card.get("paper_id")), []).append(card)
