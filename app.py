@@ -744,33 +744,26 @@ if page=="New Research":
     if submitted and not search_text:
         st.warning("Enter a research question or search terms before searching.")
     # --- Refine scope: show AI-generated angle suggestions before running the search ---
-    if submitted and search_text and refine_scope and "refine_scope_accepted" not in st.session_state:
+    # "Use this angle" and "Skip" search through pending_search_query, so only a fresh
+    # form submit reaches this block.
+    if submitted and search_text:
+        st.session_state.pop("refine_scope_angles", None)
+    if submitted and search_text and refine_scope:
         try:
-            client = OpenAICompatibleClient()
-            prompt = (
-                "You are a research-scope assistant. Given the research question below, "
-                "generate exactly 5 distinct research-angle variations. Each should reframe "
-                "the question from a different perspective, methodology, population, or scope. "
-                "Return ONLY a JSON array of objects with keys 'angle' (short label) and "
-                "'question' (the reframed research question). No other text.\n\n"
-                f"Research question: {search_text}"
+            response = OpenAICompatibleClient().complete_json(
+                "You are a research-scope assistant. Given a research question, write exactly 5 distinct "
+                "research-angle variations, each reframing it by perspective, methodology, population or scope. "
+                'Return a JSON object: {"angles": [{"angle": "short label", "question": "reframed question"}]}',
+                {"research_question": search_text},
             )
-            resp = client.chat(
-                messages=[{"role": "user", "content": prompt}],
-                response_format={"type": "json_object"},
-            )
-            import re as _re
-            raw = resp.get("content") or resp.get("choices", [{}])[0].get("message", {}).get("content", "[]")
-            # Extract array from possible wrapper object
-            match = _re.search(r'\[.*\]', raw, _re.DOTALL)
-            angles = json.loads(match.group(0)) if match else []
+            angles = [a for a in response.get("angles", []) if isinstance(a, dict) and str(a.get("question") or "").strip()]
+            if not angles:
+                raise ValueError("the model returned no usable angles")
             st.session_state["refine_scope_angles"] = angles[:5]
         except Exception as exc:
-            st.warning(f"Could not generate scope refinements: {type(exc).__name__}: {exc}")
-            st.session_state["refine_scope_accepted"] = True
-            st.rerun()
+            st.warning(f"Could not generate scope refinements, so your original question was searched: {type(exc).__name__}: {exc}")
 
-    if st.session_state.get("refine_scope_angles") and "refine_scope_accepted" not in st.session_state:
+    if st.session_state.get("refine_scope_angles"):
         st.markdown("##### Refine your research scope")
         st.caption("Pick a variation to search with, or dismiss to use your original question.")
         for idx, angle in enumerate(st.session_state["refine_scope_angles"]):
@@ -778,21 +771,15 @@ if page=="New Research":
                 st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
                 st.write(angle.get("question", ""))
                 if st.button("Use this angle", key=f"refine_angle_{idx}"):
-                    st.session_state["refine_scope_accepted"] = True
                     del st.session_state["refine_scope_angles"]
                     st.session_state["pending_search_query"] = angle["question"]
                     st.rerun()
         if st.button("Skip — use original question"):
-            st.session_state["refine_scope_accepted"] = True
             del st.session_state["refine_scope_angles"]
             st.session_state["pending_search_query"] = search_text
             st.rerun()
         st.stop()
 
-    # Clear refine scope state for next search
-    if submitted and search_text:
-        st.session_state.pop("refine_scope_accepted", None)
-        st.session_state.pop("refine_scope_angles", None)
     if (submitted or pending_query) and search_text and action_allowed("literature_search"):
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
