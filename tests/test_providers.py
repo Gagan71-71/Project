@@ -2,7 +2,7 @@ import os, sys, unittest, json, sqlite3, stat, tempfile
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from sycophancy_search.providers import search_openalex, search_crossref, search_semantic_scholar
+from sycophancy_search.providers import search_openalex, search_crossref, search_semantic_scholar, ProviderRequestError
 
 class FakeResponse:
     def __init__(self, payload, status_code=200, headers=None):
@@ -14,25 +14,39 @@ class FakeResponse:
     def json(self): return self.payload
     def close(self): self.closed = True
 
-class ProviderTests(unittest.TestCase):
+# A fully-paginated OpenAlex page (meta.count matches the result count) so one call is one request.
+EMPTY_OPENALEX_PAGE = {"results": [], "meta": {"count": 0}}
+ONE_OPENALEX_RECORD_PAGE = {"results": [{"title": "Cached record", "doi": "https://doi.org/10.9/cached",
+    "publication_year": 2024, "authorships": [], "abstract_inverted_index": {"Cached": [0]}, "keywords": [],
+    "primary_location": {}, "ids": {}, "cited_by_count": 0, "referenced_works": [], "is_retracted": False,
+    "updated_date": "2026-01-01"}], "meta": {"count": 1}}
+
+class FakeProviderSession:
+    """Fake requests.Session at the network boundary; DNS and egress proxy are stubbed."""
+    def _provider_session(self, response):
+        factory = patch("sycophancy_search.providers.requests.Session")
+        self.session_factory = factory.start(); self.addCleanup(factory.stop)
+        session = self.session_factory.return_value
+        session.get.return_value = response
+        env = patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": "http://proxy.example:8080"})
+        env.start(); self.addCleanup(env.stop)
+        dns = patch("sycophancy_search.providers.validate_public_host")
+        self.validate_host = dns.start(); self.addCleanup(dns.stop)
+        return session
+
+class ProviderTests(FakeProviderSession, unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name); os.chmod(root, 0o700)
+        cache = patch("sycophancy_search.providers.CACHE_PATH", root / "cache" / "http_cache.sqlite3")
+        cache.start(); self.addCleanup(cache.stop)
+
     def test_provider_diagnostics_redact_api_keys_and_email_values(self):
         from sycophancy_search.providers import _redact_url, _redact_text
         self.assertNotIn("secret-token", _redact_url("https://api.example/work?api_key=secret-token&mailto=private@example.org"))
         self.assertNotIn("private@example.org", _redact_url("https://api.example/work?api_key=secret-token&mailto=private@example.org"))
         self.assertNotIn("secret-token", _redact_text("GET https://api.example/work?api_key=secret-token"))
-
-    def _provider_session(self, response):
-        factory=patch("sycophancy_search.providers.requests.Session")
-        session_factory=factory.start(); self.addCleanup(factory.stop)
-        session=session_factory.return_value
-        session.get.return_value=response
-        env=patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY":"http://proxy.example:8080"})
-        env.start(); self.addCleanup(env.stop)
-        dns=patch("sycophancy_search.providers.validate_public_host")
-        dns.start(); self.addCleanup(dns.stop)
-        for target in ("sycophancy_search.providers._cache_get", "sycophancy_search.providers._cache_put"):
-            cache=patch(target,return_value=None); cache.start(); self.addCleanup(cache.stop)
-        return session
 
     def test_openalex_abstract_reconstruction(self):
         response=FakeResponse({"results":[{"title":"LLM Sycophancy", "doi":"https://doi.org/10.1/test", "publication_year":2025,
@@ -63,6 +77,8 @@ class ProviderTests(unittest.TestCase):
     @patch("sycophancy_search.providers.time.sleep", return_value=None)
     @patch("sycophancy_search.providers.PROVIDERS")
     def test_search_all_reports_zero_results_and_errors(self, providers, sleep):
+        # Provider exceptions are redacted by search_all, so the "offline" text is
+        # supplied through the public PROVIDERS registry rather than the session.
         providers.__iter__.return_value = iter(["OpenAlex", "Crossref"])
         providers.__contains__.side_effect = lambda k: k in ("OpenAlex", "Crossref")
         providers.__getitem__.side_effect = {"OpenAlex": lambda q,n: [], "Crossref": lambda q,n: (_ for _ in ()).throw(RuntimeError("offline"))}.__getitem__
@@ -75,46 +91,45 @@ class ProviderTests(unittest.TestCase):
         self.assertIn("offline", diagnostics[1]["error"])
 
     def test_provider_redirect_is_blocked_and_proxy_is_mandatory(self):
-        from sycophancy_search.providers import _request
         session=self._provider_session(FakeResponse({},302,{"Location":"https://attacker.example/steal"}))
-        with self.assertRaisesRegex(RuntimeError,"redirects are blocked"):
-            _request("https://api.openalex.org/works",params={"api_key":"secret-provider-key"},cache=False)
+        with patch.dict("os.environ",{"OPENALEX_API_KEY":"secret-provider-key"}):
+            with self.assertRaisesRegex(RuntimeError,"redirects are blocked"):
+                search_openalex("redirect")
         session.get.assert_called_once()
         with patch.dict("os.environ",{},clear=True), patch("sycophancy_search.providers.requests.Session") as factory:
             with self.assertRaisesRegex(RuntimeError,"PUBLIC_EGRESS_PROXY"):
-                _request("https://api.openalex.org/works",cache=False)
+                search_openalex("proxy")
             factory.assert_not_called()
 
     def test_provider_http_errors_do_not_expose_query_secrets(self):
-        from sycophancy_search.providers import _request, _REQUEST_EVENTS
+        from sycophancy_search.providers import search_all
         import requests
         class ErrorResponse(FakeResponse):
             def raise_for_status(self):
                 raise requests.HTTPError("request failed at https://api.openalex.org/works?api_key=supersecret")
-        self._provider_session(ErrorResponse({})); _REQUEST_EVENTS.clear()
-        with self.assertRaises(RuntimeError) as raised:
-            _request("https://api.openalex.org/works",params={"api_key":"supersecret"},cache=False)
-        self.assertNotIn("supersecret",str(raised.exception))
-        self.assertNotIn("supersecret",repr(_REQUEST_EVENTS))
+        self._provider_session(ErrorResponse({}))
+        with patch.dict("os.environ",{"OPENALEX_API_KEY":"supersecret"}), \
+             patch("sycophancy_search.providers.time.sleep"):
+            with self.assertRaises(RuntimeError) as raised:
+                search_openalex("errors")
+            self.assertNotIn("supersecret",str(raised.exception))
+            _, _, diagnostics = search_all("errors", providers=["OpenAlex"], return_diagnostics=True)
+        self.assertNotIn("supersecret", json.dumps(diagnostics))
 
     def test_provider_response_body_is_bounded_and_closed(self):
-        from sycophancy_search.providers import _request, ProviderRequestError
         class OversizedResponse(FakeResponse):
             def iter_content(self, chunk_size):
                 yield b"x" * (8_000_001)
         response=OversizedResponse({}, headers={})
         self._provider_session(response)
         with self.assertRaisesRegex(ProviderRequestError, "8 MB"):
-            _request("https://api.openalex.org/works", cache=False)
+            search_openalex("oversized")
         self.assertTrue(response.closed)
 
     def test_provider_requests_are_streamed(self):
-        from sycophancy_search.providers import _request
-        session=self._provider_session(FakeResponse({"results":[]}))
-        _request("https://api.openalex.org/works", cache=False)
+        session=self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
+        search_openalex("streamed")
         self.assertTrue(session.get.call_args.kwargs["stream"])
-
-
 
     def test_provider_request_sends_the_exact_prepared_url_that_was_validated(self):
         from sycophancy_search.providers import _request
@@ -136,7 +151,6 @@ class ProviderTests(unittest.TestCase):
             self.assertNotIn("params", kwargs)
             self.assertFalse(session.trust_env)
 
-
     def test_provider_request_rejects_root_dot_alias_before_dns_or_session(self):
         from sycophancy_search.providers import _request
 
@@ -148,8 +162,6 @@ class ProviderTests(unittest.TestCase):
 
             factory.assert_not_called()
             validate.assert_not_called()
-
-
 
     def test_provider_request_rejects_ambiguous_raw_authorities_before_dns_or_session(self):
         from sycophancy_search.providers import _request
@@ -169,8 +181,6 @@ class ProviderTests(unittest.TestCase):
 
             factory.assert_not_called()
             validate.assert_not_called()
-
-
 
     # --- PR #13: fixed API-key header boundary and exact-origin binding -------
 
@@ -213,14 +223,12 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("secret", json.dumps(_REQUEST_EVENTS))
 
     def test_provider_request_forwards_only_valid_semantic_scholar_api_key(self):
-        from sycophancy_search.providers import _request, UA
+        from sycophancy_search.providers import UA
 
         session = self._provider_session(FakeResponse({"data": []}))
-        _request(
-            "https://api.semanticscholar.org/graph/v1/paper/search",
-            headers={"X-API-Key": "safe-provider-key"},
-            cache=False,
-        )
+        with patch.dict("os.environ", {"SEMANTIC_SCHOLAR_API_KEY": "safe-provider-key"}), \
+             patch("sycophancy_search.providers.time.sleep"):
+            search_semantic_scholar("q")
 
         sent_headers = session.get.call_args.kwargs["headers"]
         self.assertEqual(
@@ -276,15 +284,18 @@ class ProviderTests(unittest.TestCase):
     # --- PR #16: exact prepared-URL validation before cache and network -------
 
     def test_query_params_cannot_change_the_validated_provider_authority(self):
-        from sycophancy_search.providers import _request
-
-        session = self._provider_session(FakeResponse({"results": []}))
-        _request("https://api.openalex.org/works",
-                 params={"search": "x@attacker.example.org/#", "q": "https://evil.example/"},
-                 cache=False)
-        sent = session.get.call_args.args[0]
         from urllib.parse import urlsplit
+
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
+        search_openalex("x@attacker.example.org/#")
+        sent = session.get.call_args.args[0]
         self.assertEqual(urlsplit(sent).hostname, "api.openalex.org")
+        self.assertNotIn("params", session.get.call_args.kwargs)
+
+        session.get.return_value = FakeResponse({"message": {"items": []}})
+        search_crossref("https://evil.example/")
+        sent = session.get.call_args.args[0]
+        self.assertEqual(urlsplit(sent).hostname, "api.crossref.org")
         self.assertNotIn("params", session.get.call_args.kwargs)
 
     def test_root_dot_and_control_character_provider_urls_fail_closed_before_cache(self):
@@ -331,27 +342,19 @@ class ProviderTests(unittest.TestCase):
                         validate.assert_not_called()
 
     def test_allowlisted_provider_cache_hit_returns_without_network_setup(self):
-        from sycophancy_search.providers import _request
+        session = self._provider_session(FakeResponse(ONE_OPENALEX_RECORD_PAGE))
+        first = search_openalex("cached-query")
+        self.assertEqual(len(first), 1)
 
-        cached = {"results": [{"id": "cached-provider-record"}]}
-        with patch("sycophancy_search.providers._cache_get", return_value=cached) as cache_get:
-            with patch("sycophancy_search.providers.requests.Session") as session_factory:
-                with patch("sycophancy_search.providers.configured_public_egress_proxy") as proxy:
-                    with patch("sycophancy_search.providers.validate_public_host") as validate:
-                        result = _request(
-                            "https://API.OPENALEX.ORG/works",
-                            params={"rows": 1},
-                            cache=True,
-                        )
+        second = search_openalex("cached-query")
 
-        self.assertEqual(result, cached)
-        cache_get.assert_called_once()
-        session_factory.assert_not_called()
-        proxy.assert_not_called()
-        validate.assert_not_called()
+        self.assertEqual(second, first)
+        session.get.assert_called_once()
+        self.session_factory.assert_called_once()
+        self.validate_host.assert_called_once()
 
 
-class ProviderCacheSecurityTests(unittest.TestCase):
+class ProviderCacheSecurityTests(FakeProviderSession, unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -365,36 +368,38 @@ class ProviderCacheSecurityTests(unittest.TestCase):
         self.addCleanup(self.cache_patch.stop)
 
     def test_cache_creation_uses_private_directory_and_file_modes(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
+        session = self._provider_session(FakeResponse(ONE_OPENALEX_RECORD_PAGE))
 
-        _cache_put("safe-key", {"results": ["trusted-cache-path"]})
+        first = search_openalex("safe-key")
 
         self.assertEqual(stat.S_IMODE(self.cache_dir.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(self.cache_path.stat().st_mode), 0o600)
-        self.assertEqual(_cache_get("safe-key"), {"results": ["trusted-cache-path"]})
+        self.assertEqual(search_openalex("safe-key"), first)
+        self.assertEqual(first[0]["doi"], "10.9/cached")
+        session.get.assert_called_once()
 
     def test_existing_cache_file_permissions_are_restricted(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
-
+        session = self._provider_session(FakeResponse(ONE_OPENALEX_RECORD_PAGE))
         self.cache_path.write_bytes(b"")
         os.chmod(self.cache_path, 0o644)
-        _cache_put("permission-key", {"ok": True})
+
+        first = search_openalex("permission-key")
 
         self.assertEqual(stat.S_IMODE(self.cache_path.stat().st_mode), 0o600)
-        self.assertEqual(_cache_get("permission-key"), {"ok": True})
+        self.assertEqual(search_openalex("permission-key"), first)
+        session.get.assert_called_once()
 
     def test_cache_file_symlink_is_rejected_without_opening_target(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
-
         target = self.root / "outside.sqlite3"
         with sqlite3.connect(target) as db:
             db.execute("CREATE TABLE responses (cache_key TEXT PRIMARY KEY, created REAL, body TEXT)")
             db.execute("INSERT INTO responses VALUES(?,?,?)", ("outside-key", 1.0, "{\"outside\":true}"))
         self.cache_path.symlink_to(target)
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
 
         with patch("sycophancy_search.providers.sqlite3.connect") as connect:
-            self.assertIsNone(_cache_get("outside-key"))
-            _cache_put("attacker-key", {"poisoned": True})
+            self.assertEqual(search_openalex("outside-key"), [])
+            session.get.assert_called_once()
             connect.assert_not_called()
 
         with sqlite3.connect(target) as db:
@@ -402,80 +407,114 @@ class ProviderCacheSecurityTests(unittest.TestCase):
         self.assertEqual(rows, [("outside-key", "{\"outside\":true}")])
 
     def test_hard_linked_cache_file_is_rejected_before_sqlite_open(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
-
         self.cache_path.write_bytes(b"not-a-database")
         os.link(self.cache_path, self.root / "second-name.sqlite3")
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
 
         with patch("sycophancy_search.providers.sqlite3.connect") as connect:
-            self.assertIsNone(_cache_get("key"))
-            _cache_put("key", {"poisoned": True})
+            self.assertEqual(search_openalex("key"), [])
+            session.get.assert_called_once()
             connect.assert_not_called()
 
     def test_symlinked_cache_parent_is_rejected(self):
-        from sycophancy_search.providers import _cache_put
-
         real_parent = self.root / "real-cache"
         real_parent.mkdir(mode=0o700)
         alias_parent = self.root / "alias-cache"
         alias_parent.symlink_to(real_parent, target_is_directory=True)
+        self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
 
         with patch("sycophancy_search.providers.CACHE_PATH", alias_parent / "http_cache.sqlite3"):
-            _cache_put("key", {"poisoned": True})
+            search_openalex("key")
 
         self.assertFalse((real_parent / "http_cache.sqlite3").exists())
 
     def test_group_accessible_cache_directory_is_rejected_without_chmod(self):
-        from sycophancy_search.providers import _cache_put
-
         shared_parent = self.root / "shared-cache"
         shared_parent.mkdir(mode=0o755)
         os.chmod(shared_parent, 0o755)
+        self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
 
         with patch("sycophancy_search.providers.CACHE_PATH", shared_parent / "http_cache.sqlite3"):
-            _cache_put("key", {"poisoned": True})
+            search_openalex("key")
 
         self.assertFalse((shared_parent / "http_cache.sqlite3").exists())
         self.assertEqual(stat.S_IMODE(shared_parent.stat().st_mode), 0o755)
 
     def test_symlinked_sqlite_wal_sidecar_is_rejected_before_connect(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
-
-        _cache_put("seed", {"ok": True})
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
+        search_openalex("seed")
         outside = self.root / "outside-wal"
         outside.write_bytes(b"outside-sentinel")
         Path(str(self.cache_path) + "-wal").symlink_to(outside)
 
         with patch("sycophancy_search.providers.sqlite3.connect") as connect:
-            self.assertIsNone(_cache_get("seed"))
-            _cache_put("next", {"poisoned": True})
+            search_openalex("seed")
+            self.assertEqual(session.get.call_count, 2)
+            search_openalex("next")
             connect.assert_not_called()
 
         self.assertEqual(outside.read_bytes(), b"outside-sentinel")
 
-    def test_world_writable_nonsticky_cache_ancestor_is_rejected(self):
-        from sycophancy_search.providers import _cache_put
+    def test_group_or_world_accessible_sqlite_sidecar_makes_cache_unused(self):
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
+        search_openalex("seed")
+        self.assertEqual(session.get.call_count, 1)
 
+        for suffix in ("-wal", "-shm", "-journal"):
+            with self.subTest(suffix=suffix):
+                sidecar = Path(str(self.cache_path) + suffix)
+                sidecar.write_bytes(b"outside-sentinel")
+                os.chmod(sidecar, 0o644)
+                calls_before = session.get.call_count
+
+                with patch("sycophancy_search.providers.sqlite3.connect") as connect:
+                    search_openalex("seed")
+                    self.assertEqual(session.get.call_count, calls_before + 1)
+                    connect.assert_not_called()
+
+                self.assertEqual(sidecar.read_bytes(), b"outside-sentinel")
+                self.assertEqual(stat.S_IMODE(sidecar.stat().st_mode), 0o644)
+                sidecar.unlink()
+
+    def test_hard_linked_sqlite_sidecar_makes_cache_unused(self):
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
+        search_openalex("seed")
+        sidecar = Path(str(self.cache_path) + "-wal")
+        sidecar.write_bytes(b"outside-sentinel")
+        os.chmod(sidecar, 0o600)
+        os.link(sidecar, self.root / "wal-second-name")
+        calls_before = session.get.call_count
+
+        with patch("sycophancy_search.providers.sqlite3.connect") as connect:
+            search_openalex("seed")
+            self.assertEqual(session.get.call_count, calls_before + 1)
+            connect.assert_not_called()
+
+        self.assertEqual(sidecar.read_bytes(), b"outside-sentinel")
+        self.assertEqual(stat.S_IMODE(sidecar.stat().st_mode), 0o600)
+
+    def test_world_writable_nonsticky_cache_ancestor_is_rejected(self):
         shared_parent = self.root / "world-writable-parent"
         shared_parent.mkdir(mode=0o700)
         os.chmod(shared_parent, 0o777)
         private_child = shared_parent / "private-cache"
         private_child.mkdir(mode=0o700)
+        self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
 
         with patch("sycophancy_search.providers.CACHE_PATH", private_child / "http_cache.sqlite3"):
-            _cache_put("key", {"poisoned": True})
+            search_openalex("key")
 
         self.assertFalse((private_child / "http_cache.sqlite3").exists())
         self.assertEqual(stat.S_IMODE(shared_parent.stat().st_mode), 0o777)
 
     def test_new_cache_parent_is_created_private(self):
-        from sycophancy_search.providers import _cache_get, _cache_put
-
+        session = self._provider_session(FakeResponse(EMPTY_OPENALEX_PAGE))
         new_parent = self.root / "new-private-cache"
         new_path = new_parent / "http_cache.sqlite3"
         with patch("sycophancy_search.providers.CACHE_PATH", new_path):
-            _cache_put("new-key", {"ok": True})
-            self.assertEqual(_cache_get("new-key"), {"ok": True})
+            search_openalex("new-key")
+            search_openalex("new-key")
+            session.get.assert_called_once()
 
         self.assertEqual(stat.S_IMODE(new_parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(new_path.stat().st_mode), 0o600)
@@ -541,11 +580,13 @@ class ProviderCacheSecurityTests(unittest.TestCase):
         self.assertIsNone(_cache_get("text-entry", expect="json"))
 
     def test_cache_write_rejects_oversized_and_wrong_root_payloads(self):
-        from sycophancy_search.providers import _cache_put
-
+        session = self._provider_session(FakeResponse({"payload": "x" * 80}))
         with patch("sycophancy_search.providers.MAX_PROVIDER_RESPONSE_BYTES", 64):
-            _cache_put("oversized-write", {"payload": "x" * 80})
-            _cache_put("wrong-root-write", ["not", "a", "provider", "object"])
+            with self.assertRaises(ProviderRequestError):
+                search_openalex("oversized-write")
+            session.get.return_value = FakeResponse(["not", "a", "provider", "object"])
+            with self.assertRaises(ProviderRequestError):
+                search_openalex("wrong-root-write")
 
         self.assertFalse(self.cache_path.exists())
 

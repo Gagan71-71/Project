@@ -374,7 +374,7 @@ Public deployment and production merge are disabled by default. See `autonomous_
 
 
 ## Evidence Intelligence 2.0
-A claim-level evidence relation engine is available in `src/sycophancy_search/evidence_intelligence.py`. It distinguishes passage candidate retrieval from support/contradiction verdicts, requires evidence IDs and rationale, rejects invalid attribution, and abstains without a configured verifier. See `docs/EVIDENCE_INTELLIGENCE_2_0.md` and `EVIDENCE_INTELLIGENCE_2_0_BUILD_REPORT.md`.
+A claim-level evidence relation engine is available in `src/sycophancy_search/evidence_intelligence.py`. It distinguishes passage candidate retrieval from support/contradiction verdicts, requires evidence IDs and rationale, rejects invalid attribution, and abstains without a configured verifier. See `docs/EVIDENCE_INTELLIGENCE_2_0.md`.
 
 ### Citation Network (Validation 1.2)
 The Research Workspace includes a separate Citation Network tab. It builds an auditable directed citation graph from reference lists supplied by OpenAlex records, computes within-snapshot co-citation and bibliographic coupling, persists snapshots in SQLite, and exports graph diagnostics. These graph metrics do not alter relevance scores or ranking. See `docs/CITATION_GRAPH_1_2.md` and `docs/COMPETITIVE_FEATURE_GAP_AUDIT_2026-11-25.md` for scope, limitations, competitor capability inventory and roadmap.
