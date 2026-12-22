@@ -105,6 +105,19 @@ The Research Workspace CI workflow is the authoritative hosted full-suite and wh
 
 Do not claim the hosted dependency audit, wheel build, live Mac gateway, Ollama models, Tailscale OIDC, or browser tests passed unless the corresponding run/job or local output is available.
 
+## Per-task test workflow
+
+Follow these steps for every task that changes code, inside the engineering loop above. They never override the safety rules.
+
+1. **Check the log** — read `docs/TEST_REFACTOR_LOG.md` for what was done, what is in progress and what is next. Do not rework a module someone else has in progress.
+2. **Map** — note the files the task will change, then list the tests they can affect with `python scripts/select_tests.py path/to/file.py`. For the tests' coverage and known dead-code candidates, see `docs/TEST_AUDIT.md`.
+3. **Baseline** — run that selection before editing (add `--run`).
+4. **Change** — do the task. If the tests for the module you touched depend on internal details (private helpers, source-text checks), refactor those tests only, to check behavior. Never delete, skip or weaken an assertion. Where no public route is as strict, keep the original.
+5. **Verify** — run `python scripts/select_tests.py --run` (it reads your changes from git). For each rewritten test, break the guarded code in a separate copy and confirm the old and new versions both fail. Restore any test that lost a check.
+6. **Record** — add one entry to `docs/TEST_REFACTOR_LOG.md`.
+
+The selection is a fast check, not the gate: the full suite in CI is still required. Use the lowest-cost model that can do the reading and refactoring well.
+
 ## Completion report
 
 Every completed task should report:
