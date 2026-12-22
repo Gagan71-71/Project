@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from sycophancy_search import causal_verdict as cv
 from sycophancy_search import study_statistics as stats
-from sycophancy_search.proposition_evidence import Proposition, _arm_of, arm_values, numeric_direction
+from sycophancy_search.proposition_evidence import Proposition, arm_values, numeric_direction
 
 P = lambda exposure="drug Z", outcome="stroke", comparator="placebo", direction="decrease", population=None: Proposition(
     exposure=exposure, outcome=outcome, direction=direction, comparator=comparator, population=population)
@@ -91,8 +91,8 @@ def test_a_hyphenated_duration_and_an_estimate_are_not_group_values():
 
 def test_a_group_named_by_part_of_a_hyphenated_exposure_or_by_a_comparator_only_word():
     p = P(exposure="Ferrilon antibiotic-impregnated mesh", comparator="Standard polypropylene mesh", outcome="surgical-site infection")
-    assert _arm_of("in the impregnated-mesh group", p) == "exposure"
-    assert _arm_of("with standard mesh", p) == "comparator"
+    text = "Surgical-site infection occurred in 4.1% in the impregnated-mesh group and 9.2% with standard mesh."
+    assert arm_values(p, text) == {"exposure": 4.1, "comparator": 9.2}
 
 
 def test_a_change_against_a_loss_outcome_is_a_loss():
@@ -156,17 +156,32 @@ def test_marker_negative_people_are_outside_a_proposition_about_marker_positive_
 def test_progression_free_survival_is_not_overall_survival():
     pfs = "Progression-free survival was longer with drug Z (hazard ratio 0.61, 95% CI 0.50-0.74). Overall survival data were immature."
     os_ = "Median overall survival was 8.9 months with drug Z and 10.7 months with docetaxel (hazard ratio 1.27)."
-    assert cv._survival_endpoint_differs({"outcome": "Overall survival"}, pfs)
-    assert not cv._survival_endpoint_differs({"outcome": "Overall survival"}, os_)
-    assert not cv._survival_endpoint_differs({"outcome": "Myocardial infarction"}, pfs)
+
+    def reasons_for(outcome, text):
+        verdict = cv.causal_verdict({"exposure": "drug Z", "outcome": outcome, "direction": "increase", "comparator": "docetaxel"},
+                                    {"studies": [], "evidence": []}, [{"id": "S1", "title": "", "abstract": text, "facet": "articles",
+                                                                        "study_design": ""}])
+        assert verdict["studies"]  # the paper was read, so the negative checks below are not vacuous
+        return [r for s in verdict["studies"] for r in s["reasons"]]
+
+    assert "survival_endpoint_differs_from_proposition" in reasons_for("Overall survival", pfs)
+    assert "survival_endpoint_differs_from_proposition" not in reasons_for("Overall survival", os_)
+    assert "survival_endpoint_differs_from_proposition" not in reasons_for("Myocardial infarction", pfs)
 
 
 def test_a_setting_that_lacked_equipment_the_other_had_differs():
     had = "Infants in tertiary units with oxygen blenders and continuous monitoring were randomised."
     lacked = "In district hospitals that lacked oxygen blenders, infants were randomised."
-    assert cv._resource_differs(lacked, had)
-    assert not cv._resource_differs(lacked, "In district hospitals that also lacked oxygen blenders, infants were randomised.")
-    assert not cv._resource_differs("Patients without adverse events were analysed.", "Patients with adverse events were analysed.")
+    finding = {"use": "causal", "direction": "increase", "reasons": []}
+    prop = {"exposure": "drug Z", "outcome": "stroke", "direction": "decrease", "comparator": "placebo"}
+    resource = "The settings differ in a resource one of them lacked."
+
+    def relation(x, y):
+        return cv.relationship(finding, finding, cv.study_profile({"abstract": x}), cv.study_profile({"abstract": y}), prop)
+
+    assert relation(lacked, had) == ("DIFFERENT_POPULATION", resource)
+    assert relation(lacked, "In district hospitals that also lacked oxygen blenders, infants were randomised.")[1] != resource
+    assert relation("Patients without adverse events were analysed.", "Patients with adverse events were analysed.")[1] != resource
 
 
 def test_all_cause_mortality_prefers_the_all_cause_estimate():
