@@ -90,6 +90,9 @@ body.bad{color:#b3261e}
     } else if (first) {
       show(args.stored_at ? "Saved at " + clock(args.stored_at) : "Autosave on");
     }
+    // Text typed while this component was still loading raised no event here.
+    var active = host.activeElement;
+    if (first && widgetFor(active) && active.value) onInput({target: active});
     send("streamlit:setFrameHeight", {height: 22});
   });
   send("streamlit:componentReady", {apiVersion: 1});

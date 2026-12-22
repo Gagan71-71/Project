@@ -57,8 +57,7 @@ def type_without_blur(page, locator, text):
     saved(page)
 
 
-def test_question_survives_refresh_reopen_and_restart_without_blur(server, context, browser, diagnostics):
-    diagnostics.allow_console(r"ERR_CONNECTION_REFUSED|reaching server endpoint|server is not responding")  # restart
+def test_question_survives_refresh_reopen_and_restart_without_blur(server, context, browser):
     server.start()
     page = open_page(context, server)
     type_without_blur(page, question(page), QUESTION)
@@ -73,6 +72,7 @@ def test_question_survives_refresh_reopen_and_restart_without_blur(server, conte
     finally:
         reopened.close()
 
+    page.close()  # an open page would log reconnect errors while the server is down
     server.restart()  # a new Streamlit process on a new port
     expect_value(question(open_page(context, server)), QUESTION)
 
@@ -173,6 +173,22 @@ def test_reopened_session_does_not_overwrite_the_unfinished_question(server, con
     page.get_by_role("button", name="Research: An earlier submitted question edited").click()
     expect_value(question(page), "An earlier submitted question edited")
     assert session["id"]
+
+
+def test_text_typed_before_autosave_loads_is_still_saved(server, context):
+    server.start()
+    held = []
+    context.route("**/component/**", lambda route: held.append(route))  # delay the component
+    page = open_page(context, server)
+    question(page).click()
+    question(page).press_sequentially("typed before the component loaded")
+    assert held, "the component request was not intercepted"
+    for route in held:
+        route.continue_()
+    context.unroute("**/component/**")
+    saved(page)
+    page.reload()
+    expect_value(question(page), "typed before the component loaded")
 
 
 def test_failed_save_is_reported_and_recovers(server, context):
