@@ -119,11 +119,14 @@ def test_chats_are_isolated_and_sending_does_not_duplicate_or_lose(server, conte
     page = open_page(context, server)
 
     def open_chat(chat_id):
+        nonlocal page
         sessions = server.workspace / ".research_sessions" / "local"
         sessions.mkdir(parents=True, exist_ok=True)
         (sessions / "location.json").write_text(
             '{"schema_version":1,"active_chat":"%s"}' % chat_id)
-        page.goto(server.base_url)
+        # Navigating away mid-load makes WebKit log aborted module imports as errors.
+        page.close()
+        page = open_page(context, server)
         question(page).wait_for()
         nav(page, "Recent")
         composer(page).wait_for()
