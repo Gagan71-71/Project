@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from sycophancy_search import causal_adjudicator as ca
+from sycophancy_search import causal_engine_service as service
+from sycophancy_search import structured_adjudication as sa
 from sycophancy_search.causal_term_ranking import describe, match_paper, order_by_causal_terms
 
 AI = ca.FIELDS["AI / machine learning"]
@@ -59,3 +61,37 @@ def test_stronger_effect_orders_first_within_the_same_level():
     out = order_by_causal_terms({"top_results": [weak, strong], "papers": [weak, strong]}, ["ablation"], top_k=2)
     assert [p["title"] for p in out["top_results"]] == ["s", "w"]
     assert describe(out["top_results"][0]["causal_match"]).endswith("negative · large (50%) · strong causal")
+
+
+SAFE = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo in a double-blind trial with concealed "
+        "allocation, analysed by intention to treat. Stroke was less frequent with zelvoratide than with placebo "
+        "(hazard ratio 0.61, 95% CI 0.48 to 0.78).")
+BARE = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo. Stroke was less frequent with zelvoratide "
+        "than with placebo (hazard ratio 0.61, 95% CI 0.48 to 0.78).")
+PROP = {"population": "adults with hypertension", "exposure": "zelvoratide", "comparator": "placebo",
+        "outcome": "stroke", "direction": "decrease"}
+
+
+def _status(text, strict):
+    source = [{"source_id": "S1", "design": "randomised controlled trial", "text": text}]
+    return sa.adjudicate(PROP, source, strict=strict)["causal_status"]
+
+
+def test_strict_mode_claims_a_cause_only_when_the_safeguards_are_stated():
+    assert _status(BARE, False) == "SUPPORTED"
+    assert _status(BARE, True) == "INSUFFICIENT_EVIDENCE"
+    assert _status(SAFE, True) == "SUPPORTED"
+
+
+def test_a_causal_verdict_lists_the_safeguards_no_top_paper_states():
+    result = {"final_verdict": {"causal_status": "SUPPORTED"}, "final_top": ["1"]}
+    assert service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": SAFE}]) == []
+    assert "concealed allocation" in service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": BARE},
+                                                                            {"pmid": "2", "abstract": SAFE}])
+    result["final_verdict"]["causal_status"] = "ASSOCIATION_ONLY"
+    assert service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": BARE}]) == []
+
+
+def test_an_age_limit_is_not_read_from_a_p_value():
+    text = BARE + " Significance was set below 0.05."
+    assert _status(text, False) == "SUPPORTED"

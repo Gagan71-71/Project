@@ -160,10 +160,10 @@ STRUCTURED_COMPONENTS = ["structured_evidence.build_tree", "structured_evidence.
                          "structured_adjudication.adjudicate"]
 
 
-def structured_answer(case: Mapping[str, Any]) -> dict[str, Any]:
+def structured_answer(case: Mapping[str, Any], mode: str = "rules") -> dict[str, Any]:
     """Formidable's structured reader and rule-based adjudicator, through the app's collection path."""
     analysis = analyse_collection({"records": [_record(s) for s in case["sources"]]}, _proposition(case),
-                                  structured="rules", track=case["track"])
+                                  structured=mode, track=case["track"])
     adj = analysis["structured_adjudication"]
     first = next((r for r in adj["readings"] if r["usable"]), adj["readings"][0] if adj["readings"] else {})
     lim = [f"{r['source_id']}: {x}" for r in adj["readings"] for x in r["exclusions"]][:6]
@@ -181,6 +181,8 @@ def structured_answer(case: Mapping[str, Any]) -> dict[str, Any]:
 RUNNERS = {"formidable": (formidable_answer, "formidable-collection-analysis", COMPONENTS),
            "formidable_structured": (structured_answer, "formidable-structured-rules",
                                      STRUCTURED_COMPONENTS),
+           "formidable_structured_strict": (lambda c: structured_answer(c, "strict"), "formidable-structured-strict",
+                                            STRUCTURED_COMPONENTS),
            "keyword_baseline": (keyword_answer, "keyword-rules-v1", ["benchmark.formidable_candidate.keyword_answer"])}
 
 

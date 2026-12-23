@@ -27,6 +27,7 @@ import re
 from typing import Any, Callable, Mapping, Sequence
 
 from . import causal_llm_pipeline as clp
+from .structured_adjudication import missing_protections
 
 SCHEMA_VERSION = "causal-engine-service-v1"
 DIRECTIONS = ("decrease", "increase")
@@ -486,6 +487,15 @@ def summarize(result: Mapping[str, Any]) -> dict[str, Any]:
             "note": "Automated reading of abstracts within stated rules; not an expert review."}
 
 
+def unconfirmed_safeguards(result: Mapping[str, Any], pool: Sequence[Mapping[str, Any]]) -> list[str]:
+    """For a causal verdict, the trial safeguards that no top paper states. It never changes the verdict."""
+    if (result.get("final_verdict") or {}).get("causal_status") not in ("SUPPORTED", "REFUTED"):
+        return []
+    top = {str(i) for i in result.get("final_top") or []}
+    return missing_protections([str(p.get("full_text") or p.get("text") or p.get("abstract") or "")
+                                for p in pool if str(p.get("pmid") or p.get("id")) in top])
+
+
 def harm_outcomes(prop: Mapping[str, Any], client: Any) -> list[str]:
     try:
         raw = client.complete_json(HARMS_SYSTEM, {"exposure": prop.get("exposure"), "comparator": prop.get("comparator"),
@@ -585,6 +595,7 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
         except Exception as exc:  # a failed harm pass never hides the benefit verdict
             harm_results.append({"outcome": h, "question": hq, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
     summary = summarize(result)
+    summary["unconfirmed"] = unconfirmed_safeguards(result, pool)
     summary["harms"] = [{"outcome": h["outcome"], **{k: (h.get("summary") or {}).get(k) for k in
                                                      ("verdict", "direction", "certainty", "absolute")},
                          **({"error": h["error"]} if h.get("error") else {})} for h in harm_results]

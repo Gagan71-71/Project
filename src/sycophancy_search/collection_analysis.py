@@ -244,9 +244,10 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
                        structured: str | None = None, track: str = "causal") -> dict[str, Any]:
     """Extract every record, describe how the studies differ and, given a proposition, synthesise the evidence.
 
-    ``structured`` ("rules") also runs the structure-aware reader and rule-based adjudicator
+    ``structured`` ("rules" or "strict") also runs the structure-aware reader and rule-based adjudicator
     (:mod:`structured_adjudication`) and adds its verdict as ``structured_adjudication``. It is opt-in and
-    changes nothing else in the result.
+    changes nothing else in the result. "strict" calls a randomised result causal only when a report states blinding
+    or an objective outcome, analysis by assigned group and concealed allocation.
     """
     if proposition is not None and not isinstance(proposition, Proposition):
         proposition = Proposition.from_dict(proposition)
@@ -322,7 +323,7 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
                    for r in papers]
         structured_result = sadj.adjudicate({"exposure": proposition.exposure, "outcome": proposition.outcome,
                                              "comparator": proposition.comparator or "", "population": proposition.population or "",
-                                             "direction": proposition.direction}, sources, track=track)
+                                             "direction": proposition.direction}, sources, track=track, strict=structured == "strict")
     result = {
         "schema_version": SCHEMA_VERSION, "collection_id": collection.get("id"), "collection_name": collection.get("name"),
         "collection_digest": collection_digest(collection), "references": references, "studies": studies,

@@ -94,6 +94,32 @@ _RCT_RISK = (("open-label or unblinded with a self-rated outcome",
                          re.I | re.S)),
              ("only completers analysed", re.compile(r"\bonly completers\b|\bcompleters? only\b|\bcomplete-case\b", re.I)),
              ("large loss to follow-up", re.compile(r"\((?:[2-9]\d)%\)\s+dropped out|\b(?:[2-9]\d)% (?:dropped out|were lost|loss)", re.I)))
+# Protections a randomised report has to state before its result is called causal. Wording only: a stated protection
+# is not checked, and a protection the report does not mention counts as absent.
+_PROTECTIONS = {
+    "outcome assessment blinded or objective": re.compile(
+        r"\b(?:double|triple|single|assessor|outcome[- ]assessor)[- ]?(?:blind|mask)\w*|\bblinded\b|\bmasked\b|\bplacebo\b|\bsham\b|"
+        r"\bobjective(?:ly)?\b|\bunaware of (?:the )?(?:allocation|assignment|group|treatment)", re.I),
+    "analysis by assigned group": re.compile(r"\bintention[- ]to[- ]treat\b|\bITT\b|\bas randomi[sz]ed\b|"
+                                             r"\ball randomi[sz]ed\b|\bby (?:randomi[sz]ed|assigned) group\b", re.I),
+    "concealed allocation": re.compile(r"\bconceal\w*|\bcentral(?:ly)?[- ]randomi[sz]\w*|\bsealed\b[^.]{0,30}\benvelopes?\b|"
+                                       r"\bcomputer[- ]generated\b", re.I),
+}
+_NOT_PROTECTED = re.compile(r"\b(?:not|un)[- ]?(?:blind|mask)\w*|\bopen[- ]label\b|\bwithout blinding\b|\bnot concealed\b", re.I)
+
+
+def stated_protections(text: str) -> list[str]:
+    """Which of the three trial safeguards a report states."""
+    stated = _NOT_PROTECTED.sub(" ", text or "")
+    return [name for name, rx in _PROTECTIONS.items() if rx.search(stated)]
+
+
+def missing_protections(texts: Sequence[str]) -> list[str]:
+    """Safeguards not stated by the best-documented of ``texts``; empty when one report states all three."""
+    best = max((stated_protections(t) for t in texts), key=len, default=[])
+    return [name for name in _PROTECTIONS if name not in best]
+
+
 _NEGATED_SENT = re.compile(r"\bexcluded\b|\bnot (?:studied|included|enrolled|eligible)\b|\bno [\w\s-]{0,30}(?:were|was) (?:included|enrolled)\b|"
                            r"\bineligible\b|\bexclusion\b", re.I)
 _OUTCOME_ABSENT = re.compile(r"(?P<subj>[^.;]{2,80}?)\s+(?:was|were)\s+not\s+(?:reported|analy[sz]ed|assessed|recorded|measured|collected|"
@@ -190,7 +216,7 @@ def _age_groups(text: str) -> set[str]:
 
 
 _AGE_RANGE = re.compile(r"\baged\s+(?P<a>\d{1,3})\s*(?:(?:-|–|to)\s*(?P<b>\d{1,3})|(?P<plus>and (?:over|older)|or (?:over|older)|\+))", re.I)
-_AGE_UNDER = re.compile(r"\b(?:under|younger than|below)\s+(?P<b>\d{1,2})(?:\s*years)?\b", re.I)
+_AGE_UNDER = re.compile(r"\b(?:under|younger than|below)\s+(?P<b>\d{1,2})(?!\d|\.\d)(?:\s*years)?\b", re.I)
 
 
 def _age_ranges(text: str) -> set[str]:
@@ -198,7 +224,8 @@ def _age_ranges(text: str) -> set[str]:
     for m in _AGE_RANGE.finditer(text):
         out.add(f"{int(m.group('a'))}-{int(m.group('b')) if m.group('b') else 120}")
     for m in _AGE_UNDER.finditer(text):
-        out.add(f"0-{int(m.group('b')) - 1}")
+        if int(m.group("b")) > 0:
+            out.add(f"0-{int(m.group('b')) - 1}")
     return out
 
 
@@ -518,6 +545,7 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *,
         if r.n is not None and r.n < 100:
             r.bias_flags.append(f"small trial (n={r.n})")
     r.reverse_cue = bool(_REVERSE.search(text))
+    r.protections = stated_protections(design + " " + text)
     # one source, several time points, different results ("greater at 6 months ... at 2 years -0.4 (CI -1.2 to 0.4)")
     if want is None and floor is None:
         timed = {}
@@ -599,7 +627,7 @@ def _context_differences(a: Reading, b: Reading, prop: Mapping[str, Any]) -> lis
 
 
 def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, Any]], *,
-               track: str = "causal") -> dict[str, Any]:
+               track: str = "causal", strict: bool = False) -> dict[str, Any]:
     """Status, direction and (for the contradiction track) the kind of disagreement, with the quotes it rests on."""
     prop = dict(proposition)
     want = prop.get("direction", "")
@@ -764,6 +792,9 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
             status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
             reasons.append(f"the randomised result is at high risk of bias ({'; '.join(high_risk[0].bias_flags)}), "
                            "so it cannot establish the effect alone")
+        elif strict and randomised and not any(len(r.protections) == len(_PROTECTIONS) for r in sig):
+            status, direction = "INSUFFICIENT_EVIDENCE", "unclear"
+            reasons.append("unconfirmed: no randomised report states all of " + ", ".join(_PROTECTIONS))
         elif randomised:
             status = "SUPPORTED" if d == want else "REFUTED"
             direction = d

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — Unconfirmed causal claims are marked
+- A NeuroSync SUPPORTED or REFUTED answer now warns when no top paper states all of: blinded or objective outcome, analysis by assigned group, concealed allocation. The verdict is unchanged; the check reads wording only and has not been measured on Claude verdicts.
+- The offline rule reader has a `structured="strict"` mode that requires all three. On the 645 synthetic cases: wrong causal claims 68 of 205 (normal) to 3 of 29 (strict); correct statuses 391 to 310. These sets were used in earlier rule work, so they are not a blind test.
+- Fixed a crash where text such as "below 0.05" was read as an age limit.
+
 ## 2026-12-23 — LightGBM removed; paper-tree adjudicator
 - Removed the LightGBM gate (`structured_gate_model.py`, `TreeModel`, `mode="model"`), the optional LightGBM proposition reranker path, and the two benchmarks that trained or compared the gate (`structured_reader_evidence_inference.py`, `three_way_gate_vs_llm.py`).
 - New `causal_adjudicator.py`: results matching your causal terms show direction, effect size and causal strength, read from the paper's tree (sections, and a following "This ..." sentence). No model call. It reads the title and abstract only, and has not been measured on labelled papers.
