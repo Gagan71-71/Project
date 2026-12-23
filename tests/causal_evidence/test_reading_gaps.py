@@ -78,7 +78,7 @@ def test_a_stated_reference_group_sets_the_order():
 
 def test_relative_to_the_active_arm_among_placebo_is_comparator_first():
     sentence = "Relative to the drug Z arm, the hazard ratio for stroke was 1.4 among participants assigned placebo."
-    assert _ratio_inverted(P(), sentence) is True
+    assert numeric_direction(P(), sentence)["direction"] == "decrease"
 
 
 # Outcome wording -------------------------------------------------------------------------------
@@ -91,9 +91,11 @@ def test_survival_counted_against_a_death_outcome_flips_direction():
 def test_a_win_ratio_counts_better_outcomes_so_above_one_is_less_harm():
     text = ("Adults with heart failure were randomised to drug Z or placebo. Win ratio for drug Z versus placebo on the "
             "hierarchy of death and hospitalisation: 1.30 (95% CI 1.10 to 1.55).")
-    found = cv._paper_finding(text, {"exposure": "drug Z", "outcome": "death and hospitalisation", "comparator": "placebo",
-                                     "direction": "decrease"}, {})
-    assert found and found["direction"] == "decrease" and found["significant"] is True
+    verdict = cv.causal_verdict({"exposure": "drug Z", "outcome": "death and hospitalisation", "comparator": "placebo",
+                                 "direction": "decrease"}, {"studies": [], "evidence": []},
+                                [{"id": "S1", "title": "", "abstract": text, "facet": "articles", "study_design": ""}])
+    [study] = verdict["studies"]
+    assert study["direction"] == "decrease" and study["significant"] is True
 
 
 # Study profiles --------------------------------------------------------------------------------
@@ -116,7 +118,9 @@ def test_a_negated_carryover_is_not_a_design_caveat():
 def test_requiring_vasopressors_is_a_severity_stratum():
     a = cv.study_profile(_rec("Adults with sepsis requiring vasopressors were randomised to drug Z or placebo."))
     b = cv.study_profile(_rec("Adults with sepsis not requiring vasopressors were randomised to drug Z or placebo."))
-    assert cv._severity_differs(a, b)
+    finding = {"use": "causal", "direction": "increase", "reasons": []}
+    prop = {"exposure": "drug Z", "outcome": "stroke", "direction": "decrease", "comparator": "placebo"}
+    assert cv.relationship(finding, finding, a, b, prop) == ("DIFFERENT_POPULATION", "The studies enrolled different severity strata.")
 
 
 def test_self_report_differs_from_a_verified_outcome():
@@ -146,24 +150,17 @@ def _library(tmp_path, status, n=8):
 
 
 def test_precedents_can_make_a_firm_verdict_more_cautious(tmp_path, monkeypatch):
+    # The index cache is keyed by the library paths, and each test's tmp_path is unique, so no cache reset is needed.
     monkeypatch.setenv("FORMIDABLE_PRECEDENTS", str(_library(tmp_path, "ASSOCIATION_ONLY")))
-    cp._index.cache_clear()
-    try:
-        verdict = {"status": "SUPPORTED", "relationship": None, "reasons": [], "studies": [{"use": "association"}]}
-        out = cp.review(verdict, {"exposure": "statin", "outcome": "dementia",
-                                  "population": "registry cohort adjusted hazard confounding healthy user"}, [])
-        assert out["status"] in {"ASSOCIATION_ONLY", "INSUFFICIENT_EVIDENCE"}
-    finally:
-        cp._index.cache_clear()
+    verdict = {"status": "SUPPORTED", "relationship": None, "reasons": [], "studies": [{"use": "association"}]}
+    out = cp.review(verdict, {"exposure": "statin", "outcome": "dementia",
+                              "population": "registry cohort adjusted hazard confounding healthy user"}, [])
+    assert out["status"] in {"ASSOCIATION_ONLY", "INSUFFICIENT_EVIDENCE"}
 
 
 def test_precedents_never_make_a_verdict_firmer(tmp_path, monkeypatch):
     monkeypatch.setenv("FORMIDABLE_PRECEDENTS", str(_library(tmp_path, "SUPPORTED")))
-    cp._index.cache_clear()
-    try:
-        verdict = {"status": "INSUFFICIENT_EVIDENCE", "relationship": None, "reasons": [], "studies": []}
-        out = cp.review(verdict, {"exposure": "statin", "outcome": "dementia",
-                                  "population": "registry cohort adjusted hazard confounding healthy user"}, [])
-        assert out["status"] == "INSUFFICIENT_EVIDENCE"
-    finally:
-        cp._index.cache_clear()
+    verdict = {"status": "INSUFFICIENT_EVIDENCE", "relationship": None, "reasons": [], "studies": []}
+    out = cp.review(verdict, {"exposure": "statin", "outcome": "dementia",
+                              "population": "registry cohort adjusted hazard confounding healthy user"}, [])
+    assert out["status"] == "INSUFFICIENT_EVIDENCE"
