@@ -244,6 +244,23 @@ def project_for_saving():
     return project["id"]
 
 
+def saved_in(pid):
+    """Identities of the papers a project already holds, for the Save bookmarks."""
+    from sycophancy_search.ui_panels.evidence_actions import saved_identities
+    try:
+        return saved_identities(STORE.get_project(pid)) if pid else set()
+    except (KeyError, FileNotFoundError):
+        return set()
+
+
+def bookmark(paper, key, pid=None, saved=None):
+    """A Save bookmark for one paper; saves to `pid`, else the active project."""
+    from sycophancy_search.ui_panels.evidence_actions import save_button
+    target = pid or st.session_state.get("active_project")
+    save_button(st, paper, key=key, saved=saved_in(target) if saved is None else saved,
+                on_save=lambda item: STORE.save_item(pid or project_for_saving(), item))
+
+
 def run_workspace_search(query, config):
     """Run the existing scholarly engine plus selected cross-facet provider adapters."""
     from sycophancy_search.engine import merge_records, rank_merged_records
@@ -903,9 +920,12 @@ if page=="New Research":
             st.warning(model_warning)
         st.markdown("#### Papers")
         ev.bulk_bar(st, origin="Search results", key_prefix="results")
-        for p in result.get("top_results",[]):
+        saved_now = saved_in(st.session_state.get("active_project"))
+        for position, p in enumerate(result.get("top_results",[])):
             title=p.get("title") or "Untitled paper"
-            pc0, pc1, pc2 = st.columns([0.04, 0.82, 0.14])
+            pc0, pc1, pc_save, pc2 = st.columns([0.04, 0.68, 0.14, 0.14])
+            with pc_save:
+                bookmark(p, f"results_{position}_{ev.paper_key(p)}", saved=saved_now)
             with pc0:
                 ev.select_box(st, p, key_prefix="results")
             with pc2:
@@ -1105,9 +1125,8 @@ if page=="New Research":
                         abstract = str(paper.get("abstract") or paper.get("summary") or "")
                         with st.expander("Abstract"):
                             st.write(abstract[:1200] + ("…" if len(abstract) > 1200 else ""))
-                        if b4.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
-                            STORE.save_item(project_for_saving(), paper)
-                            st.success("Saved to project.")
+                        with b4:
+                            bookmark(paper, f"worth_{index}_{ev.paper_key(paper)}")
 
 
 
@@ -1200,12 +1219,16 @@ elif page=="Research Facets":
                                        "abstract": getattr(_it, "abstract", None) or getattr(_it, "summary", None),
                                        "access_status": row["access"]},
                                   origin="Source Tools", key_prefix="facet")
+                    bookmark(_it.to_model_record(), "facet_" + row["record_id"])
         if facet_result["restricted_results"]:
             with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
                 st.caption("These records are listed for completeness. Their full text is not openly available, and nothing here bypasses access controls.")
                 for ranked in facet_result["restricted_results"]:
                     row = result_row(ranked)
-                    st.write(f"• {row['title']} · {row['provider']} · {row['access']}")
+                    listed, side = st.columns([0.84, 0.16])
+                    listed.write(f"• {row['title']} · {row['provider']} · {row['access']}")
+                    with side:
+                        bookmark(ranked["item"].to_model_record(), "restricted_" + row["record_id"])
         st.subheader("Add selected results to a Saved Map")
         pid = st.session_state.active_project
         if not pid:
@@ -2404,7 +2427,8 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
             # The output roadmap moved to the Manuscript Workspace (page "Write").
             with tabs[2]:
                 from sycophancy_search.ui_panels.collections_panel import render_collections
-                render_collections(STORE.root,p,can_edit=can("project.write"))
+                render_collections(STORE.root,p,can_edit=can("project.write"),
+                                   record_action=lambda record, key: bookmark(record, key, pid=pid))
             with tabs[1]:
                 st.subheader(p["name"])
                 st.metric("Saved searches",len(p.get("searches",[])))
@@ -2596,6 +2620,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                             st.markdown(("**Root paper** · " if node.id == research_map.root_node_id else "**"+node.node_type.replace("_"," ").title()+"** · ")+node.title)
                             if node.description: st.write(node.description)
                             if node.paper.get("doi"): st.caption("DOI: "+str(node.paper["doi"]))
+                            if node.paper.get("title"): bookmark(node.paper, "map_"+node.id, pid=pid)
                             if node.id != research_map.root_node_id:
                                 st.caption("Parent: "+(research_map.nodes[incoming.source_id].title if incoming else "Unknown"))
                                 status = st.selectbox("Status", ["active","parked","completed","rejected"],

@@ -1,0 +1,63 @@
+"""The Save bookmark next to each paper, and what Plan & Write sees afterwards."""
+from __future__ import annotations
+
+from sycophancy_search.saved_collections import project_collections, record_from_paper
+from sycophancy_search.ui_panels.evidence_actions import saved_identities, saved_item
+from sycophancy_search.workspace_store import WorkspaceStore
+
+from test_app_neurosync_search import _search, page  # noqa: F401  (fixture)
+
+
+def _bookmarks(app, prefix):
+    return [b for b in app.button if str(b.key).startswith("bookmark_" + prefix)]
+
+
+def test_saving_a_search_result_makes_it_available_in_plan_and_write(page):  # noqa: F811
+    app, _ = page
+    _search(app)
+    first = _bookmarks(app, "results_")[0]
+    assert first.label == "Save" and not first.disabled
+    first.click().run()
+    assert not app.exception
+    after = _bookmarks(app, "results_")[0]
+    assert after.label == "Saved" and after.disabled
+    store = WorkspaceStore()
+    project = store.get_project(app.session_state["active_project"])
+    assert len(project["saved_items"]) == 1
+    title = project["saved_items"][0]["title"]
+
+    app.session_state["page"] = "Write"
+    app.run()
+    assert not app.exception
+    assert any(str(b.key).startswith("write_lib_") and b.label == title[:60] for b in app.button)
+    app.session_state["page"] = "Research Map"
+    app.run()
+    assert not app.exception
+    assert any(title in o for s in app.selectbox if s.label == "Start a map from a saved paper" for o in s.options)
+
+
+def test_collection_record_can_be_saved_from_plan_and_write(page):  # noqa: F811
+    app, _ = page
+    store = WorkspaceStore()
+    project = store.create_project("Collections", "")
+    collections = project_collections(store.root, project["id"])
+    created = collections.create("Reading list")
+    collections.add_records(created["id"], [record_from_paper(
+        {"title": "A collected paper", "doi": "10.5/collected", "authors": "Ada Lovelace", "year": 2024})])
+    app.session_state["active_project"] = project["id"]
+    app.session_state["page"] = "Research Map"
+    app.run()
+    _bookmarks(app, "collection_")[0].click().run()
+    assert not app.exception
+    saved = WorkspaceStore().get_project(project["id"])["saved_items"]
+    assert [(x["title"], x["doi"]) for x in saved] == [("A collected paper", "10.5/collected")]
+    assert _bookmarks(app, "collection_")[0].label == "Saved"
+
+
+def test_facet_record_fields_become_saved_paper_fields():
+    item = saved_item({"title": "T", "identifiers": {"doi": "10.1/t"}, "source_url": "https://example.org/t",
+                       "summary": "S", "people": [{"name": "Ada"}, {"name": "Grace"}],
+                       "dates": {"published": "2023-04-01"}, "full_text": "not stored"})
+    assert item == {"title": "T", "doi": "10.1/t", "url": "https://example.org/t", "abstract": "S",
+                    "authors": "Ada; Grace", "year": "2023"}
+    assert saved_identities({"saved_items": [item]}) == {"10.1/t"}

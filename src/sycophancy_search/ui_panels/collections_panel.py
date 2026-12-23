@@ -156,7 +156,8 @@ def _render_add_from_project(store: SavedCollectionStore, value: dict[str, Any],
                 st.error(f"Nothing was added: {exc}")
 
 
-def _render_records(store: SavedCollectionStore, value: dict[str, Any], can_edit: bool) -> None:
+def _render_records(store: SavedCollectionStore, value: dict[str, Any], can_edit: bool,
+                    record_action=None) -> None:
     if not value["records"]:
         st.info("This collection is empty. Add papers saved to this project, or save results from Research Facets.")
         return
@@ -168,7 +169,12 @@ def _render_records(store: SavedCollectionStore, value: dict[str, Any], can_edit
         facet = str(record.get("facet") or "unspecified")
         if facet not in shown:
             continue
-        with st.expander(f"{index + 1}. {record.get('title') or 'Untitled record'}"):
+        body = st
+        if record_action is not None:
+            body, side = st.columns([0.84, 0.16])
+            with side:
+                record_action(record, f"collection_{value['id']}_{index}")
+        with body.expander(f"{index + 1}. {record.get('title') or 'Untitled record'}"):
             st.caption(f"{FACET_LABELS.get(facet, facet)} · {record.get('provider') or record.get('source') or 'source not recorded'} · "
                        f"access: {record.get('access_status') or 'unknown'} · licence: {record.get('license_status') or 'unknown'}")
             ids = record.get("identifiers") or {}
@@ -275,7 +281,8 @@ def _render_analysis(value: dict[str, Any]) -> None:
                 st.error(str(exc))
 
 
-def render_collections(workspace_root: Any, project: dict[str, Any], *, can_edit: bool = True) -> dict[str, Any] | None:
+def render_collections(workspace_root: Any, project: dict[str, Any], *, can_edit: bool = True,
+                       record_action=None) -> dict[str, Any] | None:
     """Render the collections of one project and return the open collection, if any."""
     st.subheader("Saved collections")
     st.caption("Keep records from any facet together with their identifiers, source, access and licence.")
@@ -316,7 +323,7 @@ def render_collections(workspace_root: Any, project: dict[str, Any], *, can_edit
     if can_edit:
         _render_settings(store, value)
         _render_add_from_project(store, value, project)
-    _render_records(store, value, can_edit)
+    _render_records(store, value, can_edit, record_action)
     _render_analysis(value)
     st.download_button("Download collection (JSON)", json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True),
                        file_name=f"{value['id']}.json", mime="application/json", key="collection_json_" + value["id"])
