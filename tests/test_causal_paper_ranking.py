@@ -10,7 +10,8 @@ PROP = {"population": "adults with hypertension", "exposure": "zelvoratide", "co
         "direction": "decrease"}
 RCT = {"id": "RCT", "title": "Zelvoratide and stroke", "design": "double-blind randomised controlled trial",
        "abstract": ("We randomised 9,000 adults with hypertension to zelvoratide or placebo for 4 years. Stroke occurred in "
-                    "2.1% and 3.0% (hazard ratio 0.70, 95% CI 0.58 to 0.84). All-cause mortality did not differ "
+                    "2.1% and 3.0% (hazard ratio 0.70, 95% CI 0.58 to 0.84). Allocation was concealed and analysis was by "
+                    "intention to treat. All-cause mortality did not differ "
                     "(hazard ratio 0.97, 95% CI 0.85 to 1.11).")}
 COHORT = {"id": "COH", "title": "Zelvoratide use and stroke", "design": "prospective cohort",
           "abstract": ("We followed 40,000 adults with hypertension for 8 years. Zelvoratide users had fewer strokes than "

@@ -78,7 +78,8 @@ def test_p_value_wording_is_read_as_significant():
 
 def _case(prop, *sources, track="causal"):
     srcs = [{"source_id": f"S{i + 1}", "design": d, "text": t} for i, (d, t) in enumerate(sources)]
-    return sa.adjudicate(prop, srcs, track=track)
+    # The reading logic is tested without the safeguard requirement, which test_causal_adjudicator covers.
+    return sa.adjudicate(prop, srcs, track=track, strict=False)
 
 
 P = {"population": "adults with hypertension", "exposure": "zelvoratide", "comparator": "placebo", "outcome": "stroke",
@@ -131,7 +132,7 @@ def test_unread_source_withholds_the_verdict():
              "(risk ratio 0.61, 95% CI 0.48 to 0.78).")
     srcs = [{"source_id": "S1", "design": "randomised controlled trial", "text": TRIAL},
             {"source_id": "S2", "design": "randomised controlled trial", "text": other}]
-    out = sa.adjudicate(P, srcs, track="causal")
+    out = sa.adjudicate(P, srcs, track="causal", strict=False)
     assert out["causal_status"] == "INSUFFICIENT_EVIDENCE" and out["direction"] == "unclear"
     assert any("withheld" in r for r in out["reasons"])
 
@@ -283,6 +284,8 @@ def test_collection_analysis_default_is_unchanged_and_structured_is_opt_in():
     coll = {"records": [{"id": "S1", "title": "t", "abstract": TRIAL, "facet": "articles", "study_design": "randomised controlled trial"}]}
     plain = analyse_collection(coll, P)
     assert "structured_adjudication" not in plain
-    both = analyse_collection(coll, P, structured="rules")
+    strict = analyse_collection(coll, P, structured="rules")
+    assert strict["structured_adjudication"]["causal_status"] == "INSUFFICIENT_EVIDENCE"
+    both = analyse_collection(coll, P, structured="lenient")
     assert both["structured_adjudication"]["causal_status"] == "SUPPORTED"
     assert {k: v for k, v in both.items() if k != "structured_adjudication"} == plain

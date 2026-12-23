@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-23 — Deep analysis and project chat read the full paper
+- NeuroSync reads open-access full text (Europe PMC) for the top papers: linked passages chosen by rule from methods, results, limitations and conclusion, up to about 12,000 characters each. Introduction and discussion are left out. Other papers, and any that are not open access, are read from the abstract, and the answer says how many were read in full.
+- The strict safeguard check now reads the methods and results text when it is available.
+- Project chat adds passages from up to four saved papers closest to the question.
+- Tried on three open-access trial papers: 21,000 to 61,000 characters became 7,000 to 12,000, and 9 of 10 sentences with a numeric effect were kept. No model was run on them.
+- Needs `PUBLIC_EGRESS_PROXY`, as other outbound checks do.
+
+## 2026-12-23 — Strict mode is the default
+- A NeuroSync SUPPORTED or REFUTED answer is now withheld (shown as insufficient evidence, with what the papers pointed to) when no paper behind it states all three safeguards. Clinical: blinded or objective outcome, analysis by assigned group, concealed allocation. Model research: control or baseline, repeated runs or several models, held-out data (a chosen set, not an established standard). Verdicts resting on rated-up observational studies are exempt. This replaces the warning-only behaviour below.
+- The offline rule reader is strict by default; `structured="lenient"` restores the old behaviour.
+- Search tags show "(unconfirmed)" when the title and abstract do not state the safeguards.
+- Fixed: "does not reduce" and "fails to raise" were read as changes; "allocation concealment was inadequate" and "not by intention to treat" counted as safeguards; a result in the next sentence was missed.
+
+## 2026-12-23 — Unconfirmed causal claims are marked
+- A NeuroSync SUPPORTED or REFUTED answer now warns when no top paper states all of: blinded or objective outcome, analysis by assigned group, concealed allocation. The verdict is unchanged; the check reads wording only and has not been measured on Claude verdicts.
+- The offline rule reader has a `structured="strict"` mode that requires all three. On the 645 synthetic cases: wrong causal claims 68 of 205 (normal) to 3 of 29 (strict); correct statuses 391 to 310. These sets were used in earlier rule work, so they are not a blind test.
+- Fixed a crash where text such as "below 0.05" was read as an age limit.
+
 ## 2026-12-23 — LightGBM removed; paper-tree adjudicator
 - Removed the LightGBM gate (`structured_gate_model.py`, `TreeModel`, `mode="model"`), the optional LightGBM proposition reranker path, and the two benchmarks that trained or compared the gate (`structured_reader_evidence_inference.py`, `three_way_gate_vs_llm.py`).
 - New `causal_adjudicator.py`: results matching your causal terms show direction, effect size and causal strength, read from the paper's tree (sections, and a following "This ..." sentence). No model call. It reads the title and abstract only, and has not been measured on labelled papers.

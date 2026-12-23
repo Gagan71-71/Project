@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from sycophancy_search import causal_adjudicator as ca
+from sycophancy_search import causal_engine_service as service
+from sycophancy_search import structured_adjudication as sa
 from sycophancy_search.causal_term_ranking import describe, match_paper, order_by_causal_terms
 
 AI = ca.FIELDS["AI / machine learning"]
@@ -58,4 +60,87 @@ def test_stronger_effect_orders_first_within_the_same_level():
     strong = {"title": "s", "abstract": "We perform ablation, which reduces sycophancy by 50%.", "relevance_score": 1.0}
     out = order_by_causal_terms({"top_results": [weak, strong], "papers": [weak, strong]}, ["ablation"], top_k=2)
     assert [p["title"] for p in out["top_results"]] == ["s", "w"]
-    assert describe(out["top_results"][0]["causal_match"]).endswith("negative · large (50%) · strong causal")
+    assert describe(out["top_results"][0]["causal_match"]).endswith("negative · large (50%) · strong causal (unconfirmed)")
+
+
+SAFE = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo in a double-blind trial with concealed "
+        "allocation, analysed by intention to treat. Stroke was less frequent with zelvoratide than with placebo "
+        "(hazard ratio 0.61, 95% CI 0.48 to 0.78).")
+BARE = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo. Stroke was less frequent with zelvoratide "
+        "than with placebo (hazard ratio 0.61, 95% CI 0.48 to 0.78).")
+PROP = {"population": "adults with hypertension", "exposure": "zelvoratide", "comparator": "placebo",
+        "outcome": "stroke", "direction": "decrease"}
+
+
+def _status(text, strict):
+    source = [{"source_id": "S1", "design": "randomised controlled trial", "text": text}]
+    return sa.adjudicate(PROP, source, strict=strict)["causal_status"]
+
+
+def test_strict_mode_claims_a_cause_only_when_the_safeguards_are_stated():
+    assert _status(BARE, False) == "SUPPORTED"
+    assert _status(BARE, True) == "INSUFFICIENT_EVIDENCE"
+    assert _status(SAFE, True) == "SUPPORTED"
+
+
+def test_a_causal_verdict_lists_the_safeguards_no_top_paper_states():
+    used = {"paper_id": "1", "status": "verified", "claimed": {"direction": "decrease"}}
+    result = {"final_verdict": {"causal_status": "SUPPORTED", "direction": "decrease"},
+              "adjudication": {"statements": [used]}}
+    assert service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": SAFE}]) == []
+    assert "concealed allocation" in service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": BARE},
+                                                                            {"pmid": "2", "abstract": SAFE}])
+    result["final_verdict"]["causal_status"] = "ASSOCIATION_ONLY"
+    assert service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": BARE}]) == []
+
+
+def test_an_age_limit_is_not_read_from_a_p_value():
+    text = BARE + " Significance was set below 0.05."
+    assert _status(text, False) == "SUPPORTED"
+
+
+def test_only_papers_behind_the_verdict_can_confirm_it():
+    result = {"final_verdict": {"causal_status": "SUPPORTED", "direction": "decrease"}, "adjudication": {"statements": [
+        {"paper_id": "1", "status": "rejected", "claimed": {"direction": "decrease"}}]}}
+    assert len(service.unconfirmed_safeguards(result, [{"pmid": "1", "abstract": SAFE}])) == 3
+
+
+def test_a_denied_safeguard_is_not_counted():
+    for text in ("Allocation concealment was inadequate.", "The analysis was not by intention to treat.",
+                 "No placebo was used.", "Allocation was not adequately concealed."):
+        assert sa.stated_protections(text) == [], text
+    assert len(sa.stated_protections(SAFE)) == 3
+
+
+def test_model_research_has_its_own_safeguards_and_mixed_text_stays_clinical():
+    ml = ("We ablate attention heads in three models across 5 seeds, compare with randomly chosen heads as a control, "
+          "and evaluate on a held-out test set. The language model agrees less.")
+    assert sa.is_machine_learning(ml) and sa.missing_protections([ml]) == []
+    assert not sa.is_machine_learning(ml + " Participants were adults.")
+    assert "concealed allocation" in sa.missing_protections([ml, BARE])
+
+
+def test_a_change_that_did_not_happen_is_not_read_as_one():
+    for text in ("Ablation does not reduce sycophancy.", "Ablation fails to reduce sycophancy by 20%.",
+                 "Steering failed to increase agreement.", "Ablation had little effect on sycophancy."):
+        assert ca.direction_of(text) == "no clear effect", text
+        assert ca.effect_size(text, *AI) is None, text
+    assert ca.direction_of("Ablation reduces sycophancy without reducing accuracy.") == "negative"
+    assert ca.effect_size("Ablation halves sycophancy.", *AI)["size"] == "large"
+
+
+def test_a_result_in_the_next_sentence_is_linked():
+    for result in ("Results show sycophancy falls by 30%.", "Doing so reduces sycophancy by 30%.",
+                   "Ablation reduces sycophancy by 30%."):
+        m = read("We ablate the heads. " + result)
+        assert (m["level"], m["direction"], m["effect_size"]["value"], m["context"]) == ("tested", "negative", "30%", result)
+
+
+def test_a_causal_verdict_without_safeguards_is_withheld_with_the_reason():
+    used = {"paper_id": "1", "status": "verified", "claimed": {"direction": "decrease"}}
+    result = {"final_verdict": {"causal_status": "SUPPORTED", "direction": "decrease", "strength": "strong"},
+              "adjudication": {"statements": [used]}}
+    held = service.strict_summary(result, [{"pmid": "1", "abstract": BARE}])
+    assert (held["verdict"], held["direction"], held["strength"]) == ("INSUFFICIENT_EVIDENCE", "unclear", "none")
+    assert held["unconfirmed_verdict"]["verdict"] == "SUPPORTED" and "concealed allocation" in held["reasons"][0]
+    assert service.strict_summary(result, [{"pmid": "1", "abstract": SAFE}])["verdict"] == "SUPPORTED"

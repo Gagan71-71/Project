@@ -1282,7 +1282,7 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
         verify_client: Any = None, consistency_runs: int = 1,
         registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
         as_of: str | None = None, nct_lookup: Any = None, matcher: Any = None,
-        rule_reader: bool = False) -> dict[str, Any]:
+        rule_reader: bool = False, deepen: Any = None) -> dict[str, Any]:
     """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor, then the
     deterministic appraisal (``evidence_appraisal``): reasons, null readings, timeline, registry audit, patient
     applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict.
@@ -1305,6 +1305,14 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     pre["same_trial"] = same_trial_pairs(cands)
     rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k, guards=guards, verify_terms=vexp)
     post = skew_audit(skew_records(cands, proposition, labels, rr["judged"]), by=["study_design", "population"])
+    # ``deepen``: once the top papers are chosen, replace each abstract with the linked passages of its full text.
+    if deepen is not None:
+        for pid in rr["top"]:
+            fuller = deepen(by_pid[pid])
+            if fuller:
+                by_pid[pid] = dict(fuller)
+        cands = [by_pid[str(c["pmid"])] for c in cands]
+        sheets = [paper_sheet(c) if str(c["pmid"]) in rr["top"] else s for c, s in zip(cands, sheets)]
     top = [s for pid in rr["top"] for s in sheets if s["paper_id"] == pid]
     adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post, expansion=vexp,
                      guards=guards, verify_client=verify_client, consistency_runs=consistency_runs)
