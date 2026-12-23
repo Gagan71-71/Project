@@ -288,7 +288,8 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                use_embeddings=True, use_reranker=True, use_llm_verifier=True, verify_records=True,
                exact_query_only=False, use_research_dimensions=True, top_k=100,
                causal_extraction_client=None, causal_extraction_limit=0,
-               causal_question="", causal_skip_ids=None, causal_relationships=None, causal_stop_reason=None):
+               causal_question="", causal_skip_ids=None, causal_relationships=None, causal_stop_reason=None,
+               extra_queries=()):
     all_records, ledger, errors, seen_queries = [], [], [], set()
     from .causal_context import ContextTelemetry
     causal_telemetry = ContextTelemetry()
@@ -304,6 +305,9 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
     verification_audit=[]; provider_diagnostics=[]; retrieval_diagnostics=[]; merged_unique_total=0
     model_call_diagnostics=[]
     frontier = [query]; expansion_history=[]; iteration_counts=[]
+    # Caller-supplied searches (the causal terms) run beside the question in the first round.
+    frontier += [{"query": q, "dimension": "causal_terms", "query_type": "causal_terms"}
+                 for q in list(extra_queries)[:max(0, max_queries_per_iteration - 1)]]
     dimension_plan = build_dimension_query_plan(query) if use_research_dimensions and not exact_query_only else []
     dimension_cursor = 0
     for iteration in range(1, iterations+1):

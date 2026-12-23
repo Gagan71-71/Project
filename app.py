@@ -47,6 +47,7 @@ from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_
 from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
 from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
+from sycophancy_search.causal_term_ranking import parse_terms, relevance_only
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location, list_trashed_entries, restore_entry, purge_entry
 from sycophancy_search import draft_autosave
@@ -179,6 +180,7 @@ if "last_result" not in st.session_state: st.session_state.last_result=None
 # Developer options start on. Re-assigning keeps a choice when another page is open and the toggles are not drawn.
 for _option in ("search_causal_verify",):
     st.session_state[_option]=st.session_state.get(_option,True)
+st.session_state["research_causal_terms"]=st.session_state.get("research_causal_terms","")
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 
 def research_map_count(pid):
@@ -263,6 +265,7 @@ def run_workspace_search(query, config):
     """Run the existing scholarly engine plus selected cross-facet provider adapters."""
     from sycophancy_search.engine import merge_records, rank_merged_records
     from sycophancy_search.facets.search import run_facet_search
+    from sycophancy_search.causal_term_ranking import order_by_causal_terms
 
     result = {"papers": [], "top_results": [], "capability_status": {},
               "convergence_note": "Results combine the existing scholarly engine and selected research-facet providers."}
@@ -274,6 +277,9 @@ def run_workspace_search(query, config):
             use_llm_verifier=False, verify_records=True,
             exact_query_only=False, use_research_dimensions=True,
             top_k=config["top_k"],
+            # Extra provider searches for the first three causal terms; ranking still uses the question.
+            **({"extra_queries": [f"{query} {term}" for term in config["causal_terms"][:3]]}
+               if config.get("causal_terms") else {}),
         )
         papers.extend(result.get("papers", []))
     provider_facets = config.get("provider_facets") or []
@@ -322,6 +328,7 @@ def run_workspace_search(query, config):
     result["papers"] = unique
     result["top_results"] = top
     result["restricted_papers"] = restricted
+    order_by_causal_terms(result, config.get("causal_terms") or [], top_k=config["top_k"])
     result["facet_selection"] = {
         "all": bool(config.get("all_facets")),
         "categories": list(config.get("selected_categories") or []),
@@ -759,12 +766,21 @@ if page=="New Research":
                 # A session without results must not show another search's results.
                 st.session_state["last_result"] = _active_session.get("result")
                 st.session_state["last_research_session_id"] = _active_session_id
+                st.session_state["research_causal_terms"] = ", ".join(
+                    (_active_session.get("config") or {}).get("causal_terms") or [])
                 st.session_state["last_query"] = _active_session.get("query", "")
                 st.session_state["last_pri"] = _active_session.get("recommendations") or {}
         except (OSError, ValueError):
             pass
-    query = st.text_area("Research question", value="", key="research_question",
-                         placeholder="Enter a precise research question or topic", height=90)
+    question_column, terms_column = st.columns([3, 2])
+    query = question_column.text_area("Research question", value="", key="research_question",
+                                      placeholder="Enter a precise research question or topic", height=90)
+    causal_terms_text = terms_column.text_area(
+        "Causal terms (optional)", key="research_causal_terms", height=90,
+        placeholder="driven by, induced by, root cause, intervention, ablation",
+        help="Separate terms with commas. The first three also run as extra searches. Papers that report their own "
+             "test or claim a cause move up within their relevance group. No Claude calls.")
+    causal_terms = parse_terms(causal_terms_text)
     draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["research_question"])
 
     # Scopus-style "Search within" (replaces the Research Facets picker).
@@ -837,7 +853,7 @@ if page=="New Research":
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
             "embeddings": True, "reranker": True,
-            "causal_verify": causal_verify,
+            "causal_verify": causal_verify, "causal_terms": causal_terms,
             "all_facets": all_facets, "selected_categories": list(selected_categories),
             "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
             "run_articles": run_articles,
@@ -926,9 +942,15 @@ if page=="New Research":
         for model_warning in ((result.get("model_diagnostics") or {}).get("warnings", []) if can("view.diagnostics") else []):
             st.warning(model_warning)
         st.markdown("#### Papers")
+        shown=result.get("top_results",[]); order=None
+        if result.get("causal_terms"):
+            order=st.selectbox("Sort by",["Causal evidence first","Relevance only"],key="results_sort")
+            if order=="Relevance only": shown=relevance_only(result)
+            st.caption("Causal terms: "+", ".join(result["causal_terms"])+". A match describes the paper's wording; "
+                       "it does not prove the paper shows cause and effect.")
         ev.bulk_bar(st, origin="Search results", key_prefix="results")
         saved_now = saved_in(st.session_state.get("active_project"))
-        for position, p in enumerate(result.get("top_results",[])):
+        for position, p in enumerate(shown):
             title=p.get("title") or "Untitled paper"
             pc0, pc1, pc_save, pc2 = st.columns([0.04, 0.68, 0.14, 0.14])
             with pc_save:
@@ -937,7 +959,14 @@ if page=="New Research":
                 ev.select_box(st, p, key_prefix="results")
             with pc2:
                 ev.paper_menu(st, p, origin="Search results", key_prefix="results")
-            with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}"):
+            match=p.get("causal_match") if result.get("causal_terms") else None
+            tag=f" · {match['label']}: {match['term']}" if match else ""
+            with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag}"):
+                if match:
+                    moved=int(p.get("relevance_position") or 0)
+                    if order!="Relevance only" and moved>position+1: st.caption(f"Moved up from #{moved}")
+                    st.markdown("**Matched sentence**")
+                    st.text(match["sentence"])
                 st.write(p.get("abstract") or "No abstract supplied by the source.")
                 st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
                 st.caption(f"Content access: {p.get('access_level','UNKNOWN')} · Methodological assessment: {p.get('methodological_assessment_status','NOT_ASSESSED')}")

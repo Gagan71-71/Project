@@ -22,6 +22,7 @@ run offline. Nothing here changes a verdict: the floor and the guardrails in the
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Callable, Mapping, Sequence
 
@@ -459,7 +460,9 @@ def chembl_synonyms(terms: Sequence[str], get: Callable[..., Any] | None = None,
 
 
 def default_client(**kw: Any) -> Any:
+    """NeuroSync runs on a lighter Claude model; ``NEUROSYNC_CLAUDE_MODEL`` selects another."""
     from .claude_code_client import ClaudeCodeClient
+    kw.setdefault("model", (os.environ.get("NEUROSYNC_CLAUDE_MODEL") or "").strip() or "haiku")
     return ClaudeCodeClient(**kw)
 
 
