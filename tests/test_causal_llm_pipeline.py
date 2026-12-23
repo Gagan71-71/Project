@@ -93,17 +93,18 @@ def test_adjudicate_floor_caps_strength_and_abstains_without_verified_rct_suppor
     assert out["verdict"]["source"] == "floor_abstained"
 
 
-def test_common_ground_sets_aside_a_statement_that_conflicts_with_a_reliable_gated_reading():
+def test_common_ground_logs_a_rule_conflict_without_setting_the_statement_aside():
     sheets = [clp.paper_sheet(PAPER)]
     judged = {"1": {"full_match": True, "tier": "rct", "fits": {}}}
-    fr = {"1": {"sentences": {"1:s3": {"label": "increase", "gate_probability": 0.9, "outcome_link": "named",
+    fr = {"1": {"sentences": {"1:s3": {"label": "increase", "outcome_link": "named",
                                        "failed_checks": []}}, "exclusions": []}}
     raw = {"statements": [{"paper_id": "1", "sentence_id": "1:s3", "value": "0.74", "direction": "decrease",
                            "significant": True, "strength": "moderate"}],
            "causal_status": "SUPPORTED", "direction": "decrease", "strength": "moderate", "reasoning": []}
     out = clp.adjudicate(sheets, "q", PROP, judged, Fake([raw]), formidable=fr)
     assert out["statements"][0]["common_ground"]["state"] == "conflict"
-    assert out["verdict"]["causal_status"] == "INSUFFICIENT_EVIDENCE"
+    assert out["verdict"]["causal_status"] == "SUPPORTED"
+    assert any("differs from the rule reading" in x for x in out["floor_log"])
 
 
 def test_full_run_with_fake_llm_logs_every_stage():
@@ -124,9 +125,8 @@ def test_full_run_with_fake_llm_logs_every_stage():
 
 def test_default_run_leaves_the_verdict_to_the_llm(monkeypatch):
     def forbidden(*a, **k):
-        raise AssertionError("the rule reader and LightGBM gate must not run by default")
+        raise AssertionError("the rule reader must not run by default")
     monkeypatch.setattr(clp, "formidable_readings", forbidden)
-    monkeypatch.setattr(clp.se.TreeModel, "probability", forbidden)
     ids1 = {"population": ["1:s1"], "exposure": ["1:s1"], "comparator": ["1:s1"], "outcome": ["1:s2"]}
     rr = {"papers": [{"paper_id": "1", **_fit(ids1)}], "order": ["1"]}
     adj = {"statements": [{"paper_id": "1", "sentence_id": "1:s3", "value": "0.74", "direction": "decrease",

@@ -1,4 +1,4 @@
-"""Structure-aware evidence reading for the causal engine: paper tree, linked retrieval, effect parsing, gate.
+"""Structure-aware evidence reading for the causal engine: paper tree, linked retrieval, effect parsing, fixed checks.
 
 The existing reader (:func:`collection_analysis.select_quotes`) only uses a sentence that names both the
 exposure and the outcome. Trial reports rarely do that: the result says "the treatment group" and the
@@ -15,11 +15,9 @@ drug is named in Methods. This module reads a paper as a tree and keeps the link
    p-values, percentages per arm, and comparative wording with arm order. Direction is computed, never
    guessed: a ratio below 1 or a negative difference of exposure minus comparator is a decrease, and a
    confidence interval that crosses the null value means no clear difference.
-5. **Gate.** A claim leaves this module only if fixed checks pass (verbatim quote, the exposure is the
-   studied arm, the outcome is linked, a direction and its significance were read) and, when the
-   gradient-boosted gate model is available, its estimated probability that the reading is right is
-   at or above the threshold. The gate scores evidence that was already extracted. It never writes
-   or changes a claim; a low score only turns the claim into an abstention.
+5. **Checks.** A claim leaves this module only if fixed checks pass (verbatim quote, the exposure is the
+   studied arm, the outcome is linked, a direction and its significance were read). They never write or
+   change a claim; a failed check turns it into an abstention.
 
 Nothing here calls a language model or the network.
 """
@@ -684,14 +682,7 @@ def retrieve(tree: Mapping[str, Any], arms: Arms, outcome: str, *, k: int = 5, m
     return rows[:k]
 
 
-# --------------------------------------------------------------------------- gate
-
-FEATURES = ("outcome_score", "outcome_link", "exposure_in_sentence", "comparator_in_sentence", "has_ci", "has_p",
-            "measure_ratio", "measure_difference", "measure_words", "basis_numeric", "basis_wording", "direction_conflict",
-            "significant", "n_effects_in_sentence", "results_section", "abstract_section", "retrieval_score",
-            "retrieval_margin", "n_candidates", "sentence_words", "negations", "arms_from_allocation", "exposure_status",
-            "label_increase", "label_decrease", "label_none", "subgroup", "adjusted", "unadjusted", "reversed_order")
-
+# --------------------------------------------------------------------------- checks
 
 def claim_label(effect: Effect) -> str:
     """increase, decrease or none from a parsed effect; abstain when direction or significance is missing."""
@@ -704,114 +695,26 @@ def claim_label(effect: Effect) -> str:
     return "abstain"
 
 
-def gate_features(row: Retrieved, effect: Effect, rows: Sequence[Retrieved], arms: Arms) -> list[float]:
-    text = row.sentence.text
-    label = claim_label(effect)
-    margin = row.score - (rows[1].score if len(rows) > 1 and rows[0] is row else rows[0].score if rows and rows[0] is not row else 0.0)
-    return [row.outcome_score, {"named": 0, "inherited": 1, "unstated": 2}[row.outcome_link],
-            float(bool(_mentions(arms.exposure, text))), float(bool(_mentions(arms.comparator, text))),
-            float(effect.low is not None), float(effect.p is not None), float(effect.measure == "ratio"),
-            float(effect.measure == "difference"), float(effect.measure in ("verbal", "percent_pair")),
-            float(effect.direction_basis.startswith(("ratio", "signed"))),
-            float("comparative" in effect.direction_basis or "verb" in effect.direction_basis),
-            float(effect.conflict), float(bool(effect.significant)), float(len(row.effects)),
-            float("result" in row.sentence.section), float(row.sentence.section.startswith("abstract")),
-            row.score, margin, float(len(rows)), float(len(text.split())),
-            float(len(re.findall(r"\b(?:not|no|neither|nor|without)\b", text, re.I))), float(arms.linked_sentence is not None),
-            {"match": 1.0, "unclear": 0.0, "not_named": -1.0, "mismatch": -2.0}[arms.exposure_status],
-            float(label == "increase"), float(label == "decrease"), float(label == "none"), float(bool(effect.subgroup)),
-            float(effect.analysis == "adjusted"), float(effect.analysis == "unadjusted"), float(effect.order == "comparator_first")]
-
-
-class TreeModel:
-    """Evaluates a LightGBM text model in pure Python (numerical splits only), so the app needs no lightgbm."""
-
-    def __init__(self, model_text: str):
-        self.trees: list[dict[str, list[float]]] = []
-        self.feature_names: list[str] = []
-        current: dict[str, list[float]] | None = None
-        for line in model_text.splitlines():
-            if line.startswith("feature_names="):
-                self.feature_names = line.split("=", 1)[1].split()
-            elif line.startswith("Tree="):
-                current = {}
-                self.trees.append(current)
-            elif current is not None and "=" in line:
-                key, value = line.split("=", 1)
-                if key in ("split_feature", "threshold", "decision_type", "left_child", "right_child", "leaf_value", "num_leaves"):
-                    current[key] = [float(v) for v in value.split()]
-            elif line.startswith("end of trees"):
-                current = None
-
-    def raw(self, x: Sequence[float]) -> float:
-        total = 0.0
-        for t in self.trees:
-            if int(t.get("num_leaves", [1])[0]) <= 1:
-                total += t["leaf_value"][0]
-                continue
-            node = 0
-            while node >= 0:
-                f = int(t["split_feature"][node])
-                v = x[f]
-                dt = int(t["decision_type"][node])
-                if dt & 1:
-                    raise ValueError("categorical splits are not supported")
-                missing_type = (dt >> 2) & 3
-                default_left = bool(dt & 2)
-                if (missing_type == 2 and (v is None or (isinstance(v, float) and math.isnan(v)))) or \
-                        (missing_type == 1 and v == 0.0 and False):
-                    go_left = default_left
-                elif v is None or (isinstance(v, float) and math.isnan(v)):
-                    go_left = default_left
-                else:
-                    go_left = v <= t["threshold"][node]
-                node = int(t["left_child"][node] if go_left else t["right_child"][node])
-            total += t["leaf_value"][~node]
-        return total
-
-    def probability(self, x: Sequence[float]) -> float:
-        return 1.0 / (1.0 + math.exp(-self.raw(x)))
-
-
-_MODEL: TreeModel | None = None
-_MODEL_META: dict[str, Any] = {}
-
-
-def load_gate() -> tuple[TreeModel | None, dict[str, Any]]:
-    """The trained gate model shipped with the package, or (None, {}) if none is installed."""
-    global _MODEL, _MODEL_META
-    if _MODEL is None:
-        try:
-            from . import structured_gate_model as gm
-        except ImportError:
-            return None, {}
-        _MODEL, _MODEL_META = TreeModel(gm.MODEL_TEXT), dict(gm.METADATA)
-    return _MODEL, _MODEL_META
-
-
 @dataclass
 class Claim:
-    """One reading of one source, after the gate. ``label`` is abstain unless every check passed."""
+    """One reading of one source, after the fixed checks. ``label`` is abstain unless every check passed."""
     label: str
     effect: Effect | None
     retrieved: Retrieved | None
-    gate_probability: float | None
-    gate: str
     checks: dict[str, bool]
     reasons: list[str]
 
     def as_dict(self) -> dict[str, Any]:
-        return {"label": self.label, "gate": self.gate, "gate_probability": self.gate_probability, "checks": self.checks,
+        return {"label": self.label, "checks": self.checks,
                 "reasons": self.reasons, "effect": self.effect.as_dict() if self.effect else None,
                 "outcome_link": self.retrieved.outcome_link if self.retrieved else None,
                 "linked_sentences": self.retrieved.linked if self.retrieved else []}
 
 
-def gate_claim(text: str, row: Retrieved | None, effect: Effect | None, rows: Sequence[Retrieved], arms: Arms, *,
-               mode: str = "model", threshold: float | None = None) -> Claim:
-    """Fixed checks first (fail closed), then the model's score. Never changes the reading, only keeps or drops it."""
+def check_claim(text: str, row: Retrieved | None, effect: Effect | None, arms: Arms) -> Claim:
+    """Fixed checks, fail closed. They never change the reading, only keep or drop it."""
     if row is None or effect is None:
-        return Claim("abstain", None, None, None, "rules", {"evidence_found": False}, ["no sentence reports an effect on the outcome"])
+        return Claim("abstain", None, None, {"evidence_found": False}, ["no sentence reports an effect on the outcome"])
     label = claim_label(effect)
     checks = {"evidence_found": True,
               "quote_verbatim": text[row.sentence.start: row.sentence.end] == row.sentence.text,
@@ -821,27 +724,19 @@ def gate_claim(text: str, row: Retrieved | None, effect: Effect | None, rows: Se
               "no_wording_number_conflict": not effect.conflict}
     reasons = [k for k, ok in checks.items() if not ok]
     if reasons:
-        return Claim("abstain", effect, row, None, "rules", checks, reasons)
-    model, meta = load_gate()
-    if mode == "rules" or model is None:
-        return Claim(label, effect, row, None, "rules" if mode == "rules" else "rules_only_model_missing", checks, [])
-    p = round(model.probability(gate_features(row, effect, rows, arms)), 4)
-    bar = meta.get("threshold", 0.5) if threshold is None else threshold
-    if p < bar:
-        return Claim("abstain", effect, row, p, "model", checks, [f"gate probability {p} below {bar}"])
-    return Claim(label, effect, row, p, "model", checks, [])
+        return Claim("abstain", effect, row, checks, reasons)
+    return Claim(label, effect, row, checks, [])
 
 
-def read_paper(text: str, exposure: str, comparator: str, outcome: str, *, title: str = "", mode: str = "model",
-               threshold: float | None = None) -> dict[str, Any]:
-    """Tree, arms, retrieval and the gated claim for one paper and one intervention-comparator-outcome question."""
+def read_paper(text: str, exposure: str, comparator: str, outcome: str, *, title: str = "") -> dict[str, Any]:
+    """Tree, arms, retrieval and the checked claim for one paper and one intervention-comparator-outcome question."""
     tree = build_tree(text, title)
     arms = resolve_arms(tree, exposure, comparator)
     mask = [exposure] if re.search(r"\b(?:more|less|fewer|greater|higher|lower) than\b", exposure, re.I) else []
     rows = retrieve(tree, arms, outcome, mask=mask)
     row = rows[0] if rows else None
     effect = _primary_effect(row.effects) if row else None
-    claim = gate_claim(text, row, effect, rows, arms, mode=mode, threshold=threshold)
+    claim = check_claim(text, row, effect, arms)
     return {"tree": tree, "arms": arms, "retrieved": rows, "claim": claim}
 
 

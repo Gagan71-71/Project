@@ -244,9 +244,9 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
                        structured: str | None = None, track: str = "causal") -> dict[str, Any]:
     """Extract every record, describe how the studies differ and, given a proposition, synthesise the evidence.
 
-    ``structured`` ("rules" or "model") also runs the structure-aware reader and rule-based adjudicator
+    ``structured`` ("rules") also runs the structure-aware reader and rule-based adjudicator
     (:mod:`structured_adjudication`) and adds its verdict as ``structured_adjudication``. It is opt-in and
-    changes nothing else in the result; "model" uses the gradient-boosted gate, "rules" the fixed checks only.
+    changes nothing else in the result.
     """
     if proposition is not None and not isinstance(proposition, Proposition):
         proposition = Proposition.from_dict(proposition)
@@ -322,7 +322,7 @@ def analyse_collection(collection: Mapping[str, Any], proposition: Proposition |
                    for r in papers]
         structured_result = sadj.adjudicate({"exposure": proposition.exposure, "outcome": proposition.outcome,
                                              "comparator": proposition.comparator or "", "population": proposition.population or "",
-                                             "direction": proposition.direction}, sources, mode=structured, track=track)
+                                             "direction": proposition.direction}, sources, track=track)
     result = {
         "schema_version": SCHEMA_VERSION, "collection_id": collection.get("id"), "collection_name": collection.get("name"),
         "collection_digest": collection_digest(collection), "references": references, "studies": studies,

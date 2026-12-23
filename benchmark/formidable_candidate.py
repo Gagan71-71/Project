@@ -156,14 +156,14 @@ def keyword_answer(case: Mapping[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- structured reader + adjudication
 
 STRUCTURED_COMPONENTS = ["structured_evidence.build_tree", "structured_evidence.resolve_arms", "structured_evidence.retrieve",
-                         "structured_evidence.parse_effects", "structured_evidence.gate_claim",
+                         "structured_evidence.parse_effects", "structured_evidence.check_claim",
                          "structured_adjudication.adjudicate"]
 
 
-def structured_answer(case: Mapping[str, Any], *, mode: str = "rules") -> dict[str, Any]:
+def structured_answer(case: Mapping[str, Any]) -> dict[str, Any]:
     """Formidable's structured reader and rule-based adjudicator, through the app's collection path."""
     analysis = analyse_collection({"records": [_record(s) for s in case["sources"]]}, _proposition(case),
-                                  structured=mode, track=case["track"])
+                                  structured="rules", track=case["track"])
     adj = analysis["structured_adjudication"]
     first = next((r for r in adj["readings"] if r["usable"]), adj["readings"][0] if adj["readings"] else {})
     lim = [f"{r['source_id']}: {x}" for r in adj["readings"] for x in r["exclusions"]][:6]
@@ -175,14 +175,12 @@ def structured_answer(case: Mapping[str, Any], *, mode: str = "rules") -> dict[s
             "limitations": lim, "confounders": [],
             "confidence": "low" if adj["causal_status"] == "INSUFFICIENT_EVIDENCE" else "medium",
             "explanation": " ".join(adj["reasons"])[:900],
-            "_structured": {"gate_mode": adj["gate_mode"], "readings": adj["readings"]}}
+            "_structured": {"readings": adj["readings"]}}
 
 
 RUNNERS = {"formidable": (formidable_answer, "formidable-collection-analysis", COMPONENTS),
-           "formidable_structured": (lambda c: structured_answer(c, mode="rules"), "formidable-structured-rules-gate",
+           "formidable_structured": (structured_answer, "formidable-structured-rules",
                                      STRUCTURED_COMPONENTS),
-           "formidable_structured_lgbm": (lambda c: structured_answer(c, mode="model"), "formidable-structured-lightgbm-gate",
-                                          STRUCTURED_COMPONENTS),
            "keyword_baseline": (keyword_answer, "keyword-rules-v1", ["benchmark.formidable_candidate.keyword_answer"])}
 
 

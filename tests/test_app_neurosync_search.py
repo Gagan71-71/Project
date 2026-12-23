@@ -115,3 +115,30 @@ def test_expanded_paper_names_each_browser_engine_and_its_link(page):
     assert list(rows["Link loads"]) == ["YES", "NOT TESTED", "NOT TESTED"]
     assert "PUBLIC_EGRESS_PROXY" in rows["Reason"][1]
     assert rows["Link"][0] == "https://doi.org/10.1/a"
+
+
+def test_field_choice_sets_what_counts_as_large(page, monkeypatch):
+    from sycophancy_search import engine
+
+    paper = {"title": "Heads", "abstract": "We perform ablation of the heads, which reduces sycophancy by 22%.",
+             "relevance_band": "direct", "sources": ["stub"]}
+    monkeypatch.setattr(engine, "run_search",
+                        lambda *a, **k: {"papers": [p := dict(paper)], "top_results": [p], "capability_status": {}})
+    app, _ = page
+    app.text_area(key="research_causal_terms").input("ablation")
+    app.run()
+
+    def size():
+        _search(app)
+        return app.session_state["last_result"]["papers"][0]["causal_match"]["effect_size"]["size"]
+
+    assert size() == "large"
+    app.selectbox(key="research_causal_field").select("Medicine")
+    app.run()
+    assert size() == "moderate"
+    app.selectbox(key="research_causal_field").select("Custom")
+    app.run()
+    app.number_input(key="research_small_below").set_value(30.0)
+    app.number_input(key="research_large_from").set_value(40.0)
+    app.run()
+    assert size() == "small"

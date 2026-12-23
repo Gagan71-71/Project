@@ -8,7 +8,7 @@ Two model steps, both off-the-shelf and optional, then the fixed floor:
    outcome before it) and the hypothesis "This result is about <outcome>." The match holds only if it entails and
    does not contradict. Similar words used in another context fail here.
 3. **Floor.** A matched sentence is still read by rule (numbers, interval, direction) and must pass the fixed checks
-   in ``structured_evidence.gate_claim``. No model output becomes a quote or a number.
+   in ``structured_evidence.check_claim``. No model output becomes a quote or a number.
 
 When the models cannot be loaded (no ``sentence-transformers`` or no model download), the matcher reports
 ``available: False`` and nothing is matched by meaning; the rule linking in ``structured_evidence.retrieve`` stands.

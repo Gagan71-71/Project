@@ -1,8 +1,8 @@
-"""Map-reduce full-document processing with LightGBM proposition reranking.
+"""Map-reduce full-document processing with heuristic proposition scoring.
 
 Processes every chunk of a document independently (map phase), then merges
-and deduplicates causal propositions (reduce phase). An optional LightGBM
-reranker scores proposition quality without filtering — all propositions
+and deduplicates causal propositions (reduce phase). A weighted
+feature sum scores proposition quality without filtering — all propositions
 are retained with quality scores attached.
 
 Speed optimizations (all accuracy-preserving):
@@ -630,11 +630,11 @@ def reduce_propositions(
 
 
 # ---------------------------------------------------------------------------
-# LightGBM proposition quality reranker
+# Proposition quality score
 # ---------------------------------------------------------------------------
 
 def _extract_reranker_features(prop: dict[str, Any]) -> list[float]:
-    """Extract features for LightGBM quality scoring.
+    """Extract features for quality scoring.
 
     Features capture signal quality indicators that do not require an LLM:
       - quote length (longer quotes carry more provenance)
@@ -688,19 +688,10 @@ RERANKER_FEATURE_NAMES = [
 ]
 
 
-def score_propositions_lightgbm(
-    propositions: list[dict[str, Any]],
-    *,
-    model_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Score propositions with LightGBM quality reranker.
+def score_propositions(propositions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach a 0-100 quality score to each proposition from a weighted feature sum.
 
-    If a trained model exists at model_path, it is loaded and used.
-    Otherwise, a heuristic scoring fallback runs (weighted feature sum)
-    so the pipeline never breaks on a missing model file.
-
-    Scores are ATTACHED to propositions — nothing is filtered.
-    The downstream causal framework receives all propositions.
+    Nothing is filtered: the downstream causal framework receives all propositions.
     """
     if not propositions:
         return propositions
@@ -708,26 +699,12 @@ def score_propositions_lightgbm(
     import numpy as np
     features = np.array([_extract_reranker_features(p) for p in propositions], dtype=np.float64)
 
-    scored = False
-    if model_path:
-        try:
-            import lightgbm as lgb
-            booster = lgb.Booster(model_file=model_path)
-            raw_scores = booster.predict(features)
-            scored = True
-        except Exception:
-            pass
-
-    if not scored:
-        # Heuristic fallback: weighted sum of normalized features
-        weights = np.array([0.15, 0.10, 0.25, 0.20, 0.05, 0.05, 0.15, 0.05])
-        # Min-max normalize each feature column
-        mins = features.min(axis=0)
-        maxs = features.max(axis=0)
-        ranges = maxs - mins
-        ranges[ranges == 0] = 1.0  # Avoid division by zero
-        normalized = (features - mins) / ranges
-        raw_scores = normalized @ weights
+    weights = np.array([0.15, 0.10, 0.25, 0.20, 0.05, 0.05, 0.15, 0.05])
+    # Min-max normalize each feature column
+    mins = features.min(axis=0)
+    ranges = features.max(axis=0) - mins
+    ranges[ranges == 0] = 1.0  # Avoid division by zero
+    raw_scores = ((features - mins) / ranges) @ weights
 
     # Normalize to 0-100
     if len(raw_scores) > 0:
@@ -751,7 +728,6 @@ def process_full_document(
     model_name: str | None = None,
     max_words: int = 800,
     overlap_words: int = 80,
-    lightgbm_model_path: str | None = None,
     max_workers: int | None = None,
     enable_prefilter: bool = True,
     enable_cache: bool = True,
@@ -770,7 +746,7 @@ def process_full_document(
        (boilerplate-only chunks are skipped by the pre-filter)
        with exact-match response caching (when enable_cache=True)
     4. Reduce: merge and deduplicate propositions
-    5. Rerank: score proposition quality with LightGBM (or heuristic)
+    5. Rerank: score proposition quality with a weighted feature sum
 
     The output format is compatible with the existing causal framework —
     extract_causal_propositions return schema plus quality scores.
@@ -831,10 +807,7 @@ def process_full_document(
     merged = reduce_propositions(chunk_results, paper_id)
 
     # RERANK: score quality (never filters)
-    propositions = score_propositions_lightgbm(
-        merged["propositions"],
-        model_path=lightgbm_model_path,
-    )
+    propositions = score_propositions(merged["propositions"])
 
     # Count cache hits and dedup savings
     cache_hits = sum(1 for r in chunk_results if r.get("cache_hit"))
@@ -852,7 +825,7 @@ def process_full_document(
         "total_unique_propositions": merged["total_unique_propositions"],
         "cache_hits": cache_hits,
         "content_hash_dedup_reuses": dedup_reuses,
-        "reranker": "lightgbm" if lightgbm_model_path else "heuristic_fallback",
+        "reranker": "heuristic_fallback",
         "model_name": model_name,
         "status": "full_document_map_reduce_extraction",
     }

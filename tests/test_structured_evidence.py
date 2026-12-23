@@ -15,8 +15,8 @@ TRIAL = ("We randomised 1,200 adults with hypertension to zelvoratide or placebo
          "(hazard ratio 0.61, 95% CI 0.48 to 0.78).")
 
 
-def read(text, exposure="zelvoratide", comparator="placebo", outcome="stroke", mode="rules", threshold=None):
-    return se.read_paper(text, exposure, comparator, outcome, mode=mode, threshold=threshold)
+def read(text, exposure="zelvoratide", comparator="placebo", outcome="stroke"):
+    return se.read_paper(text, exposure, comparator, outcome)
 
 
 def test_tree_offsets_give_verbatim_quotes():
@@ -63,8 +63,7 @@ def test_stats_only_sentence_inherits_the_outcome_and_adjusted_beats_crude():
             "all-cause mortality (hazard ratio 0.70, 95% CI 0.63 to 0.78). After adjustment for smoking, income and physical "
             "activity, the hazard ratio was 0.98 (95% CI 0.85 to 1.13).")
     r, _ = sa.read_source({"source_id": "S1", "design": "prospective cohort", "text": text},
-                          {"exposure": "daily kavrin tea consumption", "outcome": "all-cause mortality", "direction": "decrease"},
-                          mode="rules")
+                          {"exposure": "daily kavrin tea consumption", "outcome": "all-cause mortality", "direction": "decrease"})
     assert r.label == "none"
     assert r.effect["analysis"] == "adjusted"
 
@@ -77,61 +76,9 @@ def test_p_value_wording_is_read_as_significant():
     assert out["claim"].label == "decrease"
 
 
-TINY_MODEL = """tree
-version=v4
-num_class=1
-num_tree_per_iteration=1
-label_index=0
-max_feature_idx=1
-objective=binary sigmoid:1
-feature_names=a b
-feature_infos=[0:1] [0:1]
-tree_sizes=100
-
-Tree=0
-num_leaves=2
-num_cat=0
-split_feature=0
-split_gain=1
-threshold=0.5
-decision_type=2
-left_child=-1
-right_child=-2
-leaf_value=-1 1
-leaf_weight=1 1
-leaf_count=1 1
-internal_value=0
-internal_weight=0
-internal_count=2
-is_linear=0
-shrinkage=1
-
-
-end of trees
-"""
-
-
-def test_pure_python_tree_model_matches_a_known_model():
-    m = se.TreeModel(TINY_MODEL)
-    import math
-    assert m.probability([0.0, 0.0]) == pytest.approx(1 / (1 + math.exp(1)))
-    assert m.probability([1.0, 0.0]) == pytest.approx(1 / (1 + math.exp(-1)))
-
-
-def test_gate_can_only_turn_a_claim_into_an_abstention():
-    rules = read(TRIAL, mode="rules")["claim"]
-    strict = read(TRIAL, mode="model", threshold=1.01)["claim"]
-    assert rules.label == "decrease"
-    assert strict.label == "abstain" and strict.effect is not None
-    model, meta = se.load_gate()
-    if model is not None:
-        assert set(meta) >= {"threshold", "model_sha256"}
-        assert len(se.FEATURES) == 30
-
-
 def _case(prop, *sources, track="causal"):
     srcs = [{"source_id": f"S{i + 1}", "design": d, "text": t} for i, (d, t) in enumerate(sources)]
-    return sa.adjudicate(prop, srcs, mode="rules", track=track)
+    return sa.adjudicate(prop, srcs, track=track)
 
 
 P = {"population": "adults with hypertension", "exposure": "zelvoratide", "comparator": "placebo", "outcome": "stroke",
@@ -179,10 +126,12 @@ def test_wrong_population_and_unreported_outcome_are_set_aside():
 
 
 def test_unread_source_withholds_the_verdict():
-    other = "We randomised 800 adults to zelvoratide or placebo. Stroke risk ratio was 0.95 (95% CI 0.70 to 1.29)."
+    # Wording and numbers disagree, so the fixed checks leave this source unread.
+    other = ("We randomised 800 adults to zelvoratide or placebo. Stroke was more frequent with zelvoratide than with placebo "
+             "(risk ratio 0.61, 95% CI 0.48 to 0.78).")
     srcs = [{"source_id": "S1", "design": "randomised controlled trial", "text": TRIAL},
             {"source_id": "S2", "design": "randomised controlled trial", "text": other}]
-    out = sa.adjudicate(P, srcs, mode="model", threshold=1.01, track="causal")
+    out = sa.adjudicate(P, srcs, track="causal")
     assert out["causal_status"] == "INSUFFICIENT_EVIDENCE" and out["direction"] == "unclear"
     assert any("withheld" in r for r in out["reasons"])
 

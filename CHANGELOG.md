@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 — LightGBM removed; paper-tree adjudicator
+- Removed the LightGBM gate (`structured_gate_model.py`, `TreeModel`, `mode="model"`), the optional LightGBM proposition reranker path, and the two benchmarks that trained or compared the gate (`structured_reader_evidence_inference.py`, `three_way_gate_vs_llm.py`).
+- New `causal_adjudicator.py`: results matching your causal terms show direction, effect size and causal strength, read from the paper's tree (sections, and a following "This ..." sentence). No model call. It reads the title and abstract only, and has not been measured on labelled papers.
+- New "Field" choice sets what counts as a large effect. Percentage limits are starting values, not research results; ratio limits are the engine's R3 limits.
+- Cost: on the Evidence Inference clinical test split the opt-in structured reader was right on 62.4% of answers with rules alone and 88.5% with the gate (the gate answered far less often). That gate is gone.
+- With `run(rule_reader=True)`, a rule reading that differs from Claude's is logged and no longer sets the statement aside.
+
 ## 2026-12-23 — Causal terms box
 - New Research has a "Causal terms" box. Its terms add searches and move papers that report their own test, or claim a cause, up within their relevance band. No model call. Hedged, negated, survey and prior-work mentions do not move.
 - It reuses the offline context reader (`scientific_context`). The check for a paper's own test is new and lexical; it has not been measured on labelled papers.

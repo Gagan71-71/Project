@@ -18,14 +18,11 @@ Stages
      with no verified significant result the other way; CONTEXT_DEPENDENT needs verified results that differ;
      ASSOCIATION_ONLY needs a verified significant result; otherwise the verdict falls to INSUFFICIENT_EVIDENCE.
 
-**The LLM adjudicates by default.** The rule reader and its LightGBM gate do not take part in the verdict: every
-sentence of the top papers goes to the LLM, labelled with its section, and the floor above checks what it says. The
-rule reader still labels each candidate for the one-sidedness (skew) audit, which never sets a verdict.
-
-``run(rule_reader=True)`` restores the earlier design: Formidable's own reading sits between rerank and verdict
-(``causal_paper_ranking.paper_causal_profile``), with the LightGBM gate's probability for each reading, then
-**common ground**: each LLM statement is compared with that reading of the same sentence, and a statement that
-conflicts with a reading the gate scores at or above its own threshold is set aside.
+**The LLM adjudicates.** Every sentence of the top papers goes to the LLM, labelled with its section, and the floor
+above checks what it says. The rule reader labels each candidate for the one-sidedness (skew) audit, which never sets a
+verdict. ``run(rule_reader=True)`` also shows the LLM the rule reader's readings from the paper tree
+(``causal_paper_ranking.paper_causal_profile``) and logs where the two differ; a rule reading never sets a statement
+aside.
 
 Every step writes a log naming the rule applied. The LLM is any client with ``complete_json(system, payload)``,
 for example ``claude_code_client.ClaudeCodeClient`` (Claude through the user's subscription) or
@@ -945,7 +942,7 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
                                                          .get("verified", False) for f in FIELDS},
                            "skew": judged.get(s["paper_id"], {}).get("skew", []),
                            "indirect": judged.get(s["paper_id"], {}).get("indirect", []),
-                           **({"formidable_reading": {k: {x: v[x] for x in ("label", "gate_probability", "outcome_link")}
+                           **({"formidable_reading": {k: {x: v[x] for x in ("label", "outcome_link")}
                                                       for k, v in formidable[s["paper_id"]].get("sentences", {}).items()},
                                "formidable_exclusions": formidable[s["paper_id"]].get("exclusions", [])}
                               if s["paper_id"] in formidable else {})}
@@ -1005,19 +1002,17 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
 
     def usable(c):
         j = judged.get(c["paper_id"], {})
-        cg = c.get("common_ground", {})
-        # A reading that conflicts with a reading Formidable's gate scores as reliable is set aside (logged).
         return (c["status"] == "verified" and not c["claimed"].get("indirect") and j.get("full_match")
-                and not cg.get("gate_says_formidable_reliable") and c["paper_id"] not in superseded)
+                and c["paper_id"] not in superseded)
 
     def randomised(pid):
         j = judged.get(pid, {})
         return j["randomised"] if (guards and "randomised" in j) else j.get("tier") in sa.RANDOMISED
 
     for c in checked:
-        if c.get("common_ground", {}).get("gate_says_formidable_reliable"):
-            log.append(f"floor: {c['sentence_id']} conflicts with Formidable's gated reading "
-                       f"({c['common_ground']['formidable_label']}, gate {c['common_ground']['gate_probability']}); set aside")
+        if c.get("common_ground", {}).get("state") == "conflict":
+            log.append(f"note: {c['sentence_id']} differs from the rule reading "
+                       f"({c['common_ground']['formidable_label']}); Claude's reading stands within the floor")
 
     if guards and verify_client is not None:
         deciding = [c for c in checked if usable(c) and randomised(c["paper_id"]) and c["claimed"].get("significant")]
@@ -1231,19 +1226,19 @@ def _paper_terms(paper: Mapping[str, Any], proposition: Mapping[str, Any],
 
 def rule_paper_labels(paper: Mapping[str, Any], proposition: Mapping[str, Any],
                       expansion: Mapping[str, Any]) -> dict[str, Any]:
-    """Rule-only paper label for the skew audit. No sentence readings and no LightGBM."""
+    """Rule-only paper label for the skew audit. No sentence readings."""
     term, out_term, comp_term = _paper_terms(paper, proposition, expansion)
     text = str(paper.get("full_text") or paper.get("text") or paper.get("abstract") or "")
     reading, _ = sar.read_source({"source_id": str(paper.get("source_id") or ""),
                                   "design": str(paper.get("design") or paper.get("study_design") or ""),
                                   "text": text, "title": paper.get("title", "")},
-                                 dict(proposition, exposure=term, outcome=out_term, comparator=comp_term), mode="rules")
+                                 dict(proposition, exposure=term, outcome=out_term, comparator=comp_term))
     return {"paper_label": reading.as_dict().get("label")}
 
 
 def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any],
                         expansion: Mapping[str, Any], matcher: Any = None) -> dict[str, Any]:
-    """Formidable's rule reader (structure-aware tree, arms, outcome links) and LightGBM gate for one paper.
+    """Formidable's rule reader (structure-aware tree, arms, outcome links) for one paper.
 
     The exposure is the first widened exposure term the paper names, so a drug-class question is read against
     the drug the paper actually studied. Returns sentence id -> reading, plus the paper-level exclusions."""
@@ -1253,20 +1248,17 @@ def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any]
     # not only the proposition's own wording.
     term, out_term, comp_term = _paper_terms(paper, proposition, expansion)
     prof = paper_causal_profile(paper, dict(proposition, exposure=term, outcome=out_term, comparator=comp_term),
-                                mode="model", matcher=matcher)
+                                matcher=matcher)
     out = {}
     for s in prof["sentences"]:
         key = f"{pid}:{s['sentence_id']}"
         if key not in out or (out[key]["label"] == "abstain" and s["label"] != "abstain"):
-            out[key] = {"label": s["label"], "gate_probability": s["gate_probability"],
+            out[key] = {"label": s["label"],
                         "outcome_link": s["outcome_link"], "point": s["effect"]["point"],
                         "failed_checks": [k for k, v in (s.get("checks") or {}).items() if v is False]}
     return {"exposure_term": term, "outcome_term": out_term, "comparator_term": comp_term, "sentences": out,
             "exclusions": prof["exclusions"], "tier": prof["design_tier"],
             "paper_label": (prof.get("reading") or {}).get("label")}
-
-
-GATE_THRESHOLD = 0.77   # the LightGBM gate's own threshold (structured_evidence)
 
 
 def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -1279,11 +1271,9 @@ def common_ground(statement: Mapping[str, Any], fr: Mapping[str, Any] | None) ->
     if r is None or r["label"] == "abstain":
         return {"state": "llm_only", "note": "Formidable's reader did not accept a reading of this sentence"
                 + (f" (failed: {', '.join(r['failed_checks'])})" if r and r["failed_checks"] else "")}
-    gp = r["gate_probability"]
     if r["label"] == want:
-        return {"state": "agreed", "gate_probability": gp}
-    return {"state": "conflict", "formidable_label": r["label"], "gate_probability": gp,
-            "gate_says_formidable_reliable": gp is not None and gp >= GATE_THRESHOLD}
+        return {"state": "agreed"}
+    return {"state": "conflict", "formidable_label": r["label"]}
 
 # --------------------------------------------------------------------------- pipeline
 
@@ -1298,14 +1288,14 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
     applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict.
 
     ``guards`` turns on ``llm_guardrails`` (G01-G15); ``verify_client`` (a separate fresh LLM client) adds G16.
-    ``rule_reader`` restores the earlier design, in which the rule reader and LightGBM gate can set aside an LLM
-    statement; ``matcher`` is only used then."""
+    ``rule_reader`` also shows Claude the rule reader's tree-linked readings and logs where they differ; they never
+    set a statement aside. ``matcher`` is only used then."""
     exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
     vexp, exp_log = gr.sanitize_expansion(exp, proposition) if guards else (exp, [])
     cands, sel_log = select_candidates(papers, exp, limit=limit)
     sheets = [paper_sheet(p) for p in cands]
     by_pid = {str(c["pmid"]): c for c in cands}
-    # Earlier design only: the rule reader's sentence readings and LightGBM gate for every candidate.
+    # Optional: the rule reader's sentence readings for every candidate, shown to Claude beside the text.
     # ``matcher``: the embedding + NLI transformer (causal_semantic_match.best_available_matcher) when installed; it
     # adds result sentences the rule reader did not link to the outcome.
     fr = ({pid: formidable_readings(by_pid[pid], proposition, exp, matcher=matcher) for pid in by_pid}
