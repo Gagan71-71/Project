@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22 — NeuroSync runs only on request
+- A literature search now only searches and ranks. NeuroSync runs from the "Run NeuroSync deeper analysis" button, or on one paper from its NeuroSync tab.
+- A question that is not causal shows a hint instead of an error.
+
 ## 2026-12-22 — NeuroSync: the LLM adjudicates by default
 - The rule reader and LightGBM gate no longer take part in the NeuroSync verdict, so they can no longer set aside a Claude statement. Claude receives each top paper's sentences, with section labels where the source has headings.
 - The deterministic floor is unchanged: cited sentence, number, direction and significance are still checked, and `llm_guardrails` still run.
