@@ -152,6 +152,9 @@ def _scan_fixtures(
                 if stat.S_ISLNK(child.st_mode) or not stat.S_ISDIR(child.st_mode):
                     unsafe.append(relative)
                     directory_names.remove(name)
+                elif relative == "data/workspace":
+                    # The app's git-ignored user data (projects, drafts) is never a fixture.
+                    directory_names.remove(name)
 
             for name in file_names:
                 candidate = current_path / name

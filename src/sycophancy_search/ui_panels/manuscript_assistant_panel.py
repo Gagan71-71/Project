@@ -5,6 +5,7 @@ from typing import Any
 
 import streamlit as st
 
+from .. import draft_autosave
 from .. import manuscript_assistant as ma
 from .. import manuscript_tools as mt
 from ..local_chat_client import DEFAULT_MODEL
@@ -125,7 +126,7 @@ def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: 
 
 
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
-                     selected_paper: dict[str, Any] | None) -> None:
+                     selected_paper: dict[str, Any] | None, *, draft_scope: str = "local") -> None:
     pid = project["id"]
     history_key = f"assistant_history_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
@@ -153,7 +154,11 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
             _render_tools(turn, saved_items, f"{pid}_{i}")
-    question = st.chat_input("Ask about your papers…", key=f"assistant_input_{pid}")
+    composer_key = f"assistant_input_{pid}"
+    binding = draft_autosave.restore(store, draft_scope, pid, "assistant", {composer_key: "composer"},
+                                     name="assistant", committed=False)
+    question = st.chat_input("Ask about your papers…", key=composer_key)
+    draft_autosave.indicator(store, draft_scope, binding, [composer_key])
     if question:
         with st.spinner("Analysing the evidence…"):
             turn = ma.answer(question, saved_items, project, client=client, pinned=pinned,
@@ -162,4 +167,5 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
             turn["tools"] = mt.run(question, saved_items, [x for x in saved_items if ma.paper_ref(x) in used],
                                    client=client, store_root=getattr(store, "root", None), project_id=pid)
         history.append(turn)
+        draft_autosave.clear(store, draft_scope, binding, "composer")
         st.rerun()
