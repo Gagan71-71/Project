@@ -25,6 +25,13 @@ STEPS: tuple[tuple[str, str, str], ...] = (
 STEP_LABEL = {page: label for page, label, _ in STEPS}
 PAPER_FIELDS = ("id", "title", "doi", "url", "year", "abstract", "authors", "venue", "pmid",
                 "access_status", "access_level", "relevance_band", "sources")
+SAVE_FIELDS = (
+    "title", "doi", "url", "year", "abstract", "authors", "venue", "pmid", "relevance_score", "relevance_band",
+    "sources", "tags", "access_level", "access_status", "license_status", "source_access", "integrity_audit",
+    "evidence_completeness_status", "methodological_assessment_status", "discovery_assessment_basis",
+    "discovery_assessment_confidence", "causal_reading", "causal_propositions", "causal_global_anchor",
+    "causal_gatekeeper_summary", "causal_extraction_status", "causal_extraction_context",
+)
 from ..facets.schema import ACCESS_EMBARGOED, ACCESS_PAYWALLED, ACCESS_RESTRICTED_LOGIN  # noqa: E402
 
 ACCESS_BADGES = {ACCESS_RESTRICTED_LOGIN: "License required", ACCESS_PAYWALLED: "Purchase required",
@@ -86,7 +93,44 @@ def access_badge(status: str | None) -> str:
     return ACCESS_BADGES.get(str(status or "").casefold(), "Restricted access")
 
 
+def saved_item(paper: dict[str, Any]) -> dict[str, Any]:
+    """The project's saved-paper row for a paper, search record, facet record or map node paper."""
+    row = dict(paper)
+    ids = row.get("identifiers") or {}
+    for field, value in (("doi", ids.get("doi")), ("pmid", ids.get("pmid")),
+                         ("url", row.get("source_url") or ids.get("url")), ("abstract", row.get("summary")),
+                         ("authors", row.get("people")),
+                         ("year", str((row.get("dates") or {}).get("published") or "")[:4])):
+        if not row.get(field) and value:
+            row[field] = value
+    if isinstance(row.get("authors"), (list, tuple)):
+        # The Manuscript view reads authors as one string.
+        names = (a.get("name") if isinstance(a, dict) else a for a in row["authors"])
+        row["authors"] = "; ".join(str(n) for n in names if n)
+    return {k: row[k] for k in SAVE_FIELDS if row.get(k) not in (None, "", [], {})}
+
+
+def saved_identity(paper: dict[str, Any]) -> str:
+    """The identity WorkspaceStore.save_item deduplicates on."""
+    return str(paper.get("doi") or paper.get("url") or paper.get("title") or "").strip().casefold()
+
+
+def saved_identities(project: dict[str, Any] | None) -> set[str]:
+    return {saved_identity(x) for x in (project or {}).get("saved_items", [])} - {""}
+
+
 # --------------------------------------------------------------------------- Streamlit
+def save_button(st, paper: dict[str, Any], *, key: str, saved: set[str], on_save) -> None:
+    """The bookmark next to a paper: "Save" until the project holds it, then "Saved"."""
+    item = saved_item(paper)
+    identity = saved_identity(item)
+    done = identity in saved
+    st.button("Saved" if done else "Save", key="bookmark_" + key,
+              icon=":material/bookmark_added:" if done else ":material/bookmark:",
+              help="Saved to your project" if done else "Save to your project for Plan & Write",
+              disabled=done or not identity, on_click=on_save, args=(item,))
+
+
 def open_step(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
     focus = build_focus(papers, step, origin)
     st.session_state[FOCUS_KEY] = focus
