@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — Causal terms box
+- New Research has a "Causal terms" box. Its terms add searches and move papers that report their own test, or claim a cause, up within their relevance band. No model call. Hedged, negated, survey and prior-work mentions do not move.
+- It reuses the offline context reader (`scientific_context`). The check for a paper's own test is new and lexical; it has not been measured on labelled papers.
+- NeuroSync now calls Claude Haiku by default (was Sonnet). Set `NEUROSYNC_CLAUDE_MODEL` to change it. Haiku's accuracy on NeuroSync has not been measured.
+
 ## 2026-12-22 — NeuroSync runs only on request
 - A literature search now only searches and ranks. NeuroSync runs from the "Run NeuroSync deeper analysis" button, or on one paper from its NeuroSync tab.
 - A question that is not causal shows a hint instead of an error.
