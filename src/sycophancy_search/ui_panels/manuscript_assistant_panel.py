@@ -8,6 +8,8 @@ import streamlit as st
 from .. import draft_autosave
 from .. import manuscript_assistant as ma
 from .. import manuscript_tools as mt
+from ..data_skew import profile_skew
+from ..dataset_upload import DatasetUploadError, process_upload_table
 from ..local_chat_client import DEFAULT_MODEL
 from . import evidence_actions as ev
 
@@ -26,6 +28,8 @@ MODE_LABEL = {
     "evidence_only": "Evidence only (local model not running)",
     "evidence_only_model_failed": "Evidence only (the model call failed)",
     "no_evidence": "No saved paper addresses this",
+    "general": "General model answer: not from your saved papers",
+    "general_unavailable": "No model answer",
 }
 
 
@@ -49,6 +53,8 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
                    + (f" · {model['backend']}" if model.get("used") else "")
                    + (f" · model error: {model['error']}" if model.get("error") else "")
                    + " · not expert-validated")
+        if not turn["papers"]:
+            return
         with st.expander(f"Evidence analysis · {len(turn['papers'])} paper(s)", expanded=False):
             for paper in turn["papers"]:
                 st.markdown(f"**{paper['title']}** ({paper.get('year') or 'year n/a'})")
@@ -101,6 +107,25 @@ def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: 
                         f"strength {summary.get('strength')} · {neuro.get('papers')} abstract(s) read")
             for reason in summary.get("reasons") or []:
                 st.caption(f"Why not stronger: {reason}")
+    clash = tools.get("contradiction")
+    if clash:
+        if clash.get("error"):
+            st.caption(f"Contradiction check: {clash['error']}")
+        else:
+            st.markdown(f"**Contradiction check:** {clash['compared']} paper(s) compared, "
+                        f"{len(clash['differing'])} pair(s) with differing findings.")
+            for row in clash["differing"]:
+                st.caption(f"{row['papers'][0]} vs {row['papers'][1]}: {row['reading'].replace('_', ' ')}")
+    skew = tools.get("skew")
+    if skew:
+        if skew.get("error"):
+            st.caption(f"Data skew: {skew['error']}")
+        else:
+            st.markdown(f"**Data skew:** {skew['file']} · {skew['rows']} row(s)"
+                        + (" (file cut at the row limit)" if skew.get("truncated") else ""))
+            st.dataframe([{"column": c["column"], "skew / imbalance": c.get("level"),
+                           "skewness": c.get("skewness"), "class ratio": c.get("imbalance_ratio"),
+                           "missing %": c.get("missing_percent")} for c in skew["columns"]], hide_index=True)
     review = tools.get("systematic_review")
     if review:
         st.markdown(f"**Systematic review:** {review.get('error') or ''}" if review.get("error") else
@@ -125,47 +150,54 @@ def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: 
                           args=(st, papers, step, "Manuscript assistant"))
 
 
+def _read_table(upload) -> dict[str, Any]:
+    """Profile an attached file in memory; only the computed summary is kept, for this session."""
+    try:
+        table = process_upload_table(upload.getvalue(), upload.name)
+    except DatasetUploadError as exc:
+        return {"error": str(exc)}
+    return {"file": table["profile"]["file_name"], "rows": len(table["rows"]),
+            "truncated": table["profile"]["truncated"], "columns": profile_skew(table["columns"], table["rows"])}
+
+
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
                      selected_paper: dict[str, Any] | None, *, draft_scope: str = "local") -> None:
     pid = project["id"]
-    history_key = f"assistant_history_{pid}"
+    history_key, data_key = f"assistant_history_{pid}", f"assistant_data_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
     head = st.columns([0.72, 0.28], vertical_alignment="center")
-    head[0].markdown("#### Evidence assistant")
+    head[0].markdown("#### Chat")
     if history and head[1].button("Clear", key=f"assistant_clear_{pid}", type="tertiary", icon=":material/delete_sweep:"):
         st.session_state[history_key] = []
+        st.session_state.pop(data_key, None)
         st.rerun()
-    st.caption("Ask about your saved papers. Each answer runs the evidence engine first (context, passages, "
-               "claim reading, causal strength, cross-paper checks) and cites the passages it used. Causal questions "
-               "also run NeuroSync; ask about duplicates, screening or datasets to run those.")
     client = ma.default_client(getattr(store, "root", None))
     if client is None:
-        st.caption(f"Local model not running, so answers quote the evidence only. Free setup: install Ollama, "
-                   f"then run `ollama pull {DEFAULT_MODEL}`.")
-    else:
-        st.caption(f"Model: {client.model} (free, on this computer)")
-    titles = {ma.paper_ref(x): (x.get("title") or "Untitled")[:80] for x in saved_items}
-    pinned = st.multiselect("Refer to papers", list(titles), format_func=titles.get, key=f"assistant_refs_{pid}",
-                            placeholder="Optional: or name a paper in your question")
+        st.caption(f"Local model not running. Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
     with st.container(height=560, border=False):
         if not history:
-            st.caption("Try: “What did the cohort study find about stroke?” or “Compare the trials on blood "
-                       "pressure lowering.” Say “this paper” to ask about the paper selected on the left.")
+            st.caption("How can I help? Ask a question, or attach a data file.")
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
             _render_tools(turn, saved_items, f"{pid}_{i}")
     composer_key = f"assistant_input_{pid}"
     binding = draft_autosave.restore(store, draft_scope, pid, "assistant", {composer_key: "composer"},
                                      name="assistant", committed=False)
-    question = st.chat_input("Ask about your papers…", key=composer_key)
+    sent = st.chat_input("Ask anything…", key=composer_key, accept_file=True,
+                         file_type=["csv", "tsv", "xlsx", "json", "jsonl"])
     draft_autosave.indicator(store, draft_scope, binding, [composer_key])
-    if question:
-        with st.spinner("Analysing the evidence…"):
-            turn = ma.answer(question, saved_items, project, client=client, pinned=pinned,
-                             selected_id=(selected_paper or {}).get("id"), history=history)
-            used = {p["paper_id"] for p in turn["papers"]}
-            turn["tools"] = mt.run(question, saved_items, [x for x in saved_items if ma.paper_ref(x) in used],
-                                   client=client, store_root=getattr(store, "root", None), project_id=pid)
+    if sent:
+        question = sent if isinstance(sent, str) else sent.text
+        files = [] if isinstance(sent, str) else sent.files
+        with st.spinner("Thinking…"):
+            table = st.session_state.get(data_key)
+            if files:
+                table = st.session_state[data_key] = _read_table(files[0])
+                if not question.strip():
+                    question = f"Check {files[0].name} for data skew."
+            turn = ma.chat_turn(question, saved_items, project, client=client, history=history,
+                                selected_id=(selected_paper or {}).get("id"),
+                                store_root=getattr(store, "root", None), project_id=pid, table=table)
         history.append(turn)
         draft_autosave.clear(store, draft_scope, binding, "composer")
         st.rerun()

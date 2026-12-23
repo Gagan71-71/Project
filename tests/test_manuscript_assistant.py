@@ -158,7 +158,7 @@ def test_manuscript_chat_runs_the_engine_and_shows_the_analysis(tmp_path, monkey
     app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
     app.session_state["page"] = "Write"; app.run(timeout=30)
     assert not app.exception
-    assert any(m.value == "#### Evidence assistant" for m in app.markdown)
+    assert any(m.value == "#### Chat" for m in app.markdown)
     app.chat_input(key=f"assistant_input_{pid}").set_value("What did the cohort find about stroke?").run(timeout=30)
     assert not app.exception
     turn = app.session_state[f"assistant_history_{pid}"][0]
