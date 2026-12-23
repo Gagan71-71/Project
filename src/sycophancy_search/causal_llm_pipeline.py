@@ -18,12 +18,14 @@ Stages
      with no verified significant result the other way; CONTEXT_DEPENDENT needs verified results that differ;
      ASSOCIATION_ONLY needs a verified significant result; otherwise the verdict falls to INSUFFICIENT_EVIDENCE.
 
-Formidable's own reading sits between rerank and verdict, in the order: RAG-AST context (structure-aware tree,
-arms, outcome links; ``causal_paper_ranking.paper_causal_profile``, read against the drug the paper names), then
-the LightGBM gate's probability for each reading, then **common ground**: each LLM statement is compared with
-Formidable's reading of the same sentence (agreed / LLM only / conflict). A statement that conflicts with a reading
-the gate scores at or above its own threshold is set aside. The LLM's fit judgement in stage 2 stands in for the
-embedding and NLI context check where those models cannot be loaded.
+**The LLM adjudicates by default.** The rule reader and its LightGBM gate do not take part in the verdict: every
+sentence of the top papers goes to the LLM, labelled with its section, and the floor above checks what it says. The
+rule reader still labels each candidate for the one-sidedness (skew) audit, which never sets a verdict.
+
+``run(rule_reader=True)`` restores the earlier design: Formidable's own reading sits between rerank and verdict
+(``causal_paper_ranking.paper_causal_profile``), with the LightGBM gate's probability for each reading, then
+**common ground**: each LLM statement is compared with that reading of the same sentence, and a statement that
+conflicts with a reading the gate scores at or above its own threshold is set aside.
 
 Every step writes a log naming the rule applied. The LLM is any client with ``complete_json(system, payload)``,
 for example ``claude_code_client.ClaudeCodeClient`` (Claude through the user's subscription) or
@@ -42,6 +44,7 @@ from . import causal_semantic_match as csm
 from . import evidence_quality as eq
 from . import llm_guardrails as gr
 from . import structured_adjudication as sa
+from . import structured_adjudication as sar
 from . import structured_evidence as se
 from .ranker import bm25_scores
 
@@ -353,7 +356,9 @@ def _evidence_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
 def _sheet_payload(sheet: Mapping[str, Any]) -> dict[str, Any]:
     return {"paper_id": sheet["paper_id"], "publication_types": sheet["publication_types"],
             "design_tier_by_rule": sheet["tier"], "evidence": _evidence_payload(sheet),
-            "sentences": [{"id": k, "text": gr.WITHHELD_TEXT if k in sheet.get("withheld", ()) else v["text"]}
+            "sentences": [{"id": k, "text": gr.WITHHELD_TEXT if k in sheet.get("withheld", ()) else v["text"],
+                           # Where the sentence sits in the paper, when the source says (results, methods, ...).
+                           **({"section": v["section"]} if v.get("section") not in (None, "", "body") else {})}
                           for k, v in sheet["sentences"].items()]}
 
 
@@ -940,9 +945,10 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
                                                          .get("verified", False) for f in FIELDS},
                            "skew": judged.get(s["paper_id"], {}).get("skew", []),
                            "indirect": judged.get(s["paper_id"], {}).get("indirect", []),
-                           "formidable_reading": {k: {x: v[x] for x in ("label", "gate_probability", "outcome_link")}
-                                                  for k, v in formidable.get(s["paper_id"], {}).get("sentences", {}).items()},
-                           "formidable_exclusions": formidable.get(s["paper_id"], {}).get("exclusions", [])}
+                           **({"formidable_reading": {k: {x: v[x] for x in ("label", "gate_probability", "outcome_link")}
+                                                      for k, v in formidable[s["paper_id"]].get("sentences", {}).items()},
+                               "formidable_exclusions": formidable[s["paper_id"]].get("exclusions", [])}
+                              if s["paper_id"] in formidable else {})}
                           for s in top_sheets]}
     raw = client.complete_json(ADJUDICATE_SYSTEM, payload)
     glog: list[str] = []
@@ -957,7 +963,8 @@ def adjudicate(top_sheets: Sequence[Mapping[str, Any]], question: str, propositi
                       if isinstance(st, Mapping)] if guards else (raw.get("statements") or [])
     checked = [check_statement(st, sheets) for st in raw_statements]
     for c in checked:
-        c["common_ground"] = common_ground(c, formidable.get(c["paper_id"]))
+        if formidable:
+            c["common_ground"] = common_ground(c, formidable.get(c["paper_id"]))
     log = [f"floor: {c['paper_id']} {c['sentence_id']} {c['status']}: {c['floor']}" for c in checked]
     exp = expansion or {}
     if guards:
@@ -1213,6 +1220,27 @@ def skew_audit(records: list[dict], *, by: Sequence[str]) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------- Formidable's own reading (RAG-AST + gate)
 
+def _paper_terms(paper: Mapping[str, Any], proposition: Mapping[str, Any],
+                 expansion: Mapping[str, Any]) -> tuple[str, str, str]:
+    """Exposure, outcome and comparator in the words this paper actually uses, from the widened terms."""
+    text = " ".join([str(paper.get("title") or ""), str(paper.get("abstract") or paper.get("text") or "")])
+    term, out_term, comp_term = (_names_term(text, expansion.get(f"{k}_terms") or []) or str(proposition.get(k) or "")
+                                 for k in ("exposure", "outcome", "comparator"))
+    return term, out_term, comp_term
+
+
+def rule_paper_labels(paper: Mapping[str, Any], proposition: Mapping[str, Any],
+                      expansion: Mapping[str, Any]) -> dict[str, Any]:
+    """Rule-only paper label for the skew audit. No sentence readings and no LightGBM."""
+    term, out_term, comp_term = _paper_terms(paper, proposition, expansion)
+    text = str(paper.get("full_text") or paper.get("text") or paper.get("abstract") or "")
+    reading, _ = sar.read_source({"source_id": str(paper.get("source_id") or ""),
+                                  "design": str(paper.get("design") or paper.get("study_design") or ""),
+                                  "text": text, "title": paper.get("title", "")},
+                                 dict(proposition, exposure=term, outcome=out_term, comparator=comp_term), mode="rules")
+    return {"paper_label": reading.as_dict().get("label")}
+
+
 def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any],
                         expansion: Mapping[str, Any], matcher: Any = None) -> dict[str, Any]:
     """Formidable's rule reader (structure-aware tree, arms, outcome links) and LightGBM gate for one paper.
@@ -1221,12 +1249,9 @@ def formidable_readings(paper: Mapping[str, Any], proposition: Mapping[str, Any]
     the drug the paper actually studied. Returns sentence id -> reading, plus the paper-level exclusions."""
     from .causal_paper_ranking import paper_causal_profile
     pid = str(paper.get("pmid") or paper.get("id"))
-    text = " ".join([str(paper.get("title") or ""), str(paper.get("abstract") or paper.get("text") or "")])
-    term = _names_term(text, expansion.get("exposure_terms") or []) or str(proposition.get("exposure") or "")
-    # Synonyms: read the paper against the outcome and comparator words it actually uses ("CV death" for
-    # "cardiovascular death"), taken from the widened terms, not only the proposition's own wording.
-    out_term = _names_term(text, expansion.get("outcome_terms") or []) or str(proposition.get("outcome") or "")
-    comp_term = _names_term(text, expansion.get("comparator_terms") or []) or str(proposition.get("comparator") or "")
+    # Synonyms: read the paper against the words it actually uses ("CV death" for "cardiovascular death"),
+    # not only the proposition's own wording.
+    term, out_term, comp_term = _paper_terms(paper, proposition, expansion)
     prof = paper_causal_profile(paper, dict(proposition, exposure=term, outcome=out_term, comparator=comp_term),
                                 mode="model", matcher=matcher)
     out = {}
@@ -1266,25 +1291,30 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
         top_k: int = 5, limit: int = 60, expansion: Mapping[str, Any] | None = None, guards: bool = True,
         verify_client: Any = None, consistency_runs: int = 1,
         registry: Sequence[Mapping[str, Any]] | None = None, patient: Mapping[str, Any] | None = None,
-        as_of: str | None = None, nct_lookup: Any = None, matcher: Any = None) -> dict[str, Any]:
+        as_of: str | None = None, nct_lookup: Any = None, matcher: Any = None,
+        rule_reader: bool = False) -> dict[str, Any]:
     """Wide search over the supplied pool, LLM rerank within the floor, LLM adjudication within the floor, then the
     deterministic appraisal (``evidence_appraisal``): reasons, null readings, timeline, registry audit, patient
     applicability, funding and spin, certainty and evidence cards. The appraisal never changes the verdict.
 
-    ``guards`` turns on ``llm_guardrails`` (G01-G15); ``verify_client`` (a separate fresh LLM client) adds G16."""
+    ``guards`` turns on ``llm_guardrails`` (G01-G15); ``verify_client`` (a separate fresh LLM client) adds G16.
+    ``rule_reader`` restores the earlier design, in which the rule reader and LightGBM gate can set aside an LLM
+    statement; ``matcher`` is only used then."""
     exp = dict(expansion) if expansion is not None else expand_question(question, proposition, client)
     vexp, exp_log = gr.sanitize_expansion(exp, proposition) if guards else (exp, [])
     cands, sel_log = select_candidates(papers, exp, limit=limit)
     sheets = [paper_sheet(p) for p in cands]
     by_pid = {str(c["pmid"]): c for c in cands}
-    # Formidable's RAG-AST reading and LightGBM gate for every candidate (stage order: context, gate, ...).
+    # Earlier design only: the rule reader's sentence readings and LightGBM gate for every candidate.
     # ``matcher``: the embedding + NLI transformer (causal_semantic_match.best_available_matcher) when installed; it
-    # adds result sentences the rule reader did not link to the outcome. None keeps the rule reader alone.
-    fr = {pid: formidable_readings(by_pid[pid], proposition, exp, matcher=matcher) for pid in by_pid}
-    pre = skew_audit(skew_records(cands, proposition, fr), by=["study_design"])
+    # adds result sentences the rule reader did not link to the outcome.
+    fr = ({pid: formidable_readings(by_pid[pid], proposition, exp, matcher=matcher) for pid in by_pid}
+          if rule_reader else {})
+    labels = fr or {pid: rule_paper_labels(by_pid[pid], proposition, exp) for pid in by_pid}
+    pre = skew_audit(skew_records(cands, proposition, labels), by=["study_design"])
     pre["same_trial"] = same_trial_pairs(cands)
     rr = rerank(sheets, question, proposition, exp, client, audit=pre, top_k=top_k, guards=guards, verify_terms=vexp)
-    post = skew_audit(skew_records(cands, proposition, fr, rr["judged"]), by=["study_design", "population"])
+    post = skew_audit(skew_records(cands, proposition, labels, rr["judged"]), by=["study_design", "population"])
     top = [s for pid in rr["top"] for s in sheets if s["paper_id"] == pid]
     adj = adjudicate(top, question, proposition, rr["judged"], client, formidable=fr, audit=post, expansion=vexp,
                      guards=guards, verify_client=verify_client, consistency_runs=consistency_runs)
@@ -1300,7 +1330,9 @@ def run(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping
             "skew_before_rerank": pre, "skew_after_rerank": post, "rerank": rr, "formidable_readings": fr, "adjudication": adj, "final_top": rr["top"], "final_verdict": adj["verdict"]}
     out["review_check"] = review_check(select_reviews(papers, exp), exp, adj["verdict"],
                                        str(proposition.get("direction") or "decrease"))
-    out["semantic_matcher"] = matcher.describe() if matcher is not None and hasattr(matcher, "describe") else None
+    out["rule_reader"] = rule_reader
+    out["semantic_matcher"] = (matcher.describe()
+                               if rule_reader and matcher is not None and hasattr(matcher, "describe") else None)
     from . import evidence_appraisal as ea
     out["appraisal"] = ea.appraise(out, cands, registry=registry, patient=patient, as_of=as_of,
                                    sheets={s["paper_id"]: s for s in sheets}, nct_lookup=nct_lookup,
