@@ -258,11 +258,12 @@ def saved_in(pid):
 
 
 def bookmark(paper, key, pid=None, saved=None):
-    """A Save bookmark for one paper; saves to `pid`, else the active project."""
+    """A Save bookmark for one paper, on and off; uses `pid`, else the active project."""
     from sycophancy_search.ui_panels.evidence_actions import save_button
     target = pid or st.session_state.get("active_project")
     save_button(st, paper, key=key, saved=saved_in(target) if saved is None else saved,
-                on_save=lambda item: STORE.save_item(pid or project_for_saving(), item))
+                on_save=lambda item: STORE.save_item(pid or project_for_saving(), item),
+                on_unsave=lambda item: STORE.unsave_item(target, item))
 
 
 def run_workspace_search(query, config):
@@ -2905,8 +2906,11 @@ elif page=="Plugins":
 
 elif page=="Trash":
     page_heading("Trash")
-    st.caption("Restore deleted projects and chats, or permanently delete selected items. Permanent deletion cannot be undone.")
-    trash_items = STORE.list_trash()
+    st.caption("Restore deleted projects, chats and research, or permanently delete selected items. Permanent deletion cannot be undone.")
+    from sycophancy_search.research_sessions import list_sessions, purge_session, restore_session
+    trash_items = STORE.list_trash() + [
+        {**row, "kind": "research"}
+        for row in list_sessions(STORE, RESEARCH_SCOPE, limit=None, deleted=True)]
     if not trash_items:
         st.info("Trash is empty.")
     for item in trash_items:
@@ -2916,7 +2920,9 @@ elif page=="Trash":
             col_restore, col_delete = st.columns(2)
             if col_restore.button("Restore", key="trash_restore_" + item["kind"] + "_" + item["id"]):
                 try:
-                    if item["kind"] == "project":
+                    if item["kind"] == "research":
+                        restore_session(STORE, RESEARCH_SCOPE, item["id"])
+                    elif item["kind"] == "project":
                         STORE.restore_project(item["id"])
                     else:
                         STORE.restore_chat(item["id"])
@@ -2927,7 +2933,9 @@ elif page=="Trash":
             confirmed = col_delete.checkbox("Confirm permanent deletion", key="trash_confirm_" + item["kind"] + "_" + item["id"])
             if col_delete.button("Delete permanently", key="trash_purge_" + item["kind"] + "_" + item["id"], disabled=not confirmed):
                 try:
-                    if item["kind"] == "project":
+                    if item["kind"] == "research":
+                        purge_session(STORE, RESEARCH_SCOPE, item["id"])
+                    elif item["kind"] == "project":
                         STORE.purge_project(item["id"])
                     else:
                         STORE.purge_chat(item["id"])

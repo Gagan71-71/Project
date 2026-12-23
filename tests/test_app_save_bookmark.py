@@ -20,7 +20,7 @@ def test_saving_a_search_result_makes_it_available_in_plan_and_write(page):  # n
     first.click().run()
     assert not app.exception
     after = _bookmarks(app, "results_")[0]
-    assert after.label == "Saved" and after.disabled
+    assert after.label == "Saved" and not after.disabled
     store = WorkspaceStore()
     project = store.get_project(app.session_state["active_project"])
     assert len(project["saved_items"]) == 1
@@ -34,6 +34,17 @@ def test_saving_a_search_result_makes_it_available_in_plan_and_write(page):  # n
     app.run()
     assert not app.exception
     assert any(title in o for s in app.selectbox if s.label == "Start a map from a saved paper" for o in s.options)
+
+
+def test_clicking_saved_again_removes_the_paper(page):  # noqa: F811
+    app, _ = page
+    _search(app)
+    _bookmarks(app, "results_")[0].click().run()
+    _bookmarks(app, "results_")[0].click().run()
+    assert not app.exception
+    assert _bookmarks(app, "results_")[0].label == "Save"
+    project = WorkspaceStore().get_project(app.session_state["active_project"])
+    assert project["saved_items"] == []
 
 
 def test_collection_record_can_be_saved_from_plan_and_write(page):  # noqa: F811

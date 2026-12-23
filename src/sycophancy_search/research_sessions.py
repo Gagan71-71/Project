@@ -160,7 +160,9 @@ def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
     root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
     if not root.is_dir():
         return []
-    submitted = {(r.get("project_id"), r.get("query")) for r in list_sessions(store, scope_id, limit=100)}
+    sessions = list_sessions(store, scope_id, limit=None, deleted=None)
+    submitted = {(r.get("project_id"), r.get("query")) for r in sessions}
+    trashed = {"session:" + str(r.get("id")) for r in sessions if r.get("deleted_at")}
     records = []
     with _lock(store):
         for path in root.glob("draft-*.json"):
@@ -174,6 +176,8 @@ def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
         chat = re.match(r"draft-(chat_[0-9a-f]{12})\.json\Z", name)
         slot = "chat:" + chat.group(1) if chat else record.get("slot") or "search"
         project = record.get("project_id")
+        if slot in trashed:
+            continue
         fields = [k for k, v in values.items() if isinstance(v, str) and v.strip()
                   and (slot != "search" or k in ("research_question", "facet_query"))]
         if slot == "search" or slot.startswith("session:"):
@@ -252,15 +256,20 @@ def update_session(store, scope_id: str, project_id: str | None, session_id: str
 
 
 def get_session(store, scope_id: str, project_id: str | None, session_id: str):
+    """One session, or None when it is missing or in Trash."""
     root, project = _paths(store, scope_id, project_id)
     if not re.fullmatch(r"research_[0-9a-f]{12}", str(session_id)):
         return None
     with _lock(store):
         record = _read(root / f"{session_id}.json", None)
-    return record if record and record.get("project_id") == project else None
+    if not record or record.get("project_id") != project or record.get("deleted_at"):
+        return None
+    return record
 
 
-def list_sessions(store, scope_id: str, project_id: str | None = None, limit: int = 20):
+def list_sessions(store, scope_id: str, project_id: str | None = None, limit: int | None = 20,
+                  *, deleted: bool | None = False):
+    """Newest first. ``deleted``: False hides Trash, True lists only Trash, None lists both."""
     root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
     if not root.is_dir():
         return []
@@ -275,6 +284,8 @@ def list_sessions(store, scope_id: str, project_id: str | None = None, limit: in
             try:
                 row = _read(path, {})
                 if row.get("schema_version") != 1:
+                    continue
+                if deleted is not None and bool(row.get("deleted_at")) != deleted:
                     continue
                 if allowed_project and row.get("project_id") != allowed_project:
                     continue
@@ -292,4 +303,102 @@ def list_sessions(store, scope_id: str, project_id: str | None = None, limit: in
         except Exception:
             continue
         visible.append(row)
-    return sorted(visible, key=lambda row: row.get("updated_at", ""), reverse=True)[:max(1, min(int(limit), 100))]
+    ordered = sorted(visible, key=lambda row: row.get("updated_at", ""), reverse=True)
+    return ordered if limit is None else ordered[:max(1, min(int(limit), 100))]
+
+
+# ------------------------------------------------------------------ row actions
+def _session_path(store, scope_id: str, session_id: str) -> Path:
+    """The file of a session the caller may change (its project must be theirs)."""
+    if not re.fullmatch(r"research_[0-9a-f]{12}", str(session_id)):
+        raise ValueError("Invalid research session identifier")
+    path = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id) / f"{session_id}.json"
+    with _lock(store):
+        record = _read(path, None)
+    if not record:
+        raise FileNotFoundError("Research session not found")
+    if record.get("project_id") != "unassigned":
+        store.get_project(record.get("project_id"))
+    return path
+
+
+def _change(store, scope_id: str, session_id: str, change) -> dict[str, Any]:
+    path = _session_path(store, scope_id, session_id)
+    with _lock(store):
+        record = _read(path, None)
+        if not record:
+            raise FileNotFoundError("Research session not found")
+        change(record)
+        _write(path, record)
+    return record
+
+
+def rename_session(store, scope_id: str, session_id: str, title: str) -> dict[str, Any]:
+    title = " ".join(str(title or "").split())
+    if not title:
+        raise ValueError("Research title is required")
+    return _change(store, scope_id, session_id, lambda r: r.update(title=title, updated_at=_now()))
+
+
+def add_session_note(store, scope_id: str, session_id: str, title: str, content: str) -> dict[str, Any]:
+    title, content = str(title or "").strip(), str(content or "").strip()
+    if not title or not content:
+        raise ValueError("Note title and content are required.")
+    note = {"title": title, "content": content, "created_at": _now()}
+    return _change(store, scope_id, session_id,
+                   lambda r: r.update(notes=[*(r.get("notes") or []), note], updated_at=note["created_at"]))
+
+
+def duplicate_session(store, scope_id: str, session_id: str) -> dict[str, Any]:
+    source = _session_path(store, scope_id, session_id)
+    clone_id = "research_" + uuid.uuid4().hex[:12]
+    with _lock(store):
+        record = _read(source, None)
+        if not record:
+            raise FileNotFoundError("Research session not found")
+        record.pop("deleted_at", None)
+        record.update(id=clone_id, title=f"{record.get('title') or 'Research'} copy",
+                      created_at=_now(), updated_at=_now())
+        _write(source.with_name(f"{clone_id}.json"), record)
+    return record
+
+
+def trash_session(store, scope_id: str, session_id: str) -> dict[str, Any]:
+    return _change(store, scope_id, session_id, lambda r: r.update(deleted_at=_now()))
+
+
+def restore_session(store, scope_id: str, session_id: str) -> dict[str, Any]:
+    return _change(store, scope_id, session_id, lambda r: r.pop("deleted_at", None))
+
+
+def purge_session(store, scope_id: str, session_id: str) -> None:
+    """Permanently delete a session that is already in Trash, with its saved draft."""
+    path = _session_path(store, scope_id, session_id)
+    with _lock(store):
+        record = _read(path, None)
+        if not record or not record.get("deleted_at"):
+            raise ValueError("Move the research to Trash before deleting it permanently")
+        path.unlink()
+        for draft in path.parent.glob(f"draft-*--{session_id}.json"):
+            draft.unlink()
+
+
+def session_export_bytes(record: dict[str, Any], fmt: str) -> tuple[bytes, str, str]:
+    name = str(record.get("id") or "research")
+    if fmt == "json":
+        text = json.dumps(record, ensure_ascii=False, indent=2, default=str)
+        return text.encode("utf-8"), "application/json", f"{name}.json"
+    if fmt != "md":
+        raise ValueError("Unsupported export format")
+    lines = [f"# {record.get('title') or 'Research'}", "", f"Question: {record.get('query') or ''}",
+             f"Status: {record.get('status') or 'unknown'}", ""]
+    papers = (record.get("result") or {}).get("papers") or []
+    if papers:
+        lines += ["## Papers", ""]
+        for paper in papers:
+            lines.append(f"- {paper.get('title') or 'Untitled'}"
+                         + (f" (DOI {paper['doi']})" if paper.get("doi") else ""))
+        lines.append("")
+    for note in record.get("notes") or []:
+        lines += [f"## {note['title']}", "", note["content"], ""]
+    return "\n".join(lines).encode("utf-8"), "text/markdown", f"{name}.md"

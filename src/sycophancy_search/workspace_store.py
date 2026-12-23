@@ -903,6 +903,18 @@ class WorkspaceStore:
         self.update_project(p); return p
 
     @_workspace_locked
+    def unsave_item(self,pid,item):
+        """Remove the saved paper that save_item would treat as the same as ``item``."""
+        identity=lambda x:str(x.get("doi") or x.get("url") or x.get("title") or "").strip().casefold()
+        p=self.get_project(pid); key=identity(item)
+        removed=[x for x in p["saved_items"] if key and identity(x)==key]
+        if removed:
+            p["saved_items"]=[x for x in p["saved_items"] if x not in removed]
+            p["events"].extend({"type":"item_unsaved","item_id":x.get("id"),"at":_now()} for x in removed)
+            self.update_project(p)
+        return p
+
+    @_workspace_locked
     def assign_item_deliverable(self,pid,item_id,deliverable):
         allowed={"Article","Audiobook","PPTX","Synthesis","Study Guide"}
         if deliverable not in allowed: raise ValueError("Unsupported deliverable category.")

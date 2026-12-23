@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .research_sessions import (add_session_note, duplicate_session, list_sessions, rename_session,
+                                session_export_bytes, trash_session)
 from .workspace_exports import chat_export_bytes, project_export_bytes
 
 
@@ -47,25 +49,29 @@ def _menu_item(st, label: str, key: str, mode_key: str, mode: str, icon: str | N
               on_click=lambda: st.session_state.update({mode_key: mode}))
 
 
-def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str, Any]] | None = None) -> None:
+def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str, Any]] | None = None,
+              *, place: str = "", scope_id: str = "local") -> None:
     """A compact ⋯ menu: one line per action; a clicked action opens its small form in place."""
     oid = obj["id"]
-    mode_key = f"menu_mode_{kind}_{oid}"
+    uid = place + oid  # a chat can be listed twice (its project and Recent)
+    mode_key = f"menu_mode_{kind}_{uid}"
     mode = st.session_state.get(mode_key)
     back = lambda: st.session_state.pop(mode_key, None)
-    with st.popover("", icon=":material/more_horiz:", help="Project actions" if kind == "project" else "Chat actions"):
-        with st.container(key=f"rowmenu_{kind}_{oid}"):
+    with st.popover("", icon=":material/more_horiz:", help=f"{kind.title()} actions"):
+        with st.container(key=f"rowmenu_{kind}_{uid}"):
             if mode is None:
-                _menu_item(st, "Rename", f"menu_rename_{kind}_{oid}", mode_key, "rename", ":material/edit:")
-                _menu_item(st, "Write note", f"menu_note_{kind}_{oid}", mode_key, "note", ":material/sticky_note_2:")
-                _menu_item(st, "Export  ›", f"menu_export_{kind}_{oid}", mode_key, "export", ":material/download:")
+                _menu_item(st, "Rename", f"menu_rename_{kind}_{uid}", mode_key, "rename", ":material/edit:")
+                _menu_item(st, "Write note", f"menu_note_{kind}_{uid}", mode_key, "note", ":material/sticky_note_2:")
+                _menu_item(st, "Export  ›", f"menu_export_{kind}_{uid}", mode_key, "export", ":material/download:")
                 if kind == "chat":
-                    _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{oid}", mode_key, "move",
+                    _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{uid}", mode_key, "move",
                                ":material/drive_file_move:")
-                if st.button("Duplicate", key=f"{kind}_duplicate_{oid}", icon=":material/content_copy:",
+                if st.button("Duplicate", key=f"{kind}_duplicate_{uid}", icon=":material/content_copy:",
                              type="tertiary", use_container_width=True):
                     try:
-                        if kind == "project":
+                        if kind == "research":
+                            duplicate_session(store, scope_id, oid)
+                        elif kind == "project":
                             clone = store.duplicate_project(oid)
                             st.session_state["active_project"] = clone["id"]
                         else:
@@ -76,26 +82,32 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                     except Exception as exc:
                         st.error(f"Could not duplicate: {type(exc).__name__}: {exc}")
                 st.divider()
-                with st.container(key=f"menu_delete_{kind}_{oid}"):
-                    _menu_item(st, "Delete", f"menu_delete_btn_{kind}_{oid}", mode_key, "delete", ":material/delete:")
+                with st.container(key=f"menu_delete_{kind}_{uid}"):
+                    _menu_item(st, "Delete", f"menu_delete_btn_{kind}_{uid}", mode_key, "delete", ":material/delete:")
                 return
-            st.button("‹ Back", key=f"menu_back_{kind}_{oid}", type="tertiary", on_click=back)
+            st.button("‹ Back", key=f"menu_back_{kind}_{uid}", type="tertiary", on_click=back)
             if mode == "rename":
-                with st.form(f"{kind}_rename_{oid}", border=False):
-                    value = st.text_input("Name", value=obj.get("name" if kind == "project" else "title", ""))
+                with st.form(f"{kind}_rename_{uid}", border=False):
+                    value = st.text_input("Name", value=obj.get("name" if kind == "project" else "title") or "")
                     if st.form_submit_button("Save"):
                         try:
-                            (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
+                            if kind == "research":
+                                rename_session(store, scope_id, oid, value)
+                            else:
+                                (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
                             back(); st.rerun()
                         except Exception as exc:
                             st.error(f"Rename failed: {type(exc).__name__}: {exc}")
             elif mode == "note":
-                with st.form(f"{kind}_note_{oid}", border=False):
-                    title = st.text_input("Title", value="Project note" if kind == "project" else "Chat note")
+                with st.form(f"{kind}_note_{uid}", border=False):
+                    title = st.text_input("Title", value=f"{kind.title()} note")
                     body = st.text_area("Note", height=90)
                     if st.form_submit_button("Save note"):
                         try:
-                            (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
+                            if kind == "research":
+                                add_session_note(store, scope_id, oid, title, body)
+                            else:
+                                (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
                             st.success("Note saved.")
                         except Exception as exc:
                             st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
@@ -105,11 +117,16 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                             ("markdown", "Notes (Markdown)"), ("json", "Project (JSON)")) if kind == "project" else
                            (("pdf", "PDF"), ("md", "Markdown"), ("docx", "DOCX"), ("txt", "TXT"),
                             ("sources_zip", "With sources (ZIP)")))
+                if kind == "research":
+                    formats = (("md", "Markdown"), ("json", "JSON"))
                 for fmt, label in formats:
                     try:
-                        data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
+                        if kind == "research":
+                            data, mime, filename = session_export_bytes(obj, fmt)
+                        else:
+                            data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
                         st.download_button(label, data, file_name=filename, mime=mime, type="tertiary",
-                                           icon=":material/description:", key=f"{kind}_export_{oid}_{fmt}")
+                                           icon=":material/description:", key=f"{kind}_export_{uid}_{fmt}")
                     except Exception as exc:
                         st.caption(f"{label}: unavailable ({type(exc).__name__})")
             elif mode == "move":
@@ -117,7 +134,7 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                 for name, target in destinations:
                     if target == obj.get("project_id"):
                         continue
-                    if st.button(name, key=f"chat_move_{oid}_{target}", type="tertiary", icon=":material/folder:",
+                    if st.button(name, key=f"chat_move_{uid}_{target}", type="tertiary", icon=":material/folder:",
                                  use_container_width=True):
                         try:
                             store.move_chat(oid, target)
@@ -127,11 +144,17 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
             elif mode == "delete":
                 st.caption("Moves it to Trash" + (" with its chats." if kind == "project" else ".")
                            + " You can restore it from Trash.")
-                with st.container(key=f"menu_delete_confirm_{kind}_{oid}"):
-                    if st.button("Delete", key=f"{kind}_trash_{oid}", icon=":material/delete:", type="tertiary",
+                with st.container(key=f"menu_delete_confirm_{kind}_{uid}"):
+                    if st.button("Delete", key=f"{kind}_trash_{uid}", icon=":material/delete:", type="tertiary",
                                  use_container_width=True):
                         try:
-                            if kind == "project":
+                            if kind == "research":
+                                trash_session(store, scope_id, oid)
+                                if st.session_state.get("last_research_session_id") == oid:
+                                    st.session_state.pop("last_research_session_id", None)
+                                    st.session_state.pop("research_slot", None)
+                                    st.session_state["last_result"] = None
+                            elif kind == "project":
                                 store.trash_project(oid)
                                 if st.session_state.get("active_project") == oid:
                                     st.session_state["active_project"] = None
@@ -338,9 +361,12 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
             _heading(st, "Recent")
         recent_limit = 20 if st.session_state.get("show_all_recent") else 8
         for chat in chats[:recent_limit]:
-            if st.button((chat.get("title") or "New chat")[:58], key="recent_chat_" + chat["id"], type="tertiary",
-                         icon=":material/chat_bubble:", use_container_width=True):
+            row = st.columns([0.84, 0.16], vertical_alignment="center")
+            if row[0].button((chat.get("title") or "New chat")[:58], key="recent_chat_" + chat["id"], type="tertiary",
+                             icon=":material/chat_bubble:", use_container_width=True):
                 _navigate(st, "Chats", project_id=chat.get("project_id"), chat_id=chat["id"])
+            with row[1]:
+                _row_menu(st, store, "chat", chat, projects, place="recent_")
         if not chats:
             st.caption("No chats yet.")
         if len(chats) > 8 and st.button("Show more" if not st.session_state.get("show_all_recent") else "Show fewer",
@@ -350,7 +376,6 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
 
         # Research sessions are created before provider work starts, so they remain
         # visible here even while searching or after a failed/interrupted run.
-        from .research_sessions import list_sessions
         try:
             research_sessions = list_sessions(store, scope_id, limit=20)
         except (OSError, ValueError):
@@ -359,13 +384,16 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
         status_icon = {"searching": "◌", "completed": "✓", "failed": "!", "interrupted": "Ⅱ"}
         for research in research_sessions:
             label = f"{status_icon.get(research.get('status'), '•')} {research.get('title') or research.get('query') or 'Untitled research'}"
-            if st.button(label[:62], key="recent_research_" + research["id"], type="tertiary",
-                         icon=":material/travel_explore:", use_container_width=True):
+            row = st.columns([0.84, 0.16], vertical_alignment="center")
+            if row[0].button(label[:62], key="recent_research_" + research["id"], type="tertiary",
+                             icon=":material/travel_explore:", use_container_width=True):
                 if research.get("project_id") != "unassigned":
                     st.session_state["active_project"] = research["project_id"]
                 st.session_state["reopen_research_session_id"] = research["id"]
                 st.session_state["page"] = "New Research"
                 st.rerun()
+            with row[1]:
+                _row_menu(st, store, "research", research, scope_id=scope_id)
         if not research_sessions:
             st.caption("No research sessions yet.")
 
