@@ -5,7 +5,7 @@ Question: "Does sustained high blood pressure cause an increased risk of stroke,
 and to what extent is that relationship mediated by vascular damage?"
 
 What this does, in order:
-1. Loads ./.env and refuses to make any request unless SYCO_PUBLIC_EGRESS_PROXY
+1. Loads ./.env and refuses to make any request unless PUBLIC_EGRESS_PROXY
    is valid (the proxy value is never printed).
 2. Checks whether a claim-extraction model is configured (RESEARCH_LLM_ENDPOINT,
    RESEARCH_LLM_API_KEY, RESEARCH_LLM_MODEL). Only names, presence and the
@@ -459,7 +459,7 @@ def run(args, *, run_search=None, client=None, model=None) -> dict:
 def print_summary(r: dict, out: Path) -> None:
     print("================ CAUSAL EVIDENCE SUMMARY (safe to paste to Claude) ================")
     if r["result"] == "BLOCKED_PROXY_NOT_CONFIGURED":
-        print("BLOCKED: SYCO_PUBLIC_EGRESS_PROXY is not usable; no request was made.", r.get("proxy_hints"))
+        print("BLOCKED: PUBLIC_EGRESS_PROXY is not usable; no request was made.", r.get("proxy_hints"))
         return
     m = r["model"]
     print(f"Model for claim extraction: {m['backend'] or 'NOT CONFIGURED'}"

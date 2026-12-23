@@ -103,7 +103,7 @@ def _ev(error_class, status=None, **extra):
 
 
 @pytest.mark.parametrize("exc, events, expected, fallback", [
-    (transport.SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY is not set"), [], "EGRESS_BLOCKED", "not_appropriate"),
+    (transport.SecureEgressError("PUBLIC_EGRESS_PROXY is not set"), [], "EGRESS_BLOCKED", "not_appropriate"),
     (transport.ProviderRequestError("tunnel refused"), [{"error": "ProxyTunnelRefused"}], "EGRESS_BLOCKED",
      "not_appropriate"),
     (transport.ProviderRequestError("proxy down"), _ev("proxy_unreachable"), "EGRESS_BLOCKED", "not_appropriate"),
@@ -248,7 +248,7 @@ def test_baseline_fails_when_the_known_record_is_missing(monkeypatch):
 def test_live_exit_code_is_3_when_openalex_cannot_be_reached(tmp_path, monkeypatch):
     from sycophancy_search.facets import search
     monkeypatch.setitem(search.FACET_PROVIDERS["articles"], "OpenAlex",
-                        lambda q, n: (_ for _ in ()).throw(transport.SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY")))
+                        lambda q, n: (_ for _ in ()).throw(transport.SecureEgressError("PUBLIC_EGRESS_PROXY")))
     assert acc.main(["--live", "--only", "wikidata", "--out-dir", str(tmp_path)]) == 3
 
 

@@ -9,7 +9,7 @@ import json, os, sys, traceback
 from pathlib import Path
 ROOT=Path(__file__).parent
 sys.path.insert(0,str(ROOT/'src'))
-try:  # same local, git-ignored .env as app.py (SYCO_PUBLIC_EGRESS_PROXY, model keys);
+try:  # same local, git-ignored .env as app.py (PUBLIC_EGRESS_PROXY, model keys);
     from dotenv import load_dotenv  # exported variables still take precedence
     load_dotenv(ROOT/'.env')
 except ImportError:

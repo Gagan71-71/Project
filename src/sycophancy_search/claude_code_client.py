@@ -6,7 +6,7 @@ Claude Code program, not as an API key for ``OpenAICompatibleClient``. This adap
 
 Safety properties:
 - Claude Code's own network traffic is forced through the managed egress proxy
-  (``SYCO_PUBLIC_EGRESS_PROXY``) via HTTPS_PROXY/HTTP_PROXY with NO_PROXY cleared, so it adds no
+  (``PUBLIC_EGRESS_PROXY``) via HTTPS_PROXY/HTTP_PROXY with NO_PROXY cleared, so it adds no
   path around Squid. Squid must allow ``api.anthropic.com``.
 - The child gets a minimal environment: no ``ANTHROPIC_API_KEY`` (so usage stays on the
   subscription), telemetry, error reporting and auto-update off, run from an empty temporary
@@ -302,4 +302,4 @@ class ClaudeCodeClient:
 
 def _proxy_from(env: dict) -> str:
     from .secure_egress import validate_public_egress_proxy_value
-    return validate_public_egress_proxy_value(env.get("SYCO_PUBLIC_EGRESS_PROXY", ""))
+    return validate_public_egress_proxy_value(env.get("PUBLIC_EGRESS_PROXY", ""))

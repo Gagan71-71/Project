@@ -15,7 +15,7 @@ reranking, no verdict across papers, no llm_guardrails).
     python benchmark/three_way_gate_vs_llm.py --data evidence-inference --out work/three_way --n 200
     python benchmark/three_way_gate_vs_llm.py --data evidence-inference --out work/abs --n 200 --setting abstract
 
-Needs the Claude Code subscription login and SYCO_PUBLIC_EGRESS_PROXY, like NeuroSync. Uses 3 calls per case.
+Needs the Claude Code subscription login and PUBLIC_EGRESS_PROXY, like NeuroSync. Uses 3 calls per case.
 Answers are cached in <out>/cache.jsonl, so rerunning the same command resumes after a usage limit.
 ``--stand-in`` replaces Claude with a crude word rule to check the plumbing; its numbers mean nothing.
 """

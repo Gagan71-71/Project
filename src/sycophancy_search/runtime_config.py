@@ -2,7 +2,7 @@
 
 The Streamlit app and the daily monitor have always read the repository's
 git-ignored ``.env`` file. The installed command-line entry points did not, so
-``SYCO_PUBLIC_EGRESS_PROXY`` written to ``.env`` never reached those processes
+``PUBLIC_EGRESS_PROXY`` written to ``.env`` never reached those processes
 and every provider request failed closed. Entry points now call
 :func:`load_local_env` before doing any work.
 
@@ -129,7 +129,7 @@ def proxy_configuration_status(environ: Mapping[str, str] | None = None,
             hints.append(".env does not define the variable.")
     elif process["empty"] and file_state.get("variable", {}).get("present") and not file_state["variable"].get("empty"):
         hints.append("The process environment holds an empty value, which takes precedence over .env; "
-                     "unset it in the shell (unset SYCO_PUBLIC_EGRESS_PROXY).")
+                     "unset it in the shell (unset PUBLIC_EGRESS_PROXY).")
     if process["near_miss_names"] or file_state.get("near_miss_names"):
         hints.append("A similarly named variable is set and ignored; only the exact name "
                      f"{PUBLIC_EGRESS_PROXY_ENV} is read.")

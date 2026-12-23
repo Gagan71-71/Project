@@ -33,7 +33,7 @@ def run(check, env, responses, require=False):
 
 def test_openalex_key_sent_the_way_the_application_sends_it():
     ok, calls, log = run(pp.check_openalex, {"OPENALEX_API_KEY": KEY, "OPENALEX_MAILTO": MAIL,
-                                             "SYCO_PUBLIC_EGRESS_PROXY": "http://p:3128"},
+                                             "PUBLIC_EGRESS_PROXY": "http://p:3128"},
                          [(200, None, {})])
     assert ok
     query = parse_qs(urlsplit(calls[0]["url"]).query)

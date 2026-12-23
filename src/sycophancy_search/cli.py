@@ -5,7 +5,7 @@ from .runtime_config import load_local_env, proxy_configuration_status
 
 def main():
     # Read the git-ignored repository .env (shell values win) so settings such as
-    # SYCO_PUBLIC_EGRESS_PROXY reach this process the same way they reach app.py.
+    # PUBLIC_EGRESS_PROXY reach this process the same way they reach app.py.
     load_local_env()
     p = argparse.ArgumentParser(prog="sycophancy-search", description="Iterative AI sycophancy literature search")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -14,7 +14,7 @@ def main():
     s = sub.add_parser("screen-pdfs"); s.add_argument("paths", nargs="+"); s.add_argument("--query", default="Sycophancy in AI"); s.add_argument("--output", default="outputs/pdf_screening.csv")
     c = sub.add_parser("compare"); c.add_argument("--ours", required=True); c.add_argument("--baseline", required=True); c.add_argument("--gold", default=None); c.add_argument("--gold-manifest", default=None, help="Independent-review manifest required for metrics"); c.add_argument("--output", default="outputs/comparison.json"); c.add_argument("--k", default="10,20,50")
     v = sub.add_parser("verify-evidence-bundle", help="Validate an evidence bundle's integrity (exit 1 if invalid)"); v.add_argument("path")
-    sub.add_parser("egress-check", help="Report whether SYCO_PUBLIC_EGRESS_PROXY is present and valid (never prints its value; exit 2 if not usable)")
+    sub.add_parser("egress-check", help="Report whether PUBLIC_EGRESS_PROXY is present and valid (never prints its value; exit 2 if not usable)")
     e = sub.add_parser("export-evidence", help="Export a workspace project's evidence as an integrity-checked bundle"); e.add_argument("--workspace", default="data/workspace"); e.add_argument("--project", required=True); e.add_argument("--output", required=True)
     h = sub.add_parser("provider-health", help="Provider health report from saved diagnostics, or a live probe with --query"); h.add_argument("--input", default=None, help="JSON with provider diagnostics (engine result, scenario report or list)"); h.add_argument("--query", default=None, help="Run a live search_all probe through the secure transport"); h.add_argument("--per-provider", type=int, default=5); h.add_argument("--output", default=None)
     a = p.parse_args(); ks = tuple(int(x) for x in getattr(a, "k", "10,20,50").split(","))

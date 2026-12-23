@@ -474,7 +474,7 @@ def main() -> None:
             "topics_with_candidates": 0,
             "provider_errors_total": 0,
             "egress_preflight": {"configured": False, "reason": str(exc)},
-            "required_environment_secret": "SYCO_PUBLIC_EGRESS_PROXY",
+            "required_environment_secret": "PUBLIC_EGRESS_PROXY",
             "message": "Configure an approved public egress proxy as a GitHub Actions secret, then rerun. The benchmark does not bypass the application's outbound network guard.",
             "runtime_seconds": round(time.perf_counter() - started_all, 2),
         }
@@ -743,7 +743,7 @@ def main() -> None:
                               if stored is None else
                               {"file_sha256": stored_meta["file_sha256"],
                                "fetch_run_ids": stored_meta["fetch_run_ids"]}),
-        "network_policy": ("Provider traffic uses the existing allowlisted egress guard and requires SYCO_PUBLIC_EGRESS_PROXY; no direct-network bypass is permitted."
+        "network_policy": ("Provider traffic uses the existing allowlisted egress guard and requires PUBLIC_EGRESS_PROXY; no direct-network bypass is permitted."
                            if stored is None else
                            "No provider traffic: candidates were loaded from a stored fetch made through the egress guard."),
         "embedding_models_requested": {key: spec["model"] for key, spec in EMBEDDING_SPECS.items()},

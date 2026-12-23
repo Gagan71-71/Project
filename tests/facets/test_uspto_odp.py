@@ -42,7 +42,7 @@ class FakeResponse:
 @pytest.fixture
 def transport(monkeypatch):
     """Real _request; fake socket layer. Yields the fake session and the sleep mock."""
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setenv("USPTO_ODP_API_KEY", SECRET)
     with patch("sycophancy_search.providers.requests.Session") as factory, \
             patch("sycophancy_search.providers.validate_public_host"), \
@@ -243,7 +243,7 @@ def test_proxy_refusal_is_egress_host_not_allowed(transport):
 
 def test_no_egress_proxy_is_reported_as_not_configured(transport, monkeypatch):
     session, _ = transport
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY")
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY")
     assert odp_only()["provider_diagnostics"][0]["status"] == "blocked_egress_not_configured"
     session.get.assert_not_called()
 

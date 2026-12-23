@@ -13,7 +13,7 @@ GitHub-hosted runner ──(Tailscale, ephemeral node)──▶ Mac 100.115.174.
                                                                Semantic Scholar, Hugging Face
 ```
 
-Research providers send traffic only through `SYCO_PUBLIC_EGRESS_PROXY` (the
+Research providers send traffic only through `PUBLIC_EGRESS_PROXY` (the
 provider client ignores ambient proxy variables). Model downloads use
 `HTTPS_PROXY`. Python packages are installed before the runner joins the
 tailnet, because PyPI and GitHub are not in the Squid allowlist.

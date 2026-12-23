@@ -51,20 +51,20 @@ MALFORMED_PROXIES = [
 
 @pytest.mark.parametrize("value", ["", "   "], ids=["empty", "whitespace-only"])
 def test_missing_proxy_fails_closed(monkeypatch, value):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
-    with pytest.raises(SecureEgressError, match="SYCO_PUBLIC_EGRESS_PROXY is configured"):
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
+    with pytest.raises(SecureEgressError, match="PUBLIC_EGRESS_PROXY is configured"):
         configured_public_egress_proxy()
 
 
 def test_unset_proxy_fails_closed(monkeypatch):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     with pytest.raises(SecureEgressError):
         configured_public_egress_proxy()
 
 
 @pytest.mark.parametrize("value", MALFORMED_PROXIES)
 def test_malformed_proxy_is_rejected_without_echoing_it(monkeypatch, value):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
     with pytest.raises(SecureEgressError) as caught:
         configured_public_egress_proxy()
     message = str(caught.value)
@@ -76,14 +76,14 @@ def test_malformed_proxy_is_rejected_without_echoing_it(monkeypatch, value):
                                    "http://10.0.0.5:3128", "http://[fd00::5]:3128"])
 def test_well_formed_operator_proxy_is_accepted(monkeypatch, value):
     # The proxy is operator infrastructure, so a private address is legitimate here.
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
     assert configured_public_egress_proxy() == value
 
 
 @pytest.mark.parametrize("value", ["http://proxy.example.com:0", "http://proxy.example.com:",
                                    "http://proxy.example.com:3128?", "http://proxy.example.com:3128#"])
 def test_degenerate_proxy_forms_should_be_rejected(monkeypatch, value):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
     with pytest.raises(SecureEgressError):
         configured_public_egress_proxy()
 
@@ -91,9 +91,9 @@ def test_degenerate_proxy_forms_should_be_rejected(monkeypatch, value):
 @pytest.mark.parametrize("value", [None, "socks5://proxy.example.com:1080"], ids=["missing", "malformed"])
 def test_every_transport_refuses_before_dns_or_socket(monkeypatch, fake_dns, value):
     if value is None:
-        monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+        monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     else:
-        monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
+        monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
     fake_dns["api.openalex.org"] = ["104.18.0.1"]
     fake_dns["llm.provider-example.com"] = ["104.18.0.2"]
     _no_session(monkeypatch)

@@ -23,7 +23,7 @@ No live API key or source connector can be marked accepted from repository confi
 | arXiv | none | Public Atom adapter | Live smoke and rate/response checks |
 | Europe PMC | none | Public REST adapter | Live smoke and response-schema checks |
 
-The live application transport requires `SYCO_PUBLIC_EGRESS_PROXY`. This is separate from provider credentials. It must be configured to enforce public-address-only egress and to block private, loopback, link-local, reserved and metadata destinations. The provider preflight and the app transport smoke are separate acceptance checks.
+The live application transport requires `PUBLIC_EGRESS_PROXY`. This is separate from provider credentials. It must be configured to enforce public-address-only egress and to block private, loopback, link-local, reserved and metadata destinations. The provider preflight and the app transport smoke are separate acceptance checks.
 
 ### New facets: credential decision gate
 

@@ -12,7 +12,7 @@ _ENGINE_ENV = ("RESEARCH_BROWSER_CHROMIUM_EXECUTABLE", "RESEARCH_BROWSER_WEBKIT_
 def _clean_browser_env(monkeypatch):
     for key in _ENGINE_ENV:
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
 
 class _FakeRoute:
     def __init__(self, url):
@@ -99,13 +99,13 @@ def test_browser_sampling_includes_http_failures():
 def test_tier1_empty_input(): assert tier1([],set(),2,1,1,100)==[]
 def test_tier1_reports_http_only(monkeypatch):
     import sycophancy_search.browser_compatibility as m
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(m,"_http_check",lambda *a:{"http_state":"reachable","http_status":200})
     r=tier1(["https://example.com/"],{"example.com"},1,1,1,100)
     assert r[0]["http_state"]=="reachable" and "cors" not in r[0]
 
 def test_browser_audit_fails_closed_without_managed_proxy(monkeypatch):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY",raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY",raising=False)
     r=tier1(["https://example.com/?access_token=secret"],{"example.com"},1,1,1,100)
     assert r[0]["http_state"]=="blocked_egress_proxy_unconfigured"
     assert "secret" not in r[0]["url"]
@@ -113,7 +113,7 @@ def test_browser_audit_fails_closed_without_managed_proxy(monkeypatch):
 def test_browser_http_check_uses_managed_proxy_and_redacts_query_secrets(monkeypatch):
     from unittest.mock import MagicMock
     import sycophancy_search.browser_compatibility as m
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY","http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY","http://proxy.example:8080")
     monkeypatch.setattr(m,"validate_host",lambda *a:None)
     response=MagicMock(status_code=200,headers={"content-type":"text/html","content-length":"2"})
     response.iter_content.return_value=[b"ok"]

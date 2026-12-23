@@ -4,14 +4,14 @@ from __future__ import annotations
 from sycophancy_search.access_control import find_secret_leaks, present_for_role, scrub_payload
 from sycophancy_search.access_control.response_guard import configured_secret_values
 
-ENV = {"RESEARCH_LLM_API_KEY": "sk-unit-test-secret-0123456789", "SYCO_PUBLIC_EGRESS_PROXY": "http://squid.lab:3128",
+ENV = {"RESEARCH_LLM_API_KEY": "sk-unit-test-secret-0123456789", "PUBLIC_EGRESS_PROXY": "http://squid.lab:3128",
        "OLLAMA_GATEWAY_URL": "http://10.0.0.5:11434", "SHORT_TOKEN": "abc", "RESEARCH_LLM_MODEL": "local-70b-q4",
        "OPENALEX_MAILTO": "lab@example.org", "PATH": "/usr/bin:/bin"}
 
 
 def test_configured_secret_values_by_name_and_length():
     names = set(configured_secret_values(ENV))
-    assert names == {"RESEARCH_LLM_API_KEY", "SYCO_PUBLIC_EGRESS_PROXY", "OLLAMA_GATEWAY_URL"}
+    assert names == {"RESEARCH_LLM_API_KEY", "PUBLIC_EGRESS_PROXY", "OLLAMA_GATEWAY_URL"}
 
 
 def test_scrub_replaces_values_everywhere_but_keeps_prose():

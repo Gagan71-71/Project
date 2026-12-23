@@ -29,7 +29,7 @@ class FakeResponse:
 
 @pytest.fixture
 def session(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.delenv("PATENTSVIEW_API_KEY", raising=False)
     monkeypatch.delenv("COURTLISTENER_API_TOKEN", raising=False)
     with patch("sycophancy_search.providers.requests.Session") as factory, \

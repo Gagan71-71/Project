@@ -94,7 +94,7 @@ def run(tmp_path, open_ports, edge_status="PASS", route_allow="export.arxiv.org 
     out = tmp_path / "out.json"
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-        "SYCO_PUBLIC_EGRESS_PROXY": PROXY,
+        "PUBLIC_EGRESS_PROXY": PROXY,
         "OPEN_PORTS": " ".join(str(p) for p in open_ports),
         "ROUTE_ALLOW": route_allow,
         "HOME": str(tmp_path),

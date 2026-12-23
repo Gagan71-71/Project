@@ -33,7 +33,7 @@ streamed bodies under 8 MB, header/credential binding and the private SQLite cac
 |---|---|---|
 | `success` | `success` | Records returned |
 | `zero_results` | `success_empty` | Provider answered with a genuine empty result |
-| `blocked_egress_not_configured` | `egress_blocked` | `SYCO_PUBLIC_EGRESS_PROXY` unset/invalid |
+| `blocked_egress_not_configured` | `egress_blocked` | `PUBLIC_EGRESS_PROXY` unset/invalid |
 | `blocked_egress_host_not_allowed` | `egress_blocked` | Proxy refused the tunnel (host not on the Squid allowlist) |
 | `blocked_egress_dns_failed` | `egress_blocked` | Public-DNS validation failed (refinement) |
 | `blocked_missing_credential` | `credentials_missing` | Required key absent |
@@ -69,7 +69,7 @@ retries and reasons, back-off seconds, cache hits/misses/hit rate, network-reque
 latency p50/p95/max, request error rate, error classes, HTTP status counts). An
 optional `events` list adds a per-host view of raw `_REQUEST_EVENTS`. All strings
 pass through the URL/query redactor, and the values of `SEMANTIC_SCHOLAR_API_KEY`,
-`OPENALEX_API_KEY`, `OPENALEX_MAILTO`, `CROSSREF_MAILTO`, `SYCO_PUBLIC_EGRESS_PROXY`,
+`OPENALEX_API_KEY`, `OPENALEX_MAILTO`, `CROSSREF_MAILTO`, `PUBLIC_EGRESS_PROXY`,
 `PATENTSVIEW_API_KEY` and `COURTLISTENER_API_TOKEN` are scrubbed wherever they occur.
 
 CLI (one additive subcommand in `cli.py`):
@@ -166,7 +166,7 @@ themselves. Details, limits and the Squid allowlist need are in
 
 ## 6. Limits and external dependencies
 
-* Live runs need `SYCO_PUBLIC_EGRESS_PROXY` and the egress allowlist; Semantic
+* Live runs need `PUBLIC_EGRESS_PROXY` and the egress allowlist; Semantic
   Scholar works best with `SEMANTIC_SCHOLAR_API_KEY`. No live run was made for
   this change; all tests are offline and deterministic.
 * Offline latencies measure local parsing only and are not provider latencies.

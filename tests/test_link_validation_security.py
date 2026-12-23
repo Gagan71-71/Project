@@ -53,7 +53,7 @@ def test_public_link_parser_rejects_mixed_public_and_private_dns(monkeypatch):
 
 
 def test_request_status_stops_before_requesting_ambiguous_redirect(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(secure_egress, "validate_public_host", lambda host, port: None)
 
     class RedirectResponse:
@@ -103,7 +103,7 @@ def test_public_link_parser_returns_the_exact_ascii_host_used_for_dns(monkeypatc
 
 
 def test_request_status_sends_the_canonical_ascii_hostname_that_was_validated(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
     resolved = []
     def fake_getaddrinfo(host, port, **kwargs):
         resolved.append((host, port))

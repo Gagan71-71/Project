@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that the Mac fallback proxy is safe and working. Changes nothing; never starts Squid.
 #   bash scripts/ops/mac_squid_health.sh                    # human-readable checks
-#   bash scripts/ops/mac_squid_health.sh --github-env FILE  # also write SYCO_PUBLIC_EGRESS_PROXY to FILE
+#   bash scripts/ops/mac_squid_health.sh --github-env FILE  # also write PUBLIC_EGRESS_PROXY to FILE
 # Checks: Squid running; listening only on loopback or the Tailscale address; settings parse;
 # every manifest host allowlisted; and the egress red-team probes (IP literals, private and
 # metadata targets, other hosts and ports refused; one allowlisted host tunnels).
@@ -49,7 +49,7 @@ fi
 if [ $FAIL -eq 0 ] && [ -n "$ENV_OUT" ]; then
   # Keep the Mac's address out of the workflow log (GitHub prints later steps' environment).
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::add-mask::$EP"
-  echo "SYCO_PUBLIC_EGRESS_PROXY=http://$EP" >> "$ENV_OUT"
+  echo "PUBLIC_EGRESS_PROXY=http://$EP" >> "$ENV_OUT"
 fi
 [ $FAIL -eq 0 ] && echo "Healthy." || echo "Not healthy."
 exit $FAIL

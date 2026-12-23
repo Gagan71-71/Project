@@ -119,7 +119,7 @@ def _fake_registry():
             "articles": {"Busy": raiser(RuntimeError("HTTP 429 from http://10.9.9.9:3128")),
                          "Down": raiser(TimeoutError("read timed out at http://10.9.9.9:3128")),
                          "Keyless": raiser(MissingProviderCredential("SYCO_X_KEY missing")),
-                         "Walled": raiser(RuntimeError("SYCO_PUBLIC_EGRESS_PROXY is not configured"))},
+                         "Walled": raiser(RuntimeError("PUBLIC_EGRESS_PROXY is not configured"))},
             "patents_ip": {"Paused": raiser(ProviderPaused("paused upstream"))},
             "journals": {"Unsearched": lambda q, n: []}}
 

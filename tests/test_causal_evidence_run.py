@@ -85,7 +85,7 @@ def fake_search_all(dois):
 
 
 def run_with(dois, *, client, model, env=PROXY):
-    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": env}, clear=False), \
+    with patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": env}, clear=False), \
             patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
             patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(dois)):
         return cer.run(ARGS, client=client, model=model)
@@ -97,7 +97,7 @@ def rel(report, rid):
 
 def test_no_proxy_makes_no_request():
     called = []
-    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": ""}, clear=False), \
+    with patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": ""}, clear=False), \
             patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"):
         report = cer.run(ARGS, run_search=lambda *a, **k: called.append(1))
     assert report["result"] == "BLOCKED_PROXY_NOT_CONFIGURED"
@@ -169,7 +169,7 @@ class LimitedClient(FakeClient):
 
 def test_limit_mid_run_pauses_with_a_resume_note_and_keeps_what_finished():
     args = types.SimpleNamespace(**vars(ARGS), max_model_calls=60, model_cache="outputs/x.jsonl")
-    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
+    with patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
             patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
             patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(CORE)):
         report = cer.run(args, client=LimitedClient(), model=CONFIGURED)
@@ -232,7 +232,7 @@ def test_limit_on_first_call_still_assesses_every_query_without_more_calls():
             raise UsageLimitReached(self.limit)
     client = LimitAtOnce()
     args = types.SimpleNamespace(**vars(ARGS), max_model_calls=15, model_cache="outputs/x.jsonl")
-    with patch.dict("os.environ", {"SYCO_PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
+    with patch.dict("os.environ", {"PUBLIC_EGRESS_PROXY": PROXY}, clear=False), \
             patch("sycophancy_search.runtime_config.DEFAULT_ENV_FILE", ROOT / "no-such.env"), \
             patch("sycophancy_search.engine.search_all", side_effect=fake_search_all(CORE)):
         report = cer.run(args, client=client, model=CONFIGURED)

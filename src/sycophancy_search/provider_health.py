@@ -20,7 +20,7 @@ from .providers import PROVIDER_HOSTS, STATUS_GROUPS, SUCCESS_STATUSES, _redact_
 HEALTH_SCHEMA_VERSION = "provider-health/1"
 # Environment variables whose values must never appear in a report.
 SECRET_ENV_VARS = ("SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY", "OPENALEX_MAILTO", "CROSSREF_MAILTO",
-                   "SYCO_PUBLIC_EGRESS_PROXY", "PATENTSVIEW_API_KEY", "COURTLISTENER_API_TOKEN",
+                   "PUBLIC_EGRESS_PROXY", "PATENTSVIEW_API_KEY", "COURTLISTENER_API_TOKEN",
                    "NCBI_API_KEY", "NCBI_EMAIL", "USPTO_ODP_API_KEY")
 _HOST_PROVIDER = {host: name for name, host in PROVIDER_HOSTS.items()}
 

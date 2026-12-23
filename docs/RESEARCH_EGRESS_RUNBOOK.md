@@ -102,12 +102,12 @@ so a provider that starts redirecting shows up as a failed request, not a silent
 | Branch dispatch | Run workflow on another branch | `cloud_branch_no_secrets` | none | engineering QA fails |
 | Mac fallback | Run workflow on `main`, `egress_path = mac_fallback` | `mac_fallback` | all provider secrets | engineering QA fails |
 
-Non-secret settings: `SYCO_PUBLIC_EGRESS_PROXY` (set by the workflow), `DISABLE_EMBEDDINGS`,
+Non-secret settings: `PUBLIC_EGRESS_PROXY` (set by the workflow), `DISABLE_EMBEDDINGS`,
 `DISABLE_RERANKER`, `ENABLE_CLAUDE_REPAIR=false`, and the inputs `size`, `only`,
 `strict_coverage`, `egress_path`. Every result records the environment it came from.
 
 The transport ignores `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` (`trust_env=False`)
-and uses only `SYCO_PUBLIC_EGRESS_PROXY`. If that proxy refuses or cannot be reached, the result
+and uses only `PUBLIC_EGRESS_PROXY`. If that proxy refuses or cannot be reached, the result
 is `EGRESS_BLOCKED`; it never retries directly.
 
 ## 5. Secrets: names and how to get them
