@@ -12,7 +12,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 - Private calls remain in `tests/test_providers.py`, `tests/test_engine_model_cache_wiring.py` and `tests/causal_evidence/`.
 - The dead-code list in `TEST_AUDIT.md` comes from name searches only. Confirm each item before removing it.
-- The CI dependency audit fails on `pillow` (CVE-2026-137940) until a fixed version is available.
+- The CI dependency audit ignores `pillow` CVE-2026-137940. Once Pillow 13.1.0 is on PyPI, require it, remove both `--ignore-vuln` flags and `tests/test_pillow_audit_exception.py`.
 
 ## Done
 
