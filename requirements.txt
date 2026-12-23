@@ -3,7 +3,7 @@
 # This file supplies the application's broader runtime/tool dependencies; it
 # does not by itself register the src-layout package or CLI console scripts.
 requests>=2.31.0
-streamlit>=1.40.0,<2.0.0
+streamlit>=1.43.0,<2.0.0
 pandas>=2.0.0
 reportlab>=4.0.0
 pypdf>=4.0.0

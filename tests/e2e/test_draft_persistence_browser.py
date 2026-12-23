@@ -219,7 +219,7 @@ def test_facet_and_assistant_inputs_survive_refresh(server, context):
     page.get_by_role("button", name="source", exact=False).first.wait_for()
     nav(page, "Plan & Write")
     page.get_by_role("radio", name="Manuscript").or_(page.get_by_role("button", name="Manuscript")).first.click()
-    box = composer(page, "Ask about your papers…")
+    box = composer(page, "Ask anything…")
     type_without_blur(page, box, "half a question for the assistant")
     page.reload()
     page.locator('[data-testid="stSidebar"]').get_by_role("button", name="Assistant: half a question").click()
