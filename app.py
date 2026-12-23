@@ -47,7 +47,8 @@ from sycophancy_search.access_control import (AccessControl, AccessError, LOCAL_
 from sycophancy_search.access_control.app_support import action_violation, nav_for, upload_violation
 from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
-from sycophancy_search.causal_term_ranking import parse_terms, relevance_only
+from sycophancy_search.causal_term_ranking import describe as describe_causal_match, parse_terms, relevance_only
+from sycophancy_search.causal_adjudicator import DEFAULT_FIELD, FIELDS as EFFECT_FIELDS
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location
 from sycophancy_search import draft_autosave
@@ -181,6 +182,8 @@ if "last_result" not in st.session_state: st.session_state.last_result=None
 for _option in ("search_causal_verify",):
     st.session_state[_option]=st.session_state.get(_option,True)
 st.session_state["research_causal_terms"]=st.session_state.get("research_causal_terms","")
+for _key,_value in (("research_causal_field",DEFAULT_FIELD),("research_small_below",5.0),("research_large_from",20.0)):
+    st.session_state[_key]=st.session_state.get(_key,_value)
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 
 def research_map_count(pid):
@@ -328,7 +331,8 @@ def run_workspace_search(query, config):
     result["papers"] = unique
     result["top_results"] = top
     result["restricted_papers"] = restricted
-    order_by_causal_terms(result, config.get("causal_terms") or [], top_k=config["top_k"])
+    order_by_causal_terms(result, config.get("causal_terms") or [], top_k=config["top_k"],
+                          **({"limits": config["effect_limits"]} if config.get("effect_limits") else {}))
     result["facet_selection"] = {
         "all": bool(config.get("all_facets")),
         "categories": list(config.get("selected_categories") or []),
@@ -768,6 +772,12 @@ if page=="New Research":
                 st.session_state["last_research_session_id"] = _active_session_id
                 st.session_state["research_causal_terms"] = ", ".join(
                     (_active_session.get("config") or {}).get("causal_terms") or [])
+                _saved_config = _active_session.get("config") or {}
+                if _saved_config.get("causal_field") in EFFECT_FIELDS:
+                    st.session_state["research_causal_field"] = _saved_config["causal_field"]
+                    if _saved_config["causal_field"] == "Custom" and len(_saved_config.get("effect_limits") or []) == 2:
+                        st.session_state["research_small_below"], st.session_state["research_large_from"] = map(
+                            float, _saved_config["effect_limits"])
                 st.session_state["last_query"] = _active_session.get("query", "")
                 st.session_state["last_pri"] = _active_session.get("recommendations") or {}
         except (OSError, ValueError):
@@ -781,6 +791,16 @@ if page=="New Research":
         help="Separate terms with commas. The first three also run as extra searches. Papers that report their own "
              "test or claim a cause move up within their relevance group. No Claude calls.")
     causal_terms = parse_terms(causal_terms_text)
+    causal_field = terms_column.selectbox("Field (decides what counts as a large effect)", list(EFFECT_FIELDS),
+                                          key="research_causal_field")
+    effect_limits = EFFECT_FIELDS[causal_field]
+    if causal_field == "Custom":
+        small_column, large_column = terms_column.columns(2)
+        small = small_column.number_input("Small below (%)", 0.0, 100.0, key="research_small_below")
+        large = large_column.number_input("Large from (%)", 0.0, 100.0, key="research_large_from")
+        effect_limits = (small, max(small, large))
+    else:
+        terms_column.caption(f"Percent change: small below {effect_limits[0]:g}, large from {effect_limits[1]:g}.")
     draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["research_question"])
 
     # Scopus-style "Search within" (replaces the Research Facets picker).
@@ -854,6 +874,7 @@ if page=="New Research":
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
             "embeddings": True, "reranker": True,
             "causal_verify": causal_verify, "causal_terms": causal_terms,
+            "causal_field": causal_field, "effect_limits": list(effect_limits),
             "all_facets": all_facets, "selected_categories": list(selected_categories),
             "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
             "run_articles": run_articles,
@@ -960,13 +981,16 @@ if page=="New Research":
             with pc2:
                 ev.paper_menu(st, p, origin="Search results", key_prefix="results")
             match=p.get("causal_match") if result.get("causal_terms") else None
-            tag=f" · {match['label']}: {match['term']}" if match else ""
+            tag=" · "+describe_causal_match(match) if match else ""
             with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag}"):
                 if match:
                     moved=int(p.get("relevance_position") or 0)
                     if order!="Relevance only" and moved>position+1: st.caption(f"Moved up from #{moved}")
                     st.markdown("**Matched sentence**")
                     st.text(match["sentence"])
+                    if match.get("context"):
+                        st.caption("Linked sentence used for the effect:")
+                        st.text(match["context"])
                 st.write(p.get("abstract") or "No abstract supplied by the source.")
                 st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
                 st.caption(f"Content access: {p.get('access_level','UNKNOWN')} · Methodological assessment: {p.get('methodological_assessment_status','NOT_ASSESSED')}")

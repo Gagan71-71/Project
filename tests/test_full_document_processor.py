@@ -4,7 +4,7 @@ These tests verify:
 1. No truncation anywhere in the pipeline — text passes through at full length
 2. Map phase processes every chunk independently
 3. Reduce phase merges and deduplicates correctly
-4. LightGBM reranker scores propositions without filtering any out
+4. Heuristic scoring scores propositions without filtering any out
 5. Existing causal framework contracts are preserved
 """
 from pathlib import Path
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from sycophancy_search.full_document_processor import (
     map_chunks_to_propositions,
     reduce_propositions,
-    score_propositions_lightgbm,
+    score_propositions,
     process_full_document,
     _normalize_for_dedup,
     _proposition_signature,
@@ -303,7 +303,7 @@ class TestReducePhase:
 
 
 # ---------------------------------------------------------------------------
-# 4. LightGBM reranker scores but never filters
+# 4. Proposition scoring scores but never filters
 # ---------------------------------------------------------------------------
 
 class TestReranker:
@@ -319,7 +319,7 @@ class TestReranker:
              "evidence_tier": "unassessed",
              "relationship_type": "hypothesis_speculation", "caveats": ["weak"]},
         ]
-        scored = score_propositions_lightgbm(props)
+        scored = score_propositions(props)
         assert len(scored) == 2
         assert all("quality_score" in p for p in scored)
 
@@ -335,7 +335,7 @@ class TestReranker:
              "relationship_type": "hypothesis_speculation",
              "caveats": []},
         ]
-        scored = score_propositions_lightgbm(props)
+        scored = score_propositions(props)
         for p in scored:
             assert 0 <= p["quality_score"] <= 100
 
@@ -361,7 +361,7 @@ class TestReranker:
 
     def test_empty_propositions_returns_empty(self):
         """Empty input should produce empty output, no errors."""
-        assert score_propositions_lightgbm([]) == []
+        assert score_propositions([]) == []
 
 
 # ---------------------------------------------------------------------------

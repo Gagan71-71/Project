@@ -13,7 +13,7 @@ server used the older ``causal_ingestion`` extractor. ``answer_causal_question``
    title (``build_pool``);
 5. fetch the registered trials from ClinicalTrials.gov for the registry check, with a PubMed lookup by NCT number;
 6. run the pipeline with the guardrails on and the separate verifier call (G16); the LLM adjudicates, and the rule
-   reader with its LightGBM gate does not take part in the verdict;
+   reader does not take part in the verdict;
 7. run the same engine on the main harm outcome, shown beside the benefit verdict and never mixed into it.
 
 The LLM is any ``complete_json`` client; the default is Claude through Claude Code (``ClaudeCodeClient``). Network

@@ -568,7 +568,6 @@ def extract_causal_propositions_full_document(
     pages: list[dict[str, Any]],
     paper_id: str,
     *,
-    lightgbm_model_path: str | None = None,
     max_words: int = 500,
     overlap_words: int = 80,
 ) -> dict[str, Any]:
@@ -586,5 +585,4 @@ def extract_causal_propositions_full_document(
         paper_id,
         max_words=max_words,
         overlap_words=overlap_words,
-        lightgbm_model_path=lightgbm_model_path,
     )

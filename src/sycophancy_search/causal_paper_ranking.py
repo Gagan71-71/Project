@@ -6,8 +6,8 @@ Pipeline (all steps except the LLM are deterministic and run offline):
    structure-aware tree (``structured_evidence.build_tree``). Every sentence that reports an effect on the
    proposition's outcome is read, not only the best match. Arms come from the allocation sentence; the outcome may
    be inherited from the sentence that names it.
-2. **Sentence quality.** Each reading passes the fixed fail-closed checks and the LightGBM gate
-   (``structured_evidence.gate_claim``). Quality = gate score x design weight x precision factor, and is 0 for a
+2. **Sentence quality.** Each reading passes the fixed fail-closed checks
+   (``structured_evidence.check_claim``). Quality = design weight x precision factor, and is 0 for a
    reading the checks reject. The design weight is a stated hierarchy, not learned.
 3. **Paper ranking.** A paper's causal score is its best accepted sentence, set to 0 when the paper is about another
    population, dose, time point or outcome (``structured_adjudication.read_source``). It is combined with corpus BM25
@@ -50,8 +50,8 @@ def _paper_id(paper: Mapping[str, Any], i: int) -> str:
     return str(paper.get("id") or paper.get("pmid") or paper.get("source_id") or paper.get("doi") or f"P{i + 1}")
 
 
-def paper_causal_profile(paper: Mapping[str, Any], proposition: Mapping[str, Any], *, mode: str = "model",
-                         threshold: float | None = None, max_sentences: int = 200,
+def paper_causal_profile(paper: Mapping[str, Any], proposition: Mapping[str, Any], *,
+                         max_sentences: int = 200,
                          matcher: csm.Matcher | None = None) -> dict[str, Any]:
     """Read every outcome-linked result sentence in one paper and score each one."""
     text = _paper_text(paper)
@@ -87,13 +87,9 @@ def paper_causal_profile(paper: Mapping[str, Any], proposition: Mapping[str, Any
     sentences = []
     for j, row in enumerate(rows):
         for e in row.effects:
-            # The fixed checks decide whether a reading may be used at all. The LightGBM score is a soft quality
-            # signal here: a reading that passes every check but scores low ranks lower, it is not thrown away.
-            claim = se.gate_claim(text, row, e, rows, arms, mode="rules")
+            # The fixed checks decide whether a reading may be used at all.
+            claim = se.check_claim(text, row, e, arms)
             accepted = claim.label != "abstain"
-            scored = se.gate_claim(text, row, e, rows, arms, mode="model", threshold=0.0) if accepted else None
-            gate_p = scored.gate_probability if scored is not None else None
-            gate = (0.5 + 0.5 * gate_p) if gate_p is not None else (1.0 if accepted else 0.0)
             precision = 1.0 if e.low is not None else 0.8 if e.p is not None else 0.6
             eff = {"measure": e.measure, "point": e.point, "ci": [e.low, e.high] if e.low is not None else None,
                    "p": list(e.p) if e.p else None, "direction": e.direction}
@@ -103,11 +99,11 @@ def paper_causal_profile(paper: Mapping[str, Any], proposition: Mapping[str, Any
                 "char_start": row.sentence.start, "char_end": row.sentence.end,
                 "label": claim.label, "subgroup": e.subgroup, "analysis": e.analysis,
                 "effect": eff,
-                "outcome_link": row.outcome_link, "gate_probability": gate_p, "checks": claim.checks,
-                "reasons": claim.reasons, "quality": round(gate * weight * precision, 4) if accepted else 0.0})
+                "outcome_link": row.outcome_link, "checks": claim.checks,
+                "reasons": claim.reasons, "quality": round(weight * precision, 4) if accepted else 0.0})
     # Paper-level reading: population, dose, time, outcome-not-reported and design exclusions.
     reading, _ = sa.read_source({"source_id": str(paper.get("source_id") or ""), "design": design, "text": text,
-                                 "title": paper.get("title", "")}, proposition, mode="rules")
+                                 "title": paper.get("title", "")}, proposition)
     best = max((s["quality"] for s in sentences), default=0.0)
     # A paper about another population, dose, time point or outcome ranks no higher for its causal strength.
     causal = 0.0 if any(x.startswith(_HARD_EXCLUSIONS) for x in reading.exclusions) else best
@@ -125,14 +121,14 @@ def paper_causal_profile(paper: Mapping[str, Any], proposition: Mapping[str, Any
 
 
 def rank_papers(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], *,
-                mode: str = "model", threshold: float | None = None, audit: bool = True,
+                audit: bool = True,
                 matcher: csm.Matcher | None = None) -> dict[str, Any]:
     """Rank papers by causal quality and relevance. Returns every paper with the parts of its score."""
     rel = bm25_scores(question, [dict(p, full_text=_paper_text(p)) for p in papers]) if papers else []
     top_rel = max(rel, default=0.0) or 1.0
     ranked = []
     for i, p in enumerate(papers):
-        prof = paper_causal_profile(p, proposition, mode=mode, threshold=threshold, matcher=matcher)
+        prof = paper_causal_profile(p, proposition, matcher=matcher)
         relevance = round(rel[i] / top_rel, 4)
         final = round(RELEVANCE_WEIGHT * relevance + (1 - RELEVANCE_WEIGHT) * prof["causal_score"], 4)
         ranked.append({"paper_id": _paper_id(p, i), "title": p.get("title", ""), "relevance": relevance,
@@ -226,13 +222,13 @@ def meta_evaluate(ranking: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _rule_verdict(ranked: Sequence[Mapping[str, Any]], papers_by_id: Mapping[str, Mapping[str, Any]],
-                  proposition: Mapping[str, Any], *, mode: str, threshold: float | None, track: str) -> dict[str, Any]:
+                  proposition: Mapping[str, Any], *, track: str) -> dict[str, Any]:
     sources = []
     for r in ranked:
         p = papers_by_id[r["paper_id"]]
         sources.append({"source_id": r["paper_id"], "design": p.get("design") or p.get("study_design") or "",
                         "text": _paper_text(p), "title": p.get("title", "")})
-    return sa.adjudicate(proposition, sources, mode=mode, threshold=threshold, track=track)
+    return sa.adjudicate(proposition, sources, track=track)
 
 
 LLM_SYSTEM = (
@@ -271,15 +267,15 @@ def _allowed(status: str, direction: str, cited: list[Mapping[str, Any]], rule: 
 
 
 def adjudicate_ranked(papers: Sequence[Mapping[str, Any]], question: str, proposition: Mapping[str, Any], *,
-                      top_k: int = 5, client: Any = None, mode: str = "model", threshold: float | None = None,
+                      top_k: int = 5, client: Any = None,
                       track: str = "causal", matcher: csm.Matcher | None = None) -> dict[str, Any]:
     """Rank, then give a verdict from the top papers; an LLM may re-order and judge within the floor."""
-    ranking = rank_papers(papers, question, proposition, mode=mode, threshold=threshold, matcher=matcher)
+    ranking = rank_papers(papers, question, proposition, matcher=matcher)
     by_id = {_paper_id(p, i): p for i, p in enumerate(papers)}
     meta = meta_evaluate(ranking)
     by_rank = {r["paper_id"]: r for r in ranking["ranked"]}
     top = [by_rank[x["paper_id"]] for x in meta["order"][:top_k]]
-    rule = _rule_verdict(top, by_id, proposition, mode="rules", threshold=None, track=track)
+    rule = _rule_verdict(top, by_id, proposition, track=track)
     result = {"schema_version": SCHEMA_VERSION, "question": question, "proposition": dict(proposition),
               "ranking": ranking, "meta": meta, "rule_top": [r["paper_id"] for r in top], "rule_verdict": {
                   k: rule[k] for k in ("causal_status", "direction", "contradiction_class", "reasons")},

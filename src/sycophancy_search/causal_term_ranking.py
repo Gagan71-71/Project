@@ -8,7 +8,8 @@ contains a term gets one of three levels:
 * ``claimed``: the sentence asserts a cause and shows no test.
 * ``mentioned``: hedged, negated, proposed for later, attributed to other work, a survey, or an association.
 
-Only ``tested`` and ``claimed`` papers move up, and only within their relevance band. The levels describe
+Only ``tested`` and ``claimed`` papers move up, and only within their relevance band.
+:mod:`causal_adjudicator` adds direction, effect size and causal strength from the sentence's place in the paper. The levels describe
 wording; they do not show that the paper's causal conclusion is right. The patterns for a paper's own test are
 lexical and have not been measured on a labelled set of papers.
 """
@@ -17,7 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping, Sequence
 
-from .claim_checks import sentences
+from .causal_adjudicator import DEFAULT_FIELD, FIELDS, adjudicate_sentence, linked_sentences
 from .scientific_context import (CAUSAL_EVIDENCE, MECHANISTIC_HYPOTHESIS, NULL_FINDING,
                                  OBSERVATIONAL_ASSOCIATION, interpret_record_claim)
 
@@ -30,6 +31,8 @@ _ACT = r"(?:ablat|interven|remov|patch|steer|suppress|zero|perturb|manipulat|ran
 _EFFECT = r"(?:reduc|increas|decreas|eliminat|chang|restor|mitigat|amplif|abolish|lower|rais)\w*"
 _OWN_TEST = re.compile(
     rf"\bwe\s+(?:\w+ly\s+)?(?:{_ACT})"
+    rf"|\bwe\s+(?:\w+ly\s+)?(?:perform|conduct|run|appl(?:y|ie)|carr(?:y|ied) out|use)\w*\s+(?:[\w-]+\s+){{0,3}}?"
+    rf"(?:ablation|intervention|activation patching|steering)"
     rf"|\b(?:ablating|removing|patching|steering|suppressing|zeroing|perturbing|masking|pruning)\b[^.;]{{0,80}}\b{_EFFECT}"
     rf"|\b(?:our\s+)?(?:ablations?|interventions?|activation patching)(?:\s+(?:experiments?|studies|analys[ie]s))?\s+"
     rf"(?:show|reveal|demonstrat|confirm|indicat)\w*"
@@ -75,28 +78,52 @@ def _level(paper: Mapping[str, Any], sentence: str) -> str:
     return "claimed"
 
 
-def match_paper(paper: Mapping[str, Any], terms: Sequence[str]) -> dict[str, Any] | None:
+STRENGTHS = {"strong": 3, "moderate": 2, "mild": 1, "none": 0}
+
+
+def match_paper(paper: Mapping[str, Any], terms: Sequence[str],
+                limits: Sequence[float] = FIELDS[DEFAULT_FIELD]) -> dict[str, Any] | None:
     """The strongest sentence in the title or abstract that contains one of the terms, or ``None``."""
     patterns = [(t, _pattern(t)) for t in terms]
     best: dict[str, Any] | None = None
-    texts = [str(paper.get("abstract") or ""), str(paper.get("title") or "")]
-    for text in texts:
-        for start, end in sentences(text):
-            sentence = text[start:end]
-            term = next((t for t, p in patterns if p.search(sentence)), None)
-            if term is None:
-                continue
-            level = _level(paper, sentence)
-            if best is None or LEVELS[level] > LEVELS[best["level"]]:
-                best = {"term": term, "level": level, "label": LABELS[level], "sentence": sentence.strip()}
+    rows = linked_sentences(str(paper.get("abstract") or ""), str(paper.get("title") or ""))
+    rows.append({"text": str(paper.get("title") or ""), "section": "title", "follow": "", "background": False})
+    for row in rows:
+        sentence = row["text"].strip()
+        term = next((t for t, p in patterns if p.search(sentence)), None)
+        if term is None:
+            continue
+        # A claim in the background section is someone else's, not this paper's.
+        level = "mentioned" if row["background"] else _level(paper, sentence)
+        reading = {"term": term, "level": level, "label": LABELS[level], "sentence": sentence,
+                   **adjudicate_sentence(row, level, limits)}
+        if best is None or _rank(reading) > _rank(best):
+            best = reading
     return best
+
+
+def _rank(match: Mapping[str, Any]) -> tuple[int, int]:
+    return LEVELS[match["level"]], STRENGTHS[match["strength"]]
+
+
+def describe(match: Mapping[str, Any]) -> str:
+    """One line for the result's title, e.g. "Reports its own test: ablation · negative · large (40%)"."""
+    parts = [f"{match['label']}: {match['term']}"]
+    if match.get("direction") not in (None, "not stated"):
+        parts.append(match["direction"])
+    if match.get("effect_size"):
+        parts.append(f"{match['effect_size']['size']} ({match['effect_size']['value']})")
+    if match.get("strength") not in (None, "none"):
+        parts.append(f"{match['strength']} causal")
+    return " · ".join(parts)
 
 
 def _band(paper: Mapping[str, Any]) -> int:
     return {"direct": 0, "adjacent": 1}.get(str(paper.get("relevance_band")), 2)
 
 
-def order_by_causal_terms(result: dict[str, Any], terms: Sequence[str], *, top_k: int) -> dict[str, Any]:
+def order_by_causal_terms(result: dict[str, Any], terms: Sequence[str], *, top_k: int,
+                          limits: Sequence[float] = FIELDS[DEFAULT_FIELD]) -> dict[str, Any]:
     """Reorder ``result["top_results"]``; a matching paper outside the top list can enter it."""
     if not terms:
         return result
@@ -107,12 +134,17 @@ def order_by_causal_terms(result: dict[str, Any], terms: Sequence[str], *, top_k
     for position, paper in enumerate(ordered_all, 1):
         paper.pop("causal_match", None)
         paper["relevance_position"] = position
-        match = match_paper(paper, terms)
+        match = match_paper(paper, terms, limits)
         if match:
             paper["causal_match"] = match
     pool = top + [p for p in ordered_all[len(top):] if (p.get("causal_match") or {}).get("level") in ("tested", "claimed")]
-    pool.sort(key=lambda p: (_band(p), -max(LEVELS.get((p.get("causal_match") or {}).get("level"), 1), 1),
-                             p["relevance_position"]))
+    def order(paper: Mapping[str, Any]) -> tuple[int, int, int, int]:
+        match = paper.get("causal_match") or {}
+        moves = match.get("level") in ("tested", "claimed")
+        return (_band(paper), -LEVELS[match["level"]] if moves else -1,
+                -STRENGTHS[match["strength"]] if moves else 0, paper["relevance_position"])
+
+    pool.sort(key=order)
     result["top_results"] = pool[:max(len(top), top_k)][:top_k]
     result["causal_terms"] = list(terms)
     result["relevance_list_size"] = len(top)

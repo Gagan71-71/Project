@@ -304,7 +304,7 @@ class Reading:
     def as_dict(self) -> dict[str, Any]:
         return {"source_id": self.source_id, "design_tier": self.tier, "label": self.label, "quote": self.quote,
                 "effect": self.effect, "analysis": self.analysis, "usable": self.usable, "exclusions": self.exclusions,
-                "gate": self.claim.gate, "gate_probability": self.claim.gate_probability, "gate_reasons": self.claim.reasons,
+                "gate_reasons": self.claim.reasons,
                 "population": {k: sorted(v) for k, v in self.population.items()}, "dose": {k: sorted(v) for k, v in self.dose.items()},
                 "months": self.months, "n": self.n, "margin_met": self.margin_met, "underpowered": self.underpowered,
                 "bias_flags": self.bias_flags, "reverse_causation_cue": self.reverse_cue, "subgroups": self.subgroups,
@@ -425,7 +425,7 @@ def _choose(rows: Sequence[se.Retrieved], population: str, want_months: float | 
     return sorted(cands, key=key)[0]
 
 
-def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str = "model", threshold: float | None = None,
+def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *,
                 linked_arms: se.Arms | None = None) -> tuple[Reading, se.Arms]:
     text = source.get("text") or source.get("abstract") or ""
     design = source.get("design") or source.get("study_design") or ""
@@ -475,7 +475,7 @@ def read_source(source: Mapping[str, Any], prop: Mapping[str, Any], *, mode: str
             effect.direction_basis = f"favours:{holder}"
             notes.append(f"'in favour of' the {holder}; the outcome is a {'harm' if harm else 'good'}, so the exposure "
                          f"{effect.direction}s it")
-    claim = se.gate_claim(text, row, effect, rows, arms, mode=mode, threshold=threshold)
+    claim = se.check_claim(text, row, effect, arms)
     tier = design_tier(design, text)
     eff_d = effect.as_dict() if effect else None
     analysis = ("per_protocol" if _PER_PROTOCOL.search(design) else "itt" if _ITT.search(design) else
@@ -598,15 +598,15 @@ def _context_differences(a: Reading, b: Reading, prop: Mapping[str, Any]) -> lis
     return out
 
 
-def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, Any]], *, mode: str = "model",
-               threshold: float | None = None, track: str = "causal") -> dict[str, Any]:
+def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, Any]], *,
+               track: str = "causal") -> dict[str, Any]:
     """Status, direction and (for the contradiction track) the kind of disagreement, with the quotes it rests on."""
     prop = dict(proposition)
     want = prop.get("direction", "")
     readings: list[Reading] = []
     first_arms = None
     for s in sources:
-        r, arms = read_source(s, prop, mode=mode, threshold=threshold, linked_arms=first_arms)
+        r, arms = read_source(s, prop, linked_arms=first_arms)
         if first_arms is None and arms.exposure_status in ("match", "unclear") and arms.exposure:
             first_arms = arms
         readings.append(r)
@@ -800,4 +800,4 @@ def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, An
     return {"schema_version": SCHEMA_VERSION, "causal_status": status, "direction": direction, "contradiction_class": klass,
             "abstained": status == "INSUFFICIENT_EVIDENCE" and direction == "unclear" and not quoted,
             "reasons": reasons, "supporting_evidence": supporting, "contradictory_evidence": contradictory,
-            "readings": [r.as_dict() for r in readings], "gate_mode": mode}
+            "readings": [r.as_dict() for r in readings]}
