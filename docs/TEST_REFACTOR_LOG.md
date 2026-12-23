@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-23 | ⋯ menus on Recent chats and Recent research (research can go to Trash and back); Save bookmark is now a toggle | New `test_recent_row_menus.py` and an unsave test. Contract change requested by the user: the saved bookmark is no longer disabled. Full local suite before and after: only the 3 root-user failures in `test_autonomous_cycle.py` |
 | 2026-12-23 | Causal terms box and offline causal ordering; NeuroSync defaults to Haiku | New `test_causal_term_ranking.py`; full local suite |
 | 2026-12-22 | Roadmap no longer crashes on saved items whose tags are null, a single string or contain non-strings | New regression test in `test_workspace_store_roadmap.py` fails before the fix; selected tests run before and after |
 | 2026-12-22 | NeuroSync moved from the search run to its own button; the tests that expected it to run with the search now check the new contract | Full local suite before and after, see the pull request |

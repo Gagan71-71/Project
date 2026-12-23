@@ -187,6 +187,9 @@ class ScopedWorkspaceStore:
     def save_item(self, pid, *args, **kwargs):
         return self._store.save_item(self._project(pid), *args, **kwargs)
 
+    def unsave_item(self, pid, item):
+        return self._store.unsave_item(self._project(pid), item)
+
     # ------------------------------------------------------------ monitors
     def _monitor(self, monitor_id: Any) -> str:
         monitor_id = str(monitor_id or "")

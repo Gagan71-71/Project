@@ -120,15 +120,19 @@ def saved_identities(project: dict[str, Any] | None) -> set[str]:
 
 
 # --------------------------------------------------------------------------- Streamlit
-def save_button(st, paper: dict[str, Any], *, key: str, saved: set[str], on_save) -> None:
-    """The bookmark next to a paper: "Save" until the project holds it, then "Saved"."""
+def save_button(st, paper: dict[str, Any], *, key: str, saved: set[str], on_save, on_unsave) -> None:
+    """The bookmark next to a paper: a toggle between "Save" and "Saved"."""
     item = saved_item(paper)
     identity = saved_identity(item)
     done = identity in saved
+    def toggle() -> None:
+        (on_unsave if done else on_save)(item)
+        st.toast("Removed from your project" if done else "Saved to your project")
+
     st.button("Saved" if done else "Save", key="bookmark_" + key,
               icon=":material/bookmark_added:" if done else ":material/bookmark:",
-              help="Saved to your project" if done else "Save to your project for Plan & Write",
-              disabled=done or not identity, on_click=on_save, args=(item,))
+              help="Remove from your project" if done else "Save to your project for Plan & Write",
+              disabled=not identity, on_click=toggle)
 
 
 def open_step(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
