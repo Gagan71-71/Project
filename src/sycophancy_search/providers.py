@@ -1767,7 +1767,7 @@ def classify_provider_failure(exc, events=()):
     if not error_class:
         if isinstance(exc, SecureEgressError):
             text = str(exc)
-            error_class = "egress_not_configured" if "SYCO_PUBLIC_EGRESS_PROXY" in text else "dns_validation_failed"
+            error_class = "egress_not_configured" if "PUBLIC_EGRESS_PROXY" in text else "dns_validation_failed"
         elif isinstance(exc, ET.ParseError):
             error_class = "malformed_response"
         else:

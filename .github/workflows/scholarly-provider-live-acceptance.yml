@@ -59,7 +59,7 @@ jobs:
         env:
           TS_OIDC_CLIENT_ID: ${{ secrets.TAILSCALE_OIDC_CLIENT_ID }}
           TS_OIDC_AUDIENCE: ${{ secrets.TAILSCALE_OIDC_AUDIENCE }}
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           IN_PER_PROVIDER: ${{ inputs.per_provider }}
         run: |
           set -euo pipefail
@@ -69,7 +69,7 @@ jobs:
           missing=()
           [[ -n "$TS_OIDC_CLIENT_ID" ]] || missing+=("TAILSCALE_OIDC_CLIENT_ID")
           [[ -n "$TS_OIDC_AUDIENCE" ]] || missing+=("TAILSCALE_OIDC_AUDIENCE")
-          [[ -n "$SYCO_PUBLIC_EGRESS_PROXY" ]] || missing+=("SYCO_PUBLIC_EGRESS_PROXY")
+          [[ -n "$PUBLIC_EGRESS_PROXY" ]] || missing+=("PUBLIC_EGRESS_PROXY")
           if (( ${#missing[@]} )); then
             {
               echo "# Scholarly provider acceptance: BLOCKED_EXTERNAL"
@@ -114,14 +114,14 @@ jobs:
           timeout: 2m
           retry: "3"
 
-      # Every request goes through providers._request and SYCO_PUBLIC_EGRESS_PROXY.
+      # Every request goes through providers._request and PUBLIC_EGRESS_PROXY.
       # Exit 0 = PASS, 1 = FAIL, 3 = BLOCKED_EXTERNAL; the verdict step decides.
       - name: Run the scholarly provider live acceptance
         id: acceptance
         if: steps.prereq.outputs.ready == 'true'
         timeout-minutes: 20
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
           OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}

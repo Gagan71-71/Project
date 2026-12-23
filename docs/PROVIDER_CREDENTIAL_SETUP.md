@@ -19,7 +19,7 @@ This document separates provider API credentials from the network egress proxy a
 
 Crossref does not require an API key. Do not create or purchase one for Crossref. arXiv and Europe PMC do not require keys for the current public search adapters.
 
-The application separately requires `SYCO_PUBLIC_EGRESS_PROXY` for external provider/model/link requests. This is a network-security setting, not an API key. It must point to the approved public-egress proxy; the app disables ambient proxy variables and blocks redirects.
+The application separately requires `PUBLIC_EGRESS_PROXY` for external provider/model/link requests. This is a network-security setting, not an API key. It must point to the approved public-egress proxy; the app disables ambient proxy variables and blocks redirects.
 
 ## 2. Add GitHub Actions secrets
 
@@ -33,7 +33,7 @@ In the GitHub repository:
    - `OPENALEX_MAILTO`
    - `CROSSREF_MAILTO`
    - `SEMANTIC_SCHOLAR_API_KEY`
-   - `SYCO_PUBLIC_EGRESS_PROXY` (required by the live benchmark and secure provider transport; the benchmark also has Tailscale OIDC prerequisites)
+   - `PUBLIC_EGRESS_PROXY` (required by the live benchmark and secure provider transport; the benchmark also has Tailscale OIDC prerequisites)
 
 4. The existing `.github/workflows/provider-key-check.yml` workflow checks OpenAlex and Crossref. Run it manually from **Actions → Provider key check → Run workflow** after adding the OpenAlex key and contact e-mails.
 5. The large-corpus retrieval workflow has a separate Semantic Scholar preflight. It requires the Semantic Scholar key and the approved proxy, honours `Retry-After`, retries transient 429/5xx/network failures and fails immediately for 401/403.
@@ -42,7 +42,7 @@ GitHub does not reveal stored secret values after saving. A successful preflight
 
 ## 3. Configure a local developer environment
 
-Copy `.env.example` to an untracked `.env` in the repository root and fill only the values you have. Confirm `.env` is ignored by Git before adding secrets. Keep the approved `SYCO_PUBLIC_EGRESS_PROXY` value in this local file only.
+Copy `.env.example` to an untracked `.env` in the repository root and fill only the values you have. Confirm `.env` is ignored by Git before adding secrets. Keep the approved `PUBLIC_EGRESS_PROXY` value in this local file only.
 
 ### How `.env` reaches each process
 
@@ -57,10 +57,10 @@ set -a; source .env; set +a
 Write the proxy line with the exact name, no spaces around `=`, no credentials, no path, query or fragment:
 
 ```
-SYCO_PUBLIC_EGRESS_PROXY=http://<approved proxy host>:<port>
+PUBLIC_EGRESS_PROXY=http://<approved proxy host>:<port>
 ```
 
-An exported empty value (`export SYCO_PUBLIC_EGRESS_PROXY=`) takes precedence over `.env` and blocks requests; `unset SYCO_PUBLIC_EGRESS_PROXY` removes it.
+An exported empty value (`export PUBLIC_EGRESS_PROXY=`) takes precedence over `.env` and blocks requests; `unset PUBLIC_EGRESS_PROXY` removes it.
 
 ### Check the proxy setting without revealing it
 
@@ -151,7 +151,7 @@ From the repository root on macOS, `bash formidable.sh` shows a short menu (or d
 `Formidable.command` in Finder). Windows users with Git for Windows can double-click
 `formidable.cmd`. Options skip the menu: `--run` (update, check, run the review and resume where
 it paused), `--check` (everything except the review), `--new-token`, `--from-clipboard` and
-`--no-update`. The launcher stops before any network step if `SYCO_PUBLIC_EGRESS_PROXY` is
+`--no-update`. The launcher stops before any network step if `PUBLIC_EGRESS_PROXY` is
 missing or invalid, and never prints the proxy value or a token.
 
 ## 4. Safe verification

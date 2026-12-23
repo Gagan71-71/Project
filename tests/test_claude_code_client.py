@@ -56,7 +56,7 @@ def fake(tmp_path):
     binary.write_text(FAKE)
     binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
     env = {"PATH": f"{binary.parent}{os.pathsep}{os.environ['PATH']}", "HOME": str(home),
-           "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, "SYCO_PUBLIC_EGRESS_PROXY": PROXY,
+           "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, "PUBLIC_EGRESS_PROXY": PROXY,
            "ANTHROPIC_API_KEY": "sk-ant-api-SHOULD-NOT-PASS", "NO_PROXY": "*"}
 
     def make(mode="ok", **kw):
@@ -136,7 +136,7 @@ def test_refuses_without_token_or_valid_proxy(fake):
     with pytest.raises(ClaudeCodeError):
         ClaudeCodeClient(environ={**env, "CLAUDE_CODE_OAUTH_TOKEN": ""})
     with pytest.raises(RuntimeError):
-        ClaudeCodeClient(environ={**env, "SYCO_PUBLIC_EGRESS_PROXY": ""})
+        ClaudeCodeClient(environ={**env, "PUBLIC_EGRESS_PROXY": ""})
     status = claude_code_status(env)
     assert status["usable"] and status["token_present"] and status["credential_source"] == "token"
     assert TOKEN not in json.dumps(status)

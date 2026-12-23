@@ -80,6 +80,6 @@ that entry would refuse every IPv4 destination.
 ## Also changed
 
 `validate_public_egress_proxy_value` now refuses an empty or zero port and a
-bare `?` or `#` in `SYCO_PUBLIC_EGRESS_PROXY`. These were the four known-residual
+bare `?` or `#` in `PUBLIC_EGRESS_PROXY`. These were the four known-residual
 `xfail` cases in `tests/security/test_sec_egress_destinations.py`; they are now
 ordinary assertions.

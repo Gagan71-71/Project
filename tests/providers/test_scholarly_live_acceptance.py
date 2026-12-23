@@ -50,7 +50,7 @@ def test_offline_run_writes_one_record_per_provider_per_frozen_query(tmp_path, n
 
 def test_live_without_egress_is_blocked_external_with_exit_3_and_no_secrets(tmp_path, no_network, monkeypatch,
                                                                               capsys):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     monkeypatch.setenv("SEMANTIC_SCHOLAR_API_KEY", SECRET)
     monkeypatch.setenv("NCBI_API_KEY", SECRET + "x")
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
@@ -63,7 +63,7 @@ def test_live_without_egress_is_blocked_external_with_exit_3_and_no_secrets(tmp_
     assert all(r["records"] == 0 and r["data_origin"] == "live_provider_api" for r in records)
     summary = json.loads((tmp_path / "out" / "acceptance_summary.json").read_text())
     assert summary["verdict"] == "BLOCKED_EXTERNAL"
-    assert any("SYCO_PUBLIC_EGRESS_PROXY" in need for need in summary["needs"])
+    assert any("PUBLIC_EGRESS_PROXY" in need for need in summary["needs"])
     assert summary["environment"]["SEMANTIC_SCHOLAR_API_KEY"] == "set"
     assert "BLOCKED_EXTERNAL" in summary_file.read_text()
     everything = "".join(p.read_text() for p in (tmp_path / "out").iterdir()) + capsys.readouterr().out
@@ -133,7 +133,7 @@ def test_workflow_never_prints_secret_values_and_runs_the_acceptance_command():
     for step in steps:
         run = step.get("run", "")
         for line in run.splitlines():
-            assert not re.search(r"(echo|printf|cat).*\$\{?(SYCO_PUBLIC_EGRESS_PROXY|SEMANTIC_SCHOLAR_API_KEY|"
+            assert not re.search(r"(echo|printf|cat).*\$\{?(PUBLIC_EGRESS_PROXY|SEMANTIC_SCHOLAR_API_KEY|"
                                  r"OPENALEX_API_KEY|OPENALEX_MAILTO|CROSSREF_MAILTO|TS_OIDC_CLIENT_ID|TS_OIDC_AUDIENCE)",
                                  line), line
         assert "set -x" not in run

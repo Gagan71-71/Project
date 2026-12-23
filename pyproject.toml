@@ -27,7 +27,7 @@ sycophancy-link-audit = "sycophancy_search.browser_compatibility:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"sycophancy_search" = ["provider_contracts.v1.json", "research_source_registry.v1.json"]
+"sycophancy_search" = ["provider_contracts.v1.json", "research_source_registry.v1.json", "draft_autosave_frontend/index.html"]
 "sycophancy_search.licensing" = ["licenses-3.25.0.json", "*.md"]
 
 [tool.pytest.ini_options]

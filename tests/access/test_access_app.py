@@ -19,7 +19,7 @@ ALL_PAGES = ("Projects", "New Research", "Research Facets", "Access & Evidence",
              "Systematic Review", "Research Map", "Write", "Chats", "Settings", "Access Admin")
 SECRETS = {"RESEARCH_LLM_API_KEY": "sk-test-app-secret-abcdefghijklmnop",
            "RESEARCH_LLM_ENDPOINT": "https://gateway.internal-lab.example/v1",
-           "SYCO_PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
+           "PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
            "SYCO_LOCAL_VERIFIER_URL": "http://127.0.0.1:11434/v1"}
 
 

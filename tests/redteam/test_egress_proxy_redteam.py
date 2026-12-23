@@ -83,7 +83,7 @@ def test_application_check_then_proxy_connect_race_is_closed(monkeypatch):
 
     with redteam.squid_proxy(redteam.DEFAULT_CONF, SQUID, f"127.0.0.1 {host}\n") as (port, access_log, _):
         monkeypatch.setattr(socket, "getaddrinfo", first_answer)
-        monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", f"http://127.0.0.1:{port}")
+        monkeypatch.setenv("PUBLIC_EGRESS_PROXY", f"http://127.0.0.1:{port}")
         # The application-side check passes: this is the attacker's first answer.
         secure_egress.validate_public_host(host, 443)
         assert ipaddress.ip_address(first_answer(host, 443)[0][4][0]).is_global

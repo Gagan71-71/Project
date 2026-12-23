@@ -20,7 +20,7 @@ def _proxy_error(status_line: str) -> requests.exceptions.ProxyError:
 
 @pytest.fixture
 def session(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:3128")
     monkeypatch.setattr(providers, "validate_public_host", lambda *a, **k: None)
     monkeypatch.setattr(providers, "_cache_get", lambda *a, **k: None)
     monkeypatch.setattr(providers, "_cache_put", lambda *a, **k: None)

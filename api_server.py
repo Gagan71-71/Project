@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 ROOT=Path(__file__).parent
 sys.path.insert(0,str(ROOT/'src'))
-try:  # same local, git-ignored .env as app.py (SYCO_PUBLIC_EGRESS_PROXY, model keys);
+try:  # same local, git-ignored .env as app.py (PUBLIC_EGRESS_PROXY, model keys);
     from dotenv import load_dotenv  # exported variables still take precedence
     load_dotenv(ROOT/'.env')
 except ImportError:
@@ -282,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                 'model_configured':all(os.getenv(k) for k in ('RESEARCH_LLM_ENDPOINT','RESEARCH_LLM_API_KEY','RESEARCH_LLM_MODEL')),
                 'model_name':os.getenv('RESEARCH_LLM_MODEL') or None,
                 'local_verifier_configured':bool(os.getenv('SYCO_LOCAL_VERIFIER_URL')),
-                'egress_proxy_configured':bool(os.getenv('SYCO_PUBLIC_EGRESS_PROXY')),
+                'egress_proxy_configured':bool(os.getenv('PUBLIC_EGRESS_PROXY')),
                 'audit_chain':ACCESS.audit.verify()},principal)
         if path=='/v1/workspace/export':
             data=export_workspace(STORE,ACCESS.registry,principal.workspace_id)

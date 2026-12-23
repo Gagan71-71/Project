@@ -160,7 +160,7 @@ jobs:
       - name: Check the allowlist through the proxy (allowed hosts tunnel; example.com is refused)
         env:
           SQUID_BIN: /usr/sbin/squid
-          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+          PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
         run: bash scripts/ops/configure_research_egress.sh --check --conf "$SQUID_DIR/squid.conf"
 
       - name: Isolate the harness user so Squid is its only way out
@@ -210,20 +210,20 @@ jobs:
       - name: Run acceptance (no secrets)
         if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+          PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
           DISABLE_EMBEDDINGS: "1"
           DISABLE_RERANKER: "1"
         run: |
           set -euo pipefail
           sudo -H -u "$ACCEPTANCE_USER" \
-            --preserve-env=SYCO_PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR \
+            --preserve-env=PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR \
             env HOME=/tmp/formidable-acceptance-home \
             "$ACCEPTANCE_PY" scripts/providers/research_source_acceptance.py --live --size 10 --out-dir "$RESULTS_DIR"
 
       - name: Run acceptance (trusted main, with provider keys)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+          PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
           DISABLE_EMBEDDINGS: "1"
           DISABLE_RERANKER: "1"
           SIZE: ${{ inputs.size }}
@@ -254,7 +254,7 @@ jobs:
           [ "$STRICT" = "true" ] && extra+=(--strict-coverage)
           keys=OPENALEX_MAILTO,CROSSREF_MAILTO,OPENALEX_API_KEY,SEMANTIC_SCHOLAR_API_KEY,NCBI_API_KEY,NCBI_EMAIL,CORE_API_KEY,USPTO_ODP_API_KEY,EPO_OPS_CONSUMER_KEY,EPO_OPS_CONSUMER_SECRET,LENS_API_TOKEN,OPENCORPORATES_API_TOKEN,COURTLISTENER_API_TOKEN,MUCKROCK_API_TOKEN,GOVINFO_API_KEY,SEC_EDGAR_USER_AGENT
           sudo -H -u "$ACCEPTANCE_USER" \
-            --preserve-env="SYCO_PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR,$keys" \
+            --preserve-env="PUBLIC_EGRESS_PROXY,DISABLE_EMBEDDINGS,DISABLE_RERANKER,ACCEPTANCE_ENVIRONMENT,ENABLE_CLAUDE_REPAIR,$keys" \
             env HOME=/tmp/formidable-acceptance-home \
             "$ACCEPTANCE_PY" scripts/providers/research_source_acceptance.py --live --size "$SIZE" --out-dir "$RESULTS_DIR" ${extra[@]+"${extra[@]}"}
 

@@ -255,3 +255,12 @@ def test_manifest_timestamp_is_utc(tmp_path):
 def test_checked_in_manifest_has_exact_schema_fields():
     manifest = json.loads((ROOT / MANIFEST_RELATIVE_PATH).read_text(encoding="utf-8"))
     assert set(manifest) == {"schema_version", "purpose", "digest", "updated_at", "update_reason", "files"}
+
+
+def test_local_workspace_runtime_files_are_not_treated_as_fixtures(tmp_path):
+    from sycophancy_search.benchmark_fixtures import build_fixture_manifest
+    (tmp_path / "data" / "workspace" / "projects").mkdir(parents=True)
+    (tmp_path / "data" / "workspace" / "projects" / "project_1.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "data" / "labels.csv").write_text("a\n1\n", encoding="utf-8")
+    manifest = build_fixture_manifest(tmp_path, reason="test")
+    assert list(manifest["files"]) == ["data/labels.csv"]

@@ -288,7 +288,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 10
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           IDENTITY_GATE: ${{ env.TAILNET_IDENTITY_GATE }}
         run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification-models.json"
 
@@ -296,7 +296,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 60
         env:
-          HTTPS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          HTTPS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           NO_PROXY: localhost,127.0.0.1
           HF_HUB_DOWNLOAD_TIMEOUT: "120"
           HF_HUB_ETAG_TIMEOUT: "60"
@@ -418,7 +418,7 @@ jobs:
       - name: Verify Tailscale path and Squid allow/deny policy
         timeout-minutes: 10
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           IDENTITY_GATE: ${{ env.TAILNET_IDENTITY_GATE }}
         run: bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" "$RESULTS_DIR/egress-verification.json"
 
@@ -430,7 +430,7 @@ jobs:
         timeout-minutes: 6
         env:
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
         run: python scripts/ci/semantic_scholar_preflight.py
 
       # OpenAlex key and Crossref contact e-mail are optional (both providers work
@@ -441,17 +441,17 @@ jobs:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
           OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}
           CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
         run: python scripts/ci/provider_preflight.py openalex crossref
 
-      # ---- 4. Benchmark. Providers use SYCO_PUBLIC_EGRESS_PROXY explicitly
+      # ---- 4. Benchmark. Providers use PUBLIC_EGRESS_PROXY explicitly
       #         (the provider client ignores ambient proxy variables). Models
       #         load offline from the shared cache: identical revisions in
       #         every shard and no model traffic during the run.
       - name: Run paired real-corpus model comparison (shard)
         timeout-minutes: 300
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
           SEMANTIC_SCHOLAR_API_KEY: ${{ secrets.SEMANTIC_SCHOLAR_API_KEY }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
           OPENALEX_MAILTO: ${{ secrets.OPENALEX_MAILTO }}

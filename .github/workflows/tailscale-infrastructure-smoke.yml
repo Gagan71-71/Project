@@ -80,7 +80,7 @@ jobs:
 
       - name: Verify Tailscale identity, Mac reachability, Squid and ACL allow/deny rules
         env:
-          SYCO_PUBLIC_EGRESS_PROXY: ${{ secrets.SYCO_PUBLIC_EGRESS_PROXY }}
+          PUBLIC_EGRESS_PROXY: ${{ secrets.PUBLIC_EGRESS_PROXY || secrets.SYCO_PUBLIC_EGRESS_PROXY }}
         run: |
           set -euo pipefail
           bash scripts/ci/verify_tailscale_egress.sh "$MAC_TAILSCALE_IP" "$PROXY_PORT" infrastructure-smoke.json

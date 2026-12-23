@@ -92,7 +92,7 @@ def check_openalex(env, fetch_factory=live_fetch, sleep=None, log=print, require
         return True
     mailto = (env.get("OPENALEX_MAILTO") or "").strip()
     url = openalex_preflight_url(key, mailto)
-    rich = fetch_factory(url, {}, env.get("SYCO_PUBLIC_EGRESS_PROXY", ""))
+    rich = fetch_factory(url, {}, env.get("PUBLIC_EGRESS_PROXY", ""))
     ok = run_preflight(lambda: rich()[:2], **({"sleep": sleep} if sleep else {}),
                        log=lambda m: log(m.replace("Semantic Scholar", "OpenAlex")
                                           .replace("SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY")))
@@ -110,7 +110,7 @@ def check_crossref(env, fetch_factory=live_fetch, sleep=None, log=print, require
         log("Crossref: no contact e-mail configured; using the public pool.")
         return True
     url = CROSSREF_URL + "&mailto=" + urllib.parse.quote(mailto)
-    rich = fetch_factory(url, {}, env.get("SYCO_PUBLIC_EGRESS_PROXY", ""))
+    rich = fetch_factory(url, {}, env.get("PUBLIC_EGRESS_PROXY", ""))
     seen: Dict[str, str] = {}
 
     def fetch():

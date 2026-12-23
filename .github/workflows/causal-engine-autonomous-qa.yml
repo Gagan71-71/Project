@@ -22,7 +22,7 @@ run-name: >-
 
 on:
   push:
-    branches: ["main", "feature/**", "repair/**"]
+    branches: ["main", "feature/**", "feat/**", "repair/**"]
   pull_request:
   schedule:
     - cron: "7,37 * * * *"
@@ -285,8 +285,11 @@ jobs:
             echo "::error::possible committed credential"; exit 1; fi
       - name: Bandit (high severity, high confidence)
         run: bandit -q -r src app.py api_server.py mcp_server.py -lll -iii
+      # CVE-2026-137940 (Pillow ImageMath crash): no fixed release to install yet, and this
+      # code does not use ImageMath (tests/test_pillow_audit_exception.py enforces that).
+      # Remove both --ignore-vuln flags once Pillow 13.1.0 is on PyPI.
       - name: Audit declared dependencies
-        run: pip-audit -r requirements.txt --strict --desc
+        run: pip-audit -r requirements.txt --strict --desc --ignore-vuln CVE-2026-137940
       - name: Audit core and optional dependencies declared in pyproject.toml
         # requirements.txt does not list every optional group (semantic, evidence, test),
         # so build the list from pyproject.toml itself; it cannot drift out of sync.
@@ -301,7 +304,7 @@ jobs:
           print("\n".join(sorted(set(reqs))))
           PY
           cat "$RUNNER_TEMP/pyproject-requirements.txt"
-          pip-audit -r "$RUNNER_TEMP/pyproject-requirements.txt" --strict --desc
+          pip-audit -r "$RUNNER_TEMP/pyproject-requirements.txt" --strict --desc --ignore-vuln CVE-2026-137940
 
   package:
     name: Package build, wheel validation and isolated install

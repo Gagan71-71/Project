@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — NeuroSync: the LLM adjudicates by default
+- The rule reader and LightGBM gate no longer take part in the NeuroSync verdict, so they can no longer set aside a Claude statement. Claude receives each top paper's sentences, with section labels where the source has headings.
+- The deterministic floor is unchanged: cited sentence, number, direction and significance are still checked, and `llm_guardrails` still run.
+- One independent second reading is gone as a result. `causal_llm_pipeline.run(rule_reader=True)` restores the earlier design.
+- Added `benchmark/three_way_gate_vs_llm.py` to compare the two designs and Claude alone. It has not been run with a real model, so the new default is not yet shown to be more accurate.
+
 ## Source handoff integrity remediation
 - Hardened autonomous workspace copies to omit secret/config files, local credential directories, private-key material and generated artifacts.
 - Removed inherited credentials from agent/test subprocess environments, set child `HOME` to the isolated workspace, and changed agent invocation to parsed argv without shell execution.
@@ -18,7 +24,7 @@
 - Added persistent project audit records and independent test evidence.
 
 ## Phase 1.3 — Integrated engineering release
-- See `reports/ENGINEERING_COMPLETION_AND_VALIDATION_REPORT.md` and prior release notes.
+- See `reports/ENGINEERING_COMPLETION_AND_VALIDATION_REPORT.md` and the release history below.
 
 ## Phase 1.4 — Access-aware evidence and currency workflows
 
@@ -446,3 +452,122 @@ Integrated security, research intelligence, provenance bundles and cross-browser
 - Included third-reviewer-resolved cases in scientific metrics.
 - Added empty reviewer/adjudication templates and operating documentation. No real cases or human labels were fabricated.
 - Added content-addressed model/prompt/config/software/code-revision/seed metadata to the scientific evaluation outputs.
+
+## Release history (condensed)
+The separate release notes and one-off build/QA reports were folded into this list. Their full text is in Git history: `git log --diff-filter=D --name-only`.
+
+### Release 0.1.0 — Independent Integrated Research Workspace
+- Persistent Saved Papers library in the main application.
+- Research Map tab integrated into the main application with saved-paper roots, nested research directions, nested explorations, PRI imports under selected parents, status management, history and exports.
+- Citation Integrity batch verification integrated into the workspace.
+- Citation-context extraction with explicit heuristic-candidate labels.
+- Claim-evidence adjudication workflow with evidence-ID validation and safe abstention by default; optional OpenAI-compatible model adapter.
+- DOI-based Crossref/OpenAlex retraction and correction metadata lookup.
+- Full-text PDF extraction and evidence retrieval retained from the existing Advanced Search module.
+
+### Historical v2.5.0-dev — initial research dimensions increment
+This file records the initial v2.5.0 development increment. The current development build is v2.5.1-dev; see the v2.5.1-dev entry below.
+
+### v2.5.1-dev — Breadth-controlled retrieval and tiered relevance
+- Two topic-anchored query variants per research dimension.
+- Dedicated 11-dimension sycophancy taxonomy; generic 11-dimension framework for other research topics.
+- Explicit tiered result ordering: direct/core, adjacent/supporting, screened-out.
+- Citation counts cannot override relevance tiers; discovery provenance does not add relevance points.
+- UI separates core, supporting and screened-out results.
+- Existing OpenAlex backward/forward citation discovery and optional local semantic/cross-encoder scoring are surfaced as independent retrieval capabilities.
+- Formal retrieval and ranking policy added.
+
+### v2.6.0-dev — Advanced Search / Multi-Perspective Intent Alignment
+- Added an optional Advanced Search panel, separate from the standard search page and ranking.
+- Added independent Evaluation 1 and Evaluation 2 for alternative user interpretations.
+- Added extractive candidate research-question generation from available title/abstract/full-text/methods/findings text.
+- Added evidence-unit provenance and separate semantic, conceptual, intent, and relationship diagnostic scores.
+- Added up to eight user-entered additional retrieval queries as separate branches.
+- Added a separate advanced ranking that preserves the original relevance tier and score.
+- Added JSON export of advanced alignment reports.
+- Current offline question generation and scores are deterministic heuristics, not LLM judgments or calibrated probabilities.
+
+### v2.6.1-dev — Evidence-grounded Advanced Search foundation
+- Page-aware PDF extraction via PyMuPDF with pypdf fallback.
+- Overlapping paragraph-oriented chunks with stable evidence IDs and source/page/character provenance.
+- Local candidate passage retrieval using sentence-transformers embeddings when installed; optional FAISS inner-product indexing; TF-IDF cosine fallback otherwise.
+- Advanced Search PDF upload and independent candidate passage retrieval for the standard question and each user interpretation.
+- Provider-neutral model analysis adapter contract, prompt construction, strict output validation, and evidence-ID citation checks.
+- Explicit separation between retrieval similarity and evidence support/contradiction.
+
+### v2.6.2-dev — Proactive Research Recommendations
+- Adds corpus-derived research-direction recommendations after the initial search.
+- Recommendations include training/alignment, methodology/measurement, prevention, guardrails/robustness, mechanisms/triggers, contradictions/gaps and human–AI effects.
+- Every suggestion includes corpus coverage, matched concepts, supporting paper references and proposed follow-up queries.
+- Sparse coverage is labelled possible undercoverage, never a proven field-wide research gap.
+- Users can opt into a selected direction; each selected direction runs as an independent retrieval branch and separate ranking.
+- Standard search records, scores and ranking remain unchanged.
+- Branch ranking preserves strict relevance tiers first, then dimension fit, then original relevance score.
+- Current recommendation inference is deterministic corpus profiling, not LLM-generated analysis. Model-backed synthesis remains a future adapter and must cite the corpus evidence.
+
+### v2.6.3-dev
+- Corrected stale app caption and serialized engine version metadata.
+- Repaired zero-overlap failure in pushback interpretation matching with explicit concept-normalized lexical groups.
+- Added regression tests for both user interpretations.
+- Added a 100-topic synthetic generic-query smoke suite and retained the separate 100 x 100 same-topic synthetic stress test.
+- Prepared a 20-prompt benchmark (two prompts under each of the ten topic titles) and a human/two-LLM validation template.
+- Added a validation/gap report. Live scholarly provider retrieval and browser UI testing remain unverified in this runtime.
+- Frozen v2.4.1 core remains unchanged.
+
+### v2.6.4-dev — Large-scale baseline harness
+- Added a resumable 100-topic standard-search runner with per-topic and aggregate JSON/CSV exports.
+- Added DOI registry audit output that is separate from ranking and never silently drops papers.
+- Added blind human adjudication sheets with no automatically generated gold labels.
+- Added provider/capability/error provenance and isolated topic failures.
+- Added protocol defining the user's 100-topic baseline, 500 PRI cases and 500 IASR cases.
+- Added tests for topic manifest integrity, stable blind IDs and export provenance.
+- Frozen core v2.4.1 was not modified.
+
+### v2.6.5-dev — PRI + IASR tester package
+- Consolidates PRI research-direction recommendations and IASR paper-to-intent analysis in one Streamlit app.
+- Adds a direct PRI JSON export.
+- Adds an IASR JSON report and flat evidence-review CSV export.
+- Updates the app identity and labels to name PRI and IASR explicitly.
+- Adds an external tester guide and Streamlit Community Cloud deployment guide.
+- Adds a minimal Streamlit server configuration.
+- Existing standard search and ranking remain independent of PRI/IASR branches.
+
+### v2.6.5-dev1 — Validation 1.3
+- Fixed clean-checkout pytest import configuration.
+- Hardened citation graph identifier normalization and reference input parsing.
+- Corrected graph coverage diagnostics for duplicate records, duplicate references, self-citations and unresolved external references.
+- Optimized bibliographic coupling using an inverted reference index.
+- Hardened Graphviz string escaping in the Citation Network UI.
+- Versioned citation graph output schema as 1.1.
+- Added regression coverage for the defects above.
+- Re-ran full tests, compilation, synthetic stress and import/CLI smoke checks.
+
+### v2.6.5.dev2 — Validation 1.4
+- Added scalable two-tier citation-link validation (HTTP prefilter + Playwright browser fetch and navigation).
+- Added Chromium, WebKit, Firefox and Microsoft Edge channel targets.
+- Added explicit allowlist, HTTPS-only, redirect and public-IP safety controls.
+- Added systematic-review protocol, dual-screening and PRISMA arithmetic validation.
+- Added descriptive dataset representation and missingness audit.
+- Added Streamlit panels and `sycophancy-link-audit` CLI.
+- Regression suite: 237 passed; wheel build and module inclusion verified.
+- Browser binaries and Streamlit unavailable in build environment; live browser/UI checks remain outstanding.
+
+### Autonomous Research Cycle v1.0 — Build and validation
+- Prompt-driven research-to-release orchestrator.
+- OpenAlex and Crossref metadata research adapters.
+- Optional Semantic Scholar adapter.
+- Provider-level status and raw literature evidence ledger.
+- Metadata validation and research-gap/implementation report.
+- Isolated workspace copy for coding-agent changes.
+- Optional local coding-agent CLI adapter through RESEARCH_AGENT_COMMAND.
+- Regression and benchmark gates.
+- Local release-candidate packaging with SHA-256 manifest.
+- Release policy blocks public deployment and automatic merge by default.
+- Control Center action `cycle` and menu option 9.
+
+### Research Disagreement Validation 1.1
+- Approximate independent-effect difference testing using 95% CIs, with explicit abstention for dependent estimates or mismatched metrics.
+- Benjamini-Hochberg p-value adjustment across the 30 Many Labs 2 effect comparisons.
+- Reproducible article licence and selected full-text ingestion audit for Ibrahim et al. (2026), Nature, DOI 10.1038/s41586-026-10410-0.
+- Article page provenance fixture and audit JSON output.
+- Regression tests for CC BY 4.0 detection, third-party rights review, open-access-without-licence hold, page provenance, statistical assumptions and citation intelligence.

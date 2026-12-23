@@ -12,7 +12,7 @@
 # reached, which is not proof that the policy blocks it, so it fails.
 #
 # Usage: verify_tailscale_egress.sh <mac-tailscale-ip> <proxy-port> <out.json>
-# Env:   SYCO_PUBLIC_EGRESS_PROXY (required)
+# Env:   PUBLIC_EGRESS_PROXY (required)
 #        GATEWAY_URL (optional) gateway triage URL used to attribute an open 443;
 #        by default it is derived from the Mac peer's MagicDNS name.
 set -uo pipefail
@@ -20,7 +20,7 @@ set -uo pipefail
 MAC_IP="${1:?mac tailscale ip}"
 PROXY_PORT="${2:?proxy port}"
 OUT="${3:?output json path}"
-PROXY="${SYCO_PUBLIC_EGRESS_PROXY:-}"
+PROXY="${PUBLIC_EGRESS_PROXY:-}"
 mkdir -p "$(dirname "$OUT")"
 RESULTS="$(mktemp)"
 : > "$RESULTS"
@@ -65,9 +65,9 @@ probe() { # attempts url [curl args]
 
 # ---------------------------------------------------------------- preflight
 if [[ -z "$PROXY" ]]; then
-  record config proxy_secret_present "SYCO_PUBLIC_EGRESS_PROXY is set" FAIL "secret empty or unavailable to this event"
+  record config proxy_secret_present "PUBLIC_EGRESS_PROXY is set" FAIL "secret empty or unavailable to this event"
 else
-  record config proxy_secret_present "SYCO_PUBLIC_EGRESS_PROXY is set" PASS "value not printed"
+  record config proxy_secret_present "PUBLIC_EGRESS_PROXY is set" PASS "value not printed"
   if [[ "$PROXY" == *"@"* ]]; then
     record config proxy_has_no_credentials "proxy URL carries no userinfo" FAIL "userinfo present"
   else

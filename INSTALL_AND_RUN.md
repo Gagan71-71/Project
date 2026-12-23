@@ -6,7 +6,7 @@
 - Install from the repository root in a virtual environment
 - Optional OCR: Tesseract executable installed and available on PATH
 - Optional AI workflows: an approved OpenAI-compatible HTTPS endpoint, API key and model ID
-- Optional live provider/model requests: an operator-managed public-only egress proxy configured as `SYCO_PUBLIC_EGRESS_PROXY`
+- Optional live provider/model requests: an operator-managed public-only egress proxy configured as `PUBLIC_EGRESS_PROXY`
 
 ## macOS
 1. Extract the release ZIP or clone the repository.
@@ -61,7 +61,7 @@ For model-assisted workflows, configure:
 - `RESEARCH_LLM_API_KEY`
 - `RESEARCH_LLM_MODEL`
 
-For live scholarly-provider, model and external-link requests, configure `SYCO_PUBLIC_EGRESS_PROXY` to an operator-managed HTTPS-capable policy proxy. It must reject loopback, private, link-local, reserved and cloud-metadata destinations and revalidate destinations after DNS resolution and redirects. Do not use an arbitrary public proxy. Without this setting, outbound requests fail closed by design; local UI, saved workspace and offline tests remain usable.
+For live scholarly-provider, model and external-link requests, configure `PUBLIC_EGRESS_PROXY` to an operator-managed HTTPS-capable policy proxy. It must reject loopback, private, link-local, reserved and cloud-metadata destinations and revalidate destinations after DNS resolution and redirects. Do not use an arbitrary public proxy. Without this setting, outbound requests fail closed by design; local UI, saved workspace and offline tests remain usable.
 
 ## Data and privacy
 - Projects and chats are stored locally under `data/workspace/`.

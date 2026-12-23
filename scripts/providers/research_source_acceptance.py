@@ -646,7 +646,7 @@ def main(argv: list[str] | None = None) -> int:
     report: dict[str, Any] = {"schema": SCHEMA, "mode": "live" if args.live else "offline",
                               "environment": environment(), "started_at": _now(),
                               "selected": sorted(only) if only else "all",
-                              "egress_proxy_configured": bool(os.getenv("SYCO_PUBLIC_EGRESS_PROXY", "").strip()),
+                              "egress_proxy_configured": bool(os.getenv("PUBLIC_EGRESS_PROXY", "").strip()),
                               "sources": [], "comparisons": []}
     collected: dict[str, list[Any]] = {}
     for source in sources:

@@ -3,6 +3,10 @@
 Regression: the cached loaders in ranker.py existed (and had passing unit
 tests) but engine._semantic_scores / engine._cross_encoder_scores still built a
 new model on every call, so production never used the cache.
+
+Isolation: each test uses model names derived from its own node id, so the
+process-lifetime cache can never hold a model from another test. The tests
+therefore do not clear the ranker's private lru_cache.
 """
 import sys
 from types import SimpleNamespace
@@ -16,6 +20,14 @@ PAPERS = [
     {"title": "Sycophancy in large language models", "abstract": "We evaluate sycophancy."},
     {"title": "Reward hacking in RLHF", "abstract": "Preference models can be gamed."},
 ]
+
+
+@pytest.fixture
+def model_name(request):
+    """Return a factory producing model names unique to the current test."""
+    def make(label):
+        return f"{request.node.name}::{label}"
+    return make
 
 
 @pytest.fixture
@@ -41,40 +53,39 @@ def fake_models(monkeypatch):
     # CI sets DISABLE_EMBEDDINGS/DISABLE_RERANKER globally; these tests need models "on".
     monkeypatch.delenv("DISABLE_EMBEDDINGS", raising=False)
     monkeypatch.delenv("DISABLE_RERANKER", raising=False)
-    ranker._load_semantic_model.cache_clear()
-    ranker._load_cross_encoder_model.cache_clear()
     yield built
-    ranker._load_semantic_model.cache_clear()
-    ranker._load_cross_encoder_model.cache_clear()
 
 
-def test_semantic_model_is_loaded_once_across_searches(fake_models, monkeypatch):
-    monkeypatch.setenv("EMBEDDING_MODEL", "embed-a")
+def test_semantic_model_is_loaded_once_across_searches(fake_models, monkeypatch, model_name):
+    a = model_name("embed-a")
+    monkeypatch.setenv("EMBEDDING_MODEL", a)
     first = engine._semantic_scores("sycophancy", PAPERS)
     second = engine._semantic_scores("sycophancy", PAPERS)
     assert first == second
-    assert fake_models["embed"] == ["embed-a"]
+    assert fake_models["embed"] == [a]
 
 
-def test_changing_embedding_model_invalidates_by_key(fake_models, monkeypatch):
-    monkeypatch.setenv("EMBEDDING_MODEL", "embed-a")
+def test_changing_embedding_model_invalidates_by_key(fake_models, monkeypatch, model_name):
+    a, b = model_name("embed-a"), model_name("embed-b")
+    monkeypatch.setenv("EMBEDDING_MODEL", a)
     engine._semantic_scores("q", PAPERS)
-    monkeypatch.setenv("EMBEDDING_MODEL", "embed-b")
+    monkeypatch.setenv("EMBEDDING_MODEL", b)
     engine._semantic_scores("q", PAPERS)
-    monkeypatch.setenv("EMBEDDING_MODEL", "embed-a")
+    monkeypatch.setenv("EMBEDDING_MODEL", a)
     engine._semantic_scores("q", PAPERS)
     # Each distinct model is built exactly once; entries are isolated by name.
-    assert fake_models["embed"] == ["embed-a", "embed-b"]
+    assert fake_models["embed"] == [a, b]
 
 
-def test_cross_encoder_is_loaded_once_across_searches(fake_models, monkeypatch):
-    monkeypatch.setenv("RERANKER_MODEL", "cross-a")
+def test_cross_encoder_is_loaded_once_across_searches(fake_models, monkeypatch, model_name):
+    a = model_name("cross-a")
+    monkeypatch.setenv("RERANKER_MODEL", a)
     engine._cross_encoder_scores("q", PAPERS)
     engine._cross_encoder_scores("q", PAPERS)
-    assert fake_models["cross"] == ["cross-a"]
+    assert fake_models["cross"] == [a]
 
 
-def test_failed_model_load_is_not_cached(monkeypatch):
+def test_failed_model_load_is_not_cached(monkeypatch, model_name):
     attempts = []
 
     class Flaky:
@@ -89,14 +100,11 @@ def test_failed_model_load_is_not_cached(monkeypatch):
     monkeypatch.setitem(sys.modules, "sentence_transformers",
                         SimpleNamespace(SentenceTransformer=Flaky))
     monkeypatch.delenv("DISABLE_EMBEDDINGS", raising=False)
-    monkeypatch.setenv("EMBEDDING_MODEL", "flaky")
-    ranker._load_semantic_model.cache_clear()
-    try:
-        assert engine._semantic_scores("q", PAPERS) == [0.0, 0.0]  # existing fallback
-        assert engine._semantic_scores("q", PAPERS) == [1.0, 1.0]  # retried, not cached
-        assert attempts == ["flaky", "flaky"]
-    finally:
-        ranker._load_semantic_model.cache_clear()
+    name = model_name("flaky")
+    monkeypatch.setenv("EMBEDDING_MODEL", name)
+    assert engine._semantic_scores("q", PAPERS) == [0.0, 0.0]  # existing fallback
+    assert engine._semantic_scores("q", PAPERS) == [1.0, 1.0]  # retried, not cached
+    assert attempts == [name, name]
 
 
 def test_ranking_is_deterministic_and_input_order_independent():

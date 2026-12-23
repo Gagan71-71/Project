@@ -60,8 +60,15 @@ def _apply_advanced() -> None:
 
 
 def render_search_within() -> dict[str, Any]:
-    """Draw the controls and return the search configuration they describe."""
-    st.markdown("#### Search within")
+    """Draw the controls and return the search configuration they describe.
+
+    "suggestions_slot" is an empty container under the title, filled by the page.
+    """
+    title, suggest = st.columns([0.55, 0.45], vertical_alignment="center")
+    title.markdown("#### Narrow your results (optional)")
+    suggest.checkbox("Suggest sharper searches", key="refine_scope_toggle",
+                     help="Offers up to 5 more focused versions of your question. Pick one and it becomes your search.")
+    suggestions_slot = st.container()
     # Articles only. Patents, datasets and clinical sources are searched in Source Tools.
     options = sw.field_options(["articles"])
 
@@ -74,14 +81,14 @@ def render_search_within() -> dict[str, Any]:
             st.session_state[field_key] = sw.DEFAULT_FIELD if sw.DEFAULT_FIELD in options else options[0]
         cols[1].selectbox("Search within", options, format_func=sw.label, key=field_key,
                           label_visibility="visible" if index == 0 else "collapsed")
-        cols[2].text_input("Search documents", key=f"sw_terms_{row_id}",
-                           placeholder="Leave empty to use the research question" if index == 0 else "Search terms",
+        cols[2].text_input("Words a paper must contain", key=f"sw_terms_{row_id}",
+                           placeholder="Optional. Leave empty to keep all results" if index == 0 else "More words",
                            label_visibility="visible" if index == 0 else "collapsed",
                            help='All words must appear in the chosen field; put a phrase in "quotes".')
         if index:
             cols[3].button("✕", key=f"sw_remove_{row_id}", on_click=_remove_row, args=(row_id,), help="Remove this row")
 
-    a, b, c = st.columns([0.17, 0.17, 0.66])
+    a, b, c = st.columns([0.24, 0.24, 0.52])
     a.button("＋ Add search field", key="sw_add_row", on_click=_add_row)
     b.button("▣ Add date range" if not st.session_state.get("sw_dates_on") else "✕ Remove date range",
              key="sw_toggle_dates", on_click=_toggle_dates)
@@ -116,4 +123,5 @@ def render_search_within() -> dict[str, Any]:
         "selected_fields": list(dict.fromkeys([r["field"] for r in active] or default_fields)),
         "provider_facets": [], "run_articles": True,
         "search_within_rows": active, "year_from": year_from, "year_to": year_to,
+        "suggestions_slot": suggestions_slot,
     }

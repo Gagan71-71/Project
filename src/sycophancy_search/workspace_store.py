@@ -928,6 +928,8 @@ class WorkspaceStore:
         path=self.chats/f"{cid}.json"
         if path.is_symlink(): raise ValueError("Chat files cannot be symlinks.")
         if path.exists(): path.unlink()
+        for draft in self.root.glob(f".research_sessions/*/draft-{cid}.json"):
+            draft.unlink()
         return True
 
     @_workspace_locked
@@ -938,6 +940,8 @@ class WorkspaceStore:
             raise ValueError("Move the project to Trash before permanently deleting it.")
         for chat in self.list_chats(project_id=pid,include_deleted=True):
             self.purge_chat(chat["id"])
+        for draft in self.root.glob(f".research_sessions/*/draft-{pid}*.json"):
+            draft.unlink()
         for root_name in ("documents","research_maps"):
             target=self.root/root_name/pid
             if target.is_symlink(): raise ValueError("Project asset folders cannot be symlinks.")
@@ -1006,6 +1010,9 @@ class WorkspaceStore:
             nonlocal file_count, total_bytes
             names = sorted(os.listdir(directory_fd))
             for name in names:
+                # Drafts and research history are local session state; restore does not accept them.
+                if not prefix and name == ".research_sessions":
+                    continue
                 _validate_backup_component(name)
                 before = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                 relative_parts = prefix + (name,)

@@ -121,3 +121,67 @@ def test_scientific_assurance_page_renders_without_app_errors(tmp_path, monkeypa
     app.session_state["page"] = "Scientific Assurance"; app.run(timeout=30)
     assert not app.exception
     assert app.session_state["page"]=="Scientific Assurance"
+
+
+def test_new_research_draft_survives_navigation_and_app_restart(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit.testing.v1")
+    from streamlit.testing.v1 import AppTest
+
+    root = Path(__file__).resolve().parents[1]
+    app_copy = tmp_path / "app.py"
+    shutil.copy2(root / "app.py", app_copy)
+    shutil.copytree(root / "src", tmp_path / "src")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
+
+    app = AppTest.from_file(str(app_copy)).run(timeout=30)
+    assert not app.exception
+    app.text_area(key="research_question").set_value(
+        "How does targeted human review improve automated property valuation?"
+    )
+    app.slider(key="search_discovery_depth").set_value(6)
+    app.run(timeout=30)
+    assert not app.exception
+
+    app.button(key="nav_Projects").click().run(timeout=30)
+    assert not app.exception
+    app.button(key="nav_New Research").click().run(timeout=30)
+    assert not app.exception
+    assert app.text_area(key="research_question").value == (
+        "How does targeted human review improve automated property valuation?"
+    )
+    assert app.slider(key="search_discovery_depth").value == 6
+
+    # A fresh Streamlit session against the same workspace directory simulates reload.
+    reopened = AppTest.from_file(str(app_copy)).run(timeout=30)
+    assert not reopened.exception
+    assert reopened.text_area(key="research_question").value == (
+        "How does targeted human review improve automated property valuation?"
+    )
+    assert reopened.slider(key="search_discovery_depth").value == 6
+
+
+def test_reopened_session_fills_the_question_once_and_stays_editable(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit.testing.v1")
+    from streamlit.testing.v1 import AppTest
+    from sycophancy_search.research_sessions import create_session
+    from sycophancy_search.workspace_store import WorkspaceStore
+
+    root = Path(__file__).resolve().parents[1]
+    app_copy = tmp_path / "app.py"
+    shutil.copy2(root / "app.py", app_copy)
+    shutil.copytree(root / "src", tmp_path / "src")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
+
+    app = AppTest.from_file(str(app_copy)).run(timeout=30)
+    store = WorkspaceStore(tmp_path / "data" / "workspace")
+    session = create_session(store, "local", None, "Saved question", {})
+    app.run(timeout=30)
+    app.button(key="recent_research_" + session["id"]).click().run(timeout=30)
+    assert not app.exception
+    assert app.text_area(key="research_question").value == "Saved question"
+
+    app.text_area(key="research_question").set_value("Edited question").run(timeout=30)
+    assert not app.exception
+    assert app.text_area(key="research_question").value == "Edited question"

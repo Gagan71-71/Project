@@ -1,7 +1,7 @@
 """Regression tests for proxy configuration propagation (.env -> process).
 
 Root cause covered: the CLI entry points never loaded the repository .env, so a
-correctly written SYCO_PUBLIC_EGRESS_PROXY never reached the process and every
+correctly written PUBLIC_EGRESS_PROXY never reached the process and every
 provider request failed closed. No test here needs a real proxy or network.
 """
 from __future__ import annotations
@@ -20,14 +20,14 @@ from sycophancy_search.secure_egress import (
     validate_public_egress_proxy_value,
 )
 
-NAME = "SYCO_PUBLIC_EGRESS_PROXY"
+NAME = "PUBLIC_EGRESS_PROXY"
 # A distinctive, credential-free value; tests assert it never appears in output.
 SENTINEL_PROXY = "http://sentinel-proxy-7f3a.example:3128"
 
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for name in (NAME, "YCO_PUBLIC_EGRESS_PROXY", "syco_public_egress_proxy"):
+    for name in (NAME, "YCO_PUBLIC_EGRESS_PROXY", "public_egress_proxy", "SYCO_PUBLIC_EGRESS_PROXY"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -47,7 +47,7 @@ def test_correctly_named_variable_is_recognized(monkeypatch):
 
 # 2. missing variable produces the expected secure-egress error
 def test_missing_variable_fails_closed_with_expected_error():
-    with pytest.raises(SecureEgressError, match="blocked until SYCO_PUBLIC_EGRESS_PROXY is configured"):
+    with pytest.raises(SecureEgressError, match="blocked until PUBLIC_EGRESS_PROXY is configured"):
         configured_public_egress_proxy()
 
 
@@ -60,7 +60,7 @@ def test_empty_variable_fails_closed(monkeypatch, value):
 
 
 # 4. misspelled variable does not satisfy configuration
-@pytest.mark.parametrize("wrong", ["YCO_PUBLIC_EGRESS_PROXY", "syco_public_egress_proxy"])
+@pytest.mark.parametrize("wrong", ["YCO_PUBLIC_EGRESS_PROXY", "public_egress_proxy", "SYCO_PUBLIC_EGRESS_PROXY"])
 def test_misspelled_variable_does_not_configure_proxy(monkeypatch, wrong):
     monkeypatch.setenv(wrong, SENTINEL_PROXY)
     with pytest.raises(SecureEgressError, match="blocked until"):

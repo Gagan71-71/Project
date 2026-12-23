@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="bash not a
 
 def _run(args, proxy, tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.upper().endswith("_PROXY")}
-    env["SYCO_PUBLIC_EGRESS_PROXY"] = proxy
+    env["PUBLIC_EGRESS_PROXY"] = proxy
     env["HOME"] = str(tmp_path)
     return subprocess.run(["bash", str(LAUNCHER), *args], capture_output=True, text=True,
                           env=env, cwd=tmp_path, timeout=120, check=False, stdin=subprocess.DEVNULL)
