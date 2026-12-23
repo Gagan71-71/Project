@@ -20,6 +20,7 @@ from sycophancy_search.workspace_store import WorkspaceStore
 from sycophancy_search.roadmap import MODES, build_roadmap
 from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
+from sycophancy_search.deep_reading import open_access_text
 from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.claim_verification import verify_claim_checked
@@ -654,6 +655,9 @@ def render_causal_verdict(reading):
                 "Try the form: Does X increase or reduce Y?")
         return
     st.markdown("#### NeuroSync causal answer")
+    read=summ.get("read_in_full") or {}
+    if read.get("top_papers"):
+        st.caption(f"Read in full: {read['full_text']} of {read['top_papers']} top papers; the rest from the abstract.")
     st.markdown(f"**Verdict:** {summ.get('verdict')} · direction {summ.get('direction')} · "
                 f"strength {summ.get('strength')} · certainty {summ.get('certainty') or 'not rated'}")
     if summ.get("unconfirmed"):
@@ -2444,7 +2448,7 @@ elif page=="Chats":
                     client=OpenAICompatibleClient()
                     project=STORE.get_project(chat["project_id"])
                     history=STORE.get_chat(cid).get("messages",[])
-                    reply=project_chat_reply(client,text,project,history)
+                    reply=project_chat_reply(client,text,project,history,read=open_access_text)
                     STORE.add_message(cid,"assistant",reply)
                 except Exception as exc:
                     STORE.add_message(cid,"system",f"AI reply was not generated: {type(exc).__name__}: {exc}")

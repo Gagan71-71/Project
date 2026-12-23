@@ -27,6 +27,7 @@ import re
 from typing import Any, Callable, Mapping, Sequence
 
 from . import causal_llm_pipeline as clp
+from . import deep_reading
 from .structured_adjudication import missing_protections
 
 SCHEMA_VERSION = "causal-engine-service-v1"
@@ -487,6 +488,10 @@ def summarize(result: Mapping[str, Any]) -> dict[str, Any]:
             "note": "Automated reading of abstracts within stated rules; not an expert review."}
 
 
+def with_full_text(pool: Sequence[Mapping[str, Any]], deepened: Mapping[str, Mapping[str, Any]]) -> list[Any]:
+    return [deepened.get(str(p.get("pmid") or p.get("id")), p) for p in pool]
+
+
 def unconfirmed_safeguards(result: Mapping[str, Any], pool: Sequence[Mapping[str, Any]]) -> list[str]:
     """For a causal verdict, the safeguards that no paper behind it states.
 
@@ -497,7 +502,7 @@ def unconfirmed_safeguards(result: Mapping[str, Any], pool: Sequence[Mapping[str
         return []
     deciding = {str(s.get("paper_id")) for s in (result.get("adjudication") or {}).get("statements") or []
                 if s.get("status") == "verified" and (s.get("claimed") or {}).get("direction") == verdict.get("direction")}
-    return missing_protections([str(p.get("full_text") or p.get("text") or p.get("abstract") or "")
+    return missing_protections([str(p.get("safeguard_text") or p.get("full_text") or p.get("text") or p.get("abstract") or "")
                                 for p in pool if str(p.get("pmid") or p.get("id")) in deciding])
 
 
@@ -532,7 +537,7 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
                            trial_search: Callable[..., Any] | None = None, http_get: Callable[..., Any] | None = None,
                            papers: Sequence[Mapping[str, Any]] | None = None,
                            registry: Sequence[Mapping[str, Any]] | None = None, use_registry: bool = True,
-                           use_chembl: bool = True, harms: int = 1, matcher: Any = "auto",
+                           use_chembl: bool = True, harms: int = 1, matcher: Any = "auto", full_text: Any = "auto",
                            patient: Mapping[str, Any] | None = None, top_k: int = 5,
                            as_of: str | None = None,
                            extra_papers: Sequence[Mapping[str, Any]] | None = None) -> dict[str, Any]:
@@ -598,7 +603,26 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
                 "search_log": search_log, "error": "no papers found for this question",
                 "summary": {"verdict": "INSUFFICIENT_EVIDENCE", "reasons": ["no papers found"]}}
     lookup = pubmed_nct_lookup(trial_search) if registry else None
+    # Full text is read for the top papers only, after they are chosen. "auto" leaves it off when a test or caller
+    # supplies its own search.
+    read = (deep_reading.open_access_text if search is None else None) if full_text == "auto" else full_text
+    deepened: dict[str, dict[str, Any]] = {}
+
+    def deepener(outcome_terms: Sequence[str]) -> Any:
+        if read is None:
+            return None
+        terms = [*(expansion.get("exposure_terms") or []), *outcome_terms]
+
+        def one(paper: Mapping[str, Any]) -> Any:
+            key = str(paper.get("pmid") or paper.get("id"))
+            fuller = deep_reading.deepen(paper, terms, read)
+            if fuller:
+                deepened[key] = fuller
+            return fuller
+        return one
+
     result = clp.run(pool, question, prop, client, top_k=top_k, expansion=expansion, guards=True,
+                     deepen=deepener(list(expansion.get("outcome_terms") or [prop.get("outcome", "")])),
                      verify_client=verify_client if verify else None, registry=registry or None, patient=patient,
                      as_of=as_of, nct_lookup=lookup, matcher=matcher)
     harm_results = []
@@ -608,13 +632,15 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
              (f" in {prop['population']}" if prop.get("population") else "") + "?"
         try:
             hres = clp.run(pool, hq, hprop, client, top_k=top_k, guards=True,
-                           verify_client=verify_client if verify else None, matcher=matcher)
-            harm_results.append({"outcome": h, "question": hq, "summary": strict_summary(hres, pool), "result": hres})
+                           verify_client=verify_client if verify else None, matcher=matcher, deepen=deepener([h]))
+            harm_results.append({"outcome": h, "question": hq, "summary": strict_summary(hres, with_full_text(pool, deepened)), "result": hres})
         except clp.PendingLLMCall:
             raise
         except Exception as exc:  # a failed harm pass never hides the benefit verdict
             harm_results.append({"outcome": h, "question": hq, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
-    summary = strict_summary(result, pool)
+    summary = strict_summary(result, with_full_text(pool, deepened))
+    top = [str(i) for i in result.get("final_top") or []]
+    summary["read_in_full"] = {"full_text": sum(i in deepened for i in top), "top_papers": len(top)}
     summary["harms"] = [{"outcome": h["outcome"], **{k: (h.get("summary") or {}).get(k) for k in
                                                      ("verdict", "direction", "certainty", "absolute")},
                          **({"error": h["error"]} if h.get("error") else {})} for h in harm_results]
