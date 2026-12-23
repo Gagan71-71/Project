@@ -13,7 +13,7 @@ def test_search_result_has_analysis_tabs_and_iasr(page):  # noqa: F811
     assert any(e.label.startswith("IASR") for e in app.expander)
     next(b for b in app.button if b.label == "Run NeuroSync on this paper").click().run()
     assert not app.exception
-    assert len(calls) == 2  # the search, then this paper
+    assert len(calls) == 1  # this paper only; the search itself does not call NeuroSync
     assert any("SUPPORTED" in str(m.value) for m in app.markdown)
 
 

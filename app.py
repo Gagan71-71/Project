@@ -178,7 +178,7 @@ if st.session_state.active_project is None:
 
 if "last_result" not in st.session_state: st.session_state.last_result=None
 # Developer options start on. Re-assigning keeps a choice when another page is open and the toggles are not drawn.
-for _option in ("search_neurosync","search_causal_verify"):
+for _option in ("search_causal_verify",):
     st.session_state[_option]=st.session_state.get(_option,True)
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
 if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
@@ -623,6 +623,10 @@ def render_single_paper():
 def render_causal_verdict(reading):
     """NeuroSync's answer for the searched question, shown above the paper list."""
     summ=reading.get("summary") or {}
+    if summ.get("verdict")=="NOT_CAUSAL":
+        st.info("NeuroSync answers cause-and-effect questions, and this one does not look like one. "
+                "Try the form: Does X increase or reduce Y?")
+        return
     st.markdown("#### NeuroSync causal answer")
     st.markdown(f"**Verdict:** {summ.get('verdict')} · direction {summ.get('direction')} · "
                 f"strength {summ.get('strength')} · certainty {summ.get('certainty') or 'not rated'}")
@@ -719,13 +723,9 @@ def suggest_sharper_searches(question):
 if page=="New Research":
     with st.columns([3,1])[1],st.container(key="developer_options"):
         with st.popover("Developer options",use_container_width=True):
-            neurosync=st.toggle(
-                "NeuroSync causal answer",key="search_neurosync",
-                help="Each search is also answered as a causal question. Searches scholarly providers, then Claude reranks and "
-                     "judges the papers inside Formidable's rules. Abstract-level reading, not an expert review. Uses extra "
-                     "calls on your Claude Code subscription.")
-            causal_verify=st.toggle("Second Claude check of each deciding statement (one more call)",
-                                    key="search_causal_verify",disabled=not neurosync)
+            causal_verify=st.toggle(
+                "Second Claude check of each deciding statement (one more call)",key="search_causal_verify",
+                help="Used only when you run NeuroSync deeper analysis.")
     page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
     research_binding = restore_research_draft()
@@ -743,6 +743,7 @@ if page=="New Research":
                     st.session_state["research_question"] = _active_session.get("query", "")
                 # A session without results must not show another search's results.
                 st.session_state["last_result"] = _active_session.get("result")
+                st.session_state["last_research_session_id"] = _active_session_id
                 st.session_state["last_query"] = _active_session.get("query", "")
                 st.session_state["last_pri"] = _active_session.get("recommendations") or {}
         except (OSError, ValueError):
@@ -821,7 +822,7 @@ if page=="New Research":
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
             "embeddings": True, "reranker": True,
-            "neurosync": neurosync, "causal_verify": causal_verify,
+            "causal_verify": causal_verify,
             "all_facets": all_facets, "selected_categories": list(selected_categories),
             "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
             "run_articles": run_articles,
@@ -855,19 +856,28 @@ if page=="New Research":
                 update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
                                research_session["id"], status="failed", error=f"{type(exc).__name__}: {exc}")
                 st.error(f"Search failed: {type(exc).__name__}: {exc}")
-        if result is not None and neurosync and action_allowed("causal_engine",permission="evidence.run"):
+    result=st.session_state.last_result
+    if result:
+        # Deeper analysis runs only on this click, never as part of searching and ranking.
+        if st.button("Run NeuroSync deeper analysis",key="run_neurosync_analysis",
+                     help="Answers your search as a cause-and-effect question. Searches scholarly providers, then Claude "
+                          "reranks and judges the papers. Abstract-level reading, not an expert review. Uses extra calls "
+                          "on your Claude Code subscription.") and action_allowed("causal_engine",permission="evidence.run"):
             with st.spinner("NeuroSync is searching and reading the papers…"):
                 try:
                     from sycophancy_search.causal_engine_service import answer_causal_question
-                    attach_causal_reading(result, search_text, verify=causal_verify, answer=answer_causal_question)
+                    attach_causal_reading(result, st.session_state.get("last_query",""), verify=causal_verify,
+                                          answer=answer_causal_question)
                 except Exception as exc:
                     result["neurosync"]={"error":f"{type(exc).__name__}: {exc}"}
-                finally:
-                    update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
-                                   research_session["id"], status="completed", result=result,
-                                   recommendations=st.session_state.get("last_pri") or {})
-    result=st.session_state.last_result
-    if result:
+            session_id=st.session_state.get("last_research_session_id")
+            if session_id:
+                try:
+                    update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), session_id,
+                                   status="completed", result=result, recommendations=st.session_state.get("last_pri") or {})
+                except (OSError, ValueError):
+                    st.caption("The analysis is shown here but was not added to Recent research "
+                               "(the search belongs to another project).")
         papers=result.get("papers",[]); pri=st.session_state.last_pri or {}
         from sycophancy_search.ui_panels import evidence_actions as ev
         st.divider()
@@ -898,7 +908,7 @@ if page=="New Research":
         neuro=result.get("neurosync")
         if neuro:
             if neuro.get("summary"): render_causal_verdict(neuro)
-            if neuro.get("error"): st.error(f"NeuroSync could not answer: {neuro['error']}")
+            if neuro.get("error") and (neuro.get("summary") or {}).get("verdict")!="NOT_CAUSAL": st.error(f"NeuroSync could not answer: {neuro['error']}")
         for model_warning in ((result.get("model_diagnostics") or {}).get("warnings", []) if can("view.diagnostics") else []):
             st.warning(model_warning)
         st.markdown("#### Papers")
