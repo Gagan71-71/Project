@@ -1,2 +1,3 @@
 [server]
 headless = true
+runOnSave = true  # rerun the app whenever a source file is saved

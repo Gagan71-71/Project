@@ -33,6 +33,13 @@ A reproducible, iterative scholarly-search prototype for discovering research ab
 - Convergence means no new relevant papers were found under the configured query/API budget; it does not prove that all literature has been found.
 - Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. LLM-panel results are labelled `LLM_JUDGED` (no model judges its own output) and are reported separately from published-annotation metrics; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. The bundled seed set is a smoke-test set, not a complete gold standard.
 
+## Local development loop
+
+1. Install once (see **Quick start** below), then run `python -m streamlit run app.py` from the repository root and keep the browser tab open.
+2. In a second terminal in the same folder, start Claude Code (`claude`) or open the folder in Cursor. `CLAUDE.md` points Claude Code to the rules in `AGENTS.md`.
+3. Ask for the screen change and its behavior in one request. `.streamlit/config.toml` reruns the app on save.
+4. Work on a branch, run `python -m pytest -q`, and open a pull request. Hosting steps are in `STREAMLIT_DEPLOYMENT.md`.
+
 ## Quick start
 
 The live scholarly adapters require an internet connection when you run the app. The build environment used for packaging had outbound networking disabled, so the adapters were validated with mocked provider responses; see `docs/VALIDATION_REPORT.md`.
