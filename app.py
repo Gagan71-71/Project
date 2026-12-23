@@ -257,7 +257,7 @@ def run_workspace_search(query, config):
             query, config["iterations"], config["per_provider"], True,
             use_embeddings=config["embeddings"], use_reranker=config["reranker"],
             use_llm_verifier=False, verify_records=True,
-            exact_query_only=config["exact"], use_research_dimensions=True,
+            exact_query_only=False, use_research_dimensions=True,
             top_k=config["top_k"],
         )
         papers.extend(result.get("papers", []))
@@ -769,12 +769,6 @@ if page=="New Research":
         iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
         per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
         top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50,key="search_results_to_display")
-        with st.expander("Search controls"):
-            embeddings=st.checkbox("Use local semantic embeddings when installed",True,key="search_embeddings")
-            reranker=st.checkbox("Use local cross-encoder reranking when installed",True,key="search_reranker")
-            if importlib.util.find_spec("sentence_transformers") is None:
-                st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
-            exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
         submitted=st.button("Search literature",type="primary",key="search_literature_submit")
     from sycophancy_search.search_within import provider_query
     search_text = provider_query(query, search_scope["search_within_rows"])
@@ -826,7 +820,7 @@ if page=="New Research":
     if (submitted or pending_query) and search_text and action_allowed("literature_search"):
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
-            "embeddings": embeddings, "reranker": reranker, "exact": exact,
+            "embeddings": True, "reranker": True,
             "neurosync": neurosync, "causal_verify": causal_verify,
             "all_facets": all_facets, "selected_categories": list(selected_categories),
             "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
@@ -888,6 +882,10 @@ if page=="New Research":
             if st.button("Save search to project",type="primary",disabled=not save_pid):
                 STORE.add_search(save_pid,st.session_state.get("last_query",""),result,pri=pri,iasr=st.session_state.last_iasr)
                 st.success("Search, results, PRI recommendations and available IASR output saved to the project.")
+        ranking=result.get("model_diagnostics") or {}
+        if importlib.util.find_spec("sentence_transformers") is None or any(
+                (ranking.get(part) or {}).get("status") in ("failed","disabled") for part in ("semantic","reranker")):
+            st.caption("Basic search mode")
         st.caption(f"{sum(p.get('relevance_band')=='direct' for p in papers)} direct · {sum(p.get('relevance_band')=='adjacent' for p in papers)} adjacent matches. "
                    + result.get("convergence_note","Results are ordered by the configured relevance policy."))
         sw_summary=result.get("search_within") or {}
