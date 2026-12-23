@@ -48,7 +48,7 @@ from sycophancy_search.access_control.app_support import action_violation, nav_f
 from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
-from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location
+from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location, list_trashed_entries, restore_entry, purge_entry
 from sycophancy_search import draft_autosave
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
@@ -2844,8 +2844,12 @@ elif page=="Plugins":
 
 elif page=="Trash":
     page_heading("Trash")
-    st.caption("Restore deleted projects and chats, or permanently delete selected items. Permanent deletion cannot be undone.")
+    st.caption("Restore deleted projects, chats, research and drafts, or permanently delete selected items. Permanent deletion cannot be undone.")
     trash_items = STORE.list_trash()
+    # Research and drafts live in the sidebar's scopes; in local mode both are the same folder.
+    for _scope in dict.fromkeys((RESEARCH_SCOPE, DRAFT_SCOPE)):
+        trash_items += [{**row, "id": row["name"], "scope": _scope}
+                        for row in list_trashed_entries(STORE, _scope)]
     if not trash_items:
         st.info("Trash is empty.")
     for item in trash_items:
@@ -2855,7 +2859,9 @@ elif page=="Trash":
             col_restore, col_delete = st.columns(2)
             if col_restore.button("Restore", key="trash_restore_" + item["kind"] + "_" + item["id"]):
                 try:
-                    if item["kind"] == "project":
+                    if "scope" in item:
+                        restore_entry(STORE, item["scope"], item["id"])
+                    elif item["kind"] == "project":
                         STORE.restore_project(item["id"])
                     else:
                         STORE.restore_chat(item["id"])
@@ -2866,7 +2872,9 @@ elif page=="Trash":
             confirmed = col_delete.checkbox("Confirm permanent deletion", key="trash_confirm_" + item["kind"] + "_" + item["id"])
             if col_delete.button("Delete permanently", key="trash_purge_" + item["kind"] + "_" + item["id"], disabled=not confirmed):
                 try:
-                    if item["kind"] == "project":
+                    if "scope" in item:
+                        purge_entry(STORE, item["scope"], item["id"])
+                    elif item["kind"] == "project":
                         STORE.purge_project(item["id"])
                     else:
                         STORE.purge_chat(item["id"])

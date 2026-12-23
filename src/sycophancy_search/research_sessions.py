@@ -132,7 +132,8 @@ def save_draft(store, scope_id: str, project_id: str | None, values: dict[str, A
                         and not (isinstance(value, str) and value.startswith(old))):
                     conflicts.append({"field": key, "value": old, "saved_at": stored.get("updated_at")})
         saved_at = _now()
-        payload = {"schema_version": 1, "project_id": project, "slot": slot, "updated_at": saved_at,
+        kept = {key: stored[key] for key in ("title", "notes") if key in stored}
+        payload = {**kept, "schema_version": 1, "project_id": project, "slot": slot, "updated_at": saved_at,
                    "values": {**previous, **safe_values}, "conflicts": conflicts[-20:]}
         _write(path, payload)
         written = _read(path, {}).get("values") or {}
@@ -161,6 +162,9 @@ def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
     if not root.is_dir():
         return []
     submitted = {(r.get("project_id"), r.get("query")) for r in list_sessions(store, scope_id, limit=100)}
+    # A search moved to Trash was still submitted: its text must not come back as a draft.
+    submitted |= {(r.get("project_id"), r.get("query")) for r in list_trashed_entries(store, scope_id)
+                  if r.get("query")}
     records = []
     with _lock(store):
         for path in root.glob("draft-*.json"):
@@ -191,6 +195,7 @@ def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
         field = fields[0] if fields else None
         rows.append({"slot": slot, "project_id": project, "field": field, "file": name,
                      "text": values.get(field, "") if field else "", "conflicts": conflicts,
+                     "title": record.get("title"),
                      "updated_at": record.get("updated_at", "")})
     return sorted(rows, key=lambda r: r["updated_at"], reverse=True)[:limit]
 
@@ -293,3 +298,142 @@ def list_sessions(store, scope_id: str, project_id: str | None = None, limit: in
             continue
         visible.append(row)
     return sorted(visible, key=lambda row: row.get("updated_at", ""), reverse=True)[:max(1, min(int(limit), 100))]
+
+
+# ---------------------------------------------------------------- sidebar row actions
+# A "name" is the file name of one saved research session or draft in this scope.
+_ENTRY = re.compile(r"(research_[0-9a-f]{12}|draft-[A-Za-z0-9_:-]{1,100})\.json\Z")
+_TRASHED = re.compile(r"trash-[0-9a-f]{8}-(.+)\Z")
+ENTRY_EXPORT_FORMATS = {"md": "text/markdown", "txt": "text/plain", "json": "application/json"}
+
+
+def _entry(store, scope_id: str, name: str) -> tuple[Path, dict[str, Any]]:
+    """Return (path, record) after checking the name and the caller's access. Caller holds no lock."""
+    trashed = _TRASHED.match(name)
+    if not _ENTRY.match(trashed.group(1) if trashed else name):
+        raise ValueError("Invalid saved item")
+    path = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id) / name
+    with _lock(store):
+        record = _read(path, None)
+    if not isinstance(record, dict):
+        raise FileNotFoundError("Saved item not found")
+    chat = re.search(r"draft-(chat_[0-9a-f]{12})\.json\Z", name)
+    if chat:
+        store.get_chat(chat.group(1))
+    elif record.get("project_id") != "unassigned":
+        store.get_project(record.get("project_id"))
+    return path, record
+
+
+def _change_entry(store, scope_id: str, name: str, change) -> None:
+    path, _ = _entry(store, scope_id, name)
+    with _lock(store):
+        record = _read(path, None)
+        if not record:
+            raise FileNotFoundError("Saved item not found")
+        change(record)
+        record["updated_at"] = _now()
+        _write(path, record)
+
+
+def rename_entry(store, scope_id: str, name: str, title: str) -> None:
+    title = " ".join(str(title).split())[:120]
+    if not title:
+        raise ValueError("A name is required")
+    _change_entry(store, scope_id, name, lambda record: record.update(title=title))
+
+
+def add_entry_note(store, scope_id: str, name: str, title: str, body: str) -> None:
+    if not str(body).strip():
+        raise ValueError("The note is empty")
+    note = {"title": str(title).strip() or "Note", "content": str(body), "created_at": _now()}
+    _change_entry(store, scope_id, name, lambda record: record.update(notes=[*(record.get("notes") or []), note]))
+
+
+def duplicate_session(store, scope_id: str, name: str) -> str:
+    path, record = _entry(store, scope_id, name)
+    if not name.startswith("research_"):
+        raise ValueError("Only saved research can be duplicated")
+    new_id = "research_" + uuid.uuid4().hex[:12]
+    copy = {**record, "id": new_id, "title": f"{record.get('title') or 'Research'} (copy)",
+            "created_at": _now(), "updated_at": _now()}
+    if copy.get("status") == "searching":  # nothing is running for the copy
+        copy["status"] = "interrupted"
+    with _lock(store):
+        _write(path.with_name(f"{new_id}.json"), copy)
+    return new_id
+
+
+def trash_entry(store, scope_id: str, name: str) -> None:
+    path, _ = _entry(store, scope_id, name)
+    target = path.with_name(f"trash-{uuid.uuid4().hex[:8]}-{name}")
+    with _lock(store):
+        record = _read(path, {})
+        record["deleted_at"] = _now()
+        _write(path, record)
+        os.replace(path, target)
+
+
+def restore_entry(store, scope_id: str, name: str) -> None:
+    path, record = _entry(store, scope_id, name)
+    target = path.with_name(_TRASHED.match(name).group(1))
+    with _lock(store):
+        if target.exists():
+            raise ValueError("A newer draft is in its place. Delete that draft first.")
+        record.pop("deleted_at", None)
+        _write(path, record)
+        os.replace(path, target)
+
+
+def purge_entry(store, scope_id: str, name: str) -> None:
+    if not _TRASHED.match(name):
+        raise ValueError("Move the item to Trash first")
+    path, _ = _entry(store, scope_id, name)
+    with _lock(store):
+        path.unlink()
+
+
+def list_trashed_entries(store, scope_id: str) -> list[dict[str, Any]]:
+    root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
+    rows = []
+    for path in root.glob("trash-*.json") if root.is_dir() else ():
+        try:
+            _, record = _entry(store, scope_id, path.name)
+        except Exception:
+            continue
+        values = record.get("values") or {}
+        text = next((v for v in values.values() if isinstance(v, str) and v.strip()), "")
+        kind = "research" if "query" in record else "draft"
+        rows.append({"name": path.name, "kind": kind, "project_id": record.get("project_id"),
+                     "query": record.get("query"), "deleted_at": record.get("deleted_at", ""),
+                     "title": record.get("title") or " ".join(text.split())[:72] or "Untitled"})
+    return sorted(rows, key=lambda row: row["deleted_at"], reverse=True)
+
+
+def export_entry_bytes(store, scope_id: str, name: str, fmt: str) -> tuple[bytes, str, str]:
+    """Return (data, mime, file name) for one research session or draft."""
+    if fmt not in ENTRY_EXPORT_FORMATS:
+        raise ValueError("Unsupported export format")
+    _, record = _entry(store, scope_id, name)
+    stem = name.removesuffix(".json").replace(":", "-")
+    if fmt == "json":
+        text = json.dumps(record, ensure_ascii=False, indent=2, default=str)
+    else:
+        mark = "# " if fmt == "md" else ""
+        sub = "## " if fmt == "md" else ""
+        lines = [mark + str(record.get("title") or record.get("query") or "Unfinished draft"), ""]
+        if record.get("query"):
+            lines += [sub + "Question", str(record["query"]), ""]
+        for key, value in (record.get("values") or {}).items():
+            if isinstance(value, str) and value.strip():
+                lines += [sub + key.replace("_", " ").capitalize(), value, ""]
+        papers = (record.get("result") or {}).get("papers") or []
+        if papers:
+            lines += [sub + "Papers"]
+            lines += [f"- {p.get('title') or 'Untitled'} ({p.get('year') or 'year unknown'}) "
+                      f"{p.get('doi') or p.get('url') or ''}".rstrip() for p in papers]
+            lines.append("")
+        for note in record.get("notes") or []:
+            lines += [sub + str(note.get("title") or "Note"), str(note.get("content") or ""), ""]
+        text = "\n".join(lines)
+    return text.encode("utf-8"), ENTRY_EXPORT_FORMATS[fmt], f"{stem}.{fmt}"
