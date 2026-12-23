@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-22 | Manuscript right panel is a plain chat (general answers labelled, contradiction and data-skew tools); the IASR form left New Research and its interpretation rule moved into the chat prompts | New `test_manuscript_chat.py`; heading and IASR-form assertions updated to the requested UI; streamlit floor raised to 1.43 |
 | 2026-12-22 | Workspace results keep the engine's diversified order; facet records are ranked with articles; an old `SYCO_PUBLIC_EGRESS_PROXY` line in `.env` is renamed at app start | New tests `test_workspace_result_ranking.py`, `test_env_migration.py`; selected tests run before and after |
 | 2026-12-22 | Added `scripts/select_tests.py` and the per-task workflow | Compared with per-test coverage of one full run: no missed test files across 220 source files |
 | 2026-12-22 | PR #313: six test files moved toward behavior checks, two cache sidecar tests, `TEST_AUDIT.md` | Old and new tests compared on broken code for selected safeguards; one lost check restored before merge |
