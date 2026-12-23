@@ -234,6 +234,16 @@ def project_picker(label="Save to project"):
     return labels[name]
 
 
+def project_for_saving():
+    """Return the active project id, creating "My research" when there is no project yet."""
+    pid=st.session_state.get("active_project")
+    if pid: return pid
+    existing=STORE.list_projects()
+    project=existing[0] if existing else STORE.create_project("My research")
+    st.session_state.active_project=project["id"]
+    return project["id"]
+
+
 def run_workspace_search(query, config):
     """Run the existing scholarly engine plus selected cross-facet provider adapters."""
     from sycophancy_search.engine import merge_records, rank_merged_records
@@ -979,9 +989,11 @@ if page=="New Research":
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
                 with st.popover("🔖 Save to deliverable"):
-                    pid=st.session_state.get("active_project")
+                    if not st.session_state.get("active_project"):
+                        st.caption('No project yet. Saving will use "My research", creating it if needed.')
                     deliverable=st.selectbox("Organise this paper under",DELIVERABLES,key="save_deliverable_"+str(p.get("doi") or title)[:60])
-                    if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],disabled=not pid):
+                    if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],):
+                        pid=project_for_saving()
                         item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}
                         item["deliverables"]=[deliverable]
                         saved_project=STORE.save_item(pid, {**item, "causal_reading": p.get("causal_reading"), "causal_propositions": p.get("causal_propositions"), "causal_global_anchor": p.get("causal_global_anchor"), "causal_gatekeeper_summary": p.get("causal_gatekeeper_summary"), "causal_extraction_status": p.get("causal_extraction_status"), "causal_extraction_context": p.get("causal_extraction_context")})
@@ -1096,12 +1108,8 @@ if page=="New Research":
                         with st.expander("Abstract"):
                             st.write(abstract[:1200] + ("…" if len(abstract) > 1200 else ""))
                         if b4.button("Save paper", key="worth_save_" + str(paper.get("doi") or paper.get("title") or index)):
-                            pid = st.session_state.get("active_project")
-                            if not pid:
-                                st.warning("Choose a project before saving this paper.")
-                            else:
-                                STORE.save_item(pid, paper)
-                                st.success("Saved to project.")
+                            STORE.save_item(project_for_saving(), paper)
+                            st.success("Saved to project.")
 
 
 

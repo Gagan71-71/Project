@@ -143,8 +143,7 @@ def attempt(label, proxy):
     with tempfile.TemporaryDirectory() as tmp:
         env = {**_base_env(os.environ), "CLAUDE_CODE_OAUTH_TOKEN": token,
                "CLAUDE_CONFIG_DIR": os.path.join(tmp, "cfg"), "NO_PROXY": "", "no_proxy": ""}
-        if proxy:
-            env.update(HTTPS_PROXY=proxy, HTTP_PROXY=proxy, https_proxy=proxy, http_proxy=proxy)
+        env.update(HTTPS_PROXY=proxy, HTTP_PROXY=proxy, https_proxy=proxy, http_proxy=proxy)
         try:
             p = subprocess.run(["claude", "-p", "Reply with the single word ok", "--max-turns", "1"],
                                capture_output=True, text=True, timeout=120, env=env, cwd=tmp,
@@ -164,7 +163,6 @@ def attempt(label, proxy):
 
 
 attempt("Through Squid (how the evidence run calls Claude)", configured_public_egress_proxy())
-attempt("Direct, without Squid (comparison only)", None)
 PYEOF
   exit 0
 fi
