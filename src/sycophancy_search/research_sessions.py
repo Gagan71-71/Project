@@ -18,7 +18,7 @@ from filelock import FileLock
 DRAFT_KEYS = (
     "research_question", "search_discovery_depth", "search_records_per_source",
     "search_results_to_display", "search_embeddings", "search_reranker",
-    "search_exact_baseline", "facet_query", "facet_choice", "facet_per_provider",
+    "facet_query", "facet_choice", "facet_per_provider",
 )
 
 

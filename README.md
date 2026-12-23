@@ -148,7 +148,7 @@ pip install -e ".[app]"
 streamlit run app.py
 ```
 
-Run without the optional semantic stack by unchecking the embedding and cross-encoder controls in the sidebar, or set `DISABLE_EMBEDDINGS=1`. The LLM verifier only activates when an API key is configured.
+Semantic embeddings and cross-encoder reranking always run when installed; the app has no switch for them. To run without them, set `DISABLE_EMBEDDINGS=1` and `DISABLE_RERANKER=1`. The app then shows **Basic search mode** with the results. The LLM verifier only activates when an API key is configured.
 
 
 ## Version 2.1 — strict screening and verifiable retrieval
@@ -319,7 +319,7 @@ pip install -e ".[app]"
 streamlit run app.py
 ```
 
-In the sidebar, keep **Search across 11 research dimensions** enabled. Use **Use exact query only (baseline run)** only when you explicitly want the original single-query baseline. See `docs/RESEARCH_DIMENSIONS_V2_5.md` for the protocol and limitations.
+In the sidebar, keep **Search across 11 research dimensions** enabled. For a single-query baseline run, pass `exact_query_only=True` to `run_search`; the app has no switch for it. See `docs/RESEARCH_DIMENSIONS_V2_5.md` for the protocol and limitations.
 
 This increment improves query planning and coverage instrumentation. It does not establish superiority over Consensus; that requires a controlled, independently adjudicated comparison using synchronized top-k exports and the same relevance pool.
 
