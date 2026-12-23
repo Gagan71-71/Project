@@ -61,6 +61,41 @@ def merge_records(records):
             match["cited_by_count"]=max(int(match.get("cited_by_count") or 0),int(item.get("cited_by_count") or 0))
     return compact
 
+def rank_merged_records(records, query, *, top_k, rescore=False, use_embeddings=False, use_reranker=False):
+    """Order records merged after ``run_search`` the way ``run_search`` orders its own.
+
+    ``rescore`` is for a list that mixes in records from other sources: their scores are on a different scale, so
+    the whole list is scored again together. Returns ``(all records in order, diversified top ``top_k``)``.
+    """
+    from .universal_intelligence import add_universal_signals, diversify_rank
+    ranked = list(records)
+    if rescore and ranked:
+        semantic = _semantic_scores_with_diagnostic(query, ranked)[0] if use_embeddings else None
+        cross = None
+        if use_reranker:
+            first = score_papers(ranked, query, semantic_scores=semantic)
+            shortlist = sorted(range(len(first)), key=lambda i: (first[i].get("rank_tier", 3), -first[i]["relevance_score"]))
+            cross = _cross_encoder_scores_with_diagnostic(query, first, shortlist[:max(100, min(200, top_k))])[0]
+        scored = score_papers(ranked, query, semantic_scores=semantic, rerank_scores=cross)
+        from .licensing.paper_licensing import summarize_paper_licence
+        for original, paper in zip(ranked, scored):
+            # What a source said about access is kept; the scorer only knows whether text is present.
+            for field in ("access_level", "access_status"):
+                if original.get(field):
+                    paper[field] = original[field]
+            paper["licence_summary"] = original.get("licence_summary") or summarize_paper_licence(paper)
+        ranked = scored
+    ranked.sort(key=lambda x: (x.get("rank_tier", 3), -float(x.get("relevance_score") or 0),
+                               -int(x.get("cited_by_count") or 0)))
+    ranked = add_universal_signals(ranked)
+    # diversify_rank returns copies; list the same objects as ``ranked`` so later steps can match them.
+    top = []
+    for row in diversify_rank([{**paper, "_position": i} for i, paper in enumerate(ranked)], top_k=top_k):
+        paper = ranked[row.pop("_position")]
+        paper.update(row)
+        top.append(paper)
+    return ranked, top
+
 def build_expansion_terms(papers, max_terms=18):
     from collections import Counter
     counts = Counter()
