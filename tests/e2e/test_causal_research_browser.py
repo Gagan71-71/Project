@@ -75,10 +75,10 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
             page.goto(running_workspace, wait_until="domcontentloaded", timeout=30000)
             page.get_by_role("heading", name="New Research").wait_for(timeout=30000)
             page.get_by_role("button", name="Developer options").click()
-            label = "NeuroSync causal answer"
-            causal_toggle = page.get_by_test_id("stCheckbox").filter(has_text=label)
-            causal_toggle.get_by_text(label, exact=True).wait_for(state="visible", timeout=15000)
-            assert causal_toggle.locator("input").is_checked(), "NeuroSync is on by default"
+            label = "Second Claude check of each deciding statement"
+            check_toggle = page.get_by_test_id("stCheckbox").filter(has_text=label)
+            check_toggle.get_by_text(label).wait_for(state="visible", timeout=15000)
+            assert check_toggle.locator("input").is_checked(), "the second check is on by default"
             page.keyboard.press("Escape")
 
             # The evidence tools left the sidebar: walk the workflow with the next-step buttons.

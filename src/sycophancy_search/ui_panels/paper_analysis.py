@@ -36,12 +36,14 @@ def _neurosync(st, paper, key, *, question, store, project_id, verify, allowed, 
     reading = st.session_state.get(state_key)
     if not reading:
         return
-    if reading.get("error"):
+    not_causal = (reading.get("summary") or {}).get("verdict") == "NOT_CAUSAL"
+    if reading.get("error") and not not_causal:
         st.error(f"NeuroSync could not answer: {reading['error']}")
     if reading.get("summary"):
-        st.caption(f"Reading of this one paper's abstract for: {reading['question']}")
+        if not not_causal:
+            st.caption(f"Reading of this one paper's abstract for: {reading['question']}")
         render_verdict(reading)
-        if st.button("Save to project", key=f"pa_save_{key}", disabled=not project_id):
+        if not not_causal and st.button("Save to project", key=f"pa_save_{key}", disabled=not project_id):
             refs = [str(paper[k]) for k in ("doi", "url", "title") if paper.get(k)]
             store.add_artifact(project_id, "causal_evidence_extraction",
                                "NeuroSync: " + str(paper.get("title") or "Untitled")[:120], reading, source_refs=refs)

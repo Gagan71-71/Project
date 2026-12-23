@@ -226,8 +226,8 @@ Managed egress enforcement is implemented across outbound application clients an
 ## Causal relationship search workflow — 2026-12-09
 
 1. Open New Research and enter a directional question such as “Does caffeine cause insomnia?”
-2. NeuroSync is on by default. Switch it, or its second check, off under Developer options at the top right.
-3. Run the search. NeuroSync uses Claude Code (subscription) and judges the search's papers together with its own targeted search.
+2. Run the search. It only searches and ranks papers.
+3. For a causal answer, press Run NeuroSync deeper analysis above the results. NeuroSync uses Claude Code (subscription) and judges the search's papers together with its own targeted search. Its second check can be switched off under Developer options.
 4. Read the verdict, direction, certainty and evidence statements above the results.
 5. Expand a paper to see whether NeuroSync used it, compared it or only read it. Papers only the engine found are labelled CAUSAL ENGINE; they get the same identity and licence checks and stay listed with a warning if they fail.
 6. Save individual papers or the full search to a project to preserve the reading.

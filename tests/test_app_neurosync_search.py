@@ -1,4 +1,4 @@
-"""NeuroSync is on by default for a search; Developer options switches it off."""
+"""A search only searches and ranks; NeuroSync runs when its button is pressed."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -44,33 +44,45 @@ def _search(app):
     return " ".join(str(m.value) for m in app.markdown)
 
 
-def test_switched_off_search_does_not_call_the_engine(page):
+def _analyse(app):
+    app.button(key="run_neurosync_analysis").click()
+    app.run()
+    assert not app.exception
+    return " ".join(str(m.value) for m in app.markdown)
+
+
+def test_search_alone_does_not_call_the_engine(page):
     app, calls = page
-    app.toggle(key="search_neurosync").set_value(False)
     text = _search(app)
     assert calls == []
     assert "NeuroSync causal answer" not in text
+    assert "NeuroSync: used as evidence" not in text
+    assert not app.error
+    assert app.session_state["last_result"]["papers"]
 
 
-def test_default_search_shows_verdict_and_paper_reading(page):
+def test_button_shows_verdict_and_paper_reading(page):
     app, calls = page
-    assert app.toggle(key="search_neurosync").value is True
-    text = _search(app)
+    _search(app)
+    text = _analyse(app)
     assert calls == ["Does warfarin reduce stroke?"]
     assert "**Verdict:** SUPPORTED" in text
     assert "NeuroSync: used as evidence" in text
     assert not [e for e in app.expander if e.label.startswith("Causal question")]
 
 
-def test_choice_survives_a_visit_to_another_page(page):
+def test_non_causal_question_gets_a_hint_not_an_error(page, monkeypatch):
+    from sycophancy_search import causal_engine_service
+
+    monkeypatch.setattr(causal_engine_service, "answer_causal_question", lambda *a, **k: {
+        "error": "the question does not appear to be causal", "summary": {"verdict": "NOT_CAUSAL"}})
     app, _ = page
-    app.toggle(key="search_neurosync").set_value(False).run()
-    app.session_state["page"] = "Evidence Lab"
-    app.run()
-    app.session_state["page"] = "New Research"
-    app.run()
-    assert not app.exception
-    assert app.toggle(key="search_neurosync").value is False
+    _search(app)
+    text = _analyse(app)
+    assert any("cause-and-effect" in i.value for i in app.info)
+    assert not app.error
+    assert "**Verdict:**" not in text
+    assert app.session_state["last_result"]["papers"]
 
 
 def test_engine_failure_keeps_the_search_results(page, monkeypatch):
@@ -82,6 +94,7 @@ def test_engine_failure_keeps_the_search_results(page, monkeypatch):
     monkeypatch.setattr(causal_engine_service, "answer_causal_question", boom)
     app, _ = page
     _search(app)
+    _analyse(app)
     assert any("claude not available" in e.value for e in app.error)
     assert app.session_state["last_result"]["papers"]
 
