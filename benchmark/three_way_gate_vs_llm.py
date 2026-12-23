@@ -168,7 +168,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--setting", choices=("full", "abstract"), default="full")
-    ap.add_argument("--model", default=None, help="default: RESEARCH_CLAUDE_MODEL or sonnet, as NeuroSync")
+    ap.add_argument("--model", default=None, help="default: RESEARCH_CLAUDE_MODEL or sonnet")
     ap.add_argument("--stand-in", action="store_true")
     args = ap.parse_args()
 
