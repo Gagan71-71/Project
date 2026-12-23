@@ -45,6 +45,18 @@ class LocalChatClient:
             raise ValueError("Expected a JSON object from the local model.")
         return result
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Plain conversational reply (no JSON format)."""
+        reply = self._local._request("/api/chat", {
+            "model": self.model, "stream": False,
+            "options": {"temperature": 0.2, "num_ctx": 8192},
+            "messages": messages,
+        }, self.timeout)
+        text = str(reply["message"]["content"]).strip()
+        if not text:
+            raise ValueError("The local model returned an empty reply.")
+        return text
+
 
 def from_env(environ: Mapping[str, str] | None = None) -> LocalChatClient:
     env = os.environ if environ is None else environ

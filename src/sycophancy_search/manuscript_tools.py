@@ -16,13 +16,34 @@ _CAUSAL = re.compile(r"\bcaus\w*|\bneurosync\b|^\s*(does|do|can|will)\b.*\b(redu
                      r"lead|affect|lower|raise|worsen)\w*", re.I)
 _REVIEW = re.compile(r"systematic review|\bprisma\b|\bscreen(ing)?\b|\bdedup\w*|\bduplicates?\b", re.I)
 _DATA = re.compile(r"\bdata ?sets?\b", re.I)
+_CONTRADICTION = re.compile(r"\bcontradict\w*|\bdisagree\w*|\binconsisten\w*|\bconflict(?:s|ing)?\b(?! of interest)", re.I)
+_SKEW = re.compile(r"\bskew\w*|\bimbalanc\w*|\bclass balance\b", re.I)
+_SKEW_WITH_FILE = re.compile(r"\bdistribut\w*|\boutliers?\b|\bmissing (values|data)\b|\bbalanced?\b", re.I)
+MAX_COMPARED_PAPERS = 12
 _WHOLE = re.compile(r"\b(whole|entire) project\b|\ball (my |the |saved )*(papers|studies)\b", re.I)
 MAX_NEUROSYNC_PAPERS = 20
 
 
-def wanted(question: str) -> list[str]:
-    return [name for name, pattern in (("neurosync", _CAUSAL), ("systematic_review", _REVIEW), ("datasets", _DATA))
-            if pattern.search(question or "")]
+def wanted(question: str, *, has_table: bool = False) -> list[str]:
+    q = question or ""
+    names = [name for name, pattern in (("neurosync", _CAUSAL), ("contradiction", _CONTRADICTION),
+                                        ("systematic_review", _REVIEW), ("datasets", _DATA))
+             if pattern.search(q)]
+    if _SKEW.search(q) or (has_table and (not q.strip() or _SKEW_WITH_FILE.search(q))):
+        names.append("skew")
+    return names
+
+
+def _contradictions(question: str, papers: list[dict[str, Any]], project: Any) -> dict[str, Any]:
+    from . import manuscript_assistant as ma
+    papers = [p for p in papers if p.get("abstract")][:MAX_COMPARED_PAPERS]
+    if len(papers) < 2:
+        return {"error": "Save at least two papers with abstracts to compare them."}
+    packs = [ma.analyze_paper(p, question, project, i) for i, p in enumerate(papers, 1)]
+    titles = {p["paper_id"]: p["title"] for p in packs}
+    pairs = [{"papers": [titles[i] for i in r["papers"]], "reading": r["reading"]}
+             for r in ma.cross_paper(packs) if r["finding_directions_differ"]]
+    return {"compared": len(packs), "differing": pairs}
 
 
 def scope(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -31,11 +52,18 @@ def scope(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]]
 
 
 def run(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]], *, client: Any,
-        store_root: Any, project_id: str) -> dict[str, Any]:
+        store_root: Any, project_id: str, project: Any = None,
+        table: dict[str, Any] | None = None) -> dict[str, Any]:
     results: dict[str, Any] = {}
-    for name in wanted(question):
+    for name in wanted(question, has_table=table is not None):
         try:
-            if name == "neurosync":
+            if name == "skew":
+                results[name] = table or {"error": "Attach a data file (CSV, TSV, XLSX or JSON) to check it for skew."}
+            elif name == "contradiction":
+                # Compare across every saved paper unless the question already narrowed to two or more.
+                results[name] = _contradictions(question, used if len(used) >= 2 and not _WHOLE.search(question)
+                                                else saved, project)
+            elif name == "neurosync":
                 papers = [dict(p) for p in scope(question, saved, used) if p.get("abstract")][:MAX_NEUROSYNC_PAPERS]
                 if client is None:
                     results[name] = {"error": "NeuroSync needs the local model."}

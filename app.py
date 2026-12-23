@@ -16,12 +16,11 @@ if rename_legacy_proxy_name(Path(__file__).parent/".env") and load_dotenv:
     load_dotenv(Path(__file__).parent/".env")
 from sycophancy_search.engine import run_search
 from sycophancy_search.recommendations import generate_recommendations
-from sycophancy_search.intent_alignment import advanced_rerank
 from sycophancy_search.workspace_store import WorkspaceStore
 from sycophancy_search.roadmap import MODES, build_roadmap
 from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
-from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_iasr, model_assisted_pri, extract_pdf_figures)
+from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.claim_verification import verify_claim_checked
 from sycophancy_search.scientific_context import interpret_record_claim
@@ -181,7 +180,6 @@ if "last_result" not in st.session_state: st.session_state.last_result=None
 for _option in ("search_neurosync","search_causal_verify"):
     st.session_state[_option]=st.session_state.get(_option,True)
 if "last_pri" not in st.session_state: st.session_state.last_pri=None
-if "last_iasr" not in st.session_state: st.session_state.last_iasr=None
 
 def research_map_count(pid):
     """Count saved maps without creating folders (read-only, so sidebar renders never write)."""
@@ -846,7 +844,6 @@ if page=="New Research":
                 st.session_state.last_result=result
                 st.session_state.last_query=search_text
                 st.session_state.last_pri=pri
-                st.session_state.last_iasr=None
                 st.session_state.last_search_config=config
                 update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
                                research_session["id"], status="completed", result=result, recommendations=pri)
@@ -877,11 +874,11 @@ if page=="New Research":
             st.download_button("Export results JSON",json.dumps(result,ensure_ascii=False,indent=2,default=str),file_name="research-results.json",mime="application/json")
             st.download_button("Export results CSV",__import__("pandas").DataFrame([{k:p.get(k) for k in ("title","year","doi","venue","url","relevance_band","relevance_score")} for p in papers]).to_csv(index=False),file_name="research-results.csv",mime="text/csv")
         with h3.popover("Save to Project",use_container_width=True):
-            st.caption("Saves the search, its results, PRI suggested searches and any IASR output.")
+            st.caption("Saves the search, its results and PRI suggested searches.")
             save_pid=project_picker()
             if st.button("Save search to project",type="primary",disabled=not save_pid):
-                STORE.add_search(save_pid,st.session_state.get("last_query",""),result,pri=pri,iasr=st.session_state.last_iasr)
-                st.success("Search, results, PRI recommendations and available IASR output saved to the project.")
+                STORE.add_search(save_pid,st.session_state.get("last_query",""),result,pri=pri)
+                st.success("Search, results and PRI recommendations saved to the project.")
         ranking=result.get("model_diagnostics") or {}
         if importlib.util.find_spec("sentence_transformers") is None or any(
                 (ranking.get(part) or {}).get("status") in ("failed","disabled") for part in ("semantic","reranker")):
@@ -1021,27 +1018,6 @@ if page=="New Research":
                     st.dataframe([{ "Tool":"This workspace",**ours_metrics["metrics"][k]} for k in ("10","20","50")]+[{ "Tool":"Uploaded competitor",**competitor_metrics["metrics"][k]} for k in ("10","20","50")],use_container_width=True,hide_index=True)
                     st.caption("Recall is limited to the manually labelled pool. Unlabelled returned records are unjudged, not irrelevant. This is a Phase 1 comparison only; it is not an independent gold-standard certification.")
                 except Exception as e: st.error(f"Could not evaluate benchmark files: {type(e).__name__}: {e}")
-        with st.expander("IASR — compare interpretations",expanded=False):
-            standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
-            i1=st.text_area("Interpretation 1",placeholder="Describe the first meaning or research angle",key="iasr_1")
-            i2=st.text_area("Interpretation 2",placeholder="Describe a distinct second meaning or research angle",key="iasr_2")
-            if st.button("Run IASR",disabled=not (standard and (i1 or i2))):
-                st.session_state.last_iasr=advanced_rerank(papers,standard,[v for v in [i1,i2] if v.strip()])
-            if st.button("Run AI-assisted interpretation alignment", key="model_iasr", disabled=not (standard.strip() and (i1.strip() or i2.strip()) and papers)):
-                try:
-                    client = OpenAICompatibleClient()
-                    model_iasr = model_assisted_iasr(client, standard.strip(), [v.strip() for v in (i1, i2) if v.strip()], papers)
-                    st.session_state["model_iasr_result"] = model_iasr
-                    st.session_state.last_iasr = {"results": [{"title": row["paper_id"], "advanced_alignment_score": row["alignment_score"], "advanced_alignment_report": row} for ev in model_iasr["evaluations"] for row in ev["papers"]], "model_assisted": model_iasr}
-                except Exception as exc:
-                    st.error(f"AI-assisted IASR unavailable: {type(exc).__name__}: {exc}")
-            if st.session_state.get("model_iasr_result"):
-                st.caption(st.session_state["model_iasr_result"].get("warning", ""))
-                st.json(st.session_state["model_iasr_result"].get("evaluations", []))
-            if st.session_state.last_iasr:
-                st.write("Interpretation-level alignment results")
-                st.dataframe([{"Rank":r.get("advanced_display_rank"),"Title":r.get("title"),"Alignment score":r.get("advanced_alignment_score")} for r in st.session_state.last_iasr.get("results",[])],use_container_width=True,hide_index=True)
-                st.caption("IASR scores are heuristic alignment scores, not calibrated probabilities or scientific-quality ratings.")
         pri_rows = suggested_search_rows(pri)
         worth_rows = worth_looking_papers(
             list(result.get("restricted_papers") or []) + list(papers)
@@ -2210,7 +2186,7 @@ elif page=="Systematic Review":
             st.caption(result["assumption"])
 
 elif page=="Projects":
-    page_heading("Projects"); st.caption("A project is the persistent memory for a research effort: searches, IASR, PRI, saved papers and roadmap context.")
+    page_heading("Projects"); st.caption("A project is the persistent memory for a research effort: searches, PRI, saved papers and roadmap context.")
     with st.form("new_project"):
         name=st.text_input("Project name",placeholder="e.g. Sycophancy in AI")
         desc=st.text_area("Description",placeholder="Research objective and scope")
@@ -2231,7 +2207,7 @@ elif page=="Projects":
     for p in STORE.list_projects():
         with st.container(border=True):
             left,right=st.columns([4,1]); left.subheader(p["name"]); left.caption(p.get("description") or "No description")
-            left.caption(f"{len(p.get('searches',[]))} searches · {len(p.get('saved_items',[]))} saved items · {len(p.get('iasr_runs',[]))} IASR runs · {len(p.get('pri_runs',[]))} PRI runs")
+            left.caption(f"{len(p.get('searches',[]))} searches · {len(p.get('saved_items',[]))} saved items · {len(p.get('pri_runs',[]))} PRI runs")
             _proj_progress=layout.project_progress(p,research_map_count(p["id"]))
             left.caption(layout.progress_line(_proj_progress)+f" · Suggested next: {layout.label_for(_proj_progress['suggested_next'])}. {_proj_progress['suggestion']}")
             if right.button("Open",key="open_"+p["id"]): st.session_state.active_project=p["id"]; st.session_state.open_project=p["id"]; st.rerun()
@@ -2620,7 +2596,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
             write_tabs = st.tabs(["Manuscript", "Plan & outline"])
             # ── Tab 1: Three-panel manuscript workspace ──
             with write_tabs[0]:
-                st.caption("Write with your saved research on the left and evidence assistant on the right. Nothing here confirms that a claim is true.")
+                st.caption("Write with your saved research on the left and chat on the right. Nothing here confirms that a claim is true.")
                 left_col, centre_col, right_col = st.columns([1, 1.7, 1.4])
                 # ── Left panel: saved research library ──
                 with left_col:
@@ -2687,7 +2663,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                             f"Draft: {_sec['title']}",
                             height=350,
                             key=_editor_key,
-                            placeholder="Begin writing this section. Use your saved research from the left panel and evidence assistant on the right."
+                            placeholder="Begin writing this section. Use your saved research from the left panel and chat on the right."
                         )
                         draft_autosave.indicator(STORE, DRAFT_SCOPE, _editor_binding, [_editor_key])
                         # Insert citation from selected paper

@@ -6,11 +6,11 @@ from sycophancy_search.workspace_store import WorkspaceStore
 from test_app_neurosync_search import _search, page  # noqa: F401  (fixture)
 
 
-def test_search_result_has_analysis_tabs_and_iasr(page):  # noqa: F811
+def test_search_result_has_analysis_tabs_and_no_iasr_form(page):  # noqa: F811
     app, calls = page
     _search(app)
     assert [t.label for t in app.tabs][-5:] == ["NeuroSync", "Evidence", "Datasets", "Quality", "Systematic review"]
-    assert any(e.label.startswith("IASR") for e in app.expander)
+    assert not any(e.label.startswith("IASR") for e in app.expander)  # the chat handles interpretations
     next(b for b in app.button if b.label == "Run NeuroSync on this paper").click().run()
     assert not app.exception
     assert len(calls) == 2  # the search, then this paper
