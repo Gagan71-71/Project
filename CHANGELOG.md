@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — NeuroSync: the LLM adjudicates by default
+- The rule reader and LightGBM gate no longer take part in the NeuroSync verdict, so they can no longer set aside a Claude statement. Claude receives each top paper's sentences, with section labels where the source has headings.
+- The deterministic floor is unchanged: cited sentence, number, direction and significance are still checked, and `llm_guardrails` still run.
+- One independent second reading is gone as a result. `causal_llm_pipeline.run(rule_reader=True)` restores the earlier design.
+- Added `benchmark/three_way_gate_vs_llm.py` to compare the two designs and Claude alone. It has not been run with a real model, so the new default is not yet shown to be more accurate.
+
 ## Source handoff integrity remediation
 - Hardened autonomous workspace copies to omit secret/config files, local credential directories, private-key material and generated artifacts.
 - Removed inherited credentials from agent/test subprocess environments, set child `HOME` to the isolated workspace, and changed agent invocation to parsed argv without shell execution.

@@ -114,12 +114,35 @@ def test_full_run_with_fake_llm_logs_every_stage():
                            "significant": True, "strength": "moderate", "rules_applied": ["R1_direction"]}],
            "causal_status": "SUPPORTED", "direction": "decrease", "strength": "moderate",
            "reasoning": [{"text": "t", "sentence_ids": ["1:s3"], "rules_applied": ["R8_verdict"]}]}
-    out = clp.run([PAPER, OBS, REVIEW], "q", PROP, Fake([exp_answer, rr, adj]), top_k=1)
+    out = clp.run([PAPER, OBS, REVIEW], "q", PROP, Fake([exp_answer, rr, adj]), top_k=1, rule_reader=True)
     assert out["final_top"] == ["1"]
     assert out["final_verdict"]["causal_status"] == "SUPPORTED"
     assert "1" in out["formidable_readings"]
     assert out["adjudication"]["statements"][0]["common_ground"]["state"] in {"agreed", "llm_only", "conflict"}
     assert "R4_fit" in out["rules"]
+
+
+def test_default_run_leaves_the_verdict_to_the_llm(monkeypatch):
+    def forbidden(*a, **k):
+        raise AssertionError("the rule reader and LightGBM gate must not run by default")
+    monkeypatch.setattr(clp, "formidable_readings", forbidden)
+    monkeypatch.setattr(clp.se.TreeModel, "probability", forbidden)
+    ids1 = {"population": ["1:s1"], "exposure": ["1:s1"], "comparator": ["1:s1"], "outcome": ["1:s2"]}
+    rr = {"papers": [{"paper_id": "1", **_fit(ids1)}], "order": ["1"]}
+    adj = {"statements": [{"paper_id": "1", "sentence_id": "1:s3", "value": "0.74", "direction": "decrease",
+                           "significant": True, "strength": "moderate"}],
+           "causal_status": "SUPPORTED", "direction": "decrease", "strength": "moderate", "reasoning": []}
+    client = Fake([dict(EXP), rr, adj])
+    out = clp.run([PAPER, OBS, REVIEW], "q", PROP, client, top_k=1)
+    assert out["final_verdict"]["causal_status"] == "SUPPORTED"
+    assert out["rule_reader"] is False and out["formidable_readings"] == {}
+    assert "common_ground" not in out["adjudication"]["statements"][0]
+
+
+def test_sheet_sent_to_the_llm_names_the_section_of_each_sentence():
+    sheet = clp.paper_sheet({"pmid": "9", "title": "t", "abstract": "RESULTS:\nStroke fell with drugzumab."})
+    sections = [x.get("section") for x in clp._sheet_payload(sheet)["sentences"]]
+    assert "results" in [str(x).lower() for x in sections]
 
 
 def test_same_trial_reports_are_counted_once_only_when_llm_and_text_agree():
