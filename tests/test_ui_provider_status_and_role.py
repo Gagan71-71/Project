@@ -212,3 +212,21 @@ def test_signed_in_tester_gets_tester_view_without_leaking_to_other_threads(monk
         assert ui_role.current_role() == ui_role.TESTER  # deployment setting still wins
     finally:
         ui_role.set_session_role(None)
+
+
+def test_save_to_deliverable_works_with_no_project(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit.testing.v1")
+    from streamlit.testing.v1 import AppTest
+    shutil.copy2(ROOT / "app.py", tmp_path / "app.py")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
+    monkeypatch.delenv("FORMIDABLE_UI_ROLE", raising=False)
+    app = AppTest.from_file(str(tmp_path / "app.py"))
+    paper = {"title": "A paper", "doi": "10.1000/example"}
+    app.session_state["last_result"] = {"papers": [paper], "top_results": [paper], "capability_status": {}}
+    app.run(timeout=60)
+    button = app.button(key="save_10.1000/example")
+    assert not button.disabled
+    button.click().run(timeout=60)
+    assert not app.exception
+    assert any("Saved and organised under" in s.value for s in app.success)
