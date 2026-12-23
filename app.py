@@ -657,8 +657,9 @@ def render_causal_verdict(reading):
     st.markdown(f"**Verdict:** {summ.get('verdict')} · direction {summ.get('direction')} · "
                 f"strength {summ.get('strength')} · certainty {summ.get('certainty') or 'not rated'}")
     if summ.get("unconfirmed"):
-        st.warning("Unconfirmed: none of the top papers, as read here, states all the usual trial safeguards. Not stated: "
-                   + ", ".join(summ["unconfirmed"]) + ". This check reads wording only.")
+        would=(summ.get("unconfirmed_verdict") or {}).get("verdict")
+        st.warning(f"Unconfirmed: the papers pointed to {would}, but none behind it states all three safeguards. "
+                   "Not stated: " + ", ".join(summ["unconfirmed"]) + ". This check reads wording only.")
     if summ.get("source")=="observational_rated_up":
         st.caption("Carried by observational studies rated up for a large effect or dose-response: low certainty.")
     for r in summ.get("reasons") or []: st.caption(f"Why not stronger: {r}")

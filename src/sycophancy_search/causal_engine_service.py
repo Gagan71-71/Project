@@ -488,12 +488,32 @@ def summarize(result: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def unconfirmed_safeguards(result: Mapping[str, Any], pool: Sequence[Mapping[str, Any]]) -> list[str]:
-    """For a causal verdict, the trial safeguards that no top paper states. It never changes the verdict."""
-    if (result.get("final_verdict") or {}).get("causal_status") not in ("SUPPORTED", "REFUTED"):
+    """For a causal verdict, the safeguards that no paper behind it states.
+
+    A verdict carried by rated-up observational studies is exempt: trial safeguards do not apply to them, and the
+    answer already says it rests on observation with low certainty."""
+    verdict = result.get("final_verdict") or {}
+    if verdict.get("causal_status") not in ("SUPPORTED", "REFUTED") or verdict.get("source") == "observational_rated_up":
         return []
-    top = {str(i) for i in result.get("final_top") or []}
+    deciding = {str(s.get("paper_id")) for s in (result.get("adjudication") or {}).get("statements") or []
+                if s.get("status") == "verified" and (s.get("claimed") or {}).get("direction") == verdict.get("direction")}
     return missing_protections([str(p.get("full_text") or p.get("text") or p.get("abstract") or "")
-                                for p in pool if str(p.get("pmid") or p.get("id")) in top])
+                                for p in pool if str(p.get("pmid") or p.get("id")) in deciding])
+
+
+def strict_summary(result: Mapping[str, Any], pool: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """:func:`summarize`, with a causal verdict withheld when its papers do not state the safeguards."""
+    summary = summarize(result)
+    missing = unconfirmed_safeguards(result, pool)
+    summary["unconfirmed"] = missing
+    if missing:
+        summary["unconfirmed_verdict"] = {"verdict": summary["verdict"], "direction": summary["direction"],
+                                          "strength": summary["strength"]}
+        summary.update(verdict="INSUFFICIENT_EVIDENCE", direction="unclear", strength="none")
+        # Every panel that shows a verdict also shows its reasons.
+        summary["reasons"] = [f"unconfirmed {summary['unconfirmed_verdict']['verdict']}: safeguards not stated: "
+                              + ", ".join(missing)] + list(summary["reasons"])
+    return summary
 
 
 def harm_outcomes(prop: Mapping[str, Any], client: Any) -> list[str]:
@@ -589,13 +609,12 @@ def answer_causal_question(question: str, *, proposition: Mapping[str, Any] | No
         try:
             hres = clp.run(pool, hq, hprop, client, top_k=top_k, guards=True,
                            verify_client=verify_client if verify else None, matcher=matcher)
-            harm_results.append({"outcome": h, "question": hq, "summary": summarize(hres), "result": hres})
+            harm_results.append({"outcome": h, "question": hq, "summary": strict_summary(hres, pool), "result": hres})
         except clp.PendingLLMCall:
             raise
         except Exception as exc:  # a failed harm pass never hides the benefit verdict
             harm_results.append({"outcome": h, "question": hq, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
-    summary = summarize(result)
-    summary["unconfirmed"] = unconfirmed_safeguards(result, pool)
+    summary = strict_summary(result, pool)
     summary["harms"] = [{"outcome": h["outcome"], **{k: (h.get("summary") or {}).get(k) for k in
                                                      ("verdict", "direction", "certainty", "absolute")},
                          **({"error": h["error"]} if h.get("error") else {})} for h in harm_results]

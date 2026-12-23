@@ -181,7 +181,7 @@ def structured_answer(case: Mapping[str, Any], mode: str = "rules") -> dict[str,
 RUNNERS = {"formidable": (formidable_answer, "formidable-collection-analysis", COMPONENTS),
            "formidable_structured": (structured_answer, "formidable-structured-rules",
                                      STRUCTURED_COMPONENTS),
-           "formidable_structured_strict": (lambda c: structured_answer(c, "strict"), "formidable-structured-strict",
+           "formidable_structured_lenient": (lambda c: structured_answer(c, "lenient"), "formidable-structured-lenient",
                                             STRUCTURED_COMPONENTS),
            "keyword_baseline": (keyword_answer, "keyword-rules-v1", ["benchmark.formidable_candidate.keyword_answer"])}
 

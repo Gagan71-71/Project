@@ -23,9 +23,18 @@ FIELDS = {"AI / machine learning": (5.0, 20.0), "Medicine": (10.0, 25.0), "Custo
 DEFAULT_FIELD = "AI / machine learning"
 
 _BACKGROUND = ("background", "introduction", "objective", "aim")
-_REFERS_BACK = re.compile(r"^\s*(?:this|these|that|it|they|such|the (?:effect|change|intervention|ablation))\b", re.I)
-_UP = re.compile(r"\b(?:increas\w*|rais\w*|rose|higher|greater|amplif\w*|worsen\w*|boost\w*)\b", re.I)
-_DOWN = re.compile(r"\b(?:decreas\w*|reduc\w*|lower\w*|fell|declin\w*|drop\w*|mitigat\w*|eliminat\w*|suppress\w*|"
+_REFERS_BACK = re.compile(r"^\s*(?:results?\s*:\s*)?(?:this|these|that|it|they|such|doing so|as a result|consequently|"
+                          r"results? show|we (?:find|observe|show) that (?:this|it|doing)|the (?:effect|change|intervention|ablation))\b",
+                          re.I)
+# "does not reduce", "fails to raise": the change named there did not happen.
+_CHANGE = r"(?:increas|rais|reduc|decreas|lower|chang|affect|improv|alter)\w*"
+_NOT_CHANGED = re.compile(rf"\b(?:(?:does|do|did)\s+not|(?:doesn|don|didn)['’]t|fail(?:s|ed)?\s+to|without)\s+(?:\w+ly\s+)?"
+                          rf"{_CHANGE}(?:\s+[\w-]+){{0,2}}|\b(?:little|no)\s+(?:or\s+no\s+)?(?:measurable\s+|detectable\s+)?"
+                          rf"(?:effect|change|difference)\b(?:\s+(?:on|in)\s+[\w-]+)?", re.I)
+_MULTIPLE = (("negative", "ratio 0.5", re.compile(r"\bhalve[sd]?\b", re.I)),
+             ("positive", "ratio 2", re.compile(r"\bdouble[sd]\b|\bdoubles\b", re.I)))
+_UP = re.compile(r"\b(?:increas\w*|rais\w*|rose|ris(?:es?|ing)|climb\w*|higher|greater|amplif\w*|worsen\w*|boost\w*)\b", re.I)
+_DOWN = re.compile(r"\b(?:decreas\w*|reduc\w*|lower\w*|fell|fall\w*|declin\w*|drop\w*|mitigat\w*|eliminat\w*|suppress\w*|"
                    r"fewer|less)\b", re.I)
 _NUM = r"(\d+(?:\.\d+)?)"
 _UNIT = r"\s*(%|percent(?:age points?)?|points?)"
@@ -36,8 +45,13 @@ _RATIO = re.compile(r"\b(?:hazard|risk|odds|rate) ratio\D{0,20}?(\d+(?:\.\d+)?)|
 
 
 def direction_of(sentence: str) -> str:
-    if se._NULL_WORDS.search(sentence):
+    if se._NULL_WORDS.search(sentence) and not _NOT_CHANGED.search(sentence):
         return "no clear effect"
+    kept = _NOT_CHANGED.sub(" ", sentence)
+    denied, sentence = kept != sentence, kept
+    for direction, _, pattern in _MULTIPLE:
+        if pattern.search(sentence):
+            return direction
     ratio = _RATIO.search(sentence)
     if ratio:
         value = float(ratio.group(1) or ratio.group(2))
@@ -47,11 +61,17 @@ def direction_of(sentence: str) -> str:
         before, after = float(change.group(1)), float(change.group(2))
         return "positive" if after > before else "negative" if after < before else "no clear effect"
     up, down = bool(_UP.search(sentence)), bool(_DOWN.search(sentence))
-    return "mixed" if up and down else "positive" if up else "negative" if down else "not stated"
+    if up or down:
+        return "mixed" if up and down else "positive" if up else "negative"
+    return "no clear effect" if denied else "not stated"
 
 
 def effect_size(sentence: str, small: float, large: float) -> dict[str, Any] | None:
     """The first ratio or percentage change in the sentence, graded; ``None`` when no change is stated."""
+    sentence = _NOT_CHANGED.sub(" ", sentence)
+    for _, value, pattern in _MULTIPLE:
+        if pattern.search(sentence):
+            return {"size": "large", "value": value}
     ratio = _RATIO.search(sentence)
     if ratio:
         value = float(ratio.group(1) or ratio.group(2))

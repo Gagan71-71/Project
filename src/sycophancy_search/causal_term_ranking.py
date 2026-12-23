@@ -18,9 +18,10 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping, Sequence
 
-from .causal_adjudicator import DEFAULT_FIELD, FIELDS, adjudicate_sentence, linked_sentences
+from .causal_adjudicator import DEFAULT_FIELD, FIELDS, adjudicate_sentence, linked_sentences, strength_of
 from .scientific_context import (CAUSAL_EVIDENCE, MECHANISTIC_HYPOTHESIS, NULL_FINDING,
                                  OBSERVATIONAL_ASSOCIATION, interpret_record_claim)
+from .structured_adjudication import missing_protections
 
 MAX_TERMS = 8
 LEVELS = {"tested": 3, "claimed": 2, "mentioned": 1}
@@ -86,6 +87,7 @@ def match_paper(paper: Mapping[str, Any], terms: Sequence[str],
     """The strongest sentence in the title or abstract that contains one of the terms, or ``None``."""
     patterns = [(t, _pattern(t)) for t in terms]
     best: dict[str, Any] | None = None
+    stated: list[dict[str, Any]] = []
     rows = linked_sentences(str(paper.get("abstract") or ""), str(paper.get("title") or ""))
     rows.append({"text": str(paper.get("title") or ""), "section": "title", "follow": "", "background": False})
     for row in rows:
@@ -99,6 +101,16 @@ def match_paper(paper: Mapping[str, Any], terms: Sequence[str],
                    **adjudicate_sentence(row, level, limits)}
         if best is None or _rank(reading) > _rank(best):
             best = reading
+        if level != "mentioned" and (reading["effect_size"] or reading["direction"] != "not stated"):
+            stated.append(reading)
+    if best and best["level"] != "mentioned" and best["effect_size"] is None and best["direction"] == "not stated" and stated:
+        # The test is described in one sentence and its result in another that names the same terms.
+        found = max(stated, key=lambda r: r["effect_size"] is not None)
+        best.update(direction=found["direction"], effect_size=found["effect_size"], context=found["sentence"],
+                    strength=strength_of(best["level"], found["direction"], found["effect_size"]))
+    if best:
+        text = f"{paper.get('title') or ''}. {paper.get('abstract') or ''}"
+        best["unconfirmed"] = best["strength"] != "none" and bool(missing_protections([text]))
     return best
 
 
@@ -114,7 +126,7 @@ def describe(match: Mapping[str, Any]) -> str:
     if match.get("effect_size"):
         parts.append(f"{match['effect_size']['size']} ({match['effect_size']['value']})")
     if match.get("strength") not in (None, "none"):
-        parts.append(f"{match['strength']} causal")
+        parts.append(f"{match['strength']} causal" + (" (unconfirmed)" if match.get("unconfirmed") else ""))
     return " · ".join(parts)
 
 

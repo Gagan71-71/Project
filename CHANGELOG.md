@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 — Strict mode is the default
+- A NeuroSync SUPPORTED or REFUTED answer is now withheld (shown as insufficient evidence, with what the papers pointed to) when no paper behind it states all three safeguards. Clinical: blinded or objective outcome, analysis by assigned group, concealed allocation. Model research: control or baseline, repeated runs or several models, held-out data (a chosen set, not an established standard). Verdicts resting on rated-up observational studies are exempt. This replaces the warning-only behaviour below.
+- The offline rule reader is strict by default; `structured="lenient"` restores the old behaviour.
+- Search tags show "(unconfirmed)" when the title and abstract do not state the safeguards.
+- Fixed: "does not reduce" and "fails to raise" were read as changes; "allocation concealment was inadequate" and "not by intention to treat" counted as safeguards; a result in the next sentence was missed.
+
 ## 2026-12-23 — Unconfirmed causal claims are marked
 - A NeuroSync SUPPORTED or REFUTED answer now warns when no top paper states all of: blinded or objective outcome, analysis by assigned group, concealed allocation. The verdict is unchanged; the check reads wording only and has not been measured on Claude verdicts.
 - The offline rule reader has a `structured="strict"` mode that requires all three. On the 645 synthetic cases: wrong causal claims 68 of 205 (normal) to 3 of 29 (strict); correct statuses 391 to 310. These sets were used in earlier rule work, so they are not a blind test.

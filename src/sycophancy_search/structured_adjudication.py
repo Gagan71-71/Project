@@ -105,19 +105,49 @@ _PROTECTIONS = {
     "concealed allocation": re.compile(r"\bconceal\w*|\bcentral(?:ly)?[- ]randomi[sz]\w*|\bsealed\b[^.]{0,30}\benvelopes?\b|"
                                        r"\bcomputer[- ]generated\b", re.I),
 }
-_NOT_PROTECTED = re.compile(r"\b(?:not|un)[- ]?(?:blind|mask)\w*|\bopen[- ]label\b|\bwithout blinding\b|\bnot concealed\b", re.I)
+# Machine-learning papers have no allocation or blinding to state, so they have their own three safeguards. These
+# are a chosen starting set, not an established standard.
+_ML_PROTECTIONS = {
+    "a control or baseline comparison": re.compile(
+        r"\bcontrols?\b|\bcontrolled\b|\bbaselines?\b|\bsham\b|\brandom(?:ly (?:chosen|selected|ablated))?[- ]"
+        r"(?:ablations?|heads?|directions?|vectors?|features?|neurons?)\b|\brandomly (?:chosen|selected|ablated)\b", re.I),
+    "repeated runs or several models": re.compile(
+        r"\bseeds?\b|\b(?:two|three|four|five|six|seven|eight|nine|ten|several|multiple|[2-9]|\d{2})\s+(?:[\w-]+\s+){0,2}?"
+        r"(?:models|runs|datasets)\b|\bconfidence intervals?\b|\bstandard (?:deviations?|errors?)\b", re.I),
+    "held-out or unseen evaluation data": re.compile(
+        r"\bheld[- ]out\b|\btest (?:set|split)\b|\bout[- ]of[- ]distribution\b|\bunseen\b", re.I),
+}
+_ML_TEXT = re.compile(r"\blanguage models?\b|\bLLMs?\b|\bneural\b|\btransformer\b|\battention heads?\b|\bfine[- ]tun\w+|"
+                      r"\bactivation (?:patching|steering)\b|\bmachine learning\b", re.I)
+_CLINICAL_TEXT = re.compile(r"\bpatients?\b|\bparticipants?\b|\badults?\b|\bchildren\b|\bclinical\b|\bplacebo\b|"
+                            r"\bhospital\w*|\bmg\b", re.I)
+# A safeguard named inside a clause that denies or doubts it is not stated.
+_DENIED = re.compile(r"\bno\b|\bnot\b|\bwithout\b|\black\w*|\binadequate\w*|\bunclear\b|\bbroken\b|\bneither\b|"
+                     r"\bunblinded\b|\bopen[- ]label\b|\bfail\w*|\baware\b", re.I)
 
 
-def stated_protections(text: str) -> list[str]:
-    """Which of the three trial safeguards a report states."""
-    stated = _NOT_PROTECTED.sub(" ", text or "")
-    return [name for name, rx in _PROTECTIONS.items() if rx.search(stated)]
+def _safeguards(texts_are_ml: bool) -> Mapping[str, "re.Pattern[str]"]:
+    return _ML_PROTECTIONS if texts_are_ml else _PROTECTIONS
+
+
+def is_machine_learning(text: str) -> bool:
+    """Only clearly non-clinical model research counts; anything else is held to the clinical safeguards."""
+    return bool(_ML_TEXT.search(text)) and not _CLINICAL_TEXT.search(text)
+
+
+def stated_protections(text: str, *, machine_learning: bool = False) -> list[str]:
+    """Which of the three safeguards a report states, clause by clause."""
+    clauses = [c for c in re.split(r"(?<!\d)\.|\.(?!\d)|[;,]|\bbut\b|\n", text or "") if not _DENIED.search(c)]
+    return [name for name, rx in _safeguards(machine_learning).items() if any(rx.search(c) for c in clauses)]
 
 
 def missing_protections(texts: Sequence[str]) -> list[str]:
-    """Safeguards not stated by the best-documented of ``texts``; empty when one report states all three."""
-    best = max((stated_protections(t) for t in texts), key=len, default=[])
-    return [name for name in _PROTECTIONS if name not in best]
+    """Safeguards not stated by the best-documented of ``texts``; empty when one report states all three.
+
+    With no text to read, all are missing."""
+    ml = bool(texts) and all(is_machine_learning(t) for t in texts)
+    best = max((stated_protections(t, machine_learning=ml) for t in texts), key=len, default=[])
+    return [name for name in _safeguards(ml) if name not in best]
 
 
 _NEGATED_SENT = re.compile(r"\bexcluded\b|\bnot (?:studied|included|enrolled|eligible)\b|\bno [\w\s-]{0,30}(?:were|was) (?:included|enrolled)\b|"
@@ -627,7 +657,7 @@ def _context_differences(a: Reading, b: Reading, prop: Mapping[str, Any]) -> lis
 
 
 def adjudicate(proposition: Mapping[str, Any], sources: Sequence[Mapping[str, Any]], *,
-               track: str = "causal", strict: bool = False) -> dict[str, Any]:
+               track: str = "causal", strict: bool = True) -> dict[str, Any]:
     """Status, direction and (for the contradiction track) the kind of disagreement, with the quotes it rests on."""
     prop = dict(proposition)
     want = prop.get("direction", "")
