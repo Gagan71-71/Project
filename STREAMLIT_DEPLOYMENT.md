@@ -6,7 +6,7 @@ This application is already a Streamlit app. The easiest way to give an external
 
 The repository is ready as it is: `app.py`, `requirements.txt`, `src/` and `.streamlit/` are at its root. Push the branch you want to deploy.
 
-Live provider searches also need `SYCO_PUBLIC_EGRESS_PROXY` (see `.env.example` and `SECURITY_REVIEW.md`). Without an operator-managed proxy set in the app's secrets, those requests are refused by design.
+Live provider searches also need `PUBLIC_EGRESS_PROXY` (formerly `SYCO_PUBLIC_EGRESS_PROXY`; rename it in the app's secrets) (see `.env.example` and `SECURITY_REVIEW.md`). Without an operator-managed proxy set in the app's secrets, those requests are refused by design.
 
 ## 2. Deploy
 

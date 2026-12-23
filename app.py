@@ -8,7 +8,12 @@ try:
     from dotenv import load_dotenv
     load_dotenv(Path(__file__).parent/".env")
 except ImportError:
-    pass
+    load_dotenv = None
+from sycophancy_search.env_migration import rename_legacy_proxy_name
+if rename_legacy_proxy_name(Path(__file__).parent/".env") and load_dotenv:
+    if not os.environ.get("PUBLIC_EGRESS_PROXY"):
+        os.environ.pop("PUBLIC_EGRESS_PROXY", None)  # an empty template line loaded above
+    load_dotenv(Path(__file__).parent/".env")
 from sycophancy_search.engine import run_search
 from sycophancy_search.recommendations import generate_recommendations
 from sycophancy_search.intent_alignment import advanced_rerank
@@ -241,7 +246,7 @@ def project_for_saving():
 
 def run_workspace_search(query, config):
     """Run the existing scholarly engine plus selected cross-facet provider adapters."""
-    from sycophancy_search.engine import merge_records
+    from sycophancy_search.engine import merge_records, rank_merged_records
     from sycophancy_search.facets.search import run_facet_search
 
     result = {"papers": [], "top_results": [], "capability_status": {},
@@ -296,9 +301,11 @@ def run_workspace_search(query, config):
             restricted, config.get("search_within_rows") or [], config.get("year_from"), config.get("year_to"))
     elif not config.get("all_facets"):
         papers = field_scoped_records(papers, query, config.get("selected_fields", []))
-    unique = merge_records(papers)
+    unique, top = rank_merged_records(
+        merge_records(papers), query, top_k=config["top_k"], rescore=facet_result is not None,
+        use_embeddings=config["embeddings"], use_reranker=config["reranker"])
     result["papers"] = unique
-    result["top_results"] = unique[:config["top_k"]]
+    result["top_results"] = top
     result["restricted_papers"] = restricted
     result["facet_selection"] = {
         "all": bool(config.get("all_facets")),
