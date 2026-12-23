@@ -27,7 +27,7 @@ def test_each_failure_mode_is_reported_distinctly_and_never_as_zero_results():
         "ok": lambda q, n: [item("Glucose dataset", doi="10.1000/a")],
         "empty": lambda q, n: [],
         "nokey": raiser(MissingProviderCredential("PATENTSVIEW_API_KEY is not configured")),
-        "noproxy": raiser(SecureEgressError("blocked until SYCO_PUBLIC_EGRESS_PROXY is configured")),
+        "noproxy": raiser(SecureEgressError("blocked until PUBLIC_EGRESS_PROXY is configured")),
         "limited": raiser(ProviderRequestError("Provider request failed (HTTPError HTTP 429); details redacted.")),
         "refused": raiser(ProviderRequestError("Provider request failed (HTTPError HTTP 403); details redacted.")),
         "broken": raiser(RuntimeError("boom")),

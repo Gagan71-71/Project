@@ -166,7 +166,7 @@ def test_script_check_dry_run_and_apply_end_to_end(tmp_path):
     conf = write(tmp_path, CI_CONF.read_text().replace("__RUNDIR__", str(tmp_path)).replace("__POLICY__", str(POLICY_CONF)))
     original = conf.read_text()
     secret_proxy = "http://user:hunter2-secret@10.9.8.7:3128"
-    env = {"SYCO_PUBLIC_EGRESS_PROXY": secret_proxy, "CORE_API_KEY": "core-secret-value"}
+    env = {"PUBLIC_EGRESS_PROXY": secret_proxy, "CORE_API_KEY": "core-secret-value"}
 
     check = run_script("--check", "--conf", str(conf), "--no-network", env=env)
     assert check.returncode == 1 and "Missing: api.core.ac.uk" in check.stdout

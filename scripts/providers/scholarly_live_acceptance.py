@@ -66,7 +66,7 @@ def _needs(cell: dict[str, Any]) -> str:
     status = cell.get("status")
     provider = cell.get("provider")
     if status == "blocked_egress_not_configured":
-        return "Set SYCO_PUBLIC_EGRESS_PROXY (repository secret) to the Squid proxy on the egress host."
+        return "Set PUBLIC_EGRESS_PROXY (repository secret) to the Squid proxy on the egress host."
     if status == "blocked_egress_host_not_allowed":
         return f"Add the {provider} API host to the Squid allowlist on the egress host."
     if status == "blocked_egress_dns_failed":
@@ -145,7 +145,7 @@ def run_acceptance(mode: str, out_dir: Path, *, per_provider: int = 20, passes: 
         "providers": report["manifest"]["providers"], "providers_count": len(report["manifest"]["providers"]),
         "scenarios_count": len(report["manifest"]["scenarios"]), "passes": report["manifest"]["passes"],
         "execution_records": len(cells), "status_counts": status_counts,
-        "egress_proxy_configured": bool(os.getenv("SYCO_PUBLIC_EGRESS_PROXY")),
+        "egress_proxy_configured": bool(os.getenv("PUBLIC_EGRESS_PROXY")),
         "environment": {name: ("set" if os.getenv(name) else "not set") for name in OPTIONAL_ENV},
         "outputs": {k: Path(v).name for k, v in paths.items()} | {"metrics": "provider_metrics.json"},
         "human_evaluation": metrics["human_evaluation"],

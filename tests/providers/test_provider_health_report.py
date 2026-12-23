@@ -71,7 +71,7 @@ def test_overall_status(statuses, overall):
 
 def test_report_redacts_query_secrets_and_configured_credentials(monkeypatch):
     monkeypatch.setenv("SEMANTIC_SCHOLAR_API_KEY", "s2-secret-value")
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://user-proxy.internal:3128")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://user-proxy.internal:3128")
     event = _event(10, error="boom", error_class="unexpected_error")
     event["url"] = "https://api.openalex.org/works?api_key=abc123&mailto=me@example.org"
     report = build_provider_health(
@@ -112,7 +112,7 @@ def test_cli_requires_exactly_one_source(capsys):
 
 def test_cli_live_probe_reports_blocked_egress_without_network(monkeypatch, capsys, no_network):
     from sycophancy_search import providers
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
     monkeypatch.setattr(providers, "_cache_get", lambda *a, **k: None)
     assert provider_health_cli(None, "vitamin D", per_provider=2) == 0
@@ -133,5 +133,5 @@ def test_cli_subcommand_is_registered(monkeypatch, tmp_path, capsys):
 
 
 def test_secret_env_var_list_covers_transport_credentials():
-    assert {"SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY", "SYCO_PUBLIC_EGRESS_PROXY"} <= set(
+    assert {"SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY", "PUBLIC_EGRESS_PROXY"} <= set(
         provider_health.SECRET_ENV_VARS)

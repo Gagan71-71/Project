@@ -21,28 +21,28 @@ def test_model_endpoint_rejects_private_and_credential_bearing_destinations():
 
 
 def test_model_request_requires_explicit_managed_proxy_before_network(monkeypatch):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     import sycophancy_search.secure_egress as egress
     called=[]
     monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: called.append(True))
-    with pytest.raises(SecureEgressError, match="SYCO_PUBLIC_EGRESS_PROXY"):
+    with pytest.raises(SecureEgressError, match="PUBLIC_EGRESS_PROXY"):
         model_post("https://model.example/v1/chat/completions", headers={"Authorization":"Bearer hidden"}, json={}, timeout=1)
     assert called==[]
 
 
 def test_managed_get_does_not_issue_dns_queries_before_proxy_configuration(monkeypatch):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY",raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY",raising=False)
     import sycophancy_search.secure_egress as egress
     called=[]
     monkeypatch.setattr(egress,"validate_public_host",lambda *a:called.append(True))
-    with pytest.raises(SecureEgressError,match="SYCO_PUBLIC_EGRESS_PROXY"):
+    with pytest.raises(SecureEgressError,match="PUBLIC_EGRESS_PROXY"):
         managed_get("https://api.openalex.org/works",allowed_hosts={"api.openalex.org"})
     assert called==[]
 
 
 def test_model_request_uses_only_explicit_proxy_and_never_follows_redirects(monkeypatch):
     import sycophancy_search.secure_egress as egress
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
 
     class Response:
@@ -66,7 +66,7 @@ def test_model_request_uses_only_explicit_proxy_and_never_follows_redirects(monk
 
 def test_model_response_is_bounded_before_json_parsing(monkeypatch):
     import sycophancy_search.secure_egress as egress
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
     class Response:
         status_code=200; headers={}; closed=False
@@ -117,7 +117,7 @@ def test_real_connection_attempt_is_sent_to_configured_policy_proxy(monkeypatch)
         pytest.skip("Local socket binding is restricted in this runtime")
     server.daemon_threads=True
     thread=threading.Thread(target=server.serve_forever,daemon=True); thread.start()
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY",f"http://127.0.0.1:{server.server_address[1]}")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY",f"http://127.0.0.1:{server.server_address[1]}")
     # The application DNS check observes a public address; the independent proxy
     # fixture uses a private mapping, modeling a rebinding race at connection time.
     monkeypatch.setattr(egress, "validate_public_host", lambda host, port: None)
@@ -152,7 +152,7 @@ def test_real_provider_get_uses_proxy_and_does_not_follow_proxy_redirect(monkeyp
         pytest.skip("Local socket binding is restricted in this runtime")
     server.daemon_threads=True
     thread=threading.Thread(target=server.serve_forever,daemon=True); thread.start()
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY",f"http://127.0.0.1:{server.server_address[1]}")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY",f"http://127.0.0.1:{server.server_address[1]}")
     import sycophancy_search.secure_egress as egress
     monkeypatch.setattr(egress,"validate_public_host",lambda host,port:None)
     try:
@@ -167,7 +167,7 @@ def test_real_provider_get_uses_proxy_and_does_not_follow_proxy_redirect(monkeyp
 @pytest.mark.parametrize("content_length", ["not-a-number", "-1"])
 def test_invalid_content_length_is_rejected_and_response_closed(monkeypatch, content_length):
     import sycophancy_search.secure_egress as egress
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
 
     class Response:
@@ -194,7 +194,7 @@ def test_invalid_content_length_is_rejected_and_response_closed(monkeypatch, con
 
 def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
     import sycophancy_search.secure_egress as egress
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     monkeypatch.setattr(egress, "validate_model_endpoint", lambda *a, **k: a[0])
 
     class Response:
@@ -230,7 +230,7 @@ def test_bounded_model_response_is_closed_after_body_is_buffered(monkeypatch):
 def test_managed_get_rejects_ambiguous_url_authority_before_dns(monkeypatch, url):
     import sycophancy_search.secure_egress as egress
 
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:8080")
     dns_calls = []
     monkeypatch.setattr(egress, "validate_public_host", lambda *args: dns_calls.append(args))
 
@@ -248,7 +248,7 @@ def test_managed_get_rejects_ambiguous_url_authority_before_dns(monkeypatch, url
 def test_proxy_rejects_ambiguous_authority_and_control_characters(monkeypatch, proxy):
     import sycophancy_search.secure_egress as egress
 
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", proxy)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", proxy)
     with pytest.raises(SecureEgressError):
         egress.configured_public_egress_proxy()
 
@@ -348,7 +348,7 @@ def test_model_endpoint_rejects_ambiguous_dns_and_mapped_ipv6_before_resolution(
 def test_managed_get_rejects_noncanonical_hostname_before_proxy_or_dns(monkeypatch):
     import sycophancy_search.secure_egress as egress
 
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
     dns_calls = []
     monkeypatch.setattr(egress, "validate_public_host", lambda *args: dns_calls.append(args))
 
@@ -362,7 +362,7 @@ def test_managed_get_rejects_noncanonical_hostname_before_proxy_or_dns(monkeypat
 def test_managed_get_sends_the_same_ascii_hostname_used_for_dns_validation(monkeypatch):
     import sycophancy_search.secure_egress as egress
 
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
     public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
     resolved = []
     def fake_getaddrinfo(host, port, **kwargs):
@@ -404,7 +404,7 @@ def test_managed_get_sends_the_same_ascii_hostname_used_for_dns_validation(monke
 def test_model_post_uses_canonical_ascii_hostname_after_dns_validation(monkeypatch):
     import sycophancy_search.secure_egress as egress
 
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example.org:8080")
     public = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
     resolved = []
     def fake_getaddrinfo(host, port, **kwargs):

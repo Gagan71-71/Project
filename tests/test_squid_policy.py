@@ -331,7 +331,7 @@ def test_pull_request_step_has_no_secrets_and_runs_as_the_isolated_user():
 def test_trusted_step_runs_as_the_isolated_user_through_squid():
     step = next(s for s in _steps("acceptance") if s["name"].startswith("Run acceptance (trusted main"))
     assert 'sudo -H -u "$ACCEPTANCE_USER"' in step["run"]
-    assert step["env"]["SYCO_PUBLIC_EGRESS_PROXY"] == "http://127.0.0.1:3128"
+    assert step["env"]["PUBLIC_EGRESS_PROXY"] == "http://127.0.0.1:3128"
     for name in ("CORE_API_KEY", "USPTO_ODP_API_KEY", "EPO_OPS_CONSUMER_KEY", "EPO_OPS_CONSUMER_SECRET",
                  "LENS_API_TOKEN", "OPENCORPORATES_API_TOKEN", "COURTLISTENER_API_TOKEN", "SEC_EDGAR_USER_AGENT",
                  "MUCKROCK_API_TOKEN", "SEMANTIC_SCHOLAR_API_KEY", "OPENALEX_API_KEY", "NCBI_API_KEY",

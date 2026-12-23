@@ -72,7 +72,7 @@ def clean_env(monkeypatch):
 
 def _arrange(transport, monkeypatch, provider, failure):
     if failure == "egress_not_configured":
-        monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+        monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
         return
     if failure == "invalid_credentials" and provider in CREDENTIAL_ENV:
         monkeypatch.setenv(CREDENTIAL_ENV[provider], "configured-but-wrong-key-123")

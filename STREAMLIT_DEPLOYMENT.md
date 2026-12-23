@@ -2,13 +2,11 @@
 
 This application is already a Streamlit app. The easiest way to give an external tester a browser link is Streamlit Community Cloud.
 
-## 1. Prepare a clean GitHub repository
+## 1. Check the repository
 
-1. Extract this ZIP.
-2. Open the folder `advanced-search-v2.6.4-dev` (the folder containing `app.py`).
-3. Create a new GitHub repository, preferably private while the project is under evaluation.
-4. Upload/push the **contents** of this folder to the repository root. `app.py`, `requirements.txt`, `src/`, `data/`, and `.streamlit/` must be at the repository root level; do not upload an extra enclosing folder layer.
-5. Confirm `requirements.txt` is in the repository root beside `app.py`.
+The repository is ready as it is: `app.py`, `requirements.txt`, `src/` and `.streamlit/` are at its root. Push the branch you want to deploy.
+
+Live provider searches also need `SYCO_PUBLIC_EGRESS_PROXY` (see `.env.example` and `SECURITY_REVIEW.md`). Without an operator-managed proxy set in the app's secrets, those requests are refused by design.
 
 ## 2. Deploy
 

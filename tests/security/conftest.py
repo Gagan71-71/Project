@@ -26,7 +26,7 @@ def no_network(monkeypatch):
 
 @pytest.fixture
 def proxy_env(monkeypatch):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", PROXY)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", PROXY)
     for ambient in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY"):
         monkeypatch.setenv(ambient, "http://ambient-attacker.example:8888")
     return PROXY

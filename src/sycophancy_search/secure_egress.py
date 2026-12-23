@@ -181,7 +181,7 @@ def canonicalize_public_https_url(url: str) -> str:
     return _canonical_https_url(parts, host)
 
 
-PUBLIC_EGRESS_PROXY_ENV = "SYCO_PUBLIC_EGRESS_PROXY"
+PUBLIC_EGRESS_PROXY_ENV = "PUBLIC_EGRESS_PROXY"
 
 
 def configured_public_egress_proxy() -> str:
@@ -197,9 +197,9 @@ def validate_public_egress_proxy_value(raw_proxy: str | None) -> str:
     raw_proxy = "" if raw_proxy is None else str(raw_proxy)
     proxy = raw_proxy.strip()
     if not proxy:
-        raise SecureEgressError("Outbound network checks are blocked until SYCO_PUBLIC_EGRESS_PROXY is configured.")
+        raise SecureEgressError("Outbound network checks are blocked until PUBLIC_EGRESS_PROXY is configured.")
     if raw_proxy != proxy:
-        raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must not contain surrounding whitespace.")
+        raise SecureEgressError("PUBLIC_EGRESS_PROXY must not contain surrounding whitespace.")
     try:
         parts = _strict_urlsplit(proxy)
         if (parts.scheme.lower() not in {"http", "https"} or not parts.hostname or
@@ -210,7 +210,7 @@ def validate_public_egress_proxy_value(raw_proxy: str | None) -> str:
         if "?" in proxy or "#" in proxy or parts.netloc.endswith(":") or parts.port == 0:
             raise ValueError
     except (ValueError, SecureEgressError):
-        raise SecureEgressError("SYCO_PUBLIC_EGRESS_PROXY must be an unambiguous HTTP(S) proxy URL without embedded credentials.") from None
+        raise SecureEgressError("PUBLIC_EGRESS_PROXY must be an unambiguous HTTP(S) proxy URL without embedded credentials.") from None
     return proxy
 
 

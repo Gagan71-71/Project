@@ -23,7 +23,7 @@ def transport(monkeypatch, no_network):
     """Scripted transport: ``transport.script`` is a list of responses/exceptions in order."""
     state = type("Transport", (), {})()
     state.script, state.calls, state.sleeps, state.cache_puts = [], [], [], []
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", "http://proxy.example:3128")
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", "http://proxy.example:3128")
     monkeypatch.delenv("SEMANTIC_SCHOLAR_API_KEY", raising=False)
     monkeypatch.setattr(providers, "validate_public_host", lambda *a, **k: None)
     monkeypatch.setattr(providers, "_cache_get", lambda *a, **k: None)

@@ -44,7 +44,8 @@ from sycophancy_search.access_control.app_support import action_violation, nav_f
 from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
-from sycophancy_search.research_sessions import DRAFT_KEYS, save_draft, load_draft, create_session, update_session, get_session
+from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location
+from sycophancy_search import draft_autosave
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
     field_scoped_records, worth_looking_papers, suggested_search_rows,
@@ -129,6 +130,9 @@ if ACCESS is not None:
     PRINCIPAL=access_gate(ACCESS)
     STORE=ACCESS.scoped_store(RAW_STORE,PRINCIPAL)
 RESEARCH_SCOPE = str(PRINCIPAL.workspace_id) if ACCESS is not None else "local"
+# Drafts are private to the signed-in user; teammates in one workspace must not overwrite each other.
+DRAFT_SCOPE = "local" if ACCESS is None else "".join(
+    c if c.isalnum() or c in "_-" else "-" for c in f"{PRINCIPAL.workspace_id}__{PRINCIPAL.user_id}")[:128]
 def can(permission): return has_permission(PRINCIPAL.role,permission)
 if ACCESS is not None:
     # A signed-in user without the diagnostics permission gets the tester view everywhere.
@@ -147,6 +151,18 @@ def action_allowed(action,permission="search.run"):
     if problem: st.error(problem)
     return problem is None
 NAV=nav_for(ACCESS,PRINCIPAL.role,list(layout.NAV_ORDER))
+# A new browser session (refresh, reopen, restart) still starts on New Research, but with the
+# project, chat and research session of the last saved draft, so that draft comes back.
+if "page" not in st.session_state:
+    try:
+        _location = load_location(STORE, DRAFT_SCOPE)
+        for _name in ("active_project", "active_chat", "research_slot"):
+            if _location.get(_name):
+                st.session_state[_name] = _location[_name]
+        if st.session_state.get("active_project"):
+            STORE.get_project(st.session_state["active_project"])
+    except Exception:
+        st.session_state.pop("active_project", None)
 if "page" not in st.session_state: st.session_state.page="New Research"
 if st.session_state.page not in NAV: st.session_state.page="New Research" if "New Research" in NAV else NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
@@ -173,28 +189,18 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
-# Save input widgets while a research editor is open, and only into the project they were loaded for.
-_draft_project = st.session_state.get("active_project") or "unassigned"
-if (st.session_state.get("page") in {"New Research", "Research Facets"}
-        and st.session_state.get("_draft_loaded_for") == _draft_project):
-    try:
-        save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
-    except (OSError, ValueError):
-        pass
-render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE)
-# After a project switch the inputs on screen belong to the previous project, so drop them.
-# Otherwise only fill keys Streamlit has cleaned up (navigation, reload), before widgets render.
-_draft_project = st.session_state.get("active_project") or "unassigned"
-if st.session_state.get("_draft_loaded_for") not in (None, _draft_project):
-    for _draft_key in DRAFT_KEYS:
-        st.session_state.pop(_draft_key, None)
-try:
-    for _draft_key, _draft_value in load_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project")).items():
-        if _draft_key in DRAFT_KEYS and _draft_key not in st.session_state:
-            st.session_state[_draft_key] = _draft_value
-except (OSError, ValueError):
-    pass
-st.session_state["_draft_loaded_for"] = _draft_project
+draft_autosave.flush(STORE, DRAFT_SCOPE)
+render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE, draft_scope=DRAFT_SCOPE)
+def restore_research_draft():
+    """Bind the search inputs to this project's draft, or to the reopened session's own draft."""
+    project = st.session_state.get("active_project")
+    reopened = st.session_state.get("reopen_research_session_id")
+    if reopened:
+        st.session_state["research_slot"] = [project, "session:" + reopened]
+    held = st.session_state.get("research_slot")
+    slot = held[1] if held and held[0] == project else "search"
+    return draft_autosave.restore(STORE, DRAFT_SCOPE, project, slot, {k: k for k in DRAFT_KEYS}, name="research",
+                                  blank=("research_question", "facet_query"))
 
 page=st.session_state.page
 
@@ -655,7 +661,7 @@ def render_saved_claims(p):
 
 def browser_access_rows(reports, fallback_link):
     """One row per browser engine: which browser it stands for, whether the link loaded, and the link tried."""
-    reasons={"egress_proxy_unconfigured":"No approved network proxy is set (SYCO_PUBLIC_EGRESS_PROXY)",
+    reasons={"egress_proxy_unconfigured":"No approved network proxy is set (PUBLIC_EGRESS_PROXY)",
              "browser_binary_unavailable":"This browser engine is not installed for Playwright",
              "playwright_not_installed":"Playwright is not installed"}
     rows=[]
@@ -681,6 +687,28 @@ def render_causal_reading(reading):
         match={True:" It matched the whole question.",False:" It did not match the whole question."}.get(reading.get("full_match"),"")
         st.caption("NeuroSync read this paper; it was not among the deciding papers."+match)
 
+def suggest_sharper_searches(question):
+    """Up to 5 {"angle", "question"} rewrites, from the configured model or the free local one."""
+    try:
+        client = OpenAICompatibleClient()
+    except ModelConfigurationError:
+        from sycophancy_search.manuscript_assistant import default_client
+        from sycophancy_search.local_chat_client import DEFAULT_MODEL
+        client = default_client()
+        if client is None:
+            raise RuntimeError("no AI model is running. For a free one, install Ollama and run "
+                               f"`ollama pull {DEFAULT_MODEL}`.") from None
+    response = client.complete_json(
+        "You are a research-scope assistant. Given a research question, write exactly 5 distinct "
+        "research-angle variations, each reframing it by perspective, methodology, population or scope. "
+        'Return a JSON object: {"angles": [{"angle": "short label", "question": "reframed question"}]}',
+        {"research_question": question},
+    )
+    angles = [a for a in response.get("angles", []) if isinstance(a, dict) and str(a.get("question") or "").strip()]
+    if not angles:
+        raise ValueError("the model returned no usable suggestions")
+    return angles[:5]
+
 if page=="New Research":
     with st.columns([3,1])[1],st.container(key="developer_options"):
         with st.popover("Developer options",use_container_width=True):
@@ -693,6 +721,7 @@ if page=="New Research":
                                     key="search_causal_verify",disabled=not neurosync)
     page_heading("New Research")
     st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
+    research_binding = restore_research_draft()
     pending_query = st.session_state.pop("pending_search_query", None)
     if pending_query:
         st.session_state["research_question"] = pending_query
@@ -701,7 +730,10 @@ if page=="New Research":
         try:
             _active_session = get_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), _active_session_id)
             if _active_session:
-                st.session_state["research_question"] = _active_session.get("query", "")
+                # An unfinished edit of this session wins over the submitted text.
+                if "research_question" not in load_draft(STORE, DRAFT_SCOPE, st.session_state.get("active_project"),
+                                                         "session:" + _active_session_id):
+                    st.session_state["research_question"] = _active_session.get("query", "")
                 # A session without results must not show another search's results.
                 st.session_state["last_result"] = _active_session.get("result")
                 st.session_state["last_query"] = _active_session.get("query", "")
@@ -710,6 +742,7 @@ if page=="New Research":
             pass
     query = st.text_area("Research question", value="", key="research_question",
                          placeholder="Enter a precise research question or topic", height=90)
+    draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["research_question"])
 
     # Scopus-style "Search within" (replaces the Research Facets picker).
     from sycophancy_search.ui_panels.search_within_panel import render_search_within
@@ -736,66 +769,53 @@ if page=="New Research":
                 st.caption('Semantic ranking is not installed here, so searches use the available lexical ranking. To add it, run: pip install -e ".[semantic]"')
             exact=st.checkbox("Exact query baseline",False,key="search_exact_baseline")
         submitted=st.button("Search literature",type="primary",key="search_literature_submit")
-    refine_scope = st.checkbox("Refine scope", value=False, key="refine_scope_toggle",
-                               help="Generate 4–5 research-angle variations before searching, so you can pick the most precise framing.")
     from sycophancy_search.search_within import provider_query
     search_text = provider_query(query, search_scope["search_within_rows"])
-    try:
-        save_draft(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), dict(st.session_state))
-    except (OSError, ValueError) as _draft_error:
-        st.warning(f"Draft autosave is temporarily unavailable: {type(_draft_error).__name__}.")
     if submitted and not search_text:
         st.warning("Enter a research question or search terms before searching.")
-    # --- Refine scope: show AI-generated angle suggestions before running the search ---
-    if submitted and search_text and refine_scope and "refine_scope_accepted" not in st.session_state:
-        try:
-            client = OpenAICompatibleClient()
-            prompt = (
-                "You are a research-scope assistant. Given the research question below, "
-                "generate exactly 5 distinct research-angle variations. Each should reframe "
-                "the question from a different perspective, methodology, population, or scope. "
-                "Return ONLY a JSON array of objects with keys 'angle' (short label) and "
-                "'question' (the reframed research question). No other text.\n\n"
-                f"Research question: {search_text}"
-            )
-            resp = client.chat(
-                messages=[{"role": "user", "content": prompt}],
-                response_format={"type": "json_object"},
-            )
-            import re as _re
-            raw = resp.get("content") or resp.get("choices", [{}])[0].get("message", {}).get("content", "[]")
-            # Extract array from possible wrapper object
-            match = _re.search(r'\[.*\]', raw, _re.DOTALL)
-            angles = json.loads(match.group(0)) if match else []
-            st.session_state["refine_scope_angles"] = angles[:5]
-        except Exception as exc:
-            st.warning(f"Could not generate scope refinements: {type(exc).__name__}: {exc}")
-            st.session_state["refine_scope_accepted"] = True
-            st.rerun()
+    # --- Suggest sharper searches: offered as soon as the box is ticked ---
+    # Picking one searches through pending_search_query. "refine_scope_for" records the
+    # question already answered, so suggestions are not regenerated on every rerun.
+    refine_scope = st.session_state.get("refine_scope_toggle", False)
+    if not refine_scope:
+        st.session_state.pop("refine_scope_angles", None)
+        st.session_state.pop("refine_scope_for", None)
+    elif pending_query:
+        st.session_state.pop("refine_scope_angles", None)
+        st.session_state["refine_scope_for"] = search_text
+    with search_scope["suggestions_slot"]:
+        fresh = bool(refine_scope and search_text and st.session_state.get("refine_scope_for") != search_text)
+        if fresh:
+            st.session_state["refine_scope_for"] = search_text
+            st.session_state.pop("refine_scope_angles", None)
+            try:
+                with st.spinner("Writing sharper versions of your question…"):
+                    st.session_state["refine_scope_angles"] = suggest_sharper_searches(search_text)
+            except Exception as exc:
+                outcome = (", so your original question was searched" if submitted
+                           else ". Untick and tick the box to try again")
+                st.warning(f"Could not suggest sharper searches{outcome}: {exc}")
+        elif submitted:
+            # Already seen: pressing Search means "use my own question".
+            st.session_state.pop("refine_scope_angles", None)
+        elif refine_scope and not search_text:
+            st.caption("Type your research question above to get suggestions.")
 
-    if st.session_state.get("refine_scope_angles") and "refine_scope_accepted" not in st.session_state:
-        st.markdown("##### Refine your research scope")
-        st.caption("Pick a variation to search with, or dismiss to use your original question.")
-        for idx, angle in enumerate(st.session_state["refine_scope_angles"]):
-            with st.container(border=True):
-                st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
-                st.write(angle.get("question", ""))
-                if st.button("Use this angle", key=f"refine_angle_{idx}"):
-                    st.session_state["refine_scope_accepted"] = True
-                    del st.session_state["refine_scope_angles"]
-                    st.session_state["pending_search_query"] = angle["question"]
-                    st.rerun()
-        if st.button("Skip — use original question"):
-            st.session_state["refine_scope_accepted"] = True
-            del st.session_state["refine_scope_angles"]
-            st.session_state["pending_search_query"] = search_text
-            st.rerun()
+        angles = st.session_state.get("refine_scope_angles")
+        if angles and st.session_state.get("refine_scope_for") == search_text:
+            st.caption("Pick one and it becomes your search. Or press Search literature to keep your own question.")
+            for idx, angle in enumerate(angles):
+                with st.container(border=True):
+                    st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
+                    st.write(angle.get("question", ""))
+                    if st.button("Use this search", key=f"refine_angle_{idx}"):
+                        del st.session_state["refine_scope_angles"]
+                        st.session_state["pending_search_query"] = angle["question"]
+                        st.rerun()
+    # A first Search press with the box ticked waits for the choice.
+    if submitted and fresh and st.session_state.get("refine_scope_angles"):
         st.stop()
 
-    # Clear refine scope state for next search
-    if submitted and search_text:
-        st.session_state.pop("refine_scope_accepted", None)
-        st.session_state.pop("refine_scope_angles", None)
     if (submitted or pending_query) and search_text and action_allowed("literature_search"):
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
@@ -954,7 +974,11 @@ if page=="New Research":
                 if st.session_state.get(browser_key + "_error"):
                     st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
                 st.write(p.get("explanation",""))
-                render_causal_reading(p.get("causal_reading"))
+                from sycophancy_search.ui_panels import paper_analysis
+                paper_analysis.render(st, p, question=st.session_state.get("last_query",""), store=STORE,
+                    project_id=st.session_state.get("active_project"), verify=st.session_state.get("search_causal_verify",True),
+                    pages=set(NAV), allowed=lambda: action_allowed("literature_search"),
+                    render_verdict=render_causal_verdict, render_reading=render_causal_reading)
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
                 with st.popover("🔖 Save to deliverable"):
@@ -992,6 +1016,27 @@ if page=="New Research":
                     st.dataframe([{ "Tool":"This workspace",**ours_metrics["metrics"][k]} for k in ("10","20","50")]+[{ "Tool":"Uploaded competitor",**competitor_metrics["metrics"][k]} for k in ("10","20","50")],use_container_width=True,hide_index=True)
                     st.caption("Recall is limited to the manually labelled pool. Unlabelled returned records are unjudged, not irrelevant. This is a Phase 1 comparison only; it is not an independent gold-standard certification.")
                 except Exception as e: st.error(f"Could not evaluate benchmark files: {type(e).__name__}: {e}")
+        with st.expander("IASR — compare interpretations",expanded=False):
+            standard=st.text_input("Standard research question",value=st.session_state.get("last_query",""),key="iasr_standard")
+            i1=st.text_area("Interpretation 1",placeholder="Describe the first meaning or research angle",key="iasr_1")
+            i2=st.text_area("Interpretation 2",placeholder="Describe a distinct second meaning or research angle",key="iasr_2")
+            if st.button("Run IASR",disabled=not (standard and (i1 or i2))):
+                st.session_state.last_iasr=advanced_rerank(papers,standard,[v for v in [i1,i2] if v.strip()])
+            if st.button("Run AI-assisted interpretation alignment", key="model_iasr", disabled=not (standard.strip() and (i1.strip() or i2.strip()) and papers)):
+                try:
+                    client = OpenAICompatibleClient()
+                    model_iasr = model_assisted_iasr(client, standard.strip(), [v.strip() for v in (i1, i2) if v.strip()], papers)
+                    st.session_state["model_iasr_result"] = model_iasr
+                    st.session_state.last_iasr = {"results": [{"title": row["paper_id"], "advanced_alignment_score": row["alignment_score"], "advanced_alignment_report": row} for ev in model_iasr["evaluations"] for row in ev["papers"]], "model_assisted": model_iasr}
+                except Exception as exc:
+                    st.error(f"AI-assisted IASR unavailable: {type(exc).__name__}: {exc}")
+            if st.session_state.get("model_iasr_result"):
+                st.caption(st.session_state["model_iasr_result"].get("warning", ""))
+                st.json(st.session_state["model_iasr_result"].get("evaluations", []))
+            if st.session_state.last_iasr:
+                st.write("Interpretation-level alignment results")
+                st.dataframe([{"Rank":r.get("advanced_display_rank"),"Title":r.get("title"),"Alignment score":r.get("advanced_alignment_score")} for r in st.session_state.last_iasr.get("results",[])],use_container_width=True,hide_index=True)
+                st.caption("IASR scores are heuristic alignment scores, not calibrated probabilities or scientific-quality ratings.")
         pri_rows = suggested_search_rows(pri)
         worth_rows = worth_looking_papers(
             list(result.get("restricted_papers") or []) + list(papers)
@@ -1062,6 +1107,7 @@ if page=="New Research":
 
 
 elif page=="Research Facets":
+    research_binding = restore_research_draft()
     page_heading("Research Facets")
     st.caption("Search datasets, articles, journals, patents and primary sources together. Every provider reports its own status; a blocked or failed provider is never shown as zero results.")
     from sycophancy_search.facets import search as facet_search
@@ -1079,6 +1125,7 @@ elif page=="Research Facets":
             st.rerun()
         st.caption("The example dataset is synthetic and for learning the workflow only; it is not evidence.")
     facet_query = st.text_input("Research question or keywords", key="facet_query")
+    draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["facet_query"])
     chosen_facets = st.multiselect("Facets", list(facet_labels), default=list(facet_labels),
                                    format_func=lambda f: facet_labels[f], key="facet_choice")
     from sycophancy_search.facets.query_intent import interpret_query, provider_contribution
@@ -1178,6 +1225,8 @@ elif page=="Research Facets":
         from sycophancy_search.ui_panels.collections_panel import render_save_results
         render_save_results(STORE.root, st.session_state.active_project, selected_ranked,
                             query=facet_result["query"], can_edit=can("project.write"))
+    if st.session_state.get("dataset_focus"):
+        st.info("Dataset work for: " + st.session_state["dataset_focus"] + ". Use the dataset upload below.")
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
@@ -1208,6 +1257,9 @@ elif page=="Saved Papers":
             or (deliverable_filter == "Not assigned" and not (item.get("deliverables") or []))
             or deliverable_filter in (item.get("deliverables") or [])
         ]
+        if saved_items and "Systematic Review" in NAV:
+            st.button(f"Systematic review: whole project ({len(saved_items)} saved paper(s))", key="saved_review_project",
+                      on_click=ev.open_step, args=(st, saved_items, "Systematic Review", "project " + str(project.get("name"))))
         ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved")
         _chosen_keys = {ev.paper_key(x) for x in ev.selected(st, "saved")}
         selected_saved = [x for x in saved_items if ev.paper_key(x) in _chosen_keys]
@@ -2178,6 +2230,11 @@ elif page=="Projects":
             _proj_progress=layout.project_progress(p,research_map_count(p["id"]))
             left.caption(layout.progress_line(_proj_progress)+f" · Suggested next: {layout.label_for(_proj_progress['suggested_next'])}. {_proj_progress['suggestion']}")
             if right.button("Open",key="open_"+p["id"]): st.session_state.active_project=p["id"]; st.session_state.open_project=p["id"]; st.rerun()
+            if p.get("saved_items") and "Systematic Review" in NAV:
+                from sycophancy_search.ui_panels import evidence_actions as ev
+                right.button("Systematic review", key="review_"+p["id"], help="Send every saved paper in this project to a systematic review",
+                    on_click=lambda papers=p["saved_items"], pid=p["id"], name=p["name"]: (
+                        st.session_state.update(active_project=pid), ev.open_step(st, papers, "Systematic Review", "project "+name)))
             if st.session_state.get("open_project")==p["id"]:
                 st.markdown("**Project activity**")
                 for s in reversed(p.get("searches",[]) [-10:]): st.write("•",s.get("query"),"—",s.get("created_at",""))
@@ -2280,9 +2337,13 @@ elif page=="Chats":
         c=STORE.create_chat(title,opts.get(project_name)); st.session_state.active_chat=c["id"]; st.rerun()
     chats=STORE.list_chats()
     if chats:
-        labels={f"{c['title']} · {c['updated_at'][:10]}":c["id"] for c in chats}
-        selected=st.selectbox("Open chat",list(labels),index=next((i for i,v in enumerate(labels.values()) if v==st.session_state.get("active_chat")),0))
-        cid=labels[selected]; st.session_state.active_chat=cid; chat=STORE.get_chat(cid)
+        # Options are ids: chats that share a title and date must stay separately selectable.
+        labels={c["id"]:f"{c['title']} · {c['updated_at'][:10]}" for c in chats}
+        ids=list(labels)
+        cid=st.selectbox("Open chat",ids,format_func=labels.get,index=ids.index(st.session_state.active_chat) if st.session_state.get("active_chat") in ids else 0)
+        if st.session_state.get("active_chat")!=cid:
+            st.session_state.active_chat=cid; st.rerun()
+        chat=STORE.get_chat(cid)
         if chat.get("project_id"):
             try: st.caption("Project: "+STORE.get_project(chat["project_id"])["name"])
             except FileNotFoundError: pass
@@ -2300,9 +2361,13 @@ elif page=="Chats":
                 if role=="system": st.warning(msg["content"])
                 else: st.write(msg["content"])
         st.caption("AI replies use the configured model endpoint and the linked project's saved research. Without credentials, the chat remains a persistent notes thread.")
-        text=st.chat_input("Ask about this project or add a research note")
+        composer_key=f"chat_composer_{cid}"
+        composer_binding=draft_autosave.restore(STORE,DRAFT_SCOPE,chat.get("project_id"),f"chat:{cid}",{composer_key:"composer"},name="composer",committed=False)
+        text=st.chat_input("Ask about this project or add a research note",key=composer_key)
+        draft_autosave.indicator(STORE,DRAFT_SCOPE,composer_binding,[composer_key])
         if text:
             STORE.add_message(cid,"user",text)
+            draft_autosave.clear(STORE,DRAFT_SCOPE,composer_binding,"composer")
             if chat.get("project_id"):
                 try:
                     client=OpenAICompatibleClient()
@@ -2582,11 +2647,10 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                         if _sel_paper.get("authors"):
                             st.caption(f"Authors: {_sel_paper['authors']}")
                         # Highlights and notes stored in session
-                        _note_key = f"write_note_{_sel_paper_id}"
-                        _existing_note = st.session_state.get(_note_key, "")
-                        _new_note = st.text_area("Notes on this paper", value=_existing_note, key=f"write_note_input_{_sel_paper_id}", height=100)
-                        if _new_note != _existing_note:
-                            st.session_state[_note_key] = _new_note
+                        _note_key = f"write_note_input_{_sel_paper_id}"
+                        _note_binding = draft_autosave.restore(STORE, DRAFT_SCOPE, pid, "manuscript", {_note_key: f"note:{_sel_paper_id}"}, name="note")
+                        st.text_area("Notes on this paper", key=_note_key, height=100)
+                        draft_autosave.indicator(STORE, DRAFT_SCOPE, _note_binding, [_note_key])
                 # ── Centre panel: manuscript editor ──
                 with centre_col:
                     st.markdown("#### Manuscript")
@@ -2600,6 +2664,9 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                             {"title": step["title"], "content": ""} for step in _init_roadmap["steps"]
                         ]
                     _ms_sections = st.session_state[_ms_sections_key]
+                    _ms_saved = load_draft(STORE, DRAFT_SCOPE, pid, "manuscript")
+                    for _s in _ms_sections:
+                        _s["content"] = _ms_saved.get("section:" + _s["title"], _s["content"])
                     # Section navigation
                     _section_titles = [s["title"] for s in _ms_sections]
                     _active_section_idx = st.selectbox(
@@ -2609,20 +2676,22 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                     )
                     if _active_section_idx is not None and _active_section_idx < len(_ms_sections):
                         _sec = _ms_sections[_active_section_idx]
+                        _editor_key = f"write_editor_{pid}_{_active_section_idx}"
+                        _editor_binding = draft_autosave.restore(STORE, DRAFT_SCOPE, pid, "manuscript", {_editor_key: "section:" + _sec["title"]}, name=f"editor{_active_section_idx}")
                         _sec["content"] = st.text_area(
                             f"Draft: {_sec['title']}",
-                            value=_sec["content"],
                             height=350,
-                            key=f"write_editor_{pid}_{_active_section_idx}",
+                            key=_editor_key,
                             placeholder="Begin writing this section. Use your saved research from the left panel and evidence assistant on the right."
                         )
+                        draft_autosave.indicator(STORE, DRAFT_SCOPE, _editor_binding, [_editor_key])
                         # Insert citation from selected paper
                         if _sel_paper:
                             _cite_doi = _sel_paper.get("doi") or _sel_paper.get("title") or ""
-                            if st.button(f"Insert citation: {_cite_doi[:40]}", key=f"write_cite_{pid}_{_active_section_idx}"):
-                                _cite_text = f" [{_sel_paper.get('authors','').split(',')[0] if _sel_paper.get('authors') else 'Author'} {_sel_paper.get('year','')}]"
-                                _sec["content"] += _cite_text
-                                st.rerun()
+                            _cite_text = f" [{_sel_paper.get('authors','').split(',')[0] if _sel_paper.get('authors') else 'Author'} {_sel_paper.get('year','')}]"
+                            def _insert_citation(key=_editor_key, text=_cite_text):
+                                st.session_state[key] = st.session_state.get(key, "") + text
+                            st.button(f"Insert citation: {_cite_doi[:40]}", key=f"write_cite_{pid}_{_active_section_idx}", on_click=_insert_citation)
                     # Export controls
                     st.divider()
                     _export_cols = st.columns(3)
@@ -2647,7 +2716,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                 # ── Right panel: evidence assistant (LLM chat run through the evidence engine) ──
                 with right_col:
                     from sycophancy_search.ui_panels.manuscript_assistant_panel import render_assistant
-                    render_assistant(STORE, p, saved_items, _sel_paper)
+                    render_assistant(STORE, p, saved_items, _sel_paper, draft_scope=DRAFT_SCOPE)
             # ── Tab 2: Plan & outline (original planning workflow) ──
             with write_tabs[1]:
                 st.caption("Choose an output format and plan the structure before writing. Saved searches and papers are placed into a format-specific sequence.")

@@ -290,7 +290,7 @@ def test_provider_diagnostics_and_logs_hold_no_secrets(install_session, proxy_en
 @pytest.mark.parametrize("value", ["http://alice:s3cr3tPW@proxy.example.com:3128",
                                    "http://proxy.example.com:3128/?token=abcdef123456"])
 def test_proxy_validation_errors_do_not_echo_credentials(monkeypatch, value):
-    monkeypatch.setenv("SYCO_PUBLIC_EGRESS_PROXY", value)
+    monkeypatch.setenv("PUBLIC_EGRESS_PROXY", value)
     with pytest.raises(SecureEgressError) as caught:
         secure_egress.configured_public_egress_proxy()
     assert "s3cr3tPW" not in str(caught.value) and "abcdef123456" not in str(caught.value)

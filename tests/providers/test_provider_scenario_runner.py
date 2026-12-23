@@ -147,7 +147,7 @@ def test_offline_records_are_marked_synthetic(tmp_path, no_network):
 
 
 def test_live_mode_without_egress_records_blocked_cells_and_no_data(monkeypatch, no_network):
-    monkeypatch.delenv("SYCO_PUBLIC_EGRESS_PROXY", raising=False)
+    monkeypatch.delenv("PUBLIC_EGRESS_PROXY", raising=False)
     monkeypatch.setattr(providers.time, "sleep", lambda s: None)
     report = runner.run("live", per_provider=5)
     cells = report["machine_diagnostics"]["cells"]

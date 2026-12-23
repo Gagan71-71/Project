@@ -16,7 +16,7 @@ Streamlit app.py  ──►  facets.search.run_facet_search(query, facets, limit
                           │
                           ├─ each adapter → providers._get → providers._request
                           │     fixed HTTPS host allowlist (FACET_PROVIDER_HOSTS)
-                          │     required SYCO_PUBLIC_EGRESS_PROXY, else SecureEgressError
+                          │     required PUBLIC_EGRESS_PROXY, else SecureEgressError
                           │     no redirects, 8 MB cap, retries, SQLite cache
                           │     credential header only for its own origin; value never logged
                           │

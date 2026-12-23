@@ -82,7 +82,7 @@ def test_approved_transports_disable_ambient_proxies_and_pass_the_managed_proxy(
 
 
 def test_entry_points_that_read_dotenv_load_it_before_package_imports():
-    """Audit row check: these entry points load the git-ignored .env (SYCO_PUBLIC_EGRESS_PROXY)."""
+    """Audit row check: these entry points load the git-ignored .env (PUBLIC_EGRESS_PROXY)."""
     for relative in ("app.py", "api_server.py", "mcp_server.py", "scripts/run_project_monitor.py"):
         source = (ROOT / relative).read_text(encoding="utf-8")
         load = source.find("load_dotenv(")

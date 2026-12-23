@@ -100,5 +100,5 @@ def test_expanded_paper_names_each_browser_engine_and_its_link(page):
     rows = app.table[0].value
     assert list(rows["Engine"]) == ["Blink (Chromium)", "Gecko", "WebKit"]
     assert list(rows["Link loads"]) == ["YES", "NOT TESTED", "NOT TESTED"]
-    assert "SYCO_PUBLIC_EGRESS_PROXY" in rows["Reason"][1]
+    assert "PUBLIC_EGRESS_PROXY" in rows["Reason"][1]
     assert rows["Link"][0] == "https://doi.org/10.1/a"

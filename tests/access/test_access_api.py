@@ -14,7 +14,7 @@ from conftest import PASS
 SECRETS = {
     "RESEARCH_LLM_API_KEY": "sk-test-abcdefghijklmnopqrstuvwxyz0123",
     "RESEARCH_LLM_ENDPOINT": "https://gateway.internal-lab.example/v1",
-    "SYCO_PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
+    "PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
     "SYCO_LOCAL_VERIFIER_URL": "http://127.0.0.1:11434/v1",
     "OLLAMA_GATEWAY_TOKEN": "ollama-gateway-secret-value-42",
     "RESEARCH_API_TOKEN": "shared-api-token-value-9876",
@@ -37,7 +37,7 @@ def fake_models(api_module, monkeypatch):
 
     def fake_pri(_client, question, papers):
         if question == "explode":
-            raise RuntimeError(f"upstream {SECRETS['RESEARCH_LLM_ENDPOINT']} via {SECRETS['SYCO_PUBLIC_EGRESS_PROXY']} failed")
+            raise RuntimeError(f"upstream {SECRETS['RESEARCH_LLM_ENDPOINT']} via {SECRETS['PUBLIC_EGRESS_PROXY']} failed")
         if question == "bad input":
             raise ValueError("papers must contain at least one record")
         return {"directions": [{"text": "Study X in setting Y", "paper_ids": ["p1"]}],
@@ -173,7 +173,7 @@ def test_errors_never_return_secrets_or_internals_to_testers(api, world, secret_
 def test_every_response_is_free_of_configured_secret_values(api, world, access, store, secret_env, fake_models):
     """Plant every configured secret value in stored data, then call every route as every role."""
     store.add_artifact(world["project_a"]["id"], "note", "pasted config",
-                       {"text": f"key={SECRETS['RESEARCH_LLM_API_KEY']} proxy {SECRETS['SYCO_PUBLIC_EGRESS_PROXY']}",
+                       {"text": f"key={SECRETS['RESEARCH_LLM_API_KEY']} proxy {SECRETS['PUBLIC_EGRESS_PROXY']}",
                         "endpoint_seen": SECRETS["RESEARCH_LLM_ENDPOINT"], "token": SECRETS["OLLAMA_GATEWAY_TOKEN"],
                         "plain": SECRETS["RESEARCH_API_TOKEN"]})
     project = {"project_id": world["project_a"]["id"]}

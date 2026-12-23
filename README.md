@@ -33,6 +33,13 @@ A reproducible, iterative scholarly-search prototype for discovering research ab
 - Convergence means no new relevant papers were found under the configured query/API budget; it does not prove that all literature has been found.
 - Comparative model-output evaluation is conducted through independent, blinded LLM adjudication using ChatGPT, Claude and Gemini. New human-labelled or human-adjudicated acceptance cases are not required for the current programme. Existing published benchmark annotations may be retained for conventional benchmark metrics, with their original provenance and split definitions preserved. LLM-panel results are labelled `LLM_JUDGED` (no model judges its own output) and are reported separately from published-annotation metrics; see `docs/LLM_JUDGE_CAUSAL_CONTRADICTION_BENCHMARK.md`. The bundled seed set is a smoke-test set, not a complete gold standard.
 
+## Local development loop
+
+1. Install once (see **Quick start** below), then run `python -m streamlit run app.py` from the repository root and keep the browser tab open.
+2. In a second terminal in the same folder, start Claude Code (`claude`) or open the folder in Cursor. `CLAUDE.md` points Claude Code to the rules in `AGENTS.md`.
+3. Ask for the screen change and its behavior in one request. `.streamlit/config.toml` reruns the app on save.
+4. Work on a branch, run `python -m pytest -q`, and open a pull request. Hosting steps are in `STREAMLIT_DEPLOYMENT.md`.
+
 ## Quick start
 
 The live scholarly adapters require an internet connection when you run the app. The build environment used for packaging had outbound networking disabled, so the adapters were validated with mocked provider responses; see `docs/VALIDATION_REPORT.md`.
@@ -65,7 +72,7 @@ python -m pytest -q
 
 Set `OPENALEX_MAILTO` to an email address to identify polite API use. Optional `SEMANTIC_SCHOLAR_API_KEY` increases Semantic Scholar rate limits.
 
-External provider, model and link-audit requests require `SYCO_PUBLIC_EGRESS_PROXY` in the local environment. Configure an operator-managed HTTP(S) proxy that enforces public-address-only egress, including blocking loopback, private, link-local, reserved and cloud metadata destinations. The app ignores ambient proxy variables, validates DNS answers as defense in depth and blocks automatic redirects. It does not pin DNS answers to the proxy's connection; proxy policy enforcement is required to prevent rebinding at connection time. See `.env.example` and `SECURITY_REVIEW.md`.
+External provider, model and link-audit requests require `PUBLIC_EGRESS_PROXY` in the local environment. Configure an operator-managed HTTP(S) proxy that enforces public-address-only egress, including blocking loopback, private, link-local, reserved and cloud metadata destinations. The app ignores ambient proxy variables, validates DNS answers as defense in depth and blocks automatic redirects. It does not pin DNS answers to the proxy's connection; proxy policy enforcement is required to prevent rebinding at connection time. See `.env.example` and `SECURITY_REVIEW.md`.
 
 ## Benchmarking Scopus AI
 1. Run the exact query `Sycophancy in AI` in Scopus AI.
@@ -374,7 +381,7 @@ Public deployment and production merge are disabled by default. See `autonomous_
 
 
 ## Evidence Intelligence 2.0
-A claim-level evidence relation engine is available in `src/sycophancy_search/evidence_intelligence.py`. It distinguishes passage candidate retrieval from support/contradiction verdicts, requires evidence IDs and rationale, rejects invalid attribution, and abstains without a configured verifier. See `docs/EVIDENCE_INTELLIGENCE_2_0.md` and `EVIDENCE_INTELLIGENCE_2_0_BUILD_REPORT.md`.
+A claim-level evidence relation engine is available in `src/sycophancy_search/evidence_intelligence.py`. It distinguishes passage candidate retrieval from support/contradiction verdicts, requires evidence IDs and rationale, rejects invalid attribution, and abstains without a configured verifier. See `docs/EVIDENCE_INTELLIGENCE_2_0.md`.
 
 ### Citation Network (Validation 1.2)
 The Research Workspace includes a separate Citation Network tab. It builds an auditable directed citation graph from reference lists supplied by OpenAlex records, computes within-snapshot co-citation and bibliographic coupling, persists snapshots in SQLite, and exports graph diagnostics. These graph metrics do not alter relevance scores or ranking. See `docs/CITATION_GRAPH_1_2.md` and `docs/COMPETITIVE_FEATURE_GAP_AUDIT_2026-11-25.md` for scope, limitations, competitor capability inventory and roadmap.
