@@ -31,7 +31,9 @@ def build_roadmap(mode:str, project:dict)->dict:
         ordered[idx]["suggested_searches"].append({"id":s.get("id"),"query":q})
     for p in items:
         # Store items are source records; place by explicit tags first, else evidence section.
-        tags=" ".join(p.get("tags",[])).lower(); title=(p.get("title") or "").lower()
+        raw=p.get("tags") or []
+        if isinstance(raw,str): raw=[raw]
+        tags=" ".join(str(t) for t in raw if t is not None).lower(); title=(p.get("title") or "").lower()
         idx=0
         if any(k in tags+title for k in ("method","dataset","measure")): idx=next((i for i,x in enumerate(ordered) if "method" in x["title"].lower()),0)
         elif any(k in tags+title for k in ("contradict","conflict","disagree")): idx=next((i for i,x in enumerate(ordered) if "discussion" in x["title"].lower() or "disagreement" in x["title"].lower()),len(ordered)-1)

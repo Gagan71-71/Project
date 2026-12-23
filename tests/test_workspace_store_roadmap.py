@@ -213,3 +213,10 @@ def test_workspace_store_requires_existing_project_for_linked_chat(tmp_path):
         store.create_chat("bad link", "../../outside")
     with pytest.raises(FileNotFoundError):
         store.create_chat("missing project", "project_000000000000")
+
+def test_roadmap_tolerates_null_and_non_string_saved_tags():
+    saved=[{"id":"a","title":"A","tags":None},{"id":"b","title":"B","tags":["gap",None,3]},{"id":"c","title":"C","tags":"method"}]
+    plan=build_roadmap(list(MODES)[0],{"saved_items":saved})
+    placed={src["id"]:step["title"].lower() for step in plan["steps"] for src in step["suggested_sources"]}
+    assert set(placed)=={"a","b","c"}
+    assert "method" in placed["c"]
