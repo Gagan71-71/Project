@@ -17,6 +17,8 @@ def _navigate(st, page: str, *, project_id: str | None = None, chat_id: str | No
         st.session_state["active_chat"] = chat_id
     if paper_id is not None:
         st.session_state["selected_saved_paper_id"] = paper_id
+    if page == "New Research":
+        st.session_state.pop("research_slot", None)  # back to the unfinished new question
     st.session_state["page"] = page
     st.rerun()
 
@@ -199,9 +201,40 @@ def _nav_button(st, page_id: str, label: str, active_project: str | None) -> Non
         _navigate(st, page_id, project_id=active_project if page_id in ("Projects", "Plan & Write") else None)
 
 
+def _render_drafts(st, store, draft_scope: str) -> None:
+    from .research_sessions import list_drafts
+    try:
+        drafts = list_drafts(store, draft_scope, limit=10)
+    except (OSError, ValueError):
+        return
+    if not drafts:
+        return
+    st.markdown("**Unfinished drafts**")
+    for draft in drafts:
+        slot, project = draft["slot"], draft["project_id"]
+        kind = {"manuscript": "Writing", "assistant": "Assistant"}.get(slot, "Chat" if slot.startswith("chat:") else "Research")
+        text = " ".join(draft["text"].split()) or "Other saved versions"
+        if st.button(f"{kind}: {text}"[:52], key="draft_" + draft["file"], type="tertiary", use_container_width=True):
+            if project and project != "unassigned":
+                st.session_state["active_project"] = project
+            if slot.startswith("chat:"):
+                st.session_state["active_chat"] = slot.split(":", 1)[1]
+                st.session_state["page"] = "Chats"
+            elif slot in ("manuscript", "assistant"):
+                st.session_state["page"] = "Write"
+            else:
+                st.session_state["page"] = "Research Facets" if draft["field"] == "facet_query" else "New Research"
+                st.session_state["research_slot"] = [st.session_state.get("active_project"), slot]
+            st.rerun()
+        if draft["conflicts"]:
+            with st.expander(f"Earlier versions kept ({len(draft['conflicts'])})"):
+                for version in reversed(draft["conflicts"]):
+                    st.code(version["value"], language=None, wrap_lines=True)
+
+
 def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                   access=None, principal=None, raw_store=None, export_workspace_fn=None,
-                  scope_id: str = "local") -> None:
+                  scope_id: str = "local", draft_scope: str | None = None) -> None:
     """ChatGPT-style sidebar: New Chat, work pages, a project tree, recent chats, workspace tools.
 
     Page ids (``nav_<id>`` keys) stay stable for sessions, permissions and tests.
@@ -335,6 +368,8 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                 st.rerun()
         if not research_sessions:
             st.caption("No research sessions yet.")
+
+        _render_drafts(st, store, draft_scope or scope_id)
 
         # ---------------------------------------------------------------- workspace tools
         st.divider()
