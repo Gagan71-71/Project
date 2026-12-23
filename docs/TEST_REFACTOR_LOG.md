@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-22 | Roadmap no longer crashes on saved items whose tags are null, a single string or contain non-strings | New regression test in `test_workspace_store_roadmap.py` fails before the fix; selected tests run before and after |
 | 2026-12-22 | NeuroSync moved from the search run to its own button; the tests that expected it to run with the search now check the new contract | Full local suite before and after, see the pull request |
 | 2026-12-22 | Manuscript right panel is a plain chat (general answers labelled, contradiction and data-skew tools); the IASR form left New Research and its interpretation rule moved into the chat prompts | New `test_manuscript_chat.py`; heading and IASR-form assertions updated to the requested UI; streamlit floor raised to 1.43 |
 | 2026-12-22 | App always runs semantic ranking and reranking; search control checkboxes and exact-query baseline removed from the UI; "Basic search mode" note added | Full local suite with models disabled: same counts before and after (3 root-user failures in `test_autonomous_cycle.py`); updated `test_both_ranking_models_are_on_by_default_in_the_app` fails when the new defaults are broken |
