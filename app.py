@@ -53,6 +53,7 @@ from sycophancy_search.causal_adjudicator import DEFAULT_FIELD, FIELDS as EFFECT
 from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location
 from sycophancy_search import draft_autosave
+from sycophancy_search import back_navigation
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
     field_scoped_records, worth_looking_papers, suggested_search_rows,
@@ -62,6 +63,7 @@ st.set_page_config(page_title="Research Workspace",page_icon="🔎",layout="wide
 st.markdown("""<style>
 .block-container{padding-top:1.4rem;padding-bottom:3rem;max-width:1450px}
 .st-key-developer_options{margin-top:2.6rem}  /* clear of Streamlit's top toolbar */
+.st-key-nav_back{margin-top:2.6rem}
 [data-testid="stSidebar"]{border-right:1px solid rgba(128,128,128,.18)}
 [data-testid="stMetric"]{background:rgba(128,128,128,.07);padding:14px;border-radius:12px}
 div.stButton>button{border-radius:9px} div[data-testid="stExpander"]{border-radius:10px}
@@ -198,6 +200,8 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
+back_navigation.keep_widget_values(st.session_state)  # before any widget is drawn
+back_navigation.record(st.session_state)
 draft_autosave.flush(STORE, DRAFT_SCOPE)
 render_sidebar(st, STORE, NAV, access=ACCESS, principal=PRINCIPAL, raw_store=RAW_STORE, export_workspace_fn=export_workspace, scope_id=RESEARCH_SCOPE, draft_scope=DRAFT_SCOPE)
 def restore_research_draft():
@@ -212,6 +216,7 @@ def restore_research_draft():
                                   blank=("research_question", "facet_query"))
 
 page=st.session_state.page
+back_navigation.button(st, NAV)
 
 def page_heading(page_id):
     """Title plus one line saying where this step sits, and an honest note on its limits."""
@@ -1747,7 +1752,7 @@ elif page=="Evidence Lab":
         else:
             st.info("Import a verified evidence bundle from Projects before loading passages here.")
     st.subheader("Assess a claim against supplied paper passages")
-    claim=st.text_area("Research claim",placeholder="Enter a specific, falsifiable claim")
+    claim=st.text_area("Research claim",key="research_claim",placeholder="Enter a specific, falsifiable claim")
     evidence_json=st.text_area("Evidence passages as JSON",key="claim_evidence_json",placeholder='[{"evidence_id":"E1","paper_id":"P1","title":"Paper title","page":4,"text":"Verbatim passage from the paper."}]',height=130)
     if st.button("Assess claim",disabled=not (claim.strip() and evidence_json.strip())):
         try:

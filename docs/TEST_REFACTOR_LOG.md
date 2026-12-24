@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-24 | Back button at the top of every page (user request); typed text and paper ticks on evidence pages survive leaving the page | New `test_back_navigation.py`; the text-retention test fails with the keep step removed; full local suite before and after |
 | 2026-12-23 | Added test-planner and test-writer agents, `scripts/plan_tests.py` (local Ollama advice) and the "Latest behaviour wins" rule (user request) | New `test_plan_tests.py` with a stub model; not run against a real Ollama |
 | 2026-12-23 | ⋯ menus on Recent chats and Recent research (research can go to Trash and back); Save bookmark is now a toggle | New `test_recent_row_menus.py` and an unsave test. Contract change requested by the user: the saved bookmark is no longer disabled. Full local suite before and after: only the 3 root-user failures in `test_autonomous_cycle.py` |
 | 2026-12-23 | Causal terms box and offline causal ordering; NeuroSync defaults to Haiku | New `test_causal_term_ranking.py`; full local suite |
