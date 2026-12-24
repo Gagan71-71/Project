@@ -267,6 +267,42 @@ def get_session(store, scope_id: str, project_id: str | None, session_id: str):
     return record
 
 
+def find_session(store, scope_id: str, session_id: str):
+    """A session from any project the caller can open, or None (also when in Trash)."""
+    try:
+        path = _session_path(store, scope_id, session_id)  # takes the lock itself
+        with _lock(store):
+            record = _read(path, None)
+    except Exception:  # missing, invalid, or a project the caller may not open
+        return None
+    if not record or record.get("schema_version") != 1 or record.get("deleted_at"):
+        return None
+    return record
+
+
+def save_open_session(store, scope_id: str, session_id: str, *, project_id: str | None, draft: str) -> None:
+    """Remember the search on screen, and the new-question text at that moment."""
+    root, _ = _paths(store, scope_id, None)
+    with _lock(store):
+        _write(root / "open_research.json",
+               {"schema_version": 1, "id": session_id, "project_id": project_id, "draft": draft})
+
+
+def load_open_session(store, scope_id: str, research_scope: str) -> dict[str, Any]:
+    """The remembered search, unless a different new question has been typed since."""
+    root, _ = _paths(store, scope_id, None)
+    with _lock(store):
+        value = _read(root / "open_research.json", {})
+    if not isinstance(value, dict) or value.get("schema_version") != 1:
+        return {}
+    if not find_session(store, research_scope, value.get("id")):
+        return {}
+    typed = str(load_draft(store, scope_id, value.get("project_id")).get("research_question") or "")
+    if typed.strip() and typed != value.get("draft"):
+        return {}
+    return value
+
+
 def list_sessions(store, scope_id: str, project_id: str | None = None, limit: int | None = 20,
                   *, deleted: bool | None = False):
     """Newest first. ``deleted``: False hides Trash, True lists only Trash, None lists both."""

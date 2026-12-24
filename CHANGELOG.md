@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 — A finished search stays on screen when you come back
+- After a refresh or restart, New Research shows the last finished search with its saved results, without searching again. A different question typed since then is kept instead.
+- Re-run search, above the results, runs the saved question with its saved settings. The earlier entry stays in Recent research, and a failed re-run leaves its results on screen.
+- Fixed: a search saved before any project existed would not open from Recent research once a project was created.
+- A search with no saved results says so and can be re-run. A failed new search no longer leaves the previous search's results below it.
+
 ## 2026-12-23 — Deep analysis and project chat read the full paper
 - NeuroSync reads open-access full text (Europe PMC) for the top papers: linked passages chosen by rule from methods, results, limitations and conclusion, up to about 12,000 characters each. Introduction and discussion are left out. Other papers, and any that are not open access, are read from the abstract, and the answer says how many were read in full.
 - The strict safeguard check now reads the methods and results text when it is available.
