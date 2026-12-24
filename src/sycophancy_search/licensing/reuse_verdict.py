@@ -12,6 +12,11 @@ from typing import Any, Mapping
 from .source_access import normalise_licence
 
 ASK_FIRST, YES, LIMITED, READ_TERMS, MIXED = "ASK_FIRST", "YES", "LIMITED", "READ_TERMS", "MIXED"
+# Publisher-wide licence statements, each checked against the publisher's own page.
+PUBLISHER_POLICIES = {
+    "10.5121/": ("AIRCC publisher policy", "cc-by", "https://airccse.org/journal/paper.html"),
+}
+_ARXIV_DEFAULT = "arxiv.org/licenses/nonexclusive-distrib"
 _NOT_A_LICENCE = {"implied-oa", "unknown", "none"}
 _COLOURS = {YES: "green", LIMITED: "blue", READ_TERMS: "orange", MIXED: "orange", ASK_FIRST: "red"}
 _FIELDS = ("license", "licence", "license_id", "licence_id", "license_name", "license_url", "licence_url")
@@ -22,6 +27,8 @@ def classify(licence: str) -> tuple[str, str] | None:
     raw = str(licence or "").strip()
     if not raw or raw.casefold() in _NOT_A_LICENCE:
         return None
+    if _ARXIV_DEFAULT in raw.casefold():
+        return ASK_FIRST, "Ask first: arXiv's default licence grants no reuse"
     if raw.casefold() in {"public-domain", "public domain", "pd"}:
         return YES, "Yes (public domain)"
     term = normalise_licence(raw)["term"].upper()
@@ -40,6 +47,10 @@ def classify(licence: str) -> tuple[str, str] | None:
 
 def _recorded(paper: Mapping[str, Any]):
     """(source, licence, url) for every licence the record carries."""
+    doi = str(paper.get("doi") or paper.get("found_doi") or "").removeprefix("https://doi.org/").casefold()
+    for prefix, (source, licence, url) in PUBLISHER_POLICIES.items():
+        if doi.startswith(prefix):
+            yield source, licence, url
     for row in [*(paper.get("licence_records") or []), *(paper.get("reuse_evidence") or [])]:
         yield row.get("source"), row.get("licence"), row.get("url")
     for provider, access in (paper.get("source_access") or {}).items():
@@ -66,11 +77,17 @@ def reuse_verdict(paper: Mapping[str, Any]) -> dict[str, Any]:
         link = url or (licence if str(licence).startswith(("https://", "http://")) else None)
         rows.append({"source": source, "licence": str(licence), "url": link,
                      "code": verdict[0], "label": verdict[1]})
-    verdicts = {(r["code"], r["label"]) for r in rows}
-    if not verdicts:
+    # arXiv's default licence covers only the arXiv copy; it does not limit a licensed copy elsewhere.
+    granting = [r for r in rows if _ARXIV_DEFAULT not in r["licence"].casefold()]
+    verdicts = {(r["code"], r["label"]) for r in granting or rows}
+    if not verdicts and paper.get("lookup_failed"):
+        code, label = ASK_FIRST, "Ask first: could not check " + ", ".join(paper["lookup_failed"])
+    elif not verdicts:
         code, label = ASK_FIRST, "Ask first: no recorded licence found"
     elif len(verdicts) == 1:
         code, label = next(iter(verdicts))
+        if granting and len(granting) < len(rows):
+            label += ", for the publisher copy, not the arXiv one"
     else:
         code, label = MIXED, "Licences differ between sources: check the copy you use"
     return {"code": code, "label": label, "colour": _COLOURS[code], "rows": rows}
