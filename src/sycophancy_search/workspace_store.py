@@ -904,6 +904,34 @@ class WorkspaceStore:
         self.update_project(p); return p
 
     @_workspace_locked
+    def update_saved_item(self,pid,item_id,changes):
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item.update({k:v for k,v in changes.items() if k not in {"id","saved_at","deliverables","history"}})
+        self.update_project(project); return item
+
+    @_workspace_locked
+    def record_history(self,pid,item_id,entry):
+        """Add a review-history entry to a saved paper, or replace the one with the same id."""
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        row={"id":_id("history"),"at":_now(),"status":"draft",**entry}
+        rows=[x for x in item.get("history") or [] if x.get("id")!=row["id"]]
+        item["history"]=rows+[row]
+        self.update_project(project); return row
+
+    @_workspace_locked
+    def discard_history(self,pid,item_id,entry_id):
+        """Remove a draft or failed entry. Final entries stay."""
+        project=self.get_project(pid)
+        item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
+        if item is None: raise KeyError("Saved paper not found in this project.")
+        item["history"]=[x for x in item.get("history") or [] if x.get("id")!=entry_id or x.get("status")=="final"]
+        self.update_project(project); return item
+
+    @_workspace_locked
     def unsave_item(self,pid,item):
         """Remove the saved paper that save_item would treat as the same as ``item``."""
         identity=lambda x:str(x.get("doi") or x.get("url") or x.get("title") or "").strip().casefold()

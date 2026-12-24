@@ -79,7 +79,7 @@ def check_paper_currency(record: dict[str, Any], *, timeout: int = 15, session=r
             try: r.raise_for_status(); msg = r.json().get("message", {})
             finally:
                 if session is requests: r.close()
-            results["crossref"] = {"status": "checked", "update_to": msg.get("update-to", []),
+            results["crossref"] = {"status": "checked", "update_to": msg.get("update-to", []), "updated_by": msg.get("updated-by", []),
                 "updated": msg.get("updated"), "created": msg.get("created"), "published": msg.get("published"),
                 "publisher": msg.get("publisher"), "title": (msg.get("title") or [None])[0]}
         except Exception as exc: errors.append({"provider":"Crossref","error":type(exc).__name__})
@@ -101,6 +101,9 @@ def check_paper_currency(record: dict[str, Any], *, timeout: int = 15, session=r
         except Exception as exc: errors.append({"provider":"OpenAlex","error":type(exc).__name__})
     signals=[]
     for update in results.get("crossref", {}).get("update_to", []) or []:
+        signals.append({"source":"Crossref","type":update.get("type"), "updated_by":update.get("DOI"),
+            "label":update.get("label"), "record":update})
+    for update in results.get("crossref", {}).get("updated_by", []) or []:
         signals.append({"source":"Crossref","type":update.get("type"), "updated_by":update.get("DOI"),
             "label":update.get("label"), "record":update})
     if results.get("openalex", {}).get("is_retracted") is True:
