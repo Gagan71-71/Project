@@ -1,6 +1,7 @@
 from __future__ import annotations
 import importlib.util
 import sys, json, csv, io, hashlib, os
+from datetime import datetime
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/"src"))
 import streamlit as st
@@ -51,7 +52,7 @@ from sycophancy_search.causal_search_workflow import attach_causal_reading
 from sycophancy_search.causal_term_ranking import describe as describe_causal_match, parse_terms, relevance_only
 from sycophancy_search.causal_adjudicator import DEFAULT_FIELD, FIELDS as EFFECT_FIELDS
 from sycophancy_search.workspace_sidebar import render_sidebar
-from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, get_session, load_draft, load_location
+from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, find_session, save_open_session, load_open_session, load_draft, load_location
 from sycophancy_search import draft_autosave
 from sycophancy_search import back_navigation
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
@@ -172,6 +173,16 @@ if "page" not in st.session_state:
             STORE.get_project(st.session_state["active_project"])
     except Exception:
         st.session_state.pop("active_project", None)
+    # The last finished search comes back with its saved results.
+    try:
+        _open_research = load_open_session(STORE, DRAFT_SCOPE, RESEARCH_SCOPE)
+        if _open_research:
+            if _open_research.get("project_id"):
+                STORE.get_project(_open_research["project_id"])
+                st.session_state["active_project"] = _open_research["project_id"]
+            st.session_state["reopen_research_session_id"] = _open_research["id"]
+    except Exception:
+        st.warning("The last search could not be restored. Open it from Recent research.")
 if "page" not in st.session_state: st.session_state.page="New Research"
 if st.session_state.page not in NAV: st.session_state.page="New Research" if "New Research" in NAV else NAV[0]
 if "active_project" not in st.session_state: st.session_state.active_project=None
@@ -217,6 +228,21 @@ def restore_research_draft():
 
 page=st.session_state.page
 back_navigation.button(st, NAV)
+
+def remember_open_research(session_id):
+    pid = st.session_state.get("active_project")
+    try:
+        draft = load_draft(STORE, DRAFT_SCOPE, pid).get("research_question") or ""
+        save_open_session(STORE, DRAFT_SCOPE, session_id, project_id=pid, draft=draft)
+    except (OSError, ValueError):
+        st.caption("This search is saved in Recent research but will not reopen by itself.")
+
+
+def research_project(record):
+    """The project a saved search belongs to; it can differ from the active one."""
+    pid = (record or {}).get("project_id")
+    return None if pid == "unassigned" else pid
+
 
 def page_heading(page_id):
     """Title plus one line saying where this step sits, and an honest note on its limits."""
@@ -775,7 +801,7 @@ if page=="New Research":
     _active_session_id = st.session_state.pop("reopen_research_session_id", None)
     if _active_session_id and not pending_query:
         try:
-            _active_session = get_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), _active_session_id)
+            _active_session = find_session(STORE, RESEARCH_SCOPE, _active_session_id)
             if _active_session:
                 # An unfinished edit of this session wins over the submitted text.
                 if "research_question" not in load_draft(STORE, DRAFT_SCOPE, st.session_state.get("active_project"),
@@ -794,6 +820,8 @@ if page=="New Research":
                             float, _saved_config["effect_limits"])
                 st.session_state["last_query"] = _active_session.get("query", "")
                 st.session_state["last_pri"] = _active_session.get("recommendations") or {}
+                if _active_session.get("result"):
+                    remember_open_research(_active_session_id)
         except (OSError, ValueError):
             pass
     question_column, terms_column = st.columns([3, 2])
@@ -883,7 +911,10 @@ if page=="New Research":
     if submitted and fresh and st.session_state.get("refine_scope_angles"):
         st.stop()
 
-    if (submitted or pending_query) and search_text and action_allowed("literature_search"):
+    rerun_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.pop("rerun_research_session_id", None))
+    if rerun_record:
+        search_text = rerun_record["query"]
+    if (submitted or pending_query or rerun_record) and search_text and action_allowed("literature_search"):
         config = {
             "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
             "embeddings": True, "reranker": True,
@@ -895,9 +926,13 @@ if page=="New Research":
             "search_within_rows": search_scope["search_within_rows"],
             "year_from": search_scope["year_from"], "year_to": search_scope["year_to"],
         }
-        research_session = create_session(
-            STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), search_text, config
-        )
+        search_project = st.session_state.get("active_project")
+        previous_session_id = st.session_state.get("last_research_session_id")
+        if rerun_record:
+            # Same question and settings as the saved search; the earlier entry is kept.
+            config = {**config, **(rerun_record.get("config") or {})}
+            search_project = research_project(rerun_record)
+        research_session = create_session(STORE, RESEARCH_SCOPE, search_project, search_text, config)
         st.session_state["last_research_session_id"] = research_session["id"]
         st.session_state["last_query"] = search_text
         # Surface the just-created item in Recent immediately, while providers are still running.
@@ -914,13 +949,30 @@ if page=="New Research":
                 st.session_state.last_query=search_text
                 st.session_state.last_pri=pri
                 st.session_state.last_search_config=config
-                update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
+                update_session(STORE, RESEARCH_SCOPE, search_project,
                                research_session["id"], status="completed", result=result, recommendations=pri)
+                remember_open_research(research_session["id"])
             except Exception as exc:
                 result=None
-                update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"),
+                update_session(STORE, RESEARCH_SCOPE, search_project,
                                research_session["id"], status="failed", error=f"{type(exc).__name__}: {exc}")
                 st.error(f"Search failed: {type(exc).__name__}: {exc}")
+                if rerun_record:  # keep the saved results on screen
+                    st.session_state["last_research_session_id"] = previous_session_id
+                else:
+                    st.session_state["last_result"] = None
+    open_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.get("last_research_session_id"))
+    if open_record:
+        saved_on = datetime.fromisoformat(open_record["created_at"]).astimezone().strftime("%d %b %Y, %H:%M")
+        if not open_record.get("result"):
+            st.info("No results were saved for this search. It may have failed, been interrupted, "
+                    "or still be running in another tab.")
+        note, action = st.columns([0.75, 0.25], vertical_alignment="center")
+        note.caption(f"Searched {saved_on}: {open_record['title']}")
+        action.button("↻ Re-run search", key="rerun_research", use_container_width=True,
+                      help="Runs the saved question again with its saved settings. The earlier results stay in Recent research.",
+                      on_click=st.session_state.__setitem__,
+                      args=("rerun_research_session_id", open_record["id"]))
     result=st.session_state.last_result
     if result:
         # Deeper analysis runs only on this click, never as part of searching and ranking.
@@ -938,7 +990,8 @@ if page=="New Research":
             session_id=st.session_state.get("last_research_session_id")
             if session_id:
                 try:
-                    update_session(STORE, RESEARCH_SCOPE, st.session_state.get("active_project"), session_id,
+                    update_session(STORE, RESEARCH_SCOPE,
+                                   research_project(find_session(STORE, RESEARCH_SCOPE, session_id)), session_id,
                                    status="completed", result=result, recommendations=st.session_state.get("last_pri") or {})
                 except (OSError, ValueError):
                     st.caption("The analysis is shown here but was not added to Recent research "
