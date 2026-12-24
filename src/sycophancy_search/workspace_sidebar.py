@@ -8,8 +8,6 @@ from .research_sessions import (add_session_note, duplicate_session, list_sessio
 from .workspace_exports import chat_export_bytes, project_export_bytes
 
 
-DELIVERABLES = ("Audiobook", "Article", "PPTX", "Synthesis", "Study Guide")
-
 
 def _navigate(st, page: str, *, project_id: str | None = None, chat_id: str | None = None,
               paper_id: str | None = None) -> None:

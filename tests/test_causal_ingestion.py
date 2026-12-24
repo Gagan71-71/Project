@@ -1,4 +1,6 @@
 from pathlib import Path
+
+import pytest
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -442,13 +444,27 @@ def test_pdf_workspace_uses_shared_evidence_id_derivation():
     assert 'f"page-{page_number}"' not in source
 
 
-def test_research_search_saves_gatekeeper_summary_and_displays_verdicts():
+def test_research_search_saves_gatekeeper_summary_and_displays_verdicts(tmp_path, monkeypatch):
     """PR #28 `1c5f4d2` / PR #30 `a250dcb` shipped without tests: pin the app wiring."""
-    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
-    save_line = next(line for line in source.splitlines()
-                     if "STORE.save_item(pid" in line and "causal_propositions" in line)
-    for key in ("causal_propositions", "causal_global_anchor", "causal_gatekeeper_summary",
-                "causal_extraction_status", "causal_extraction_context"):
-        assert f'"{key}"' in save_line
+    AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "app.py").read_text(encoding="utf-8")
+    kept = {"causal_propositions": [{"cause": "a", "effect": "b"}], "causal_global_anchor": {"claim": "c"},
+            "causal_gatekeeper_summary": {"reviewed": 1}, "causal_extraction_status": "completed",
+            "causal_extraction_context": {"basis": "abstract"}, "causal_alignment_status": "aligned",
+            "causal_alignment_score": 0.5}
+    paper = {"title": "A paper", "doi": "10.1000/example", **kept}
+    (tmp_path / "app.py").write_text(source, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
+    monkeypatch.delenv("FORMIDABLE_UI_ROLE", raising=False)
+    app = AppTest.from_file(str(tmp_path / "app.py"), default_timeout=60)
+    app.session_state["last_result"] = {"papers": [paper], "top_results": [paper], "capability_status": {}}
+    app.run()
+    next(b for b in app.button if (b.key or "").startswith("bookmark_results_")).click().run()
+    assert not app.exception
+    from sycophancy_search.workspace_store import WorkspaceStore
+    saved = WorkspaceStore().get_project(app.session_state["active_project"])["saved_items"][0]
+    assert {key: saved.get(key) for key in kept} == kept
     assert 'st.write("Gatekeeper status:", claim.get("gatekeeper_status","pending_or_not_run"))' in source
     assert "Gatekeeper review did not complete" in source

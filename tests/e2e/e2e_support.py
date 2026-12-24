@@ -53,7 +53,7 @@ HEADINGS = dict(SECTIONS)
 EVIDENCE_FLOW = ("Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review")
 FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources", "Evidence Lab": "Extract & Examine Evidence",
                "Scientific Assurance": "Research Quality Check", "Systematic Review": "Systematic Review"}
-PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Manuscript"}
+PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Write"}
 
 DEFAULT_TIMEOUT_MS = int(os.environ.get("SYCO_E2E_TIMEOUT_MS", "30000"))
 
@@ -270,13 +270,13 @@ def _sidebar(page, section: str) -> None:
 def go(page, section: str) -> None:
     """Open a section by its page id, the way a person reaches it.
 
-    Sidebar sections are clicked in the sidebar. Research Map and the Manuscript
-    Workspace are the two views of Plan & Write. Source Tools opens from New
+    Sidebar sections are clicked in the sidebar. Research Map and the Write
+    view are the two views of Plan & Write. Source Tools opens from New
     Research. The evidence tools are walked to with each page's next-step button.
     """
     if section in PLAN_WRITE_VIEWS:
         _sidebar(page, "Plan & Write")
-        # Research Map / Manuscript are options of the view switch (a segmented control).
+        # Research Map / Write are options of the view switch (a segmented control).
         page.get_by_test_id("stButtonGroup").get_by_text(PLAN_WRITE_VIEWS[section], exact=True).first.click()
         wait_idle(page)
         return
