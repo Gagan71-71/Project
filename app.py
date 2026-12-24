@@ -1031,6 +1031,14 @@ if page=="New Research":
             if order=="Relevance only": shown=relevance_only(result)
             st.caption("Causal terms: "+", ".join(result["causal_terms"])+". A match describes the paper's wording; "
                        "it does not prove the paper shows cause and effect.")
+        from sycophancy_search.ui_panels import access_panel
+        from sycophancy_search.licence_lookup import has_full_text
+        shown=access_panel.looked_up(st, shown)
+        if st.checkbox("Full text only", key="results_full_text_only",
+                       help="Show only papers with a known free full copy"):
+            hidden=len(shown)
+            shown=[p for p in shown if has_full_text(p)]
+            st.caption(f"{hidden-len(shown)} paper(s) without a known free copy are hidden.")
         ev.bulk_bar(st, origin="Search results", key_prefix="results")
         saved_now = saved_in(st.session_state.get("active_project"))
         for position, p in enumerate(shown):
@@ -1093,6 +1101,7 @@ if page=="New Research":
                 if licence.get("license_url"):
                     st.link_button("View licence terms", licence["license_url"])
                 st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
+                access_panel.ways_to_get(st, p, key_prefix="results", origin="Search results")
                 doi_url = ("https://doi.org/" + str(p.get("doi","")).strip()) if p.get("doi") else ""
                 if doi_url:
                     st.link_button("Open DOI resolver", doi_url)
@@ -1136,7 +1145,7 @@ if page=="New Research":
                     deliverable=st.selectbox("Organise this paper under",DELIVERABLES,key="save_deliverable_"+str(p.get("doi") or title)[:60])
                     if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],):
                         pid=project_for_saving()
-                        item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score"]}
+                        item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score","reuse_evidence","arxiv_id","full_text_found"]}
                         item["deliverables"]=[deliverable]
                         saved_project=STORE.save_item(pid, {**item, "causal_reading": p.get("causal_reading"), "causal_propositions": p.get("causal_propositions"), "causal_global_anchor": p.get("causal_global_anchor"), "causal_gatekeeper_summary": p.get("causal_gatekeeper_summary"), "causal_extraction_status": p.get("causal_extraction_status"), "causal_extraction_context": p.get("causal_extraction_context")})
                         saved_item=next((x for x in saved_project.get("saved_items",[]) if
@@ -1404,8 +1413,12 @@ elif page=="Saved Papers":
                     st.rerun()
         if not visible_items:
             st.info("No papers are saved in this view yet.")
-        for item in visible_items:
+        from sycophancy_search.ui_panels import access_panel
+        for item, checked in zip(visible_items, access_panel.looked_up(st, visible_items, by_title=True)):
             item_id = item.get("id")
+            if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
+                STORE.save_item(pid, {**{k: item[k] for k in ("doi", "url", "title") if item.get(k)},
+                                      "reuse_evidence": checked["reuse_evidence"]})
             title = item.get("title") or "Untitled paper"
             selected = st.session_state.get("selected_saved_paper_id") == item_id
             with st.container(border=True):
@@ -1419,8 +1432,9 @@ elif page=="Saved Papers":
                 access = item.get("access_status") or item.get("access_level") or "access not recorded"
                 st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
                 from sycophancy_search.licensing import reuse_verdict
-                reuse_verdict.render(st, item, details=False)
+                reuse_verdict.render(st, checked, details=False)
                 with st.expander("Paper details and analysis", expanded=selected):
+                    access_panel.ways_to_get(st, checked, key_prefix="saved", origin="Saved Papers")
                     if item.get("abstract"):
                         st.write(item["abstract"])
                     if item.get("authors"):
@@ -1510,6 +1524,9 @@ elif page=="Access & Evidence":
     page_heading("Access & Evidence")
     from sycophancy_search.ui_panels import evidence_actions as ev
     _focus=ev.focus_banner(st, "Access & Evidence")
+    if _focus:
+        from sycophancy_search.ui_panels import access_panel
+        access_panel.collect_button(st, STORE, st.session_state.get("active_project"), _focus["papers"])
     st.caption("Resolve lawful full-text locations, distinguish metadata from full-text access, and analyse large PDF collections with page-level coverage.")
     access_tab, batch_tab = st.tabs(["Paper access resolver", "Multi-document evidence extraction"])
     with access_tab:
@@ -1524,11 +1541,20 @@ elif page=="Access & Evidence":
                     st.session_state["access_resolution"] = resolve_paper_access({"title":access_title,"doi":access_doi,"abstract":access_abstract}, email=access_email.strip() or None)
                     ev.remember_licences(STORE, st.session_state.get("active_project"),
                         {"title":access_title,"doi":access_doi}, st.session_state["access_resolution"])
+                    st.session_state.pop("access_pdf", None)
+                    if st.session_state.get("active_project"):
+                        from sycophancy_search.pdf_collect import collect_pdf
+                        found=st.session_state["access_resolution"]
+                        if found.get("arxiv_id"):
+                            st.session_state["access_pdf"]=collect_pdf(STORE, st.session_state["active_project"],
+                                {"title":found["paper"].get("title"), "arxiv_id":found["arxiv_id"]})
             except Exception as exc: st.error(f"Access resolution failed: {type(exc).__name__}: {exc}")
         resolved = st.session_state.get("access_resolution")
         if resolved:
             st.subheader(resolved["access_status"].replace("_", " "))
             st.info(resolved["access_status_explanation"])
+            outcome=st.session_state.get("access_pdf")
+            if outcome: {"saved": st.success, "manual": st.info, "failed": st.error}[outcome["status"]](outcome["message"])
             from sycophancy_search.licensing import reuse_verdict
             reuse_verdict.render(st, resolved)
             st.caption("Not legal advice. A licence may not cover third-party figures. With no recorded licence, ask the author or publisher.")
