@@ -118,6 +118,19 @@ Follow these steps for every task that changes code, inside the engineering loop
 
 The selection is a fast check, not the gate: the full suite in CI is still required. Use the lowest-cost model that can do the reading and refactoring well.
 
+Helpers for steps 2 to 5: the `test-planner` and `test-writer` agents in `.claude/agents/`, or
+`python scripts/plan_tests.py "<task>"` for free advice from a local Ollama model. Their output is advice;
+CI decides.
+
+## Latest behaviour wins
+
+- The behaviour most recently merged into `main` prevails until the user explicitly asks to change it.
+- New work extends it. Older branches, older documents and earlier requests must not bring back the old
+  behaviour or remove the newer one.
+- Start from current `main`, and bring a branch up to date with `main` before proposing it.
+- If a task conflicts with newer behaviour and does not say to replace it, keep the newer behaviour and
+  ask the user.
+
 ## Completion report
 
 Every completed task should report:
