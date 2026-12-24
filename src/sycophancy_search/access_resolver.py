@@ -41,6 +41,35 @@ def _get_json(url: str, *, params=None, timeout=15, session=requests) -> dict[st
     return payload
 
 
+def _arxiv_licence(doi: str, *, timeout: int, session) -> dict[str, str] | None:
+    """The licence arXiv records for an arXiv DOI (its API feed omits it; OAI-PMH has it)."""
+    match = re.match(r"^10\.48550/arxiv\.(.+)$", doi, re.I)
+    if not match:
+        return None
+    arxiv_id = match.group(1)
+    params = {"verb": "GetRecord", "identifier": "oai:arXiv.org:" + arxiv_id, "metadataPrefix": "arXiv"}
+    url, headers = "https://oaipmh.arxiv.org/oai", {"User-Agent": UA}
+    if session is requests:
+        from .secure_egress import managed_get
+        response = managed_get(url, params=params, headers=headers, timeout=timeout,
+                               allowed_hosts={"oaipmh.arxiv.org"})
+    else:
+        response = session.get(url, params=params, headers=headers, timeout=timeout)
+    try:
+        response.raise_for_status()
+        found = re.search(r"<license>\s*(https?://[^<\s]+)\s*</license>", response.text)
+    finally:
+        getattr(response, "close", lambda: None)()
+    if not found:
+        return None
+    return {"source": "arXiv", "licence": found.group(1), "url": found.group(1)}
+
+
+def _same_title(a: Any, b: Any) -> bool:
+    squash = lambda value: re.sub(r"\W+", "", str(value or "")).casefold()
+    return bool(squash(a)) and squash(a) == squash(b)
+
+
 def _access_label(has_abstract: bool, locations: list[dict], pmc_fulltext: bool) -> str:
     if any(x.get("is_oa") and (x.get("pdf_url") or x.get("landing_page_url")) for x in locations) or pmc_fulltext:
         return "FULL_TEXT_LOCATION_FOUND"
@@ -63,6 +92,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
     if not doi and not title:
         raise ValueError("A DOI or title is required")
     errors, sources, locations = [], [], []
+    licence_records: list[dict[str, Any]] = []
     metadata = {k: record.get(k) for k in ("title", "authors", "year", "venue", "url", "abstract") if record.get(k) not in (None, "")}
     has_abstract = bool(str(record.get("abstract") or "").strip())
     openalex_id = record.get("openalex_id")
@@ -75,7 +105,8 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
             oa = _get_json("https://api.openalex.org/works", params={"search": title, "per-page": 5,
                 "select": "id,doi,title,publication_year,publication_date,authorships,abstract_inverted_index,primary_location,best_oa_location,locations,open_access,is_retracted,updated_date"}, timeout=timeout, session=session)
             candidates = oa.get("results", [])
-            oa = candidates[0] if candidates else {}
+            # A search hit with another title is another paper: its DOI and licence must not be used.
+            oa = next((c for c in candidates if _same_title(c.get("title"), title)), {})
         if oa:
             sources.append("OpenAlex")
             metadata.update({"title": oa.get("title") or metadata.get("title"),
@@ -97,6 +128,9 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
             for loc in raw_locations:
                 if not isinstance(loc, dict): continue
                 source = loc.get("source") or {}
+                if loc.get("license"):
+                    licence_records.append({"source": "OpenAlex" + (f" ({source['display_name']})" if source.get("display_name") else ""),
+                        "licence": loc["license"], "url": None})
                 item = {"host": source.get("display_name"), "host_type": source.get("type"),
                     "landing_page_url": loc.get("landing_page_url"), "pdf_url": loc.get("pdf_url"),
                     "is_oa": bool(loc.get("is_oa")), "version": loc.get("version"),
@@ -116,6 +150,9 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 metadata.setdefault("title", (crossref.get("title") or [None])[0])
                 metadata.setdefault("publisher", crossref.get("publisher"))
                 metadata["crossref_update_to"] = crossref.get("update-to", [])
+                # Only Creative Commons links: publishers also list text-mining terms here.
+                licence_records.extend({"source": "Crossref", "licence": x["URL"], "url": x["URL"]}
+                    for x in (crossref.get("license") or []) if "creativecommons.org/" in str(x.get("URL") or ""))
         except Exception as exc:
             errors.append({"provider": "Crossref", "error": type(exc).__name__})
 
@@ -129,6 +166,8 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 if item.get("pmcid"):
                     pmcid = item["pmcid"]
                     pmc_fulltext = bool(item.get("isOpenAccess") == "Y")
+                    if item.get("license"):
+                        licence_records.append({"source": "Europe PMC", "licence": item["license"], "url": None})
                     locations.append({"host": "Europe PMC", "host_type": "repository",
                         "landing_page_url": f"https://europepmc.org/articles/{pmcid}",
                         "pdf_url": f"https://europepmc.org/articles/{pmcid}?pdf=render" if pmc_fulltext else None,
@@ -145,12 +184,24 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 params={"email": email}, timeout=timeout, session=session)
             sources.append("Unpaywall")
             best = unpaywall.get("best_oa_location") or {}
+            if best.get("license"):
+                licence_records.append({"source": "Unpaywall", "licence": best["license"], "url": None})
             if best:
                 locations.append({"host": (best.get("host_type") or "Unpaywall location"),
                     "landing_page_url": best.get("url"), "pdf_url": best.get("url_for_pdf"),
                     "is_oa": True, "version": best.get("version"), "license": best.get("license")})
         except Exception as exc:
             errors.append({"provider": "Unpaywall", "error": type(exc).__name__})
+
+    found_doi = normalize_doi(metadata.get("doi")) or doi
+    if found_doi:
+        try:
+            arxiv = _arxiv_licence(found_doi, timeout=timeout, session=session)
+            if arxiv:
+                licence_records.append(arxiv)
+                sources.append("arXiv")
+        except Exception as exc:
+            errors.append({"provider": "arXiv", "error": type(exc).__name__})
 
     # Deduplicate locations, prefer explicit OA locations, and never equate a URL with verified retrieval.
     unique, seen = [], set()
@@ -165,6 +216,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
             "ABSTRACT_ONLY": "An abstract is available, but no eligible full-text location was identified.",
             "METADATA_ONLY": "Only bibliographic metadata is available from the supplied record and checked providers."}[access],
         "metadata_sources": sorted(set(sources)), "locations": unique,
+        "licence_records": licence_records,
         "publisher_or_registry_update_signals": {"crossref_update_to": (crossref or {}).get("update-to", []),
             "openalex_is_retracted": metadata.get("is_retracted"), "openalex_updated_date": metadata.get("updated_date")},
         "pmcid": pmcid, "errors": errors,
