@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from .. import back_navigation
 from typing import Any
 
 import streamlit as st
@@ -243,8 +244,8 @@ def _render_citation(store_root: Path, project_id: str | None, profile: dict[str
     with st.expander("BibTeX and CSL-JSON"):
         st.code(citation["bibtex"], language=None)
         st.json(citation["csl_json"])
-    title = st.text_input("Research note title", key="dataset_upload_note_title",
-                          value="Example investigation (synthetic data)" if is_example else "")
+    title = st.text_input("Research note title", key=back_navigation.prefilled(
+        st.session_state, "dataset_upload_note_title", "Example investigation (synthetic data)" if is_example else ""))
     statements = st.text_area("Statements that draw on this dataset (one per line; each is cited where it is made)",
                               key="dataset_upload_note_statements", height=90)
     if st.button("Create research note", key="dataset_upload_create_note"):

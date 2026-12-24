@@ -150,7 +150,7 @@ if ACCESS is not None:
     UI_ROLE=current_role()
 def file_uploader(label,*args,**kwargs):
     """st.file_uploader plus per-role upload limits and audit (no-op in local mode)."""
-    value=st.file_uploader(label,*args,**kwargs)
+    value=back_navigation.uploader(st,label,*args,scope=DRAFT_SCOPE,**kwargs)
     problem=upload_violation(ACCESS,PRINCIPAL,value,st.session_state,label=str(label))
     if problem:
         st.error(problem)
@@ -211,6 +211,7 @@ def active_project_record():
     try: return STORE.get_project(pid)
     except Exception: return None
 
+back_navigation.claim(st.session_state, DRAFT_SCOPE)
 back_navigation.keep_widget_values(st.session_state)  # before any widget is drawn
 back_navigation.record(st.session_state)
 draft_autosave.flush(STORE, DRAFT_SCOPE)
@@ -521,7 +522,7 @@ def render_single_paper():
                     gp1, gp2, gp3 = st.columns([2, 2, 1])
                     graph_start = gp1.text_input("Graph path: starting entity", key="causal_graph_start")
                     graph_end = gp2.text_input("Target entity", key="causal_graph_end")
-                    graph_hops = gp3.number_input("Max hops", min_value=1, max_value=8, value=3, step=1, key="causal_graph_hops")
+                    graph_hops = gp3.number_input("Max hops", min_value=1, max_value=8, step=1, key=back_navigation.prefilled(st.session_state,"causal_graph_hops",3))
                     if st.button("Find evidence paths", key="find_causal_graph_paths", disabled=not (graph_start.strip() and graph_end.strip())):
                         try:
                             paths = find_causal_paths(causal_graph, graph_start, graph_end, max_hops=int(graph_hops))
@@ -1416,7 +1417,7 @@ elif page=="Saved Papers":
                         payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
-                    analysis_tabs = st.tabs(["Evidence & claims", "Causal analysis", "Quality & integrity", "Review history"])
+                    analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis", "Quality & integrity", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
@@ -1474,7 +1475,7 @@ elif page=="Access & Evidence":
         from sycophancy_search.ui_panels import access_panel
         access_panel.collect_button(st, STORE, st.session_state.get("active_project"), _focus["papers"])
     st.caption("Resolve lawful full-text locations, distinguish metadata from full-text access, and analyse large PDF collections with page-level coverage.")
-    access_tab, batch_tab = st.tabs(["Paper access resolver", "Multi-document evidence extraction"])
+    access_tab, batch_tab = back_navigation.tabs(st, ["Paper access resolver", "Multi-document evidence extraction"], "tabs_access")
     with access_tab:
         st.markdown("#### Identify what we have actually accessed")
         access_title = st.text_input("Paper title", key="access_title")
@@ -1516,7 +1517,7 @@ elif page=="Access & Evidence":
         st.caption("This workflow extracts each file separately, records page-level coverage and returns exact candidate passages. It does not claim exhaustive semantic recall or infer scientific contradictions automatically.")
         batch_pdfs = file_uploader("Upload research PDFs", type=["pdf"], accept_multiple_files=True, key="hierarchical_pdfs")
         batch_query = st.text_area("What should be found across these documents?", key="hierarchical_query", placeholder="Example: every reported change in the CEO's position on Product Y")
-        batch_ocr = st.checkbox("Attempt OCR on sparse scanned pages", value=True, key="hierarchical_ocr")
+        batch_ocr = st.checkbox("Attempt OCR on sparse scanned pages",  key=back_navigation.prefilled(st.session_state,"hierarchical_ocr",True))
         batch_project = project_picker("Persist collection and evidence in project")
         if st.button("Analyse document collection", type="primary", disabled=not (batch_pdfs and batch_query.strip())):
             import tempfile, os
@@ -1584,7 +1585,7 @@ elif page=="Evidence Lab":
     _focus=ev.focus_banner(st, "Evidence Lab")
     st.caption("Extract source-linked study evidence, assess a research claim, and investigate differences between two studies.")
     st.warning("AI outputs are research aids. Verify every quoted passage and interpretation against the original PDF before citing or publishing.")
-    single_tab,compare_tab=st.tabs(["Single paper","Compare studies"])
+    single_tab,compare_tab=back_navigation.tabs(st,["Single paper","Compare studies"],"tabs_evidence")
     with single_tab:
         render_single_paper()
     with compare_tab:
@@ -1624,6 +1625,7 @@ elif page=="Evidence Lab":
                     extracted.append({"file_name":data["file_name"],"file_sha256":data.get("file_sha256"),
                                       "chunks":chunks,"extraction":science})
                 st.session_state["evidence_lab_studies"]=extracted
+                back_navigation.forget(st.session_state, back_navigation.STUDY_PREFIXES)
                 st.session_state.pop("evidence_lab_study_synthesis",None)
                 st.session_state.pop("evidence_lab_contradiction",None)
                 st.success(f"Processed {len(extracted)} study documents. Review descriptors and claims before synthesis.")
@@ -1663,18 +1665,18 @@ elif page=="Evidence Lab":
                         st.info(f"Suggested appraisal framework: {appraisal['framework']} ({appraisal.get('variant','')}). {appraisal['reason']} [Guidance]({appraisal['guidance_url']})")
                     else:
                         st.warning("No appraisal framework selected: "+appraisal["reason"])
-                    study_id=st.text_input(label+" study identity",value=study["file_name"].rsplit(".",1)[0][:60],key=f"study_synthesis_id_{index}",
+                    study_id=st.text_input(label+" study identity",key=back_navigation.prefilled(st.session_state,f"study_synthesis_id_{index}",study["file_name"].rsplit(".",1)[0][:60]),
                         help="A stable identifier for this study. Defaults to the file name. The internal content hash is preserved in the evidence record.")
-                    cohort_id=st.text_input(label+" cohort identifier",value="unknown",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=f"study_synthesis_cohort_{index}")
+                    cohort_id=st.text_input(label+" cohort identifier",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=back_navigation.prefilled(st.session_state,f"study_synthesis_cohort_{index}","unknown"))
                     study_meta=extraction.get("study") or {}
-                    estimand=st.text_input(label+" estimand",value=str(study_meta.get("estimand") or "unknown"),key=f"study_estimand_{index}")
-                    population=st.text_input(label+" population",value=str(study_meta.get("population") or "unknown"),key=f"study_population_{index}")
-                    exposure=st.text_input(label+" exposure / intervention",value=str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown"),key=f"study_exposure_{index}")
-                    comparator=st.text_input(label+" comparator",value=str(study_meta.get("comparator") or "unknown"),key=f"study_comparator_{index}")
-                    outcome=st.text_input(label+" outcome",value=str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown"),key=f"study_outcome_{index}")
-                    outcome_measurement=st.text_input(label+" outcome measurement",value=str(study_meta.get("measurement") or "unknown"),key=f"study_outcome_measurement_{index}")
-                    timeframe=st.text_input(label+" timeframe",value=str(study_meta.get("timeframe") or "unknown"),key=f"study_timeframe_{index}")
-                    analysis_method=st.text_input(label+" analysis method",value=str(study_meta.get("analysis_method") or "unknown"),key=f"study_analysis_method_{index}")
+                    estimand=st.text_input(label+" estimand",key=back_navigation.prefilled(st.session_state,f"study_estimand_{index}",str(study_meta.get("estimand") or "unknown")))
+                    population=st.text_input(label+" population",key=back_navigation.prefilled(st.session_state,f"study_population_{index}",str(study_meta.get("population") or "unknown")))
+                    exposure=st.text_input(label+" exposure / intervention",key=back_navigation.prefilled(st.session_state,f"study_exposure_{index}",str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown")))
+                    comparator=st.text_input(label+" comparator",key=back_navigation.prefilled(st.session_state,f"study_comparator_{index}",str(study_meta.get("comparator") or "unknown")))
+                    outcome=st.text_input(label+" outcome",key=back_navigation.prefilled(st.session_state,f"study_outcome_{index}",str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown")))
+                    outcome_measurement=st.text_input(label+" outcome measurement",key=back_navigation.prefilled(st.session_state,f"study_outcome_measurement_{index}",str(study_meta.get("measurement") or "unknown")))
+                    timeframe=st.text_input(label+" timeframe",key=back_navigation.prefilled(st.session_state,f"study_timeframe_{index}",str(study_meta.get("timeframe") or "unknown")))
+                    analysis_method=st.text_input(label+" analysis method",key=back_navigation.prefilled(st.session_state,f"study_analysis_method_{index}",str(study_meta.get("analysis_method") or "unknown")))
                     alignment_profiles.append({
                         "estimand": estimand, "population": population, "exposure": exposure,
                         "comparator": comparator, "outcome": outcome,
@@ -1683,7 +1685,7 @@ elif page=="Evidence Lab":
                     })
                     direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
                     default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
-                    finding_text=st.text_area(label+" finding statement",value=default_finding,key=f"study_synthesis_finding_{index}",height=100)
+                    finding_text=st.text_area(label+" finding statement",key=back_navigation.prefilled(st.session_state,f"study_synthesis_finding_{index}",default_finding),height=100)
                     try:
                         reviewer_rows.append(study_finding_from_extraction(
                             extraction,study_id=study_id,direction=direction,
@@ -2050,7 +2052,7 @@ elif page=="Scientific Assurance":
         st.caption("All records sharing a DOI are assigned to the same split. Records without DOI are excluded from this DOI-held-out evaluation.")
         split_json = st.text_area("Paper records as JSON", key="assurance_split_records",
             placeholder='[{"doi":"10.1000/example-a","title":"Paper A"},{"doi":"10.1000/example-b","title":"Paper B"}]', height=130)
-        split_salt = st.text_input("Split salt / frozen protocol ID", value="formidable-doi-split-v1", key="assurance_split_salt")
+        split_salt = st.text_input("Split salt / frozen protocol ID",  key=back_navigation.prefilled(st.session_state,"assurance_split_salt","formidable-doi-split-v1"))
         if st.button("Assign DOI-held-out splits", key="run_doi_split", disabled=not split_json.strip()):
             try:
                 records = json.loads(split_json)
@@ -2209,25 +2211,24 @@ elif page=="Systematic Review":
     st.caption("Protocol, deduplication, dual-review screening, extraction provenance and PRISMA-style accounting. Eligibility decisions remain with human reviewers.")
     sr_pid = project_picker("Save systematic-review work to project")
     with st.expander("1. Review protocol", expanded=True):
-        with st.form("systematic_review_protocol"):
-            rq=st.text_area("Review question")
-            dbs=st.text_input("Databases / sources (comma separated)")
-            search_date=st.date_input("Search date")
-            strategy=st.text_area("Search strategy")
-            inclusion=st.text_area("Inclusion criteria")
-            exclusion=st.text_area("Exclusion criteria")
-            study_types=st.text_input("Eligible study types")
-            outcomes=st.text_input("Primary outcomes")
-            screening_plan=st.text_area("Screening plan")
-            extraction_plan=st.text_area("Extraction plan")
-            freeze=st.checkbox("Freeze this protocol version")
-            save_protocol=st.form_submit_button("Validate and save protocol")
+        rq=st.text_area("Review question",key="sr_protocol_question")
+        dbs=st.text_input("Databases / sources (comma separated)",key="sr_protocol_databases")
+        search_date=st.date_input("Search date",key="sr_protocol_date")
+        strategy=st.text_area("Search strategy",key="sr_protocol_strategy")
+        inclusion=st.text_area("Inclusion criteria",key="sr_protocol_inclusion")
+        exclusion=st.text_area("Exclusion criteria",key="sr_protocol_exclusion")
+        study_types=st.text_input("Eligible study types",key="sr_protocol_study_types")
+        outcomes=st.text_input("Primary outcomes",key="sr_protocol_outcomes")
+        screening_plan=st.text_area("Screening plan",key="sr_protocol_screening")
+        extraction_plan=st.text_area("Extraction plan",key="sr_protocol_extraction")
+        freeze=st.checkbox("Freeze this protocol version",key="sr_protocol_freeze")
+        save_protocol=st.button("Validate and save protocol",key="sr_protocol_save")
         if save_protocol:
             from datetime import datetime, timezone
             protocol={"review_question":rq,"databases":[x.strip() for x in dbs.split(",") if x.strip()],
                 "search_date":str(search_date),"search_strategy":strategy,"inclusion_criteria":inclusion,
                 "exclusion_criteria":exclusion,"eligible_study_types":study_types,"primary_outcomes":outcomes,
-                "screening_plan":screening_plan,"extraction_plan":extraction,
+                "screening_plan":screening_plan,"extraction_plan":extraction_plan,
                 "frozen_at":datetime.now(timezone.utc).isoformat() if freeze else None}
             status=validate_protocol(protocol); st.session_state["systematic_review_protocol"] = status
             if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_protocol","Review protocol",status)
@@ -2271,8 +2272,8 @@ elif page=="Systematic Review":
             st.caption(st.session_state["sr_screen_result"]["rule"])
     with st.expander("4. Structured extraction validation"):
         extraction_rows=st.text_area("Extraction rows as JSON; each row must include record_id and evidence [{page, quote}].",height=140,
-            placeholder='[{"record_id":"R1","population":"Adults","evidence":[{"page":3,"quote":"Adult participants were recruited."}]}]')
-        allowed_fields=st.text_input("Allowed extraction fields (comma separated)",value="population, intervention, comparator, outcomes, design, measurement, limitations")
+            placeholder='[{"record_id":"R1","population":"Adults","evidence":[{"page":3,"quote":"Adult participants were recruited."}]}]',key="sr_extraction_rows")
+        allowed_fields=st.text_input("Allowed extraction fields (comma separated)",key=back_navigation.prefilled(st.session_state,"sr_allowed_fields","population, intervention, comparator, outcomes, design, measurement, limitations"))
         if st.button("Validate extraction rows",key="sr_extract_validate",disabled=not extraction_rows.strip()):
             try:
                 result=validate_extraction_rows(json.loads(extraction_rows),[x.strip() for x in allowed_fields.split(",") if x.strip()])
@@ -2506,7 +2507,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
         st.caption("Directions, nested questions and linked papers for a project, plus its saved searches and collections.")
         pid=project_picker("Choose project")
         if pid:
-            p=STORE.get_project(pid); tabs=st.tabs(["Research graph","Saved papers & searches","Saved collections"])
+            p=STORE.get_project(pid); tabs=back_navigation.tabs(st,["Research graph","Saved papers & searches","Saved collections"],"tabs_map_"+str(pid))
             # The output roadmap moved to the Write view (page "Write").
             with tabs[2]:
                 from sycophancy_search.ui_panels.collections_panel import render_collections

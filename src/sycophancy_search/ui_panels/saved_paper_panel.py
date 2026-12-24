@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .. import draft_autosave, full_paper_analysis as fpa, paper_checks as pc
 from . import evidence_actions as ev
+from .. import back_navigation
 
 ADVICE = {
     "retracted": "Nothing can fix a retraction. Acknowledge it here; the Retracted label stays.",
@@ -64,7 +65,7 @@ def warnings(st, store, pid, item):
                 st.caption(ADVICE.get(warning["id"], "Open the DOI and compare it with the saved details."))
             st.divider()
             st.markdown("**Fix it myself**")
-            values = {name: st.text_input(label, value=str(item.get(name) or ""), key=f"fix_{name}_{key}")
+            values = {name: st.text_input(label, key=back_navigation.prefilled(st.session_state, f"fix_{name}_{key}", str(item.get(name) or "")))
                       for name, label in (("title", "Title"), ("year", "Year"), ("doi", "DOI"))}
             if st.button("Save and check again", key="manual_" + key):
                 changed = {k: v.strip() for k, v in values.items() if v.strip() != str(item.get(k) or "")}
