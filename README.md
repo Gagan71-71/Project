@@ -4,6 +4,8 @@ The current user interface has eight sections: **New Research, Access & Evidence
 
 The application includes model-assisted interpretation alignment (IASR), corpus-grounded research directions (PRI), page/quote-validated scientific extraction, evidence-linked two-study investigations, project-aware chat, source-placement suggestions, saved source PDFs and extraction artefacts with reviewer corrections, persistent literature snapshots, and citation graph snapshots. Model scores remain uncalibrated advisory outputs. The clean UI excludes developer demos and raw diagnostics. QA fixtures and test modules remain in the source archive, outside the normal interface. The release assessment is in `FINAL_BUILD_RELEASE_ASSESSMENT.md`; run instructions and limits are documented below.
 
+**Plan & Write:** the Write view has a Deliverable dropdown (articles, reviews, thesis, book, proposal, audiobook, podcast, PPTX, study guide, synthesis). Each deliverable has its own outline, papers and drafts. Generate uses the local Ollama model and paper abstracts only, never overwrites typed text, and its output is not checked. Audio files and `.pptx` export are not included.
+
 **Validation boundary:** existing reports record historical test runs. Current Issue #4 implementation results, exact commands and unavailable validations are recorded in `TEST_EVIDENCE.md`; historical results are not represented as current test results. Synthetic/Streamlit AppTest coverage does not establish browser behavior or scientific accuracy. Live providers, expert adjudication and native Windows execution remain unverified.
 
 ---

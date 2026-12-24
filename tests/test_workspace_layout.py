@@ -92,7 +92,7 @@ def test_capability_notes_never_claim_validation():
         for overclaim in ("validated by", "scientifically proven", "guaranteed", "verified accurate"):
             assert overclaim not in text, page.page_id
         assert "not live-validated" in layout.readiness_text(page.page_id) or page.readiness == "early"
-    assert "no manuscript text" in layout.PAGE_BY_ID["Write"].limits
+    assert "verify every claim" in layout.PAGE_BY_ID["Write"].limits
 
 
 def _project(**extra):
@@ -294,12 +294,13 @@ def test_manuscript_workspace_holds_the_roadmap_outline_and_references(tmp_path,
     # "Write" opens Plan & Write on its Manuscript view (one unit with Research Map).
     assert [t.value for t in app.title] == ["Plan & Write"]
     assert app.session_state["plan_write_view"] == "Manuscript"
-    # Phase 4: Write page now has two tabs — Manuscript and Plan & outline.
-    assert [t.label for t in app.tabs if t.label in ("Manuscript", "Plan & outline")] == ["Manuscript", "Plan & outline"]
+    # Planning and drafting are one view: no Manuscript / Plan & outline tabs.
+    assert not [t.label for t in app.tabs if t.label in ("Manuscript", "Plan & outline")]
     assert any(m.value == "1. Sycophancy and decisions (2025). https://doi.org/10.1/sd" for m in app.markdown)
-    assert app.selectbox[0].label == "Choose project for this output"
-    # The roadmap formerly on Research Map is still available here (now in Tab 2).
-    assert any(s.label == "I want to create…" for s in app.selectbox)
+    assert [s.label for s in app.selectbox[:2]] == ["Deliverable", "Choose project for this output"]
+    # The roadmap formerly on Research Map is still available here, under Planning tools.
+    assert any(e.label.startswith("Planning tools") for e in app.expander)
+    assert any(m.value == "### Research paper / journal article" for m in app.markdown)
 
 
 def test_research_map_keeps_the_graph_and_points_to_the_manuscript_workspace(tmp_path, monkeypatch):
