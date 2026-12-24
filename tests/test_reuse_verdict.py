@@ -12,7 +12,8 @@ from sycophancy_search.workspace_store import WorkspaceStore
     ("http://creativecommons.org/licenses/by-nc-sa/4.0/", "LIMITED",
      "Limited: credit required, non-commercial only, share adaptations under the same licence (CC BY-NC-SA)"),
     ("cc-by-nd", "LIMITED", "Limited: credit required, no sharing of adaptations (CC BY-ND)"),
-    ("http://arxiv.org/licenses/nonexclusive-distrib/1.0/", "READ_TERMS", "Licence recorded: read its terms"),
+    ("http://arxiv.org/licenses/nonexclusive-distrib/1.0/", "ASK_FIRST",
+     "Ask first: arXiv's default licence grants no reuse"),
 ])
 def test_recorded_licence_gives_a_definite_verdict_with_its_source(licence, code, label):
     verdict = reuse_verdict({"licence_records": [{"source": "arXiv", "licence": licence}]})
@@ -33,6 +34,10 @@ def test_disagreeing_sources_are_not_resolved_by_guessing():
     assert {r["source"] for r in verdict["rows"]} == {"OpenAlex", "Crossref"}
 
 
+# Markup copied from https://export.arxiv.org/abs/2511.12052 on 2026-12-24.
+ABS_PAGE = '''<div class="abs-license"><a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" title="Rights to this article" class="has_license">'''
+
+
 class _Response:
     def __init__(self, payload=None, text=""):
         self.payload, self.text = payload, text
@@ -49,8 +54,8 @@ class _Session:
         self.hit_title = hit_title
 
     def get(self, url, **kwargs):
-        if "oaipmh.arxiv.org" in url:
-            return _Response(text="<license>http://creativecommons.org/licenses/by-nc-sa/4.0/</license>")
+        if "export.arxiv.org/abs/" in url:
+            return _Response(text=ABS_PAGE)
         if url.endswith("/works"):
             return _Response({"results": [{"title": self.hit_title, "doi": "https://doi.org/10.1234/other",
                                            "locations": [{"license": "cc-by", "landing_page_url": "https://x.org/a"}]}]})

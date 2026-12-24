@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-24 | Licences looked up before the verdict shows; paywall panel, Full text only filter, arXiv PDF collection (user request) | New `test_licence_lookup.py`; two cases in `test_reuse_verdict.py` changed with the contract (arXiv default licence is now "Ask first", licence read from the abstract page). Live arXiv and Crossref run; OpenAlex not reachable. Full suite: only the 3 root-user failures |
 | 2026-12-24 | Reuse verdict from recorded licences on results, Saved Papers and Find & collect; arXiv licence lookup; title search no longer takes a differently titled hit (user request) | New `test_reuse_verdict.py`; full local suite: only the 3 root-user failures in `test_autonomous_cycle.py`; no existing test changed |
 | 2026-12-23 | Added test-planner and test-writer agents, `scripts/plan_tests.py` (local Ollama advice) and the "Latest behaviour wins" rule (user request) | New `test_plan_tests.py` with a stub model; not run against a real Ollama |
 | 2026-12-23 | ⋯ menus on Recent chats and Recent research (research can go to Trash and back); Save bookmark is now a toggle | New `test_recent_row_menus.py` and an unsave test. Contract change requested by the user: the saved bookmark is no longer disabled. Full local suite before and after: only the 3 root-user failures in `test_autonomous_cycle.py` |
