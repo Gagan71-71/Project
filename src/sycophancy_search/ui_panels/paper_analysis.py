@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from . import evidence_actions as ev
+from .. import back_navigation
 
 
 def _open_datasets(st, paper: dict[str, Any]) -> None:
@@ -19,7 +20,7 @@ def _open_datasets(st, paper: dict[str, Any]) -> None:
 def _neurosync(st, paper, key, *, question, store, project_id, verify, allowed, render_verdict, render_reading) -> None:
     render_reading(paper.get("causal_reading"))
     abstract = str(paper.get("abstract") or "").strip()
-    asked = st.text_input("Causal question", value=question, key=f"pa_question_{key}")
+    asked = st.text_input("Causal question", key=back_navigation.prefilled(st.session_state, f"pa_question_{key}", question))
     state_key = f"pa_neurosync_{key}"
     if not abstract:
         st.caption("No abstract was supplied, so NeuroSync has nothing to read. Use Evidence with the PDF.")
@@ -55,8 +56,8 @@ def render(st, paper: dict[str, Any], *, question: str, store: Any, project_id: 
            render_reading: Callable[..., None]) -> None:
     key = ev.paper_key(paper)
     st.markdown("**Analyses for this paper**")
-    neuro, evidence, data, quality, review = st.tabs(
-        ["NeuroSync", "Evidence", "Datasets", "Quality", "Systematic review"])
+    neuro, evidence, data, quality, review = back_navigation.tabs(
+        st, ["NeuroSync", "Evidence", "Datasets", "Quality", "Systematic review"], f"tabs_paper_{key}")
     with neuro:
         _neurosync(st, paper, key, question=question, store=store, project_id=project_id, verify=verify,
                    allowed=allowed, render_verdict=render_verdict, render_reading=render_reading)

@@ -136,7 +136,7 @@ def render_visual_patent_search(st=None, uploader=None) -> None:
         if source == QUERY_SOURCES[0]:
             upload = uploader("Query drawing (PNG, JPEG, TIFF, GIF or single-page PDF)", type=UPLOAD_TYPES,
                                       key="visual_query_upload")
-            first_frame = st.checkbox("Use only the first frame of animated or multi-page files", value=False,
+            first_frame = st.checkbox("Use only the first frame of animated or multi-page files",
                                       key="visual_first_frame")
             if st.button("Search drawings", key="visual_search_submit", disabled=upload is None):
                 st.session_state["visual_result"] = run_visual_query(index, upload.getvalue(), top_k=top_k,
