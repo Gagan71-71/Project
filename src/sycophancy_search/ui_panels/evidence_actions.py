@@ -30,7 +30,7 @@ SAVE_FIELDS = (
     "sources", "tags", "access_level", "access_status", "license_status", "source_access", "integrity_audit",
     "evidence_completeness_status", "methodological_assessment_status", "discovery_assessment_basis",
     "discovery_assessment_confidence", "causal_reading", "causal_propositions", "causal_global_anchor",
-    "causal_gatekeeper_summary", "causal_extraction_status", "causal_extraction_context", "reuse_evidence",
+    "causal_gatekeeper_summary", "causal_extraction_status", "causal_extraction_context", "paper_check", "arxiv_id", "reuse_evidence",
     "arxiv_id", "full_text_found", "causal_alignment_status", "causal_alignment_score",
 )
 from ..facets.schema import ACCESS_EMBARGOED, ACCESS_PAYWALLED, ACCESS_RESTRICTED_LOGIN  # noqa: E402

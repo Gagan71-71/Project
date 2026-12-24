@@ -1,0 +1,250 @@
+"""Warnings with Resolve, full-paper analysis and review history for one saved paper."""
+from __future__ import annotations
+
+from .. import draft_autosave, full_paper_analysis as fpa, paper_checks as pc
+from . import evidence_actions as ev
+
+ADVICE = {
+    "retracted": "Nothing can fix a retraction. Acknowledge it here; the Retracted label stays.",
+    "concern": "Read the published notice before relying on this paper.",
+    "corrected": "Open the DOI and read the corrected version.",
+    "unverified": "Add or correct the DOI under “Fix it myself”, then the paper is checked again.",
+}
+
+
+def _log(store, pid, item, **entry):
+    return store.record_history(pid, item["id"], entry)
+
+
+def _check_again(store, pid, item, changes=None):
+    updated = {**item, **(changes or {})}
+    result = pc.recheck(updated)
+    fixes = result["paper_check"]["auto_fixes"]
+    store.update_saved_item(pid, item["id"], {**(changes or {}), **result})
+    for fix in fixes:
+        _log(store, pid, item, kind="Automatic fix", status="final",
+             summary=f"Filled {fix['field']} with {fix['new']} from {fix['source']} (was blank).")
+
+
+def recheck_stale(st, store, pid, items, limit=3) -> bool:
+    """Recheck saved papers whose last check is old. Returns True when something was updated."""
+    stale = [x for x in items if pc.is_stale(x)][:limit]
+    for item in stale:
+        with st.spinner(f"Rechecking {item.get('title', 'a saved paper')}…"):
+            try:
+                _check_again(store, pid, item)
+            except Exception as exc:
+                st.caption(f"Recheck could not run ({type(exc).__name__}).")
+    return bool(stale)
+
+
+def warnings(st, store, pid, item):
+    if pc.is_retracted(item):
+        st.markdown(":red[**Retracted**]")
+    for warning in pc.open_warnings(item):
+        key = f"{item['id']}_{warning['id']}"
+        left, right = st.columns([0.8, 0.2])
+        left.warning(warning["text"])
+        with right.popover("Resolve"):
+            st.markdown("**Help me fix it**")
+            field = warning.get("field")
+            if field and warning.get("suggestion"):
+                st.write(f"Saved: {item.get(field) or 'blank'}")
+                st.write(f"Suggested: {warning['suggestion']}")
+                if st.button("Apply suggestion", key="apply_" + key):
+                    check = dict(item["paper_check"])
+                    check["warnings"] = [w for w in check["warnings"] if w["id"] != warning["id"]]
+                    if not check["warnings"] and check["status"] == "warning":
+                        check["status"] = "verified"
+                    store.update_saved_item(pid, item["id"], {field: warning["suggestion"], "paper_check": check})
+                    _log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"],
+                         summary=f"Changed {field} from {item.get(field) or 'blank'} to {warning['suggestion']}.")
+                    st.rerun()
+            else:
+                st.caption(ADVICE.get(warning["id"], "Open the DOI and compare it with the saved details."))
+            st.divider()
+            st.markdown("**Fix it myself**")
+            values = {name: st.text_input(label, value=str(item.get(name) or ""), key=f"fix_{name}_{key}")
+                      for name, label in (("title", "Title"), ("year", "Year"), ("doi", "DOI"))}
+            if st.button("Save and check again", key="manual_" + key):
+                changed = {k: v.strip() for k, v in values.items() if v.strip() != str(item.get(k) or "")}
+                if changed:
+                    _check_again(store, pid, item, changed)
+                    _log(store, pid, item, kind="Manual edit", status="final", why=warning["text"],
+                         summary="; ".join(f"{k}: {item.get(k) or 'blank'} → {v or 'blank'}" for k, v in changed.items()))
+                    st.rerun()
+            st.divider()
+            note = st.text_input("Note (optional)", key="note_" + key)
+            if st.button("Mark as resolved", key="resolve_" + key):
+                resolved = {**(item.get("resolved_warnings") or {}), warning["id"]: warning["text"]}
+                store.update_saved_item(pid, item["id"], {"resolved_warnings": resolved})
+                _log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"],
+                     summary=note.strip() or "Marked as resolved.")
+                st.rerun()
+
+
+def _run(st, store, pid, item, extraction, why):
+    """Analyse and keep a draft in Review history from the first batch onwards."""
+    bar = st.progress(0.0, text="Reading the paper…")
+    try:
+        client = fpa.model_client()
+        entry = _log(store, pid, item, kind="Full paper analysis", why=why, status="draft",
+                     summary="Started, not finished yet.", result={})
+    except Exception as exc:
+        _log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
+             summary=f"{type(exc).__name__}: {exc}")
+        st.error(f"Claude is not available: {exc}")
+        return
+
+    def save(result, share, *, summary=None, status="draft"):
+        store.record_history(pid, item["id"], {**entry, "status": status, "result": result, "summary": summary or (
+            f"Partly done: {len(result['claims'])} evidence claims, {len(result['causal'])} causal claims.")})
+        bar.progress(share, text="Reading the paper…")
+
+    try:
+        result = fpa.analyse(client, extraction, str(item.get("doi") or item["id"]), progress=save)
+    except Exception as exc:
+        store.record_history(pid, item["id"], {**entry, "status": "failed", "summary": f"{type(exc).__name__}: {exc}"})
+        st.error(f"Analysis failed: {exc}")
+        return
+    unread = f" Pages not fully read: {result['unread_pages']}." if result["unread_pages"] else ""
+    save(result, 1.0, summary=f"{len(result['claims'])} evidence claims and {len(result['causal'])} causal claims "
+                              f"from {result['pages_total']} pages.{unread}")
+    st.rerun()
+
+
+def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
+    key = item["id"]
+    field = "why_" + key
+    binding = draft_autosave.restore(store, draft_scope, pid, "manuscript", {field: f"why:{key}"}, name=f"analysis-{key}")
+    why = st.text_input("What do you want to find out? (optional)", key=field)
+    draft_autosave.indicator(store, draft_scope, binding, [field])
+    project = store.get_project(pid)
+    need = "need_pdf_" + key
+    if st.button("Analyse full paper", key="analyse_" + key, type="primary") and allowed():
+        try:
+            document = fpa.saved_document(project, item)
+            if document is None:
+                from ..pdf_collect import collect_pdf
+                with st.spinner("Looking for a free copy…"):
+                    if collect_pdf(store, pid, item)["status"] == "saved":
+                        document = fpa.saved_document(store.get_project(pid), item)
+            if document is None:
+                st.session_state[need] = True
+            else:
+                _, content = store.read_document_bytes(pid, document["id"])
+                _run(st, store, pid, item, fpa.extract_bytes(content, store.root.parent / "extraction_cache"), why)
+        except Exception as exc:
+            _log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
+                 summary=f"{type(exc).__name__}: {exc}")
+            st.error(f"Could not analyse: {exc}")
+    if not st.session_state.get(need):
+        return
+    st.info("No free copy could be downloaded (it may be paywalled). Upload a PDF you are allowed to use.")
+    upload = uploader("Upload this paper's PDF", type=["pdf"], key="upload_" + key)
+    if upload is None:
+        return
+    try:
+        extraction = fpa.extract_bytes(upload.getvalue(), store.root.parent / "extraction_cache")
+    except Exception as exc:
+        st.error(f"Could not read that PDF: {exc}")
+        return
+    matches = fpa.title_matches(extraction, item.get("title", ""))
+    if not matches:
+        st.warning("The first pages do not show this paper's title.")
+    confirmed = matches or st.checkbox("This is the right paper", key="confirm_" + key)
+    if st.button("Analyse this PDF", key="run_upload_" + key, disabled=not confirmed) and allowed():
+        saved = store.save_document(pid, upload.name, upload.getvalue(), extraction)
+        store.update_saved_item(pid, key, {"full_text_artifact_id": saved["id"]})
+        st.session_state.pop(need, None)
+        _run(st, store, pid, item, extraction, why)
+
+
+def latest_analysis(item):
+    rows = [h for h in item.get("history") or []
+            if h.get("kind") == "Full paper analysis" and h.get("status") != "failed" and h.get("result")]
+    return max(rows, key=lambda h: (h.get("status") == "final", h.get("at", ""))) if rows else None
+
+
+def _checks(st, row):
+    if row.get("check"):
+        st.caption("Check by eye: " + ", ".join(row["check"]))
+
+
+def evidence_claims(st, item) -> bool:
+    entry = latest_analysis(item)
+    if not entry:
+        return False
+    st.caption(("Saved as final" if entry["status"] == "final" else "Draft, not reviewed yet")
+               + ". Each quote was found in the paper; the interpretation still needs your judgement.")
+    for claim in entry["result"].get("claims", []):
+        st.markdown("**" + claim["statement"] + "**")
+        st.text(f"Page {claim['page']}: “{claim['quote']}”")
+        _checks(st, claim)
+    if not entry["result"].get("claims"):
+        st.caption("No evidence claims were found.")
+    if entry["result"].get("unread_pages"):
+        st.warning(f"Pages not fully read: {entry['result']['unread_pages']}")
+    return True
+
+
+def causal_claims(st, item) -> bool:
+    entry = latest_analysis(item)
+    if not entry:
+        return False
+    st.caption("Saved as final" if entry["status"] == "final" else "Draft, not reviewed yet")
+    for row in entry["result"].get("causal", []):
+        st.markdown(f"**{row.get('cause', '?')} → {row.get('effect', '?')}** ({row.get('relationship_type', 'unclassified')})")
+        st.text(f"Page {row.get('page')}: “{row.get('exact_quote', '')}”")
+        st.caption("Second check: " + str(row.get("gatekeeper_status", "not run")))
+        _checks(st, row)
+    if not entry["result"].get("causal"):
+        st.caption("No causal claims were found.")
+    return True
+
+
+def history(st, store, pid, item, linked_artifacts):
+    rows = sorted(item.get("history") or [], key=lambda h: h.get("at", ""), reverse=True)
+    for row in rows:
+        st.markdown(f"**{row.get('at', '')[:16].replace('T', ' ')} UTC · {row.get('kind')} · {row.get('status', '').title()}**")
+        if row.get("why"):
+            st.caption("Why: " + row["why"])
+        st.write(row.get("summary", ""))
+        if row.get("status") == "final":
+            continue
+        save, discard = st.columns(2)
+        if row.get("status") == "draft" and row.get("result") and save.button("Save as final", key="final_" + row["id"]):
+            finalise(store, pid, item, row)
+            st.rerun()
+        if discard.button("Discard", key="discard_" + row["id"]):
+            store.discard_history(pid, item["id"], row["id"])
+            st.rerun()
+    for artifact in sorted(linked_artifacts, key=lambda x: str(x.get("created_at", "")), reverse=True):
+        st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
+    if not rows and not linked_artifacts:
+        st.caption("Nothing has been run on this paper yet.")
+
+
+def finalise(store, pid, item, row):
+    """Mark a draft final and publish it as project artifacts for the other tools."""
+    refs = [str(item[k]) for k in ("doi", "url", "title") if item.get(k)]
+    result = row.get("result") or {}
+    title = str(item.get("title") or "Untitled")[:120]
+    if result.get("claims"):
+        store.add_artifact(pid, "scientific_extraction", title,
+                           {"history_id": row["id"], "claims": result["claims"], "study": result.get("study", {})}, refs)
+    if result.get("causal"):
+        store.add_artifact(pid, "causal_evidence_extraction", title,
+                           {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)
+    store.record_history(pid, item["id"], {**row, "status": "final"})
+
+
+def log_for_paper(store, pid, paper, **entry) -> None:
+    """Record a run made elsewhere (search results) on the matching saved paper, if there is one."""
+    if not pid:
+        return
+    wanted = ev.saved_identity(paper)
+    for item in store.get_project(pid).get("saved_items", []):
+        if wanted and ev.saved_identity(item) == wanted:
+            store.record_history(pid, item["id"], entry)
+            return
