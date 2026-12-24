@@ -30,7 +30,7 @@ SAVE_FIELDS = (
     "sources", "tags", "access_level", "access_status", "license_status", "source_access", "integrity_audit",
     "evidence_completeness_status", "methodological_assessment_status", "discovery_assessment_basis",
     "discovery_assessment_confidence", "causal_reading", "causal_propositions", "causal_global_anchor",
-    "causal_gatekeeper_summary", "causal_extraction_status", "causal_extraction_context",
+    "causal_gatekeeper_summary", "causal_extraction_status", "causal_extraction_context", "reuse_evidence",
 )
 from ..facets.schema import ACCESS_EMBARGOED, ACCESS_PAYWALLED, ACCESS_RESTRICTED_LOGIN  # noqa: E402
 
@@ -117,6 +117,23 @@ def saved_identity(paper: dict[str, Any]) -> str:
 
 def saved_identities(project: dict[str, Any] | None) -> set[str]:
     return {saved_identity(x) for x in (project or {}).get("saved_items", [])} - {""}
+
+
+def remember_licences(store, project_id: str | None, asked: dict[str, Any], resolved: dict[str, Any]) -> bool:
+    """Keep the licences Find & collect found on the saved paper it was asked about."""
+    records = resolved.get("licence_records")
+    if not project_id or not records:
+        return False
+    bare = lambda value: str(value or "").strip().casefold().removeprefix("https://doi.org/")
+    title = bare(asked.get("title"))
+    doi = bare(asked.get("doi"))
+    for item in store.get_project(project_id).get("saved_items", []):
+        same = bare(item.get("doi")) == doi if doi and item.get("doi") else bool(title) and bare(item.get("title")) == title
+        if same:
+            identity = {k: item[k] for k in ("doi", "url", "title") if item.get(k)}
+            store.save_item(project_id, {**identity, "reuse_evidence": records})
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- Streamlit

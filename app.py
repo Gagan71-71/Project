@@ -996,7 +996,9 @@ if page=="New Research":
                 ev.paper_menu(st, p, origin="Search results", key_prefix="results")
             match=p.get("causal_match") if result.get("causal_terms") else None
             tag=" · "+describe_causal_match(match) if match else ""
-            with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag}"):
+            from sycophancy_search.licensing.reuse_verdict import reuse_verdict as verdict_for
+            badge=verdict_for(p)
+            with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag} · :{badge['colour']}[Reuse: {badge['label']}]"):
                 if match:
                     moved=int(p.get("relevance_position") or 0)
                     if order!="Relevance only" and moved>position+1: st.caption(f"Moved up from #{moved}")
@@ -1037,9 +1039,9 @@ if page=="New Research":
                         licence_record["license"] = list(dict.fromkeys(declared_terms))
                 licence = summarize_paper_licence(licence_record)
                 st.markdown("**Reuse licence**")
-                st.write(f"Status: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
-                for declared in licence.get("declared_licences") or []:
-                    st.write(f"Declared licence: {declared}")
+                from sycophancy_search.licensing import reuse_verdict
+                reuse_verdict.render(st, p)
+                st.caption(f"Licence screen: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
                 if licence.get("license_url"):
                     st.link_button("View licence terms", licence["license_url"])
                 st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
@@ -1368,6 +1370,8 @@ elif page=="Saved Papers":
                 st.caption(f"{item.get('year') or 'Year unavailable'} · {item.get('venue') or 'Source unavailable'} · {item.get('doi') or 'DOI unavailable'}")
                 access = item.get("access_status") or item.get("access_level") or "access not recorded"
                 st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
+                from sycophancy_search.licensing import reuse_verdict
+                reuse_verdict.render(st, item, details=False)
                 with st.expander("Paper details and analysis", expanded=selected):
                     if item.get("abstract"):
                         st.write(item["abstract"])
@@ -1470,11 +1474,16 @@ elif page=="Access & Evidence":
             try:
                 with st.spinner("Checking OpenAlex, Crossref and Europe PMC metadata..."):
                     st.session_state["access_resolution"] = resolve_paper_access({"title":access_title,"doi":access_doi,"abstract":access_abstract}, email=access_email.strip() or None)
+                    ev.remember_licences(STORE, st.session_state.get("active_project"),
+                        {"title":access_title,"doi":access_doi}, st.session_state["access_resolution"])
             except Exception as exc: st.error(f"Access resolution failed: {type(exc).__name__}: {exc}")
         resolved = st.session_state.get("access_resolution")
         if resolved:
             st.subheader(resolved["access_status"].replace("_", " "))
             st.info(resolved["access_status_explanation"])
+            from sycophancy_search.licensing import reuse_verdict
+            reuse_verdict.render(st, resolved)
+            st.caption("Not legal advice. A licence may not cover third-party figures. With no recorded licence, ask the author or publisher.")
             with st.expander("Resolution details", expanded=False):
                 st.json({"paper":resolved["paper"], "metadata_sources":resolved["metadata_sources"], "locations":resolved["locations"], "errors":resolved["errors"], "analysis_policy":resolved["analysis_policy"]})
             for idx, location in enumerate(resolved.get("locations", [])):
