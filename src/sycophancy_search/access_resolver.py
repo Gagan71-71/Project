@@ -41,35 +41,6 @@ def _get_json(url: str, *, params=None, timeout=15, session=requests) -> dict[st
     return payload
 
 
-def _arxiv_licence(doi: str, *, timeout: int, session) -> dict[str, str] | None:
-    """The licence arXiv records for an arXiv DOI (its API feed omits it; OAI-PMH has it)."""
-    match = re.match(r"^10\.48550/arxiv\.(.+)$", doi, re.I)
-    if not match:
-        return None
-    arxiv_id = match.group(1)
-    params = {"verb": "GetRecord", "identifier": "oai:arXiv.org:" + arxiv_id, "metadataPrefix": "arXiv"}
-    url, headers = "https://oaipmh.arxiv.org/oai", {"User-Agent": UA}
-    if session is requests:
-        from .secure_egress import managed_get
-        response = managed_get(url, params=params, headers=headers, timeout=timeout,
-                               allowed_hosts={"oaipmh.arxiv.org"})
-    else:
-        response = session.get(url, params=params, headers=headers, timeout=timeout)
-    try:
-        response.raise_for_status()
-        found = re.search(r"<license>\s*(https?://[^<\s]+)\s*</license>", response.text)
-    finally:
-        getattr(response, "close", lambda: None)()
-    if not found:
-        return None
-    return {"source": "arXiv", "licence": found.group(1), "url": found.group(1)}
-
-
-def _same_title(a: Any, b: Any) -> bool:
-    squash = lambda value: re.sub(r"\W+", "", str(value or "")).casefold()
-    return bool(squash(a)) and squash(a) == squash(b)
-
-
 def _access_label(has_abstract: bool, locations: list[dict], pmc_fulltext: bool) -> str:
     if any(x.get("is_oa") and (x.get("pdf_url") or x.get("landing_page_url")) for x in locations) or pmc_fulltext:
         return "FULL_TEXT_LOCATION_FOUND"
@@ -87,6 +58,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
     """
     if not isinstance(record, dict):
         raise TypeError("record must be a dictionary")
+    from .licence_lookup import same_title
     doi = normalize_doi(record.get("doi"))
     title = str(record.get("title") or "").strip()
     if not doi and not title:
@@ -106,7 +78,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 "select": "id,doi,title,publication_year,publication_date,authorships,abstract_inverted_index,primary_location,best_oa_location,locations,open_access,is_retracted,updated_date"}, timeout=timeout, session=session)
             candidates = oa.get("results", [])
             # A search hit with another title is another paper: its DOI and licence must not be used.
-            oa = next((c for c in candidates if _same_title(c.get("title"), title)), {})
+            oa = next((c for c in candidates if same_title(c.get("title"), title)), {})
         if oa:
             sources.append("OpenAlex")
             metadata.update({"title": oa.get("title") or metadata.get("title"),
@@ -194,9 +166,14 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
             errors.append({"provider": "Unpaywall", "error": type(exc).__name__})
 
     found_doi = normalize_doi(metadata.get("doi")) or doi
+    arxiv_id = None
     if found_doi:
         try:
-            arxiv = _arxiv_licence(found_doi, timeout=timeout, session=session)
+            from .licence_lookup import arxiv_id_of, arxiv_licence, get_text
+            text = get_text if session is requests else (lambda url, **kw: session.get(url, **kw).text)
+            arxiv_id = arxiv_id_of({"doi": found_doi, "url": record.get("url")}) or next(
+                filter(None, (arxiv_id_of({"url": x.get("landing_page_url")}) for x in locations)), None)
+            arxiv = arxiv_licence(arxiv_id, text=text) if arxiv_id else None
             if arxiv:
                 licence_records.append(arxiv)
                 sources.append("arXiv")
@@ -216,7 +193,7 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
             "ABSTRACT_ONLY": "An abstract is available, but no eligible full-text location was identified.",
             "METADATA_ONLY": "Only bibliographic metadata is available from the supplied record and checked providers."}[access],
         "metadata_sources": sorted(set(sources)), "locations": unique,
-        "licence_records": licence_records,
+        "licence_records": licence_records, "arxiv_id": arxiv_id,
         "publisher_or_registry_update_signals": {"crossref_update_to": (crossref or {}).get("update-to", []),
             "openalex_is_retracted": metadata.get("is_retracted"), "openalex_updated_date": metadata.get("updated_date")},
         "pmcid": pmcid, "errors": errors,
