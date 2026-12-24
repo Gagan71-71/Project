@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from datetime import datetime, timezone
 from typing import Any
 import unicodedata, stat
+from .deliverables import DELIVERABLES
 
 
 def _now(): return datetime.now(timezone.utc).isoformat()
@@ -916,8 +917,7 @@ class WorkspaceStore:
 
     @_workspace_locked
     def assign_item_deliverable(self,pid,item_id,deliverable):
-        allowed={"Article","Audiobook","PPTX","Synthesis","Study Guide"}
-        if deliverable not in allowed: raise ValueError("Unsupported deliverable category.")
+        if deliverable not in DELIVERABLES: raise ValueError("Unsupported deliverable category.")
         project=self.get_project(pid)
         item=next((x for x in project.get("saved_items",[]) if x.get("id")==item_id),None)
         if item is None: raise KeyError("Saved paper not found in this project.")

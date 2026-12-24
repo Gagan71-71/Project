@@ -1,4 +1,4 @@
-"""Scopus-style Search within, evidence actions on papers, deliverables in Saved Papers, Plan & Write.
+"""Scopus-style Search within, evidence actions on papers, a flat Saved Papers list, Plan & Write.
 
 Pure-function tests first, then Streamlit AppTest runs of a copy of the app.
 All records are synthetic.
@@ -206,14 +206,14 @@ def test_saved_papers_holds_deliverables_and_evidence_actions(tmp_path, monkeypa
     assert "Saved Papers (2)" in sidebar_labels and not any(l.startswith("Article (") for l in sidebar_labels)
     app.button(key=f"project_saved_open_{pid}").click().run(timeout=30)
     assert not app.exception and app.session_state["page"] == "Saved Papers"
-    assert any(m.value == "#### By deliverable" for m in app.markdown)
-    titles_shown = lambda: [m.value for m in app.markdown if m.value in ("**Paper A**", "**Paper B**")]
-    assert titles_shown() == ["**Paper A**", "**Paper B**"]
-    app.session_state["saved_papers_deliverable_filter"] = "Article"; app.run(timeout=30)
-    assert titles_shown() == ["**Paper A**"]
+    # Deliverables are chosen in Plan & Write, so Saved Papers lists everything with no deliverable controls.
+    assert not any(m.value == "#### By deliverable" for m in app.markdown)
+    assert [m.value for m in app.markdown if m.value in ("**Paper A**", "**Paper B**")] == ["**Paper A**", "**Paper B**"]
+    assert not any("Deliverables:" in c.value for c in app.caption)
+    assert not any(b.label in ("Assign", "Assign selected") for b in app.button)
     app.button(key=f"ev_Evidence Lab_saved_{ev.paper_key(item_a)}")  # Evidence menu on the paper
-    app.session_state["saved_papers_deliverable_filter"] = "Not assigned"; app.run(timeout=30)
-    assert titles_shown() == ["**Paper B**"]
+    # The assignment made earlier is kept in the project.
+    assert store.get_project(pid)["saved_items"][0]["deliverables"] == ["Article"]
 
 
 def test_plan_and_write_is_one_page_with_two_views(tmp_path, monkeypatch):

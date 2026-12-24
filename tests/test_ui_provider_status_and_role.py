@@ -214,7 +214,7 @@ def test_signed_in_tester_gets_tester_view_without_leaking_to_other_threads(monk
         ui_role.set_session_role(None)
 
 
-def test_save_to_deliverable_works_with_no_project(tmp_path, monkeypatch):
+def test_saving_a_result_works_with_no_project(tmp_path, monkeypatch):
     pytest.importorskip("streamlit.testing.v1")
     from streamlit.testing.v1 import AppTest
     shutil.copy2(ROOT / "app.py", tmp_path / "app.py")
@@ -225,8 +225,10 @@ def test_save_to_deliverable_works_with_no_project(tmp_path, monkeypatch):
     paper = {"title": "A paper", "doi": "10.1000/example"}
     app.session_state["last_result"] = {"papers": [paper], "top_results": [paper], "capability_status": {}}
     app.run(timeout=60)
-    button = app.button(key="save_10.1000/example")
+    button = next(b for b in app.button if (b.key or "").startswith("bookmark_results_"))
     assert not button.disabled
     button.click().run(timeout=60)
     assert not app.exception
-    assert any("Saved and organised under" in s.value for s in app.success)
+    from sycophancy_search.workspace_store import WorkspaceStore
+    project = WorkspaceStore().get_project(app.session_state["active_project"])
+    assert project["name"] == "My research" and [x["title"] for x in project["saved_items"]] == ["A paper"]
