@@ -18,7 +18,7 @@ if rename_legacy_proxy_name(Path(__file__).parent/".env") and load_dotenv:
 from sycophancy_search.engine import run_search
 from sycophancy_search.recommendations import generate_recommendations
 from sycophancy_search.workspace_store import WorkspaceStore
-from sycophancy_search.roadmap import MODES, build_roadmap
+from sycophancy_search.roadmap import build_roadmap
 from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
 from sycophancy_search.deep_reading import open_access_text
@@ -51,7 +51,7 @@ from sycophancy_search import workspace_layout as layout
 from sycophancy_search.causal_search_workflow import attach_causal_reading
 from sycophancy_search.causal_term_ranking import describe as describe_causal_match, parse_terms, relevance_only
 from sycophancy_search.causal_adjudicator import DEFAULT_FIELD, FIELDS as EFFECT_FIELDS
-from sycophancy_search.workspace_sidebar import render_sidebar, DELIVERABLES
+from sycophancy_search.workspace_sidebar import render_sidebar
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, find_session, save_open_session, load_open_session, load_draft, load_location
 from sycophancy_search import draft_autosave
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
@@ -1139,21 +1139,6 @@ if page=="New Research":
                     render_verdict=render_causal_verdict, render_reading=render_causal_reading)
                 safe_url=safe_external_url(p.get("url"))
                 if safe_url: st.link_button("Open source record",safe_url)
-                with st.popover("🔖 Save to deliverable"):
-                    if not st.session_state.get("active_project"):
-                        st.caption('No project yet. Saving will use "My research", creating it if needed.')
-                    deliverable=st.selectbox("Organise this paper under",DELIVERABLES,key="save_deliverable_"+str(p.get("doi") or title)[:60])
-                    if st.button("Save paper",key="save_"+str(p.get("doi") or title)[:90],):
-                        pid=project_for_saving()
-                        item={k:p.get(k) for k in ["title","doi","url","year","abstract","authors","venue","relevance_score","relevance_band","sources","tags","access_level","access_status","license_status","source_access","integrity_audit","evidence_completeness_status","methodological_assessment_status","discovery_assessment_basis","discovery_assessment_confidence","causal_propositions","causal_global_anchor","causal_gatekeeper_summary","causal_extraction_status","causal_extraction_context","causal_alignment_status","causal_alignment_score","reuse_evidence","arxiv_id","full_text_found"]}
-                        item["deliverables"]=[deliverable]
-                        saved_project=STORE.save_item(pid, {**item, "causal_reading": p.get("causal_reading"), "causal_propositions": p.get("causal_propositions"), "causal_global_anchor": p.get("causal_global_anchor"), "causal_gatekeeper_summary": p.get("causal_gatekeeper_summary"), "causal_extraction_status": p.get("causal_extraction_status"), "causal_extraction_context": p.get("causal_extraction_context")})
-                        saved_item=next((x for x in saved_project.get("saved_items",[]) if
-                                         str(x.get("doi") or x.get("url") or x.get("title") or "").casefold()==
-                                         str(p.get("doi") or p.get("url") or title or "").casefold()),None)
-                        if saved_item:
-                            STORE.assign_item_deliverable(pid,saved_item["id"],deliverable)
-                        st.success("Saved and organised under "+deliverable+".")
         with st.expander("Phase 1 benchmark — compare another research tool",expanded=False):
             current_rows=[{"title":p.get("title",""),"doi":p.get("doi","")} for p in result.get("top_results",[])]
             def csv_bytes(rows):
@@ -1382,39 +1367,14 @@ elif page=="Saved Papers":
         saved_items = list(project.get("saved_items", []))
         from sycophancy_search.ui_panels import evidence_actions as ev
         st.caption(f"{project.get('name', 'Project')} · {len(saved_items)} saved paper(s)")
-        # By deliverable (formerly a folder tree in the sidebar): counts, filter and assignment.
-        st.markdown("#### By deliverable")
-        deliverable_counts = {d: sum(d in (x.get("deliverables") or []) for x in saved_items) for d in DELIVERABLES}
-        unassigned = sum(not (x.get("deliverables") or []) for x in saved_items)
-        deliverable_filter = st.pills(
-            "Deliverable", ["All papers"] + list(DELIVERABLES) + ["Not assigned"],
-            format_func=lambda d: f"{d} ({len(saved_items) if d == 'All papers' else unassigned if d == 'Not assigned' else deliverable_counts[d]})",
-            default="All papers", key="saved_papers_deliverable_filter", label_visibility="collapsed",
-        ) or "All papers"
-        visible_items = [
-            item for item in saved_items
-            if deliverable_filter == "All papers"
-            or (deliverable_filter == "Not assigned" and not (item.get("deliverables") or []))
-            or deliverable_filter in (item.get("deliverables") or [])
-        ]
         if saved_items and "Systematic Review" in NAV:
             st.button(f"Systematic review: whole project ({len(saved_items)} saved paper(s))", key="saved_review_project",
                       on_click=ev.open_step, args=(st, saved_items, "Systematic Review", "project " + str(project.get("name"))))
         ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved")
-        _chosen_keys = {ev.paper_key(x) for x in ev.selected(st, "saved")}
-        selected_saved = [x for x in saved_items if ev.paper_key(x) in _chosen_keys]
-        if selected_saved:
-            with st.popover(f"Organise {len(selected_saved)} selected under a deliverable"):
-                bulk_deliverable = st.selectbox("Deliverable", DELIVERABLES, key="saved_bulk_deliverable")
-                if st.button("Assign selected", key="saved_bulk_assign"):
-                    for x in selected_saved:
-                        STORE.assign_item_deliverable(pid, x.get("id"), bulk_deliverable)
-                    st.success(f"{len(selected_saved)} paper(s) organised under {bulk_deliverable}.")
-                    st.rerun()
-        if not visible_items:
-            st.info("No papers are saved in this view yet.")
+        if not saved_items:
+            st.info("No papers are saved yet.")
         from sycophancy_search.ui_panels import access_panel
-        for item, checked in zip(visible_items, access_panel.looked_up(st, visible_items, by_title=True)):
+        for item, checked in zip(saved_items, access_panel.looked_up(st, saved_items, by_title=True)):
             item_id = item.get("id")
             if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
                 STORE.save_item(pid, {**{k: item[k] for k in ("doi", "url", "title") if item.get(k)},
@@ -1430,7 +1390,7 @@ elif page=="Saved Papers":
                     ev.paper_menu(st, item, origin="Saved Papers", key_prefix="saved")
                 st.caption(f"{item.get('year') or 'Year unavailable'} · {item.get('venue') or 'Source unavailable'} · {item.get('doi') or 'DOI unavailable'}")
                 access = item.get("access_status") or item.get("access_level") or "access not recorded"
-                st.caption("Access: " + str(access) + " · Deliverables: " + (", ".join(item.get("deliverables") or []) or "Not assigned"))
+                st.caption("Access: " + str(access))
                 from sycophancy_search.licensing import reuse_verdict
                 reuse_verdict.render(st, checked, details=False)
                 with st.expander("Paper details and analysis", expanded=selected):
@@ -1492,21 +1452,6 @@ elif page=="Saved Papers":
                                 st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
                         else:
                             st.caption("Analysis history will appear here as paper-linked records are saved.")
-                    action_cols = st.columns(2)
-                    with action_cols[0].popover("Assign deliverable"):
-                        deliverable = st.selectbox("Deliverable", DELIVERABLES, key="saved_assign_" + str(item_id))
-                        if st.button("Assign", key="saved_assign_submit_" + str(item_id)):
-                            STORE.assign_item_deliverable(pid, item_id, deliverable)
-                            st.success("Paper assigned.")
-                            st.rerun()
-                    current = list(item.get("deliverables") or [])
-                    if current:
-                        with action_cols[1].popover("Remove from deliverable"):
-                            drop = st.selectbox("Deliverable", current, key="saved_unassign_" + str(item_id))
-                            if st.button("Remove", key="saved_unassign_submit_" + str(item_id)):
-                                STORE.remove_item_from_deliverable(pid, item_id, drop)
-                                st.success("Paper removed from " + drop + ".")
-                                st.rerun()
         with st.expander("Project-level quality overview", expanded=False):
             quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
             st.write(f"{len(quality_artifacts)} saved quality / reproducibility record(s).")
@@ -2554,13 +2499,14 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
         st.session_state["plan_write_view"] = _pw_default
         st.session_state["plan_write_page_seen"] = page
     _pw_view = st.segmented_control("View", ["Research Map", "Manuscript"], key="plan_write_view",
+                                    format_func=lambda v: "Write" if v == "Manuscript" else v,
                                     label_visibility="collapsed") or _pw_default
     if _pw_view == "Research Map":
         st.caption("Directions, nested questions and linked papers for a project, plus its saved searches and collections.")
         pid=project_picker("Choose project")
         if pid:
             p=STORE.get_project(pid); tabs=st.tabs(["Research graph","Saved papers & searches","Saved collections"])
-            # The output roadmap moved to the Manuscript Workspace (page "Write").
+            # The output roadmap moved to the Write view (page "Write").
             with tabs[2]:
                 from sycophancy_search.ui_panels.collections_panel import render_collections
                 render_collections(STORE.root,p,can_edit=can("project.write"),
@@ -2645,8 +2591,8 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                     st.write("• **"+item.get("title","Untitled")+"**")
                     safe_url=safe_external_url(item.get("url"))
                     if safe_url: st.link_button("Open paper",safe_url)
-                st.info("Planning a paper, thesis or other output? The roadmap is now in the Manuscript Workspace.")
-                if st.button("Open Manuscript Workspace", key="research_map_open_write_"+str(pid)):
+                st.info("Planning a paper, thesis or other output? The roadmap is now in the Write view.")
+                if st.button("Open Write", key="research_map_open_write_"+str(pid)):
                     st.session_state.page="Write"; st.rerun()
                 st.download_button("Export Research Map data",json.dumps({"project":p,"map_version":1},ensure_ascii=False,indent=2,default=str),file_name="research-map.json")
             with tabs[0]:
@@ -2773,173 +2719,72 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                     st.caption("No research maps exist yet. Create one from a saved paper above.")
 
     else:
-        st.caption("Plan your output, then write with your saved evidence at hand.")
-        pid=project_picker("Choose project for this output")
+        st.caption("Plan and write with your saved evidence at hand. Nothing here confirms that a claim is true.")
+        pick_col, project_col = st.columns([1, 2])
+        with project_col:
+            pid=project_picker("Choose project for this output")
         if pid:
+            from sycophancy_search import deliverables as dv
+            from sycophancy_search.ui_panels import deliverable_workspace
+            with pick_col:
+                deliverable = deliverable_workspace.deliverable_picker(STORE, STORE.get_project(pid))
+            deliverable_workspace.render(STORE, STORE.get_project(pid), deliverable, draft_scope=DRAFT_SCOPE,
+                can_edit=can("project.write"), allowed=lambda: action_allowed("deliverable_draft"))
             p=STORE.get_project(pid)
-            saved_items = list(p.get("saved_items", []))
-            write_tabs = st.tabs(["Manuscript", "Plan & outline"])
-            # ── Tab 1: Three-panel manuscript workspace ──
-            with write_tabs[0]:
-                st.caption("Write with your saved research on the left and chat on the right. Nothing here confirms that a claim is true.")
-                left_col, centre_col, right_col = st.columns([1, 1.7, 1.4])
-                # ── Left panel: saved research library ──
-                with left_col:
-                    st.markdown("#### Saved research")
-                    if not saved_items:
-                        st.info("Save papers from New Research to populate the library.")
-                    for _si, _item in enumerate(saved_items):
-                        _item_title = _item.get("title") or "Untitled paper"
-                        _item_id = _item.get("id", _si)
-                        _is_selected = st.session_state.get("write_selected_paper") == _item_id
-                        with st.container(border=_is_selected):
-                            if st.button(_item_title[:60], key=f"write_lib_{_item_id}", use_container_width=True):
-                                st.session_state["write_selected_paper"] = _item_id
-                                st.rerun()
-                            _year = _item.get("year") or ""
-                            _doi = _item.get("doi") or ""
-                            st.caption(f"{_year} · {_doi}" if _year or _doi else "No metadata")
-                    # Notes for the selected paper
-                    _sel_paper_id = st.session_state.get("write_selected_paper")
-                    _sel_paper = None
-                    if _sel_paper_id is not None:
-                        _sel_paper = next((x for x in saved_items if x.get("id") == _sel_paper_id), None)
-                    if _sel_paper:
-                        st.divider()
-                        st.markdown(f"**{(_sel_paper.get('title') or 'Untitled')[:50]}**")
-                        if _sel_paper.get("abstract"):
-                            with st.expander("Abstract", expanded=False):
-                                st.write(_sel_paper["abstract"])
-                        if _sel_paper.get("authors"):
-                            st.caption(f"Authors: {_sel_paper['authors']}")
-                        # Highlights and notes stored in session
-                        _note_key = f"write_note_input_{_sel_paper_id}"
-                        _note_binding = draft_autosave.restore(STORE, DRAFT_SCOPE, pid, "manuscript", {_note_key: f"note:{_sel_paper_id}"}, name="note")
-                        st.text_area("Notes on this paper", key=_note_key, height=100)
-                        draft_autosave.indicator(STORE, DRAFT_SCOPE, _note_binding, [_note_key])
-                # ── Centre panel: manuscript editor ──
-                with centre_col:
-                    st.markdown("#### Manuscript")
-                    # Build section list from roadmap or use saved sections
-                    _ms_sections_key = f"manuscript_sections_{pid}"
-                    if _ms_sections_key not in st.session_state:
-                        # Initialise from the planning roadmap
-                        _init_mode = list(MODES)[0]
-                        _init_roadmap = build_roadmap(_init_mode, p)
-                        st.session_state[_ms_sections_key] = [
-                            {"title": step["title"], "content": ""} for step in _init_roadmap["steps"]
-                        ]
-                    _ms_sections = st.session_state[_ms_sections_key]
-                    _ms_saved = load_draft(STORE, DRAFT_SCOPE, pid, "manuscript")
-                    for _s in _ms_sections:
-                        _s["content"] = _ms_saved.get("section:" + _s["title"], _s["content"])
-                    # Section navigation
-                    _section_titles = [s["title"] for s in _ms_sections]
-                    _active_section_idx = st.selectbox(
-                        "Section", range(len(_section_titles)),
-                        format_func=lambda i: f"{i+1}. {_section_titles[i]}",
-                        key=f"write_active_section_{pid}"
-                    )
-                    if _active_section_idx is not None and _active_section_idx < len(_ms_sections):
-                        _sec = _ms_sections[_active_section_idx]
-                        _editor_key = f"write_editor_{pid}_{_active_section_idx}"
-                        _editor_binding = draft_autosave.restore(STORE, DRAFT_SCOPE, pid, "manuscript", {_editor_key: "section:" + _sec["title"]}, name=f"editor{_active_section_idx}")
-                        _sec["content"] = st.text_area(
-                            f"Draft: {_sec['title']}",
-                            height=350,
-                            key=_editor_key,
-                            placeholder="Begin writing this section. Use your saved research from the left panel and chat on the right."
-                        )
-                        draft_autosave.indicator(STORE, DRAFT_SCOPE, _editor_binding, [_editor_key])
-                        # Insert citation from selected paper
-                        if _sel_paper:
-                            _cite_doi = _sel_paper.get("doi") or _sel_paper.get("title") or ""
-                            _cite_text = f" [{_sel_paper.get('authors','').split(',')[0] if _sel_paper.get('authors') else 'Author'} {_sel_paper.get('year','')}]"
-                            def _insert_citation(key=_editor_key, text=_cite_text):
-                                st.session_state[key] = st.session_state.get(key, "") + text
-                            st.button(f"Insert citation: {_cite_doi[:40]}", key=f"write_cite_{pid}_{_active_section_idx}", on_click=_insert_citation)
-                    # Export controls
-                    st.divider()
-                    _export_cols = st.columns(3)
-                    # Gather full manuscript text
-                    _full_ms = "\n\n".join(
-                        f"## {s['title']}\n\n{s['content']}" for s in _ms_sections if s.get("content")
-                    )
-                    refs = layout.reference_list(p)
-                    if refs:
-                        _full_ms += "\n\n## References\n\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(refs, 1))
-                    _export_cols[0].download_button("Export Markdown", _full_ms or "No content yet.", file_name="manuscript.md", mime="text/markdown", key=f"write_export_md_{pid}")
-                    _export_cols[1].download_button("Export JSON", json.dumps({"sections": _ms_sections, "references": refs or []}, ensure_ascii=False, indent=2), file_name="manuscript.json", key=f"write_export_json_{pid}")
-                    # Evidence inventory
-                    with st.expander("Evidence inventory", expanded=False):
-                        inventory = layout.evidence_inventory(p)
-                        if inventory:
-                            reviewed = sum(1 for r in inventory if r["reviewed"])
-                            st.caption(f"{len(inventory)} records; {reviewed} reviewed.")
-                            st.dataframe([{"Record": r["title"], "Kind": r["type"].replace("_", " "), "Status": r["review_status"]} for r in inventory], use_container_width=True, hide_index=True)
-                        else:
-                            st.caption("No evidence saved yet.")
-                # ── Right panel: evidence assistant (LLM chat run through the evidence engine) ──
-                with right_col:
-                    from sycophancy_search.ui_panels.manuscript_assistant_panel import render_assistant
-                    render_assistant(STORE, p, saved_items, _sel_paper, draft_scope=DRAFT_SCOPE)
-            # ── Tab 2: Plan & outline (original planning workflow) ──
-            with write_tabs[1]:
-                st.caption("Choose an output format and plan the structure before writing. Saved searches and papers are placed into a format-specific sequence.")
-                st.info("This tab plans and outlines. It does not write manuscript text, and nothing here confirms that a claim is true.")
-                mode=st.selectbox("I want to create…",list(MODES), key="write_plan_mode")
-                roadmap=build_roadmap(mode,p)
-                if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
-                    try:
-                        client=OpenAICompatibleClient()
-                        assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
-                        st.session_state["semantic_roadmap_assignments"]=assignments
-                    except Exception as exc:
-                        st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
-                ai_assignments=st.session_state.get("semantic_roadmap_assignments")
-                if ai_assignments:
-                    st.caption(ai_assignments.get("warning", ""))
-                    st.write("AI-proposed source placements (review before accepting)")
-                    st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
-                    approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
-                    if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
-                        STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
-                            source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
-                        st.success("Approved source placements saved to the project.")
-                st.markdown(f"### {mode}")
-                for step in roadmap["steps"]:
-                    with st.container(border=True):
-                        st.markdown(f"**{step['order']}. {step['title']}**")
-                        st.caption(step["purpose"])
-                        if step["suggested_searches"]:
-                            st.write("**Relevant saved searches**")
-                            for q in step["suggested_searches"]: st.write("•",q["query"])
-                        if step["suggested_sources"]:
-                            st.write("**Saved sources**")
-                            for src in step["suggested_sources"]: st.write("•",src.get("title"))
-                with st.expander("Roadmap rules and limitations"):
-                    for note in roadmap["limitations"]: st.write("•",note)
-                st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json", key="write_plan_export_json")
-                st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown", key="write_plan_export_md")
-                st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf", key="write_plan_export_pdf")
-                st.subheader("Evidence you can draw on")
-                inventory=layout.evidence_inventory(p)
-                if inventory:
-                    reviewed=sum(1 for r in inventory if r["reviewed"])
-                    st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
-                    st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
-                else:
-                    st.caption("No evidence saved yet. Extract & Examine Evidence and Research Quality Check save their results here.")
-                st.subheader("References")
-                refs=layout.reference_list(p)
-                if refs:
-                    for i,ref in enumerate(refs,1): st.write(f"{i}. {ref}")
-                else:
-                    st.caption("No saved papers yet. Save papers from New Research to build the reference list.")
-                st.subheader("Export the outline")
-                st.download_button("Download manuscript outline (Markdown)",layout.manuscript_outline_markdown(p,roadmap),
-                    file_name="manuscript-outline.md",mime="text/markdown",key="write_outline_download_"+str(pid))
-                st.caption("The outline lists sections, the evidence records with their review status, and references. It contains no generated prose.")
+            with st.expander("Planning tools: roadmap, evidence and references", expanded=False):
+                st.caption("Saved searches and papers placed into a sequence for this deliverable. Nothing in these tools writes text.")
+            mode=dv.mode_for(deliverable)
+            roadmap=build_roadmap(mode,p)
+            if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
+                try:
+                    client=OpenAICompatibleClient()
+                    assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
+                    st.session_state["semantic_roadmap_assignments_"+str(pid)+mode]=assignments
+                except Exception as exc:
+                    st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
+            ai_assignments=st.session_state.get("semantic_roadmap_assignments_"+str(pid)+mode)
+            if ai_assignments:
+                st.caption(ai_assignments.get("warning", ""))
+                st.write("AI-proposed source placements (review before accepting)")
+                st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
+                approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
+                if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
+                    STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
+                        source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
+                    st.success("Approved source placements saved to the project.")
+            st.markdown(f"### {mode}")
+            for step in roadmap["steps"]:
+                with st.container(border=True):
+                    st.markdown(f"**{step['order']}. {step['title']}**")
+                    st.caption(step["purpose"])
+                    if step["suggested_searches"]:
+                        st.write("**Relevant saved searches**")
+                        for q in step["suggested_searches"]: st.write("•",q["query"])
+                    if step["suggested_sources"]:
+                        st.write("**Saved sources**")
+                        for src in step["suggested_sources"]: st.write("•",src.get("title"))
+            st.caption("Roadmap rules and limitations: " + " ".join(roadmap["limitations"]))
+            st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json", key="write_plan_export_json")
+            st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown", key="write_plan_export_md")
+            st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf", key="write_plan_export_pdf")
+            st.subheader("Evidence you can draw on")
+            inventory=layout.evidence_inventory(p)
+            if inventory:
+                reviewed=sum(1 for r in inventory if r["reviewed"])
+                st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
+                st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
+            else:
+                st.caption("No evidence saved yet. Extract & Examine Evidence and Research Quality Check save their results here.")
+            st.subheader("References")
+            refs=layout.reference_list(p)
+            if refs:
+                for i,ref in enumerate(refs,1): st.write(f"{i}. {ref}")
+            else:
+                st.caption("No saved papers yet. Save papers from New Research to build the reference list.")
+            st.subheader("Export the outline")
+            st.download_button("Download manuscript outline (Markdown)",layout.manuscript_outline_markdown(p,roadmap),
+                file_name="manuscript-outline.md",mime="text/markdown",key="write_outline_download_"+str(pid))
+            st.caption("The outline lists sections, the evidence records with their review status, and references. It contains no generated prose.")
 
 elif page=="Settings":
     page_heading("Settings"); st.caption("Workspace configuration")
