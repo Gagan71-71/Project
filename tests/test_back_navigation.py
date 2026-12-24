@@ -163,3 +163,10 @@ def test_an_uploaded_file_is_still_there_after_the_box_empties(monkeypatch):
     assert at.markdown[0].value == "paper.pdf"
     at.button(key="nav_drop_pdf").click().run()
     assert at.markdown[0].value == "nothing"
+
+
+def test_saved_paper_corrections_are_among_the_kept_values():
+    state = {"fix_title_1": "New title", "note_1": "checked", "resolve_1": True}
+    nav.keep_widget_values(state)
+    assert nav._is_kept("fix_title_1", state) and nav._is_kept("note_1", state)
+    assert not nav._is_kept("resolve_1", state)  # a button must never be re-assigned

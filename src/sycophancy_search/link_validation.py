@@ -221,79 +221,25 @@ def validate_row(row, title_key="title", doi_key="doi", url_key="url", timeout=1
     return result
 
 def verify_live_candidate(paper, timeout=12):
-    """Verify identity; require link reachability only when egress is configured."""
+    """Check a search result's identity and attach the outcome to it.
+
+    Returns None only when no identifier could be verified and the lookups did work
+    (missing, unregistered or pointing at another title). A paper with clashing
+    details or a retraction notice is kept and flagged; a paper whose lookup failed
+    is kept as not checked, because an outage says nothing about the paper.
+    A landing page that cannot be opened does not count against a paper.
+    """
     from .integrity import audit_record
-    proxy_configured=bool(os.getenv("PUBLIC_EGRESS_PROXY", "").strip())
-    audit=audit_record(paper,timeout=timeout,require_reachable=proxy_configured)
+    from .paper_checks import apply_check
+    audit=audit_record(paper,timeout=timeout,require_reachable=False)
     paper["integrity_audit"]=audit
-    if audit["publication_decision"] != "publish":
-        paper["verification_status"]="quarantined_"+audit["integrity_status"]
+    check=apply_check(paper,audit)
+    if check["status"]=="unverified":
+        paper["verification_status"]="rejected_unverified"
         return None
-    link_status=audit.get("link_check",{}).get("status")
-    paper["verification_status"]=("verified_identity_and_reachable_link" if link_status=="reachable"
-                                  else "verified_identifier_link_not_checked")
+    reachable=audit.get("link_check",{}).get("status")=="reachable"
+    paper["verification_status"]={
+        "verified":"verified_identity_and_reachable_link" if reachable else "verified_identifier_link_not_checked",
+        "warning":"flagged_for_review","not_checked":"not_checked"}[check["status"]]
     paper["verified_identifier_types"]=audit["verified_identifier_types"]
     return paper
-    title=str(paper.get("title") or "")
-    doi=clean_doi(paper.get("doi"))
-    candidate_urls=[]
-    if doi:
-        check=verify_doi(doi,title,timeout)
-        if check.get("doi_status") not in ("verified","verified_datacite"):
-            paper["verification_status"]="rejected_"+str(check.get("doi_status"))
-            return None
-        candidate_urls.append("https://doi.org/"+doi)
-        if paper.get("url"): candidate_urls.append(str(paper["url"]))
-        # Crossref's deposited full-text or resource URLs can be useful fallbacks.
-        try:
-            rr_status,rr_obj=_metadata_json("https://api.crossref.org/works/"+quote(doi,safe="/"),timeout)
-            if 200<=rr_status<300:
-                for item in rr_obj.get("message",{}).get("link",[])[:3]:
-                    if item.get("URL"): candidate_urls.append(item["URL"])
-        except Exception:
-            pass
-        checked=[]
-        for url in list(dict.fromkeys(candidate_urls)):
-            status=request_status(url,timeout)
-            checked.append((url,status))
-            if status.get("status")=="reachable":
-                paper.update(verification_status="verified_doi_and_reachable_link",
-                             verification_title_similarity=check.get("title_similarity"),
-                             url=url,link_http_status=status.get("http_status"),
-                             link_final_url=status.get("final_url"))
-                return paper
-        paper["verification_status"]="rejected_no_reachable_landing_link"
-        paper["link_check_attempts"]=[{"url":u,"status":v.get("status"),"http_status":v.get("http_status")} for u,v in checked]
-        return None
-    oid=str(paper.get("openalex_id") or "")
-    if oid:
-        try:
-            oid_short=oid.rstrip("/").rsplit("/",1)[-1]
-            api_url="https://api.openalex.org/works/"+oid_short
-            _,record=_metadata_json(api_url,timeout)
-            actual=record.get("title","")
-            sim=title_similarity(title,actual)
-            if sim<0.88:
-                paper.update(verification_status="rejected_openalex_title_mismatch",verification_title_similarity=round(sim,3))
-                return None
-            candidate_urls=[str(paper.get("url") or "")]
-            locs=r.json().get("locations") or []
-            candidate_urls.extend(str((x.get("landing_page_url") or "")) for x in locs)
-            for url in list(dict.fromkeys(x for x in candidate_urls if x)):
-                status=request_status(url,timeout)
-                if status.get("status")=="reachable":
-                    paper.update(verification_status="verified_openalex_and_reachable_link",
-                                 verification_title_similarity=round(sim,3),url=url,
-                                 link_http_status=status.get("http_status"),link_final_url=status.get("final_url"))
-                    return paper
-            paper["verification_status"]="rejected_no_reachable_landing_link"
-            return None
-        except Exception as e:
-            paper["verification_status"]="unverified_network_"+type(e).__name__
-            return None
-    resolved=resolve_title_crossref(title,timeout)
-    if resolved.get("resolution_status")=="resolved" and resolved.get("resolved_doi"):
-        paper["doi"]=resolved["resolved_doi"]
-        return verify_live_candidate(paper,timeout)
-    paper["verification_status"]="rejected_unverified_title"
-    return None

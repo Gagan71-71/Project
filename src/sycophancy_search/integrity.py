@@ -71,6 +71,10 @@ def verify_identifier(kind, value, expected_title="", timeout=12):
                     data=_json_get("https://api.datacite.org/dois/"+quote(doi,safe="/"),timeout)
                     attrs=data.get("data",{}).get("attributes",{})
                     actual=((attrs.get("titles") or [{}])[0]).get("title","")
+                elif agency and agency != "crossref":
+                    # A real agency this build cannot query is "not checked", not "fake".
+                    return {"status": "inconclusive_network_or_registry_error", "identifier": value,
+                            "registry": agency, "error": "unsupported_doi_agency"}
                 else: raise ce
         elif kind=="arxiv_id":
             aid=value.removesuffix(".pdf")
@@ -119,6 +123,24 @@ def _crossref_year(message):
     return None
 
 
+def _crossref_years(message):
+    """Every publication year Crossref records: online and print dates often differ."""
+    years=set()
+    for field in ("published-print", "published-online", "published", "issued"):
+        parts=((message.get(field) or {}).get("date-parts") or [])
+        if parts and parts[0] and isinstance(parts[0][0], int):
+            years.add(parts[0][0])
+    if not years and _crossref_year(message):
+        years.add(_crossref_year(message))
+    return years
+
+
+def _update_notices(message):
+    """Retraction, correction and concern notices Crossref records against this paper."""
+    return [{"type": str(u.get("type") or ""), "doi": u.get("DOI")}
+            for u in (message.get("updated-by") or []) if isinstance(u, dict)]
+
+
 def _author_name(author):
     if isinstance(author, str):
         return " ".join(author.casefold().split())
@@ -141,7 +163,7 @@ def compare_crossref_metadata(record, message):
         expected_year = int(expected_year) if expected_year not in (None, "") else None
     except (TypeError, ValueError):
         expected_year = None
-    year_match = (expected_year == registered_year) if expected_year and registered_year else None
+    year_match = (expected_year in _crossref_years(message)) if expected_year and registered_year else None
     raw_authors = record.get("authors") or record.get("author") or []
     if isinstance(raw_authors, str):
         expected_authors = [x.strip() for x in re.split(r";|\\s+and\\s+", raw_authors) if x.strip()]
@@ -163,7 +185,8 @@ def compare_crossref_metadata(record, message):
     return {
         "registry": "Crossref", "registered_title": registered_title,
         "title_similarity": round(title_score, 3) if title_score is not None else None,
-        "registered_year": registered_year, "registered_authors": registry_authors,
+        "registered_year": registered_year, "registered_years": sorted(_crossref_years(message)),
+        "update_notices": _update_notices(message), "registered_authors": registry_authors,
         "doi_belongs_to_publication": title_match is True,
         "registered_title_match": title_match,
         "year_match": year_match, "authors_match": author_match,

@@ -34,6 +34,12 @@ def _neurosync(st, paper, key, *, question, store, project_id, verify, allowed, 
                                                    "pool_size": out.get("pool_size", 0), "error": out.get("error")}
                 except Exception as exc:
                     st.session_state[state_key] = {"error": f"{type(exc).__name__}: {exc}"}
+            done = st.session_state[state_key]
+            from .saved_paper_panel import log_for_paper
+            log_for_paper(store, project_id, paper, kind="NeuroSync", why=asked.strip(),
+                          status="failed" if done.get("error") else "draft",
+                          summary=done.get("error") or f"Verdict: {(done.get('summary') or {}).get('verdict')}",
+                          result={})
     reading = st.session_state.get(state_key)
     if not reading:
         return

@@ -362,13 +362,14 @@ def run_search(query="Sycophancy in AI", iterations=8, per_provider=50, use_cita
                 accepted=verify_live_candidate(attempt)
                 verification_audit.append({"title":candidate.get("title"),"doi":candidate.get("doi"),
                     "status":attempt.get("verification_status","unknown"),
-                    "url":attempt.get("url","")})
+                    "url":attempt.get("url",""),
+                    "reason":((attempt.get("paper_check") or {}).get("dropped_reason") or "")})
                 if accepted is not None: verified.append(accepted)
             new=verified
             verification_passed_this_iteration = len(new)
             rejected=[x for x in verification_audit if str(x.get("status","")).startswith("rejected")]
             if rejected:
-                errors.append(f"Live verification rejected {len(rejected)} record(s) for missing/mismatched registry metadata or unreachable landing links.")
+                errors.append(f"Live verification rejected {len(rejected)} record(s) that could not be verified by any identifier.")
         if retrieval_diagnostics:
             retrieval_diagnostics[-1]["merged_unique_records"] = merged_count_this_iteration
             retrieval_diagnostics[-1]["verification_passed"] = verification_passed_this_iteration

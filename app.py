@@ -1045,6 +1045,11 @@ if page=="New Research":
             hidden=len(shown)
             shown=[p for p in shown if has_full_text(p)]
             st.caption(f"{hidden-len(shown)} paper(s) without a known free copy are hidden.")
+        dropped=[x for x in result.get("verification_audit",[]) if str(x.get("status","")).startswith("rejected")]
+        if dropped:
+            with st.expander(f"{len(dropped)} paper(s) removed: could not be verified"):
+                for x in dropped:
+                    st.text(f"{x.get('title') or 'Untitled'} — {x.get('reason') or x.get('status')}")
         ev.bulk_bar(st, origin="Search results", key_prefix="results")
         saved_now = saved_in(st.session_state.get("active_project"))
         for position, p in enumerate(shown):
@@ -1058,6 +1063,8 @@ if page=="New Research":
                 ev.paper_menu(st, p, origin="Search results", key_prefix="results")
             match=p.get("causal_match") if result.get("causal_terms") else None
             tag=" · "+describe_causal_match(match) if match else ""
+            if (p.get("paper_check") or {}).get("warnings"):
+                tag+=" · ⚠️ check"
             from sycophancy_search.licensing.reuse_verdict import reuse_verdict as verdict_for
             badge=verdict_for(p)
             with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag} · :{badge['colour']}[Reuse: {badge['label']}]"):
@@ -1071,24 +1078,9 @@ if page=="New Research":
                         st.text(match["context"])
                 st.write(p.get("abstract") or "No abstract supplied by the source.")
                 st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
-                st.caption(f"Content access: {p.get('access_level','UNKNOWN')} · Methodological assessment: {p.get('methodological_assessment_status','NOT_ASSESSED')}")
-                identity_audit = p.get("integrity_audit") or {}
-                if identity_audit:
-                    st.markdown("**Publication identity verification (automatic backend check)**")
-                    st.caption(f"DOI registry: {identity_audit.get('integrity_status','unknown')} · Decision: {identity_audit.get('publication_decision','unknown')}")
-                    for identifier, check in (identity_audit.get('identifier_checks') or {}).items():
-                        if identifier == "doi":
-                            st.write(f"DOI / Crossref: {check.get('status','not_checked')} · registered title: {check.get('registry_title','not returned')}")
-                    metadata_detail = identity_audit.get("doi_metadata") or {}
-                    if metadata_detail:
-                        st.write(f"Year match: {metadata_detail.get('year_match','not_assessed')} · Authors match: {metadata_detail.get('authors_match','not_assessed')} · Metadata consistency: {metadata_detail.get('consistency','not_assessed')}")
-                    if identity_audit.get("doi_metadata"):
-                        resolver = identity_audit["doi_metadata"].get("doi_resolver_check") or {}
-                        st.write(f"DOI resolver: {'YES' if resolver.get('status') == 'reachable' else ('NO' if resolver.get('status') not in ('unknown_network_error', 'blocked_egress_proxy_unconfigured') else 'UNKNOWN')} · {resolver.get('status','not_checked')}")
-                    if identity_audit.get("link_check"):
-                        st.write(f"Publication landing page: {identity_audit['link_check'].get('status','not_checked')}")
-                else:
-                    st.caption("Publication identity verification: no audit details returned.")
+                st.caption(f"Content access: {p.get('access_level','UNKNOWN')}")
+                from sycophancy_search.paper_checks import status_line
+                st.caption(status_line(p))
                 from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
                 licence_record = dict(p)
                 if not any(licence_record.get(k) for k in ("license", "licence", "license_id", "licence_id", "rights", "license_name")):
@@ -1379,7 +1371,10 @@ elif page=="Saved Papers":
         ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved")
         if not saved_items:
             st.info("No papers are saved yet.")
-        from sycophancy_search.ui_panels import access_panel
+        from sycophancy_search.ui_panels import access_panel, saved_paper_panel as spp
+        if spp.recheck_stale(st, STORE, pid, saved_items):
+            project = STORE.get_project(pid)
+            saved_items = list(project.get("saved_items", []))
         for item, checked in zip(saved_items, access_panel.looked_up(st, saved_items, by_title=True)):
             item_id = item.get("id")
             if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
@@ -1399,6 +1394,7 @@ elif page=="Saved Papers":
                 st.caption("Access: " + str(access))
                 from sycophancy_search.licensing import reuse_verdict
                 reuse_verdict.render(st, checked, details=False)
+                spp.warnings(st, STORE, pid, item)
                 with st.expander("Paper details and analysis", expanded=selected):
                     access_panel.ways_to_get(st, checked, key_prefix="saved", origin="Saved Papers")
                     if item.get("abstract"):
@@ -1411,6 +1407,8 @@ elif page=="Saved Papers":
                             st.link_button("Open source record", safe_url)
                     if item.get("doi"):
                         st.link_button("Open DOI", "https://doi.org/" + str(item["doi"]).removeprefix("https://doi.org/"))
+                    spp.analyse_button(st, STORE, pid, item, draft_scope=DRAFT_SCOPE, uploader=file_uploader,
+                                       allowed=lambda: action_allowed("deliverable_draft"))
                     analysis_refs = {str(item_id or ""), str(item.get("doi") or ""), str(item.get("url") or ""), str(item.get("title") or "")}
                     linked_artifacts = []
                     for artifact in project.get("artifacts", []):
@@ -1423,41 +1421,39 @@ elif page=="Saved Papers":
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
-                        evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES]
-                        if evidence_rows:
-                            for artifact in evidence_rows:
-                                st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
-                                st.json(artifact.get("payload") or {}, expanded=False)
-                        else:
-                            st.caption("No linked evidence-extraction artifact has been saved for this paper yet.")
+                        shown = spp.evidence_claims(st, item)
+                        evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES
+                                         and a.get("type") != "causal_evidence_extraction"
+                                         and not (a.get("payload") or {}).get("history_id")]
+                        for artifact in evidence_rows:
+                            st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
+                            st.json(artifact.get("payload") or {}, expanded=False)
+                        if not shown and not evidence_rows:
+                            st.caption("Nothing extracted yet. Use Analyse full paper.")
                     with analysis_tabs[1]:
                         render_causal_reading(item.get("causal_reading"))
                         render_saved_claims(item)
                         propositions = item.get("causal_propositions") or []
-                        causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"]
+                        shown = spp.causal_claims(st, item)
+                        causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"
+                                       and not (a.get("payload") or {}).get("history_id")]
                         for artifact in causal_rows:
                             st.markdown("**" + str(artifact.get("title") or "Causal extraction") + "**")
                             st.json(artifact.get("payload") or {}, expanded=False)
-                        if not propositions and not causal_rows and not item.get("causal_reading"):
+                        if not shown and not propositions and not causal_rows and not item.get("causal_reading"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
                     with analysis_tabs[2]:
                         quality_rows = [a for a in linked_artifacts if a.get("type") in layout.QUALITY_TYPES or a.get("type") in {"dataset_provenance_manifest", "publication_currency_check"}]
-                        if item.get("methodological_assessment_status"):
-                            st.write("Methodological assessment: " + str(item["methodological_assessment_status"]))
-                        if item.get("integrity_audit"):
-                            st.markdown("**Publication identity and integrity**")
-                            st.json(item["integrity_audit"], expanded=False)
+                        from sycophancy_search.paper_checks import status_line
+                        st.write(status_line(item))
+                        if st.button("Check this paper again", key="recheck_" + str(item_id)):
+                            spp._check_again(STORE, pid, item)
+                            st.rerun()
                         for artifact in quality_rows:
                             st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
                             st.json(artifact.get("payload") or {}, expanded=False)
-                        if not quality_rows and not item.get("integrity_audit") and not item.get("methodological_assessment_status"):
-                            st.caption("No linked quality or integrity assessment has been saved for this paper yet.")
                     with analysis_tabs[3]:
-                        if linked_artifacts:
-                            for artifact in sorted(linked_artifacts, key=lambda x: str(x.get("created_at", "")), reverse=True):
-                                st.caption(f"{artifact.get('created_at', 'Date unavailable')} · {artifact.get('type', 'analysis')} · {artifact.get('title', 'Untitled')}")
-                        else:
-                            st.caption("Analysis history will appear here as paper-linked records are saved.")
+                        spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Project-level quality overview", expanded=False):
             quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
             st.write(f"{len(quality_artifacts)} saved quality / reproducibility record(s).")

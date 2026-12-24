@@ -58,7 +58,7 @@ STUDY_PREFIXES = (
     "study_synthesis_", "study_estimand_", "study_population_", "study_exposure_", "study_comparator_",
     "study_outcome_", "study_timeframe_", "study_analysis_method_",
 )
-KEPT_PREFIXES = STUDY_PREFIXES + ("causal_pdf_doi_", "pa_question_")
+KEPT_PREFIXES = STUDY_PREFIXES + ("causal_pdf_doi_", "pa_question_", "fix_title_", "fix_year_", "fix_doi_", "note_")
 PAPER_TICK_PREFIX = "sel_"  # the "Select" checkbox beside each listed paper
 # Choices that only make sense in the project they were made in.
 PROJECT_CHOICES = ("evidence_lab_saved_documents",)
