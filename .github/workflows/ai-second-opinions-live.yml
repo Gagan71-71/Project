@@ -1,0 +1,69 @@
+name: AI Second Opinions Live Check
+
+# Installs Ollama on a GitHub-hosted runner, pulls the app's three free judge
+# models and runs the real second-opinion code on sample sentences. No secrets.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "ci/second-opinions-**"
+  pull_request:
+    paths:
+      - src/sycophancy_search/accuracy_log.py
+      - src/sycophancy_search/local_claim_verifier.py
+      - scripts/try_second_opinions.py
+      - .github/workflows/ai-second-opinions-live.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-second-opinions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: Real Ollama second opinions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OLLAMA_VERSION: v0.40.26
+      OLLAMA_SHA256: af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the app
+        run: python -m pip install -e . -r requirements.txt
+
+      - name: Install the pinned Ollama release
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" \
+            "https://github.com/ollama/ollama/releases/download/${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst"
+          echo "${OLLAMA_SHA256}  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/ollama"
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama"
+          echo "$RUNNER_TEMP/ollama/bin" >> "$GITHUB_PATH"
+
+      - name: Start Ollama and pull the judge models
+        run: |
+          set -euo pipefail
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:11434/api/version
+          echo
+          for model in qwen2.5:7b-instruct llama3.1:8b mistral:7b; do
+            ollama pull "$model" > /dev/null 2>&1 || ollama pull "$model"
+          done
+          ollama list
+
+      - name: Run the app's second opinions
+        run: PYTHONPATH=src python scripts/try_second_opinions.py
