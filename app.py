@@ -2841,11 +2841,13 @@ elif page=="Plugins":
 
 elif page=="Trash":
     page_heading("Trash")
-    st.caption("Restore deleted projects, chats and research, or permanently delete selected items. Permanent deletion cannot be undone.")
+    st.caption("Restore deleted projects, chats, research and drafts, or permanently delete selected items. Permanent deletion cannot be undone.")
     from sycophancy_search.research_sessions import list_sessions, purge_session, restore_session
+    from sycophancy_search.research_sessions import list_trashed_drafts, purge_draft, restore_draft
     trash_items = STORE.list_trash() + [
         {**row, "kind": "research"}
         for row in list_sessions(STORE, RESEARCH_SCOPE, limit=None, deleted=True)]
+    trash_items += [{**row, "kind": "draft"} for row in list_trashed_drafts(STORE, DRAFT_SCOPE)]
     if not trash_items:
         st.info("Trash is empty.")
     for item in trash_items:
@@ -2855,7 +2857,9 @@ elif page=="Trash":
             col_restore, col_delete = st.columns(2)
             if col_restore.button("Restore", key="trash_restore_" + item["kind"] + "_" + item["id"]):
                 try:
-                    if item["kind"] == "research":
+                    if item["kind"] == "draft":
+                        restore_draft(STORE, DRAFT_SCOPE, item["id"])
+                    elif item["kind"] == "research":
                         restore_session(STORE, RESEARCH_SCOPE, item["id"])
                     elif item["kind"] == "project":
                         STORE.restore_project(item["id"])
@@ -2868,7 +2872,9 @@ elif page=="Trash":
             confirmed = col_delete.checkbox("Confirm permanent deletion", key="trash_confirm_" + item["kind"] + "_" + item["id"])
             if col_delete.button("Delete permanently", key="trash_purge_" + item["kind"] + "_" + item["id"], disabled=not confirmed):
                 try:
-                    if item["kind"] == "research":
+                    if item["kind"] == "draft":
+                        purge_draft(STORE, DRAFT_SCOPE, item["id"])
+                    elif item["kind"] == "research":
                         purge_session(STORE, RESEARCH_SCOPE, item["id"])
                     elif item["kind"] == "project":
                         STORE.purge_project(item["id"])
