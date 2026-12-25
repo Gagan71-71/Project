@@ -12,6 +12,8 @@ from .. import manuscript_assistant as ma
 from .. import workspace_layout as layout
 from ..local_chat_client import DEFAULT_MODEL
 from ..research_sessions import load_draft, save_draft
+from ..roadmap import build_roadmap
+from ..roadmap_export import roadmap_markdown, roadmap_pdf
 
 SLOT = "manuscript"
 
@@ -338,6 +340,31 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
                   key=f"write_cite_{page.pid}_{part['id']}", on_click=insert)
 
 
+def _export_menu(page: _Page, project: dict[str, Any], name: str, text: str, sections: list[dict[str, Any]]) -> None:
+    """Every Plan & Write download behind one button: what you wrote, and the research plan."""
+    roadmap = build_roadmap(dv.mode_for(name), project)
+    inventory, references = layout.evidence_inventory(project), layout.reference_list(project)
+    with st.popover("Export", use_container_width=True):
+        st.markdown("**My manuscript**")
+        st.caption("What you have written")
+        st.download_button("Markdown", text or "No content yet.", file_name="manuscript.md",
+                           mime="text/markdown", key=f"write_export_md_{page.pid}")
+        st.divider()
+        st.markdown("**Research plan**")
+        st.caption("Steps, sources, evidence and references. It contains no generated prose.")
+        st.download_button("PDF", roadmap_pdf(roadmap, inventory, references), file_name="research-plan.pdf",
+                           mime="application/pdf", key="write_plan_export_pdf")
+        st.download_button("Markdown", roadmap_markdown(roadmap, inventory, references),
+                           file_name="research-plan.md", mime="text/markdown", key="write_plan_export_md")
+        with st.expander("Advanced (JSON files)"):
+            st.download_button("Manuscript JSON", json.dumps({"deliverable": name, "sections": sections,
+                               "references": references}, ensure_ascii=False, indent=2),
+                               file_name="manuscript.json", key=f"write_export_json_{page.pid}")
+            st.download_button("Research plan JSON", json.dumps({**roadmap, "evidence": inventory,
+                               "references": references}, ensure_ascii=False, indent=2, default=str),
+                               file_name="research-plan.json", key="write_plan_export_json")
+
+
 def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "local", can_edit: bool = True,
            allowed: Callable[[], bool] = lambda: True) -> None:
     page = _Page(store, project["id"], name, draft_scope, can_edit)
@@ -352,12 +379,14 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
     with left:
         selected = render_library(page, plan, items)
     with centre:
-        head = st.columns([0.65, 0.35], vertical_alignment="center")
-        head[0].markdown(f"#### {dv.label_for(name).split(' · ', 1)[1]}")
+        st.markdown(f"#### {dv.label_for(name).split(' · ', 1)[1]}")
+        head = st.columns(2, vertical_alignment="center")
+        export_slot = head[1].container()  # filled below, once this run's text has been read
         values = page.values()
         empty = [x["id"] for x in plan["parts"]
                  if dv.can_draft(x) and not str(values.get(dv.field(name, x, "draft")) or "").strip()]
-        head[1].button("Generate all", key=f"write_generate_all_{page.pid}", disabled=client is None or not empty,
+        head[0].button("Generate all", key=f"write_generate_all_{page.pid}", disabled=client is None or not empty,
+                       use_container_width=True,
                        on_click=page.queue, args=(empty,), help="Drafts every empty part. Your text is never overwritten.")
         if client is None:
             st.caption(f"Generate needs the local model. Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
@@ -398,12 +427,8 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
                                   model_drafted=any(dv.field(name, x, "draft") in drafted for x in plan["parts"]))
         sections = [{"heading": x["title"], **{w: values.get(dv.field(name, x, w), "")
                     for w in ("title", "draft", "notes")}} for x in plan["parts"]]
-        a, b = st.columns(2)
-        a.download_button("Export Markdown", text or "No content yet.", file_name="manuscript.md",
-                          mime="text/markdown", key=f"write_export_md_{page.pid}")
-        b.download_button("Export JSON", json.dumps({"deliverable": name, "sections": sections,
-                          "references": layout.reference_list(project)}, ensure_ascii=False, indent=2),
-                          file_name="manuscript.json", key=f"write_export_json_{page.pid}")
+        with export_slot:
+            _export_menu(page, project, name, text, sections)
     with right:
         from .manuscript_assistant_panel import render_assistant
         render_assistant(store, project, items, selected, draft_scope=draft_scope)

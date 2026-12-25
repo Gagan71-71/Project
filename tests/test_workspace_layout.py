@@ -247,7 +247,9 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
     assert list(labels) == ["nav_New Research", "nav_Plan & Write", "nav_Projects", "nav_Chats",
                             "nav_Settings", "nav_Plugins", "nav_Trash"]
     assert labels["nav_Chats"] == "Recent"
-    assert app.sidebar.button(key="workspace_new_chat").label == "New Chat"
+    # New Research is the one top action; New Chat was removed from the sidebar (user request).
+    assert app.sidebar.button[0].key == "nav_New Research"
+    assert "New Chat" not in [b.label for b in app.sidebar.button]
     groups = [m.value for m in app.sidebar.markdown]
     assert "**Evidence & Analysis**" not in groups and "**Start**" not in groups
     assert app.session_state["page"] == "New Research"

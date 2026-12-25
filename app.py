@@ -36,7 +36,6 @@ from sycophancy_search import accuracy_log
 from sycophancy_search.citation_graph import build_citation_graph  # noqa: F401 (public API kept)
 from sycophancy_search.citation_intelligence import build_reconciled_citation_graph
 from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
-from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
 from sycophancy_search.access_resolver import resolve_paper_access
 from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthesize_evidence_with_model
 from sycophancy_search.research_currency import check_paper_currency
@@ -787,440 +786,448 @@ def suggest_sharper_searches(question):
     return angles[:5]
 
 if page=="New Research":
-    with st.columns([3,1])[1],st.container(key="developer_options"):
-        with st.popover("Developer options",use_container_width=True):
-            causal_verify=st.toggle(
-                "Second Claude check of each deciding statement (one more call)",key="search_causal_verify",
-                help="Used only when you run NeuroSync deeper analysis.")
-    page_heading("New Research")
-    st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
-    research_binding = restore_research_draft()
-    pending_query = st.session_state.pop("pending_search_query", None)
-    if pending_query:
-        st.session_state["research_question"] = pending_query
-    _active_session_id = st.session_state.pop("reopen_research_session_id", None)
-    if _active_session_id and not pending_query:
-        try:
-            _active_session = find_session(STORE, RESEARCH_SCOPE, _active_session_id)
-            if _active_session:
-                # An unfinished edit of this session wins over the submitted text.
-                if "research_question" not in load_draft(STORE, DRAFT_SCOPE, st.session_state.get("active_project"),
-                                                         "session:" + _active_session_id):
-                    st.session_state["research_question"] = _active_session.get("query", "")
-                # A session without results must not show another search's results.
-                st.session_state["last_result"] = _active_session.get("result")
-                st.session_state["last_research_session_id"] = _active_session_id
-                st.session_state["research_causal_terms"] = ", ".join(
-                    (_active_session.get("config") or {}).get("causal_terms") or [])
-                _saved_config = _active_session.get("config") or {}
-                if _saved_config.get("causal_field") in EFFECT_FIELDS:
-                    st.session_state["research_causal_field"] = _saved_config["causal_field"]
-                    if _saved_config["causal_field"] == "Custom" and len(_saved_config.get("effect_limits") or []) == 2:
-                        st.session_state["research_small_below"], st.session_state["research_large_from"] = map(
-                            float, _saved_config["effect_limits"])
-                st.session_state["last_query"] = _active_session.get("query", "")
-                st.session_state["last_pri"] = _active_session.get("recommendations") or {}
-                if _active_session.get("result"):
-                    remember_open_research(_active_session_id)
-        except (OSError, ValueError):
-            pass
-    question_column, terms_column = st.columns([3, 2])
-    query = question_column.text_area("Research question", value="", key="research_question",
-                                      placeholder="Enter a precise research question or topic", height=90)
-    causal_terms_text = terms_column.text_area(
-        "Causal terms (optional)", key="research_causal_terms", height=90,
-        placeholder="driven by, induced by, root cause, intervention, ablation",
-        help="Separate terms with commas. The first three also run as extra searches. Papers that report their own "
-             "test or claim a cause move up within their relevance group. No Claude calls.")
-    causal_terms = parse_terms(causal_terms_text)
-    causal_field = terms_column.selectbox("Field (decides what counts as a large effect)", list(EFFECT_FIELDS),
-                                          key="research_causal_field")
-    effect_limits = EFFECT_FIELDS[causal_field]
-    if causal_field == "Custom":
-        small_column, large_column = terms_column.columns(2)
-        small = small_column.number_input("Small below (%)", 0.0, 100.0, key="research_small_below")
-        large = large_column.number_input("Large from (%)", 0.0, 100.0, key="research_large_from")
-        effect_limits = (small, max(small, large))
-    else:
-        terms_column.caption(f"Percent change: small below {effect_limits[0]:g}, large from {effect_limits[1]:g}.")
-    draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["research_question"])
-
-    # Scopus-style "Search within" (replaces the Research Facets picker).
-    from sycophancy_search.ui_panels.search_within_panel import render_search_within
-    search_scope = render_search_within()
-    all_facets = search_scope["all_facets"]
-    selected_categories = search_scope["selected_categories"]
-    selected_fields = search_scope["selected_fields"]
-    provider_facets = search_scope["provider_facets"]
-    run_articles = search_scope["run_articles"]
-
-    if st.button("Source tools: patent image search, dataset upload and per-provider searches ›",
-                 key="open_source_tools", type="tertiary"):
-        st.session_state.page="Research Facets"
-        st.rerun()
-    with st.container():
-        a,b,c=st.columns(3)
-        iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
-        per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
-        top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50,key="search_results_to_display")
-        submitted=st.button("Search literature",type="primary",key="search_literature_submit")
-    from sycophancy_search.search_within import provider_query
-    search_text = provider_query(query, search_scope["search_within_rows"])
-    if submitted and not search_text:
-        st.warning("Enter a research question or search terms before searching.")
-    # --- Suggest sharper searches: offered as soon as the box is ticked ---
-    # Picking one searches through pending_search_query. "refine_scope_for" records the
-    # question already answered, so suggestions are not regenerated on every rerun.
-    refine_scope = st.session_state.get("refine_scope_toggle", False)
-    if not refine_scope:
-        st.session_state.pop("refine_scope_angles", None)
-        st.session_state.pop("refine_scope_for", None)
-    elif pending_query:
-        st.session_state.pop("refine_scope_angles", None)
-        st.session_state["refine_scope_for"] = search_text
-    with search_scope["suggestions_slot"]:
-        fresh = bool(refine_scope and search_text and st.session_state.get("refine_scope_for") != search_text)
-        if fresh:
-            st.session_state["refine_scope_for"] = search_text
-            st.session_state.pop("refine_scope_angles", None)
+    main_column, chat_column = st.columns([2.6, 1], gap="medium") if "Plan & Write" in NAV else (st.container(), None)
+    if chat_column is not None:
+        # Drawn first so it stays on screen while a search runs or waits for a choice.
+        with chat_column:
+            from sycophancy_search.ui_panels.manuscript_assistant_panel import render_research_chat
+            render_research_chat(STORE, st.session_state.get("active_project"),
+                                 st.session_state.get("last_result"), draft_scope=DRAFT_SCOPE)
+    with main_column:
+        with st.columns([3,1])[1],st.container(key="developer_options"):
+            with st.popover("Developer options",use_container_width=True):
+                causal_verify=st.toggle(
+                    "Second Claude check of each deciding statement (one more call)",key="search_causal_verify",
+                    help="Used only when you run NeuroSync deeper analysis.")
+        page_heading("New Research")
+        st.caption("Search scholarly sources, inspect relevance, explore research directions and preserve the work in a project.")
+        research_binding = restore_research_draft()
+        pending_query = st.session_state.pop("pending_search_query", None)
+        if pending_query:
+            st.session_state["research_question"] = pending_query
+        _active_session_id = st.session_state.pop("reopen_research_session_id", None)
+        if _active_session_id and not pending_query:
             try:
-                with st.spinner("Writing sharper versions of your question…"):
-                    st.session_state["refine_scope_angles"] = suggest_sharper_searches(search_text)
-            except Exception as exc:
-                outcome = (", so your original question was searched" if submitted
-                           else ". Untick and tick the box to try again")
-                st.warning(f"Could not suggest sharper searches{outcome}: {exc}")
-        elif submitted:
-            # Already seen: pressing Search means "use my own question".
-            st.session_state.pop("refine_scope_angles", None)
-        elif refine_scope and not search_text:
-            st.caption("Type your research question above to get suggestions.")
+                _active_session = find_session(STORE, RESEARCH_SCOPE, _active_session_id)
+                if _active_session:
+                    # An unfinished edit of this session wins over the submitted text.
+                    if "research_question" not in load_draft(STORE, DRAFT_SCOPE, st.session_state.get("active_project"),
+                                                             "session:" + _active_session_id):
+                        st.session_state["research_question"] = _active_session.get("query", "")
+                    # A session without results must not show another search's results.
+                    st.session_state["last_result"] = _active_session.get("result")
+                    st.session_state["last_research_session_id"] = _active_session_id
+                    st.session_state["research_causal_terms"] = ", ".join(
+                        (_active_session.get("config") or {}).get("causal_terms") or [])
+                    _saved_config = _active_session.get("config") or {}
+                    if _saved_config.get("causal_field") in EFFECT_FIELDS:
+                        st.session_state["research_causal_field"] = _saved_config["causal_field"]
+                        if _saved_config["causal_field"] == "Custom" and len(_saved_config.get("effect_limits") or []) == 2:
+                            st.session_state["research_small_below"], st.session_state["research_large_from"] = map(
+                                float, _saved_config["effect_limits"])
+                    st.session_state["last_query"] = _active_session.get("query", "")
+                    st.session_state["last_pri"] = _active_session.get("recommendations") or {}
+                    if _active_session.get("result"):
+                        remember_open_research(_active_session_id)
+            except (OSError, ValueError):
+                pass
+        question_column, terms_column = st.columns([3, 2])
+        query = question_column.text_area("Research question", value="", key="research_question",
+                                          placeholder="Enter a precise research question or topic", height=90)
+        causal_terms_text = terms_column.text_area(
+            "Causal terms (optional)", key="research_causal_terms", height=90,
+            placeholder="driven by, induced by, root cause, intervention, ablation",
+            help="Separate terms with commas. The first three also run as extra searches. Papers that report their own "
+                 "test or claim a cause move up within their relevance group. No Claude calls.")
+        causal_terms = parse_terms(causal_terms_text)
+        causal_field = terms_column.selectbox("Field (decides what counts as a large effect)", list(EFFECT_FIELDS),
+                                              key="research_causal_field")
+        effect_limits = EFFECT_FIELDS[causal_field]
+        if causal_field == "Custom":
+            small_column, large_column = terms_column.columns(2)
+            small = small_column.number_input("Small below (%)", 0.0, 100.0, key="research_small_below")
+            large = large_column.number_input("Large from (%)", 0.0, 100.0, key="research_large_from")
+            effect_limits = (small, max(small, large))
+        else:
+            terms_column.caption(f"Percent change: small below {effect_limits[0]:g}, large from {effect_limits[1]:g}.")
+        draft_autosave.indicator(STORE, DRAFT_SCOPE, research_binding, ["research_question"])
 
-        angles = st.session_state.get("refine_scope_angles")
-        if angles and st.session_state.get("refine_scope_for") == search_text:
-            st.caption("Pick one and it becomes your search. Or press Search literature to keep your own question.")
-            for idx, angle in enumerate(angles):
-                with st.container(border=True):
-                    st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
-                    st.write(angle.get("question", ""))
-                    if st.button("Use this search", key=f"refine_angle_{idx}"):
-                        del st.session_state["refine_scope_angles"]
-                        st.session_state["pending_search_query"] = angle["question"]
-                        st.rerun()
-    # A first Search press with the box ticked waits for the choice.
-    if submitted and fresh and st.session_state.get("refine_scope_angles"):
-        st.stop()
+        # Scopus-style "Search within" (replaces the Research Facets picker).
+        from sycophancy_search.ui_panels.search_within_panel import render_search_within
+        search_scope = render_search_within()
+        all_facets = search_scope["all_facets"]
+        selected_categories = search_scope["selected_categories"]
+        selected_fields = search_scope["selected_fields"]
+        provider_facets = search_scope["provider_facets"]
+        run_articles = search_scope["run_articles"]
 
-    rerun_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.pop("rerun_research_session_id", None))
-    if rerun_record:
-        search_text = rerun_record["query"]
-    if (submitted or pending_query or rerun_record) and search_text and action_allowed("literature_search"):
-        config = {
-            "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
-            "embeddings": True, "reranker": True,
-            "causal_verify": causal_verify, "causal_terms": causal_terms,
-            "causal_field": causal_field, "effect_limits": list(effect_limits),
-            "all_facets": all_facets, "selected_categories": list(selected_categories),
-            "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
-            "run_articles": run_articles,
-            "search_within_rows": search_scope["search_within_rows"],
-            "year_from": search_scope["year_from"], "year_to": search_scope["year_to"],
-        }
-        search_project = st.session_state.get("active_project")
-        previous_session_id = st.session_state.get("last_research_session_id")
-        if rerun_record:
-            # Same question and settings as the saved search; the earlier entry is kept.
-            config = {**config, **(rerun_record.get("config") or {})}
-            search_project = research_project(rerun_record)
-        research_session = create_session(STORE, RESEARCH_SCOPE, search_project, search_text, config)
-        st.session_state["last_research_session_id"] = research_session["id"]
-        st.session_state["last_query"] = search_text
-        # Surface the just-created item in Recent immediately, while providers are still running.
-        st.sidebar.markdown("**Recent research**")
-        if st.sidebar.button("◌ " + research_session["title"][:52], key="recent_research_running_" + research_session["id"],
-                             type="tertiary", use_container_width=True):
-            st.session_state["reopen_research_session_id"] = research_session["id"]
-            st.session_state["page"] = "New Research"
+        if st.button("Source tools: patent image search, dataset upload and per-provider searches ›",
+                     key="open_source_tools", type="tertiary"):
+            st.session_state.page="Research Facets"
             st.rerun()
-        with st.spinner("Searching, expanding citations and ranking evidence…"):
-            try:
-                result, pri = run_workspace_search(search_text, config)
-                st.session_state.last_result=result
-                st.session_state.last_query=search_text
-                st.session_state.last_pri=pri
-                st.session_state.last_search_config=config
-                update_session(STORE, RESEARCH_SCOPE, search_project,
-                               research_session["id"], status="completed", result=result, recommendations=pri)
-                remember_open_research(research_session["id"])
-            except Exception as exc:
-                result=None
-                update_session(STORE, RESEARCH_SCOPE, search_project,
-                               research_session["id"], status="failed", error=f"{type(exc).__name__}: {exc}")
-                st.error(f"Search failed: {type(exc).__name__}: {exc}")
-                if rerun_record:  # keep the saved results on screen
-                    st.session_state["last_research_session_id"] = previous_session_id
-                else:
-                    st.session_state["last_result"] = None
-    open_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.get("last_research_session_id"))
-    if open_record:
-        saved_on = datetime.fromisoformat(open_record["created_at"]).astimezone().strftime("%d %b %Y, %H:%M")
-        if not open_record.get("result"):
-            st.info("No results were saved for this search. It may have failed, been interrupted, "
-                    "or still be running in another tab.")
-        note, action = st.columns([0.75, 0.25], vertical_alignment="center")
-        note.caption(f"Searched {saved_on}: {open_record['title']}")
-        action.button("↻ Re-run search", key="rerun_research", use_container_width=True,
-                      help="Runs the saved question again with its saved settings. The earlier results stay in Recent research.",
-                      on_click=st.session_state.__setitem__,
-                      args=("rerun_research_session_id", open_record["id"]))
-    result=st.session_state.last_result
-    if result:
-        # Deeper analysis runs only on this click, never as part of searching and ranking.
-        if st.button("Run NeuroSync deeper analysis",key="run_neurosync_analysis",
-                     help="Answers your search as a cause-and-effect question. Searches scholarly providers, then Claude "
-                          "reranks and judges the papers. Abstract-level reading, not an expert review. Uses extra calls "
-                          "on your Claude Code subscription.") and action_allowed("causal_engine",permission="evidence.run"):
-            with st.spinner("NeuroSync is searching and reading the papers…"):
+        with st.container():
+            a,b,c=st.columns(3)
+            iterations=a.slider("Discovery depth",1,8,4,key="search_discovery_depth")
+            per_provider=b.select_slider("Records per source",options=[10,20,30,40,50,75,100],value=40,key="search_records_per_source")
+            top_k=c.select_slider("Results to display",options=[10,20,30,50,75,100],value=50,key="search_results_to_display")
+            submitted=st.button("Search literature",type="primary",key="search_literature_submit")
+        from sycophancy_search.search_within import provider_query
+        search_text = provider_query(query, search_scope["search_within_rows"])
+        if submitted and not search_text:
+            st.warning("Enter a research question or search terms before searching.")
+        # --- Suggest sharper searches: offered as soon as the box is ticked ---
+        # Picking one searches through pending_search_query. "refine_scope_for" records the
+        # question already answered, so suggestions are not regenerated on every rerun.
+        refine_scope = st.session_state.get("refine_scope_toggle", False)
+        if not refine_scope:
+            st.session_state.pop("refine_scope_angles", None)
+            st.session_state.pop("refine_scope_for", None)
+        elif pending_query:
+            st.session_state.pop("refine_scope_angles", None)
+            st.session_state["refine_scope_for"] = search_text
+        with search_scope["suggestions_slot"]:
+            fresh = bool(refine_scope and search_text and st.session_state.get("refine_scope_for") != search_text)
+            if fresh:
+                st.session_state["refine_scope_for"] = search_text
+                st.session_state.pop("refine_scope_angles", None)
                 try:
-                    from sycophancy_search.causal_engine_service import answer_causal_question
-                    attach_causal_reading(result, st.session_state.get("last_query",""), verify=causal_verify,
-                                          answer=answer_causal_question)
+                    with st.spinner("Writing sharper versions of your question…"):
+                        st.session_state["refine_scope_angles"] = suggest_sharper_searches(search_text)
                 except Exception as exc:
-                    result["neurosync"]={"error":f"{type(exc).__name__}: {exc}"}
-            session_id=st.session_state.get("last_research_session_id")
-            if session_id:
-                try:
-                    update_session(STORE, RESEARCH_SCOPE,
-                                   research_project(find_session(STORE, RESEARCH_SCOPE, session_id)), session_id,
-                                   status="completed", result=result, recommendations=st.session_state.get("last_pri") or {})
-                except (OSError, ValueError):
-                    st.caption("The analysis is shown here but was not added to Recent research "
-                               "(the search belongs to another project).")
-        papers=result.get("papers",[]); pri=st.session_state.last_pri or {}
-        from sycophancy_search.ui_panels import evidence_actions as ev
-        st.divider()
-        h1,h2,h3=st.columns([0.6,0.18,0.22],vertical_alignment="center")
-        h1.markdown(f"### Search Results &nbsp; `{len(papers)} results`")
-        with h2.popover("⤓ Export",use_container_width=True):
-            st.download_button("Export results JSON",json.dumps(result,ensure_ascii=False,indent=2,default=str),file_name="research-results.json",mime="application/json")
-            st.download_button("Export results CSV",__import__("pandas").DataFrame([{k:p.get(k) for k in ("title","year","doi","venue","url","relevance_band","relevance_score")} for p in papers]).to_csv(index=False),file_name="research-results.csv",mime="text/csv")
-        with h3.popover("Save to Project",use_container_width=True):
-            st.caption("Saves the search, its results and PRI suggested searches.")
-            save_pid=project_picker()
-            if st.button("Save search to project",type="primary",disabled=not save_pid):
-                STORE.add_search(save_pid,st.session_state.get("last_query",""),result,pri=pri)
-                st.success("Search, results and PRI recommendations saved to the project.")
-        ranking=result.get("model_diagnostics") or {}
-        if importlib.util.find_spec("sentence_transformers") is None or any(
-                (ranking.get(part) or {}).get("status") in ("failed","disabled") for part in ("semantic","reranker")):
-            st.caption("Basic search mode")
-        st.caption(f"{sum(p.get('relevance_band')=='direct' for p in papers)} direct · {sum(p.get('relevance_band')=='adjacent' for p in papers)} adjacent matches. "
-                   + result.get("convergence_note","Results are ordered by the configured relevance policy."))
-        sw_summary=result.get("search_within") or {}
-        if sw_summary:
-            missing=", ".join(f"{k}: {v}" for k,v in (sw_summary.get("rows_without_field_data") or {}).items())
-            st.caption(f"Search within `{sw_summary.get('query')}` kept {sw_summary.get('kept')} of {sw_summary.get('input')} records"
-                       + (f" · records without data for a row's field: {missing}" if missing else "")
-                       + (f" · {sw_summary['dropped_missing_year']} without a publication year" if sw_summary.get("dropped_missing_year") else "")
-                       + ". A metadata filter, not a relevance or evidence score.")
-        neuro=result.get("neurosync")
-        if neuro:
-            if neuro.get("summary"): render_causal_verdict(neuro)
-            if neuro.get("error") and (neuro.get("summary") or {}).get("verdict")!="NOT_CAUSAL": st.error(f"NeuroSync could not answer: {neuro['error']}")
-        for model_warning in ((result.get("model_diagnostics") or {}).get("warnings", []) if can("view.diagnostics") else []):
-            st.warning(model_warning)
-        st.markdown("#### Papers")
-        shown=result.get("top_results",[]); order=None
-        if result.get("causal_terms"):
-            order=st.selectbox("Sort by",["Causal evidence first","Relevance only"],key="results_sort")
-            if order=="Relevance only": shown=relevance_only(result)
-            st.caption("Causal terms: "+", ".join(result["causal_terms"])+". A match describes the paper's wording; "
-                       "it does not prove the paper shows cause and effect.")
-        from sycophancy_search.ui_panels import access_panel
-        from sycophancy_search.licence_lookup import has_full_text
-        shown=access_panel.looked_up(st, shown)
-        if st.checkbox("Full text only", key="results_full_text_only",
-                       help="Show only papers with a known free full copy"):
-            hidden=len(shown)
-            shown=[p for p in shown if has_full_text(p)]
-            st.caption(f"{hidden-len(shown)} paper(s) without a known free copy are hidden.")
-        dropped=[x for x in result.get("verification_audit",[]) if str(x.get("status","")).startswith("rejected")]
-        if dropped:
-            with st.expander(f"{len(dropped)} paper(s) removed: could not be verified"):
-                for x in dropped:
-                    st.text(f"{x.get('title') or 'Untitled'} — {x.get('reason') or x.get('status')}")
-        ev.bulk_bar(st, origin="Search results", key_prefix="results")
-        saved_now = saved_in(st.session_state.get("active_project"))
-        for position, p in enumerate(shown):
-            title=p.get("title") or "Untitled paper"
-            pc0, pc1, pc_save, pc2 = st.columns([0.04, 0.68, 0.14, 0.14])
-            with pc_save:
-                bookmark(p, f"results_{position}_{ev.paper_key(p)}", saved=saved_now)
-            with pc0:
-                ev.select_box(st, p, key_prefix="results")
-            with pc2:
-                ev.paper_menu(st, p, origin="Search results", key_prefix="results")
-            match=p.get("causal_match") if result.get("causal_terms") else None
-            tag=" · "+describe_causal_match(match) if match else ""
-            if (p.get("paper_check") or {}).get("warnings"):
-                tag+=" · ⚠️ check"
-            from sycophancy_search.licensing.reuse_verdict import reuse_verdict as verdict_for
-            badge=verdict_for(p)
-            with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag} · :{badge['colour']}[Reuse: {badge['label']}]"):
-                if match:
-                    moved=int(p.get("relevance_position") or 0)
-                    if order!="Relevance only" and moved>position+1: st.caption(f"Moved up from #{moved}")
-                    st.markdown("**Matched sentence**")
-                    st.text(match["sentence"])
-                    if match.get("context"):
-                        st.caption("Linked sentence used for the effect:")
-                        st.text(match["context"])
-                st.write(p.get("abstract") or "No abstract supplied by the source.")
-                st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
-                st.caption(f"Content access: {p.get('access_level','UNKNOWN')}")
-                from sycophancy_search.paper_checks import status_line
-                st.caption(status_line(p))
-                from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
-                licence_record = dict(p)
-                if not any(licence_record.get(k) for k in ("license", "licence", "license_id", "licence_id", "rights", "license_name")):
-                    declared_terms = []
-                    for provider_access in (licence_record.get("source_access") or {}).values():
-                        for term in ((provider_access.get("licence") or {}).get("terms") or []):
-                            if term.get("term"):
-                                declared_terms.append(term["term"])
-                    if declared_terms:
-                        licence_record["license"] = list(dict.fromkeys(declared_terms))
-                licence = summarize_paper_licence(licence_record)
-                st.markdown("**Reuse licence**")
-                from sycophancy_search.licensing import reuse_verdict
-                reuse_verdict.render(st, p)
-                st.caption(f"Licence screen: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
-                if licence.get("license_url"):
-                    st.link_button("View licence terms", licence["license_url"])
-                st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
-                access_panel.ways_to_get(st, p, key_prefix="results", origin="Search results")
-                doi_url = ("https://doi.org/" + str(p.get("doi","")).strip()) if p.get("doi") else ""
-                if doi_url:
-                    st.link_button("Open DOI resolver", doi_url)
-                browser_key = "browser_access_" + __import__("hashlib").sha256(str(p.get("doi") or p.get("url") or title).encode()).hexdigest()[:16]
-                if st.button("Check browser accessibility", key=browser_key):
-                    try:
-                        from sycophancy_search.browser_compatibility import browser_engine_check
-                        import asyncio
-                        target = doi_url or safe_external_url(p.get("url"))
-                        if not target:
-                            raise ValueError("No safe HTTPS DOI or publication URL is available for browser testing.")
-                        allowed_hosts = {__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(target).hostname}
-                        allowed_hosts.discard(None)
-                        publisher_url = safe_external_url(p.get("url"))
-                        if publisher_url:
-                            allowed_hosts.add(__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(publisher_url).hostname)
-                        browser_rows = {}
-                        for engine_name in ("chromium", "firefox", "webkit"):
-                            report = asyncio.run(browser_engine_check(engine_name, [target], allowed_hosts, workers=1, timeout_ms=12000))
-                            browser_rows[engine_name] = report
-                        st.session_state[browser_key + "_results"] = browser_rows
-                    except Exception as browser_exc:
-                        st.session_state[browser_key + "_error"] = type(browser_exc).__name__
-                browser_rows = st.session_state.get(browser_key + "_results") or {}
-                if browser_rows:
-                    st.table(browser_access_rows(browser_rows, doi_url or safe_external_url(p.get("url"))))
-                    st.caption("WebKit stands in for Safari; native Safari must be tested on macOS. NOT TESTED is not a failed DOI.")
-                if st.session_state.get(browser_key + "_error"):
-                    st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
-                st.write(p.get("explanation",""))
-                from sycophancy_search.ui_panels import paper_analysis
-                paper_analysis.render(st, p, question=st.session_state.get("last_query",""), store=STORE,
-                    project_id=st.session_state.get("active_project"), verify=st.session_state.get("search_causal_verify",True),
-                    pages=set(NAV), allowed=lambda: action_allowed("literature_search"),
-                    render_verdict=render_causal_verdict, render_reading=render_causal_reading)
-                safe_url=safe_external_url(p.get("url"))
-                if safe_url: st.link_button("Open source record",safe_url)
-        with st.expander("Phase 1 benchmark — compare another research tool",expanded=False):
-            current_rows=[{"title":p.get("title",""),"doi":p.get("doi","")} for p in result.get("top_results",[])]
-            def csv_bytes(rows):
-                buf=io.StringIO(); w=csv.DictWriter(buf,fieldnames=list(rows[0].keys()) if rows else ["title","doi"]); w.writeheader(); w.writerows(rows); return buf.getvalue().encode()
-            st.download_button("Download this search for comparison",csv_bytes(current_rows),file_name="workspace_results.csv",mime="text/csv")
-            gold_template=[{"title":"Paste exact paper title","doi":"10.xxxx/example","label":2,"reviewer_note":"Why directly relevant"},{"title":"Adjacent example","doi":"","label":1,"reviewer_note":"Related but not direct"},{"title":"Irrelevant example","doi":"","label":0,"reviewer_note":"Reason for exclusion"}]
-            st.download_button("Download gold-label template",csv_bytes(gold_template),file_name="gold_labels_template.csv",mime="text/csv")
-            st.caption("Use one frozen research question and the same time cutoff for every tool. Label 2 = directly relevant, 1 = adjacent, 0 = irrelevant. Have reviewers label results without seeing which tool produced them.")
-            competitor_file=file_uploader("Competitor results CSV (title, DOI)",type=["csv"],key="competitor_csv")
-            gold_file=file_uploader("Human-labelled gold CSV (title, DOI, label)",type=["csv"],key="gold_csv")
-            if competitor_file and gold_file:
-                try:
-                    comp=list(csv.DictReader(io.StringIO(competitor_file.getvalue().decode("utf-8-sig"))))
-                    gold=list(csv.DictReader(io.StringIO(gold_file.getvalue().decode("utf-8-sig"))))
-                    ours_metrics=evaluate_benchmark(current_rows,gold)
-                    competitor_metrics=evaluate_benchmark(comp,gold)
-                    st.markdown("**Precision@k / Recall@k / nDCG@k**")
-                    st.dataframe([{ "Tool":"This workspace",**ours_metrics["metrics"][k]} for k in ("10","20","50")]+[{ "Tool":"Uploaded competitor",**competitor_metrics["metrics"][k]} for k in ("10","20","50")],use_container_width=True,hide_index=True)
-                    st.caption("Recall is limited to the manually labelled pool. Unlabelled returned records are unjudged, not irrelevant. This is a Phase 1 comparison only; it is not an independent gold-standard certification.")
-                except Exception as e: st.error(f"Could not evaluate benchmark files: {type(e).__name__}: {e}")
-        pri_rows = suggested_search_rows(pri)
-        worth_rows = worth_looking_papers(
-            list(result.get("restricted_papers") or []) + list(papers)
-        )
-        suggested_col, worth_col = st.columns(2)
-        with suggested_col.container(border=True):
-            st.subheader("Suggested searches")
-            st.caption("PRI research directions: refined queries that explore related angles across dimensions. "
-                       + pri.get("important_note", "Research directions are based on the retrieved corpus."))
-            if st.button("Generate AI-assisted research directions", key="model_pri", disabled=not papers):
-                try:
-                    client = OpenAICompatibleClient()
-                    st.session_state["model_pri_result"] = model_assisted_pri(
-                        client, st.session_state.get("last_query", query), papers
-                    )
-                    st.session_state.last_pri = {**pri, "model_assisted": st.session_state["model_pri_result"]}
-                except Exception as exc:
-                    st.error(f"AI-assisted PRI unavailable: {type(exc).__name__}: {exc}")
-            model_pri = st.session_state.get("model_pri_result") or {}
-            if model_pri:
-                st.caption(model_pri.get("warning", ""))
-                for direction in model_pri.get("directions", []):
+                    outcome = (", so your original question was searched" if submitted
+                               else ". Untick and tick the box to try again")
+                    st.warning(f"Could not suggest sharper searches{outcome}: {exc}")
+            elif submitted:
+                # Already seen: pressing Search means "use my own question".
+                st.session_state.pop("refine_scope_angles", None)
+            elif refine_scope and not search_text:
+                st.caption("Type your research question above to get suggestions.")
+
+            angles = st.session_state.get("refine_scope_angles")
+            if angles and st.session_state.get("refine_scope_for") == search_text:
+                st.caption("Pick one and it becomes your search. Or press Search literature to keep your own question.")
+                for idx, angle in enumerate(angles):
                     with st.container(border=True):
-                        st.markdown(f"**{direction.get('title', 'Research direction')}**")
-                        st.write(direction.get("description", ""))
-                        st.caption("Proposed question: " + str(direction.get("proposed_question") or "Not supplied"))
-                        proposed = str(direction.get("proposed_question") or "").strip()
-                        if proposed and st.button("Run this direction", key="model_pri_run_" + __import__("hashlib").sha256(proposed.encode()).hexdigest()[:12]):
-                            st.session_state["pending_search_query"] = proposed
+                        st.markdown(f"**{angle.get('angle', f'Angle {idx+1}')}**")
+                        st.write(angle.get("question", ""))
+                        if st.button("Use this search", key=f"refine_angle_{idx}"):
+                            del st.session_state["refine_scope_angles"]
+                            st.session_state["pending_search_query"] = angle["question"]
                             st.rerun()
-            if not pri_rows:
-                st.caption("No suggested searches for these results.")
-            for row in pri_rows:
-                c1, c2, c3 = st.columns([0.24, 0.62, 0.14], vertical_alignment="center")
-                c1.markdown(f"`{row['dimension']}`")
-                c2.write(row["query"])
-                if row.get("coverage_status"):
-                    c2.caption("Corpus coverage: " + str(row["coverage_status"]).replace("_", " "))
-                key = "pri_suggested_" + __import__("hashlib").sha256(row["query"].encode("utf-8")).hexdigest()[:16]
-                if c3.button("›", key=key, help="Run suggested search: " + row["query"]):
-                    st.session_state["pending_search_query"] = row["query"]
-                    st.rerun()
-        with worth_col.container(border=True):
-                st.subheader("Worth looking")
-                st.caption("High-value papers with restricted access (license or purchase) and strong relevance. "
-                           "Only explicitly restricted records are listed; no access restriction is bypassed.")
-                if not worth_rows:
-                    st.caption("No highly relevant paper in these results is marked as restricted.")
-                for index, paper in enumerate(worth_rows, 1):
-                    with st.container(border=True):
-                        st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
-                        st.caption(f"{paper.get('venue') or 'Source unavailable'} · {paper.get('year') or 'Year unavailable'}")
-                        b1, b2, b3, b4 = st.columns([0.36, 0.14, 0.26, 0.24], vertical_alignment="center")
-                        b1.markdown(f"🔒 **{ev.access_badge(paper.get('worth_looking_access_status'))}**",
-                                    help="Access status reported by the source: " + str(paper.get("worth_looking_access_status") or "restricted"))
-                        safe_url = safe_external_url(paper.get("url"))
-                        if safe_url:
-                            b2.link_button("↗", safe_url, help="Publisher / source record")
-                        with b3:
-                            ev.paper_menu(st, paper, origin="Worth looking", key_prefix="worth")
-                        abstract = str(paper.get("abstract") or paper.get("summary") or "")
-                        with st.expander("Abstract"):
-                            st.write(abstract[:1200] + ("…" if len(abstract) > 1200 else ""))
-                        with b4:
-                            bookmark(paper, f"worth_{index}_{ev.paper_key(paper)}")
+        # A first Search press with the box ticked waits for the choice.
+        if submitted and fresh and st.session_state.get("refine_scope_angles"):
+            st.stop()
+
+        rerun_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.pop("rerun_research_session_id", None))
+        if rerun_record:
+            search_text = rerun_record["query"]
+        if (submitted or pending_query or rerun_record) and search_text and action_allowed("literature_search"):
+            config = {
+                "iterations": iterations, "per_provider": per_provider, "top_k": top_k,
+                "embeddings": True, "reranker": True,
+                "causal_verify": causal_verify, "causal_terms": causal_terms,
+                "causal_field": causal_field, "effect_limits": list(effect_limits),
+                "all_facets": all_facets, "selected_categories": list(selected_categories),
+                "selected_fields": list(selected_fields), "provider_facets": list(provider_facets),
+                "run_articles": run_articles,
+                "search_within_rows": search_scope["search_within_rows"],
+                "year_from": search_scope["year_from"], "year_to": search_scope["year_to"],
+            }
+            search_project = st.session_state.get("active_project")
+            previous_session_id = st.session_state.get("last_research_session_id")
+            if rerun_record:
+                # Same question and settings as the saved search; the earlier entry is kept.
+                config = {**config, **(rerun_record.get("config") or {})}
+                search_project = research_project(rerun_record)
+            research_session = create_session(STORE, RESEARCH_SCOPE, search_project, search_text, config)
+            st.session_state["last_research_session_id"] = research_session["id"]
+            st.session_state["last_query"] = search_text
+            # Surface the just-created item in Recent immediately, while providers are still running.
+            st.sidebar.markdown("**Recent research**")
+            if st.sidebar.button("◌ " + research_session["title"][:52], key="recent_research_running_" + research_session["id"],
+                                 type="tertiary", use_container_width=True):
+                st.session_state["reopen_research_session_id"] = research_session["id"]
+                st.session_state["page"] = "New Research"
+                st.rerun()
+            with st.spinner("Searching, expanding citations and ranking evidence…"):
+                try:
+                    result, pri = run_workspace_search(search_text, config)
+                    st.session_state.last_result=result
+                    st.session_state.last_query=search_text
+                    st.session_state.last_pri=pri
+                    st.session_state.last_search_config=config
+                    update_session(STORE, RESEARCH_SCOPE, search_project,
+                                   research_session["id"], status="completed", result=result, recommendations=pri)
+                    remember_open_research(research_session["id"])
+                except Exception as exc:
+                    result=None
+                    update_session(STORE, RESEARCH_SCOPE, search_project,
+                                   research_session["id"], status="failed", error=f"{type(exc).__name__}: {exc}")
+                    st.error(f"Search failed: {type(exc).__name__}: {exc}")
+                    if rerun_record:  # keep the saved results on screen
+                        st.session_state["last_research_session_id"] = previous_session_id
+                    else:
+                        st.session_state["last_result"] = None
+        open_record = find_session(STORE, RESEARCH_SCOPE, st.session_state.get("last_research_session_id"))
+        if open_record:
+            saved_on = datetime.fromisoformat(open_record["created_at"]).astimezone().strftime("%d %b %Y, %H:%M")
+            if not open_record.get("result"):
+                st.info("No results were saved for this search. It may have failed, been interrupted, "
+                        "or still be running in another tab.")
+            note, action = st.columns([0.75, 0.25], vertical_alignment="center")
+            note.caption(f"Searched {saved_on}: {open_record['title']}")
+            action.button("↻ Re-run search", key="rerun_research", use_container_width=True,
+                          help="Runs the saved question again with its saved settings. The earlier results stay in Recent research.",
+                          on_click=st.session_state.__setitem__,
+                          args=("rerun_research_session_id", open_record["id"]))
+        result=st.session_state.last_result
+        if result:
+            # Deeper analysis runs only on this click, never as part of searching and ranking.
+            if st.button("Run NeuroSync deeper analysis",key="run_neurosync_analysis",
+                         help="Answers your search as a cause-and-effect question. Searches scholarly providers, then Claude "
+                              "reranks and judges the papers. Abstract-level reading, not an expert review. Uses extra calls "
+                              "on your Claude Code subscription.") and action_allowed("causal_engine",permission="evidence.run"):
+                with st.spinner("NeuroSync is searching and reading the papers…"):
+                    try:
+                        from sycophancy_search.causal_engine_service import answer_causal_question
+                        attach_causal_reading(result, st.session_state.get("last_query",""), verify=causal_verify,
+                                              answer=answer_causal_question)
+                    except Exception as exc:
+                        result["neurosync"]={"error":f"{type(exc).__name__}: {exc}"}
+                session_id=st.session_state.get("last_research_session_id")
+                if session_id:
+                    try:
+                        update_session(STORE, RESEARCH_SCOPE,
+                                       research_project(find_session(STORE, RESEARCH_SCOPE, session_id)), session_id,
+                                       status="completed", result=result, recommendations=st.session_state.get("last_pri") or {})
+                    except (OSError, ValueError):
+                        st.caption("The analysis is shown here but was not added to Recent research "
+                                   "(the search belongs to another project).")
+            papers=result.get("papers",[]); pri=st.session_state.last_pri or {}
+            from sycophancy_search.ui_panels import evidence_actions as ev
+            st.divider()
+            h1,h2,h3=st.columns([0.6,0.18,0.22],vertical_alignment="center")
+            h1.markdown(f"### Search Results &nbsp; `{len(papers)} results`")
+            with h2.popover("⤓ Export",use_container_width=True):
+                st.download_button("Export results JSON",json.dumps(result,ensure_ascii=False,indent=2,default=str),file_name="research-results.json",mime="application/json")
+                st.download_button("Export results CSV",__import__("pandas").DataFrame([{k:p.get(k) for k in ("title","year","doi","venue","url","relevance_band","relevance_score")} for p in papers]).to_csv(index=False),file_name="research-results.csv",mime="text/csv")
+            with h3.popover("Save to Project",use_container_width=True):
+                st.caption("Saves the search, its results and PRI suggested searches.")
+                save_pid=project_picker()
+                if st.button("Save search to project",type="primary",disabled=not save_pid):
+                    STORE.add_search(save_pid,st.session_state.get("last_query",""),result,pri=pri)
+                    st.success("Search, results and PRI recommendations saved to the project.")
+            ranking=result.get("model_diagnostics") or {}
+            if importlib.util.find_spec("sentence_transformers") is None or any(
+                    (ranking.get(part) or {}).get("status") in ("failed","disabled") for part in ("semantic","reranker")):
+                st.caption("Basic search mode")
+            st.caption(f"{sum(p.get('relevance_band')=='direct' for p in papers)} direct · {sum(p.get('relevance_band')=='adjacent' for p in papers)} adjacent matches. "
+                       + result.get("convergence_note","Results are ordered by the configured relevance policy."))
+            sw_summary=result.get("search_within") or {}
+            if sw_summary:
+                missing=", ".join(f"{k}: {v}" for k,v in (sw_summary.get("rows_without_field_data") or {}).items())
+                st.caption(f"Search within `{sw_summary.get('query')}` kept {sw_summary.get('kept')} of {sw_summary.get('input')} records"
+                           + (f" · records without data for a row's field: {missing}" if missing else "")
+                           + (f" · {sw_summary['dropped_missing_year']} without a publication year" if sw_summary.get("dropped_missing_year") else "")
+                           + ". A metadata filter, not a relevance or evidence score.")
+            neuro=result.get("neurosync")
+            if neuro:
+                if neuro.get("summary"): render_causal_verdict(neuro)
+                if neuro.get("error") and (neuro.get("summary") or {}).get("verdict")!="NOT_CAUSAL": st.error(f"NeuroSync could not answer: {neuro['error']}")
+            for model_warning in ((result.get("model_diagnostics") or {}).get("warnings", []) if can("view.diagnostics") else []):
+                st.warning(model_warning)
+            st.markdown("#### Papers")
+            shown=result.get("top_results",[]); order=None
+            if result.get("causal_terms"):
+                order=st.selectbox("Sort by",["Causal evidence first","Relevance only"],key="results_sort")
+                if order=="Relevance only": shown=relevance_only(result)
+                st.caption("Causal terms: "+", ".join(result["causal_terms"])+". A match describes the paper's wording; "
+                           "it does not prove the paper shows cause and effect.")
+            from sycophancy_search.ui_panels import access_panel
+            from sycophancy_search.licence_lookup import has_full_text
+            shown=access_panel.looked_up(st, shown)
+            if st.checkbox("Full text only", key="results_full_text_only",
+                           help="Show only papers with a known free full copy"):
+                hidden=len(shown)
+                shown=[p for p in shown if has_full_text(p)]
+                st.caption(f"{hidden-len(shown)} paper(s) without a known free copy are hidden.")
+            dropped=[x for x in result.get("verification_audit",[]) if str(x.get("status","")).startswith("rejected")]
+            if dropped:
+                with st.expander(f"{len(dropped)} paper(s) removed: could not be verified"):
+                    for x in dropped:
+                        st.text(f"{x.get('title') or 'Untitled'} — {x.get('reason') or x.get('status')}")
+            ev.bulk_bar(st, origin="Search results", key_prefix="results")
+            saved_now = saved_in(st.session_state.get("active_project"))
+            for position, p in enumerate(shown):
+                title=p.get("title") or "Untitled paper"
+                pc0, pc1, pc_save, pc2 = st.columns([0.04, 0.68, 0.14, 0.14])
+                with pc_save:
+                    bookmark(p, f"results_{position}_{ev.paper_key(p)}", saved=saved_now)
+                with pc0:
+                    ev.select_box(st, p, key_prefix="results")
+                with pc2:
+                    ev.paper_menu(st, p, origin="Search results", key_prefix="results")
+                match=p.get("causal_match") if result.get("causal_terms") else None
+                tag=" · "+describe_causal_match(match) if match else ""
+                if (p.get("paper_check") or {}).get("warnings"):
+                    tag+=" · ⚠️ check"
+                from sycophancy_search.licensing.reuse_verdict import reuse_verdict as verdict_for
+                badge=verdict_for(p)
+                with pc1.expander(f"{p.get('relevance_band','').upper()} · {title}{tag} · :{badge['colour']}[Reuse: {badge['label']}]"):
+                    if match:
+                        moved=int(p.get("relevance_position") or 0)
+                        if order!="Relevance only" and moved>position+1: st.caption(f"Moved up from #{moved}")
+                        st.markdown("**Matched sentence**")
+                        st.text(match["sentence"])
+                        if match.get("context"):
+                            st.caption("Linked sentence used for the effect:")
+                            st.text(match["context"])
+                    st.write(p.get("abstract") or "No abstract supplied by the source.")
+                    st.caption(f"Year: {p.get('year') or 'Unknown'} · Sources: {', '.join(p.get('sources',[]))}")
+                    st.caption(f"Content access: {p.get('access_level','UNKNOWN')}")
+                    from sycophancy_search.paper_checks import status_line
+                    st.caption(status_line(p))
+                    from sycophancy_search.licensing.paper_licensing import summarize_paper_licence
+                    licence_record = dict(p)
+                    if not any(licence_record.get(k) for k in ("license", "licence", "license_id", "licence_id", "rights", "license_name")):
+                        declared_terms = []
+                        for provider_access in (licence_record.get("source_access") or {}).values():
+                            for term in ((provider_access.get("licence") or {}).get("terms") or []):
+                                if term.get("term"):
+                                    declared_terms.append(term["term"])
+                        if declared_terms:
+                            licence_record["license"] = list(dict.fromkeys(declared_terms))
+                    licence = summarize_paper_licence(licence_record)
+                    st.markdown("**Reuse licence**")
+                    from sycophancy_search.licensing import reuse_verdict
+                    reuse_verdict.render(st, p)
+                    st.caption(f"Licence screen: {licence.get('state','UNKNOWN_HOLD')} · {licence.get('reuse_decision','HOLD')}")
+                    if licence.get("license_url"):
+                        st.link_button("View licence terms", licence["license_url"])
+                    st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
+                    access_panel.ways_to_get(st, p, key_prefix="results", origin="Search results")
+                    doi_url = ("https://doi.org/" + str(p.get("doi","")).strip()) if p.get("doi") else ""
+                    if doi_url:
+                        st.link_button("Open DOI resolver", doi_url)
+                    browser_key = "browser_access_" + __import__("hashlib").sha256(str(p.get("doi") or p.get("url") or title).encode()).hexdigest()[:16]
+                    if st.button("Check browser accessibility", key=browser_key):
+                        try:
+                            from sycophancy_search.browser_compatibility import browser_engine_check
+                            import asyncio
+                            target = doi_url or safe_external_url(p.get("url"))
+                            if not target:
+                                raise ValueError("No safe HTTPS DOI or publication URL is available for browser testing.")
+                            allowed_hosts = {__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(target).hostname}
+                            allowed_hosts.discard(None)
+                            publisher_url = safe_external_url(p.get("url"))
+                            if publisher_url:
+                                allowed_hosts.add(__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(publisher_url).hostname)
+                            browser_rows = {}
+                            for engine_name in ("chromium", "firefox", "webkit"):
+                                report = asyncio.run(browser_engine_check(engine_name, [target], allowed_hosts, workers=1, timeout_ms=12000))
+                                browser_rows[engine_name] = report
+                            st.session_state[browser_key + "_results"] = browser_rows
+                        except Exception as browser_exc:
+                            st.session_state[browser_key + "_error"] = type(browser_exc).__name__
+                    browser_rows = st.session_state.get(browser_key + "_results") or {}
+                    if browser_rows:
+                        st.table(browser_access_rows(browser_rows, doi_url or safe_external_url(p.get("url"))))
+                        st.caption("WebKit stands in for Safari; native Safari must be tested on macOS. NOT TESTED is not a failed DOI.")
+                    if st.session_state.get(browser_key + "_error"):
+                        st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
+                    st.write(p.get("explanation",""))
+                    from sycophancy_search.ui_panels import paper_analysis
+                    paper_analysis.render(st, p, question=st.session_state.get("last_query",""), store=STORE,
+                        project_id=st.session_state.get("active_project"), verify=st.session_state.get("search_causal_verify",True),
+                        pages=set(NAV), allowed=lambda: action_allowed("literature_search"),
+                        render_verdict=render_causal_verdict, render_reading=render_causal_reading)
+                    safe_url=safe_external_url(p.get("url"))
+                    if safe_url: st.link_button("Open source record",safe_url)
+            with st.expander("Phase 1 benchmark — compare another research tool",expanded=False):
+                current_rows=[{"title":p.get("title",""),"doi":p.get("doi","")} for p in result.get("top_results",[])]
+                def csv_bytes(rows):
+                    buf=io.StringIO(); w=csv.DictWriter(buf,fieldnames=list(rows[0].keys()) if rows else ["title","doi"]); w.writeheader(); w.writerows(rows); return buf.getvalue().encode()
+                st.download_button("Download this search for comparison",csv_bytes(current_rows),file_name="workspace_results.csv",mime="text/csv")
+                gold_template=[{"title":"Paste exact paper title","doi":"10.xxxx/example","label":2,"reviewer_note":"Why directly relevant"},{"title":"Adjacent example","doi":"","label":1,"reviewer_note":"Related but not direct"},{"title":"Irrelevant example","doi":"","label":0,"reviewer_note":"Reason for exclusion"}]
+                st.download_button("Download gold-label template",csv_bytes(gold_template),file_name="gold_labels_template.csv",mime="text/csv")
+                st.caption("Use one frozen research question and the same time cutoff for every tool. Label 2 = directly relevant, 1 = adjacent, 0 = irrelevant. Have reviewers label results without seeing which tool produced them.")
+                competitor_file=file_uploader("Competitor results CSV (title, DOI)",type=["csv"],key="competitor_csv")
+                gold_file=file_uploader("Human-labelled gold CSV (title, DOI, label)",type=["csv"],key="gold_csv")
+                if competitor_file and gold_file:
+                    try:
+                        comp=list(csv.DictReader(io.StringIO(competitor_file.getvalue().decode("utf-8-sig"))))
+                        gold=list(csv.DictReader(io.StringIO(gold_file.getvalue().decode("utf-8-sig"))))
+                        ours_metrics=evaluate_benchmark(current_rows,gold)
+                        competitor_metrics=evaluate_benchmark(comp,gold)
+                        st.markdown("**Precision@k / Recall@k / nDCG@k**")
+                        st.dataframe([{ "Tool":"This workspace",**ours_metrics["metrics"][k]} for k in ("10","20","50")]+[{ "Tool":"Uploaded competitor",**competitor_metrics["metrics"][k]} for k in ("10","20","50")],use_container_width=True,hide_index=True)
+                        st.caption("Recall is limited to the manually labelled pool. Unlabelled returned records are unjudged, not irrelevant. This is a Phase 1 comparison only; it is not an independent gold-standard certification.")
+                    except Exception as e: st.error(f"Could not evaluate benchmark files: {type(e).__name__}: {e}")
+            pri_rows = suggested_search_rows(pri)
+            worth_rows = worth_looking_papers(
+                list(result.get("restricted_papers") or []) + list(papers)
+            )
+            suggested_col, worth_col = st.columns(2)
+            with suggested_col.container(border=True):
+                st.subheader("Suggested searches")
+                st.caption("PRI research directions: refined queries that explore related angles across dimensions. "
+                           + pri.get("important_note", "Research directions are based on the retrieved corpus."))
+                if st.button("Generate AI-assisted research directions", key="model_pri", disabled=not papers):
+                    try:
+                        client = OpenAICompatibleClient()
+                        st.session_state["model_pri_result"] = model_assisted_pri(
+                            client, st.session_state.get("last_query", query), papers
+                        )
+                        st.session_state.last_pri = {**pri, "model_assisted": st.session_state["model_pri_result"]}
+                    except Exception as exc:
+                        st.error(f"AI-assisted PRI unavailable: {type(exc).__name__}: {exc}")
+                model_pri = st.session_state.get("model_pri_result") or {}
+                if model_pri:
+                    st.caption(model_pri.get("warning", ""))
+                    for direction in model_pri.get("directions", []):
+                        with st.container(border=True):
+                            st.markdown(f"**{direction.get('title', 'Research direction')}**")
+                            st.write(direction.get("description", ""))
+                            st.caption("Proposed question: " + str(direction.get("proposed_question") or "Not supplied"))
+                            proposed = str(direction.get("proposed_question") or "").strip()
+                            if proposed and st.button("Run this direction", key="model_pri_run_" + __import__("hashlib").sha256(proposed.encode()).hexdigest()[:12]):
+                                st.session_state["pending_search_query"] = proposed
+                                st.rerun()
+                if not pri_rows:
+                    st.caption("No suggested searches for these results.")
+                for row in pri_rows:
+                    c1, c2, c3 = st.columns([0.24, 0.62, 0.14], vertical_alignment="center")
+                    c1.markdown(f"`{row['dimension']}`")
+                    c2.write(row["query"])
+                    if row.get("coverage_status"):
+                        c2.caption("Corpus coverage: " + str(row["coverage_status"]).replace("_", " "))
+                    key = "pri_suggested_" + __import__("hashlib").sha256(row["query"].encode("utf-8")).hexdigest()[:16]
+                    if c3.button("›", key=key, help="Run suggested search: " + row["query"]):
+                        st.session_state["pending_search_query"] = row["query"]
+                        st.rerun()
+            with worth_col.container(border=True):
+                    st.subheader("Worth looking")
+                    st.caption("High-value papers with restricted access (license or purchase) and strong relevance. "
+                               "Only explicitly restricted records are listed; no access restriction is bypassed.")
+                    if not worth_rows:
+                        st.caption("No highly relevant paper in these results is marked as restricted.")
+                    for index, paper in enumerate(worth_rows, 1):
+                        with st.container(border=True):
+                            st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
+                            st.caption(f"{paper.get('venue') or 'Source unavailable'} · {paper.get('year') or 'Year unavailable'}")
+                            b1, b2, b3, b4 = st.columns([0.36, 0.14, 0.26, 0.24], vertical_alignment="center")
+                            b1.markdown(f"🔒 **{ev.access_badge(paper.get('worth_looking_access_status'))}**",
+                                        help="Access status reported by the source: " + str(paper.get("worth_looking_access_status") or "restricted"))
+                            safe_url = safe_external_url(paper.get("url"))
+                            if safe_url:
+                                b2.link_button("↗", safe_url, help="Publisher / source record")
+                            with b3:
+                                ev.paper_menu(st, paper, origin="Worth looking", key_prefix="worth")
+                            abstract = str(paper.get("abstract") or paper.get("summary") or "")
+                            with st.expander("Abstract"):
+                                st.write(abstract[:1200] + ("…" if len(abstract) > 1200 else ""))
+                            with b4:
+                                bookmark(paper, f"worth_{index}_{ev.paper_key(paper)}")
 
 
 
@@ -2394,58 +2401,51 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
             p=STORE.get_project(pid)
             with st.expander("Planning tools: roadmap, evidence and references", expanded=False):
                 st.caption("Saved searches and papers placed into a sequence for this deliverable. Nothing in these tools writes text.")
-            mode=dv.mode_for(deliverable)
-            roadmap=build_roadmap(mode,p)
-            if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
-                try:
-                    client=OpenAICompatibleClient()
-                    assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
-                    st.session_state["semantic_roadmap_assignments_"+str(pid)+mode]=assignments
-                except Exception as exc:
-                    st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
-            ai_assignments=st.session_state.get("semantic_roadmap_assignments_"+str(pid)+mode)
-            if ai_assignments:
-                st.caption(ai_assignments.get("warning", ""))
-                st.write("AI-proposed source placements (review before accepting)")
-                st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
-                approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
-                if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
-                    STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
-                        source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
-                    st.success("Approved source placements saved to the project.")
-            st.markdown(f"### {mode}")
-            for step in roadmap["steps"]:
-                with st.container(border=True):
-                    st.markdown(f"**{step['order']}. {step['title']}**")
-                    st.caption(step["purpose"])
-                    if step["suggested_searches"]:
-                        st.write("**Relevant saved searches**")
-                        for q in step["suggested_searches"]: st.write("•",q["query"])
-                    if step["suggested_sources"]:
-                        st.write("**Saved sources**")
-                        for src in step["suggested_sources"]: st.write("•",src.get("title"))
-            st.caption("Roadmap rules and limitations: " + " ".join(roadmap["limitations"]))
-            st.download_button("Export roadmap JSON",json.dumps(roadmap,ensure_ascii=False,indent=2),file_name="research-roadmap.json", key="write_plan_export_json")
-            st.download_button("Export roadmap Markdown",roadmap_markdown(roadmap),file_name="research-roadmap.md",mime="text/markdown", key="write_plan_export_md")
-            st.download_button("Export roadmap PDF",roadmap_pdf(roadmap),file_name="research-roadmap.pdf",mime="application/pdf", key="write_plan_export_pdf")
-            st.subheader("Evidence you can draw on")
-            inventory=layout.evidence_inventory(p)
-            if inventory:
-                reviewed=sum(1 for r in inventory if r["reviewed"])
-                st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
-                st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
-            else:
-                st.caption("No evidence saved yet. Extract & Examine Evidence saves its results here.")
-            st.subheader("References")
-            refs=layout.reference_list(p)
-            if refs:
-                for i,ref in enumerate(refs,1): st.write(f"{i}. {ref}")
-            else:
-                st.caption("No saved papers yet. Save papers from New Research to build the reference list.")
-            st.subheader("Export the outline")
-            st.download_button("Download manuscript outline (Markdown)",layout.manuscript_outline_markdown(p,roadmap),
-                file_name="manuscript-outline.md",mime="text/markdown",key="write_outline_download_"+str(pid))
-            st.caption("The outline lists sections, the evidence records with their review status, and references. It contains no generated prose.")
+                mode=dv.mode_for(deliverable)
+                roadmap=build_roadmap(mode,p)
+                if st.button("Improve source placement with AI", key="semantic_roadmap_"+str(pid)):
+                    try:
+                        client=OpenAICompatibleClient()
+                        assignments=semantic_roadmap_assignments(client,mode,roadmap["steps"],p.get("saved_items",[]))
+                        st.session_state["semantic_roadmap_assignments_"+str(pid)+mode]=assignments
+                    except Exception as exc:
+                        st.error(f"AI roadmap placement unavailable: {type(exc).__name__}: {exc}")
+                ai_assignments=st.session_state.get("semantic_roadmap_assignments_"+str(pid)+mode)
+                if ai_assignments:
+                    st.caption(ai_assignments.get("warning", ""))
+                    st.write("AI-proposed source placements (review before accepting)")
+                    st.dataframe(ai_assignments.get("assignments",[]),use_container_width=True,hide_index=True)
+                    approved = st.checkbox("I reviewed these source placements and approve saving them", key="approve_roadmap_"+str(pid))
+                    if st.button("Save approved roadmap placements", key="save_roadmap_assignments_"+str(pid), disabled=not approved):
+                        STORE.add_artifact(pid,"approved_roadmap_assignments",mode,ai_assignments,
+                            source_refs=[x.get("source_id") for x in ai_assignments.get("assignments",[])])
+                        st.success("Approved source placements saved to the project.")
+                st.markdown(f"### {mode}")
+                for step in roadmap["steps"]:
+                    with st.container(border=True):
+                        st.markdown(f"**{step['order']}. {step['title']}**")
+                        st.caption(step["purpose"])
+                        if step["suggested_searches"]:
+                            st.write("**Relevant saved searches**")
+                            for q in step["suggested_searches"]: st.write("•",q["query"])
+                        if step["suggested_sources"]:
+                            st.write("**Saved sources**")
+                            for src in step["suggested_sources"]: st.write("•",src.get("title"))
+                st.caption("Roadmap rules and limitations: " + " ".join(roadmap["limitations"]))
+                st.subheader("Evidence you can draw on")
+                inventory=layout.evidence_inventory(p)
+                if inventory:
+                    reviewed=sum(1 for r in inventory if r["reviewed"])
+                    st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
+                    st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
+                else:
+                    st.caption("No evidence saved yet. Extract & Examine Evidence saves its results here.")
+                st.subheader("References")
+                refs=layout.reference_list(p)
+                if refs:
+                    for i,ref in enumerate(refs,1): st.write(f"{i}. {ref}")
+                else:
+                    st.caption("No saved papers yet. Save papers from New Research to build the reference list.")
 
 elif page=="Settings":
     page_heading("Settings"); st.caption("Workspace configuration")
