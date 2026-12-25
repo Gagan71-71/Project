@@ -9,10 +9,10 @@ from . import evidence_actions as ev
 from .. import back_navigation
 
 ADVICE = {
-    "retracted": "Nothing can fix a retraction. Acknowledge it here; the Retracted label stays.",
-    "concern": "Read the published notice before relying on this paper.",
-    "corrected": "Open the DOI and read the corrected version.",
-    "unverified": "Add or correct the DOI under “Fix it myself”, then the paper is checked again.",
+    "retracted": "A retraction cannot be fixed. You can hide this message; the Retracted label stays.",
+    "concern": "Open the paper and read the published notice before relying on it.",
+    "corrected": "Open the paper and use the corrected version.",
+    "unverified": "Add or correct the DOI under “Edit the details”, and the paper is checked again.",
 }
 
 
@@ -30,7 +30,7 @@ def _check_again(store, pid, item, changes=None):
     fixes = result["paper_check"]["auto_fixes"]
     store.update_saved_item(pid, item["id"], {**(changes or {}), **result})
     for fix in fixes:
-        log(store, pid, item, kind="Automatic fix", status="final", tabs=["Quality & integrity"],
+        log(store, pid, item, kind="Automatic fix", status="final", tabs=["Paper warnings"],
              summary=f"Filled {fix['field']} with {fix['new']} from {fix['source']} (was blank).")
 
 
@@ -46,56 +46,90 @@ def recheck_stale(st, store, pid, items, limit=3) -> bool:
     return bool(stale)
 
 
+def _resolved(st, store, pid, item, warning, summary):
+    resolved = {**(item.get("resolved_warnings") or {}), warning["id"]: warning["text"]}
+    store.update_saved_item(pid, item["id"], {"resolved_warnings": resolved})
+    log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"], tabs=["Paper warnings"], summary=summary)
+    st.rerun()
+
+
+def _use_suggestion(st, store, pid, item, warning):
+    field = warning["field"]
+    check = dict(item["paper_check"])
+    check["warnings"] = [w for w in check["warnings"] if w["id"] != warning["id"]]
+    if not check["warnings"] and check["status"] == "warning":
+        check["status"] = "verified"
+    store.update_saved_item(pid, item["id"], {field: warning["suggestion"], "paper_check": check})
+    log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"], tabs=["Paper warnings"],
+         summary=f"Changed {field} from {item.get(field) or 'blank'} to {warning['suggestion']}.")
+    st.rerun()
+
+
+def _edit_details(st, store, pid, item, warning, key):
+    values = {name: st.text_input(label, key=back_navigation.prefilled(st.session_state, f"fix_{name}_{key}", str(item.get(name) or "")))
+              for name, label in (("title", "Title"), ("year", "Year"), ("doi", "DOI"))}
+    if st.button("Save and check again", key="manual_" + key):
+        changed = {k: v.strip() for k, v in values.items() if v.strip() != str(item.get(k) or "")}
+        if not changed:
+            st.caption("Nothing was changed.")
+            return
+        _check_again(store, pid, item, changed)
+        log(store, pid, item, kind="Manual edit", status="final", why=warning["text"], tabs=["Paper warnings"],
+             summary="; ".join(f"{k}: {item.get(k) or 'blank'} → {v or 'blank'}" for k, v in changed.items()))
+        st.rerun()
+
+
+def _resolve_choices(st, store, pid, item, warning, key):
+    """One question, then the choices that answer it."""
+    field, suggestion = warning.get("field"), warning.get("suggestion")
+    if field and suggestion:
+        saved = item.get(field) or "blank"
+        st.markdown(f"**Which {'year is' if field == 'year' else 'authors are'} right?**")
+        use, keep = st.columns(2)
+        if use.button(f"Use Crossref's: {suggestion}", key="apply_" + key, type="primary", width="stretch"):
+            _use_suggestion(st, store, pid, item, warning)
+        if keep.button(f"Keep mine: {saved}", key="resolve_" + key, width="stretch"):
+            _resolved(st, store, pid, item, warning, f"Kept the saved {field}: {saved}.")
+    else:
+        st.markdown("**What would you like to do?**")
+        st.caption(ADVICE.get(warning["id"], "Open the paper and compare it with the saved details."))
+        if item.get("doi"):
+            st.link_button("Open the paper", "https://doi.org/" + str(item["doi"]))
+        if st.button("Hide this warning", key="resolve_" + key):
+            _resolved(st, store, pid, item, warning, "Marked as resolved.")
+    if st.toggle("Edit the details", key="edit_" + key):
+        _edit_details(st, store, pid, item, warning, key)
+
+
 def warnings(st, store, pid, item):
     if pc.is_retracted(item):
         st.markdown(":red[**Retracted**]")
-    for warning in pc.open_warnings(item):
+    found = pc.open_warnings(item)
+    for warning in found:
         key = f"{item['id']}_{warning['id']}"
-        left, right = st.columns([0.8, 0.2])
-        left.warning(warning["text"])
-        with right.popover("Resolve"):
-            st.markdown("**Help me fix it**")
-            field = warning.get("field")
-            if field and warning.get("suggestion"):
-                st.write(f"Saved: {item.get(field) or 'blank'}")
-                st.write(f"Suggested: {warning['suggestion']}")
-                if st.button("Apply suggestion", key="apply_" + key):
-                    check = dict(item["paper_check"])
-                    check["warnings"] = [w for w in check["warnings"] if w["id"] != warning["id"]]
-                    if not check["warnings"] and check["status"] == "warning":
-                        check["status"] = "verified"
-                    store.update_saved_item(pid, item["id"], {field: warning["suggestion"], "paper_check": check})
-                    log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"],
-                         tabs=["Quality & integrity"], summary=f"Changed {field} from {item.get(field) or 'blank'} to {warning['suggestion']}.")
-                    st.rerun()
-            else:
-                st.caption(ADVICE.get(warning["id"], "Open the DOI and compare it with the saved details."))
-            st.divider()
-            st.markdown("**Fix it myself**")
-            values = {name: st.text_input(label, key=back_navigation.prefilled(st.session_state, f"fix_{name}_{key}", str(item.get(name) or "")))
-                      for name, label in (("title", "Title"), ("year", "Year"), ("doi", "DOI"))}
-            if st.button("Save and check again", key="manual_" + key):
-                changed = {k: v.strip() for k, v in values.items() if v.strip() != str(item.get(k) or "")}
-                if changed:
-                    _check_again(store, pid, item, changed)
-                    log(store, pid, item, kind="Manual edit", status="final", why=warning["text"], tabs=["Quality & integrity"],
-                         summary="; ".join(f"{k}: {item.get(k) or 'blank'} → {v or 'blank'}" for k, v in changed.items()))
-                    st.rerun()
-            st.divider()
-            note = st.text_input("Note (optional)", key="note_" + key)
-            if st.button("Mark as resolved", key="resolve_" + key):
-                resolved = {**(item.get("resolved_warnings") or {}), warning["id"]: warning["text"]}
-                store.update_saved_item(pid, item["id"], {"resolved_warnings": resolved})
-                log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"],
-                     tabs=["Quality & integrity"], summary=note.strip() or "Marked as resolved.")
+        with st.container(border=True):
+            message, action = st.columns([0.8, 0.2])
+            message.markdown("⚠️ " + warning["text"])
+            opened = "resolving_" + key
+            if action.button("Close" if st.session_state.get(opened) else "Resolve", key="open_" + key, width="stretch"):
+                st.session_state[opened] = not st.session_state.get(opened)
                 st.rerun()
+            if st.session_state.get(opened):
+                _resolve_choices(st, store, pid, item, warning, key)
+    status = (item.get("paper_check") or {}).get("status")
+    if not found and status in (None, "not_checked"):
+        message, action = st.columns([0.8, 0.2])
+        message.caption("Not checked yet.")
+        if action.button("Check now", key="recheck_" + item["id"], width="stretch"):
+            check_again(store, pid, item)
+            st.rerun()
 
 
 def check_again(store, pid, item):
     """The reader asked for a new record check: run it and note it in Review history."""
     _check_again(store, pid, item)
     current = next(x for x in store.get_project(pid)["saved_items"] if x["id"] == item["id"])
-    log(store, pid, item, kind="Record check", status="final", tabs=["Quality & integrity"],
+    log(store, pid, item, kind="Record check", status="final", tabs=["Paper warnings"],
         summary=pc.status_line(current))
 
 
