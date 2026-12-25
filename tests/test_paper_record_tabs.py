@@ -46,6 +46,15 @@ def test_question_guides_extraction_and_unquoted_values_stay_unreported():
     assert system in client.prompts.values()
 
 
+def test_receipt_keeps_the_figure_instructions_too():
+    class Pictures:
+        def complete_json_with_images(self, system, payload, images):
+            return {}
+    client = records.RecordingClient(Pictures())
+    client.complete_json_with_images("read this figure", {}, [b"png"])
+    assert "read this figure" in client.prompts.values()
+
+
 def test_review_of_articles_hides_participant_checks_and_guesses_no_counts():
     report = records.health_report({}, {"study": {"design": "scientometric review", "records_analysed": "654 articles"}})
     assert report["review_of_articles"] and "records_analysed" in [r["field"] for r in report["rows"]]

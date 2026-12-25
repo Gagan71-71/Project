@@ -1436,7 +1436,7 @@ elif page=="Saved Papers":
                         latest = spp.latest_analysis(item)
                         for flag in (health_report(item, latest["result"])["flags"] if latest else []):
                             st.warning(flag + " See Evidence integrity.")
-                        shown = spp.evidence_claims(st, item)
+                        shown = spp.evidence_claims(st, item, STORE, pid)
                         evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES
                                          and a.get("type") != "causal_evidence_extraction"
                                          and not (a.get("payload") or {}).get("history_id")]

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from .. import accuracy_log, draft_autosave, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
+from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
 from . import evidence_actions as ev
 from .. import back_navigation
 
@@ -133,7 +133,7 @@ def check_again(store, pid, item):
         summary=pc.status_line(current))
 
 
-def _run(st, store, pid, item, extraction, why, source):
+def _run(st, store, pid, item, extraction, why, source, document_id, content):
     """Analyse and keep a draft in Review history from the first batch onwards."""
     bar = st.progress(0.0, text="Reading the paper…")
     try:
@@ -157,13 +157,21 @@ def _run(st, store, pid, item, extraction, why, source):
 
     try:
         result = fpa.analyse(client, extraction, str(item.get("doi") or item["id"]), progress=save, question=why)
+        result["document_id"] = document_id
+        try:
+            result.update(fr.read_figures(client, content, progress=lambda share: bar.progress(
+                share, text="Reading the figures…")))
+        except Exception as exc:  # the text claims are kept even if figures cannot be read
+            result["figure_errors"] = [f"{type(exc).__name__}: {exc}"]
     except Exception as exc:
         store.record_history(pid, item["id"], {**entry, "status": "failed", "summary": f"{type(exc).__name__}: {exc}"})
         st.error(f"Analysis failed: {exc}")
         return
     unread = f" Pages not fully read: {result['unread_pages']}." if result["unread_pages"] else ""
+    if result.get("figures_not_read") or result.get("figure_errors"):
+        unread += f" Figures not read: {', '.join(result.get('figures_not_read') or []) or 'all'}."
     save(result, 1.0, summary=f"{len(result['claims'])} evidence claims and {len(result['causal'])} causal claims "
-                              f"from {result['pages_total']} pages.{unread}")
+                              f"and {len(result.get('figures', []))} figures from {result['pages_total']} pages.{unread}")
     accuracy_log.start(store.root, pid, item, result["causal"])
     st.rerun()
 
@@ -191,7 +199,7 @@ def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
             else:
                 name, content = store.read_document_bytes(pid, document["id"])
                 _run(st, store, pid, item, fpa.extract_bytes(content, store.root.parent / "extraction_cache"), why,
-                     {"file_name": name, "sha256": hashlib.sha256(content).hexdigest(), "origin": origin})
+                     {"file_name": name, "sha256": hashlib.sha256(content).hexdigest(), "origin": origin}, document["id"], content)
         except Exception as exc:
             log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
                  summary=f"{type(exc).__name__}: {exc}")
@@ -217,7 +225,7 @@ def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
         st.session_state.pop(need, None)
         _run(st, store, pid, item, extraction, why,
              {"file_name": upload.name, "sha256": hashlib.sha256(upload.getvalue()).hexdigest(),
-              "origin": "uploaded by you"})
+              "origin": "uploaded by you"}, saved["id"], upload.getvalue())
 
 
 def latest_analysis(item):
@@ -231,7 +239,34 @@ def _checks(st, row):
         st.caption("Check by eye: " + ", ".join(row["check"]))
 
 
-def evidence_claims(st, item) -> bool:
+def figure_readings(st, store, pid, result):
+    """Each figure's picture beside what Claude read from it."""
+    content = None
+    if result.get("figures"):
+        st.markdown("#### Figures")
+        st.caption("Claude's reading of each picture. Unlike the quotes above, nothing here is verified against the text.")
+        try:
+            _, content = store.read_document_bytes(pid, result.get("document_id"))
+        except Exception:
+            st.caption("The PDF is no longer stored, so the pictures cannot be shown.")
+    for figure in result.get("figures", []):
+        shown, read = st.columns(2)
+        if content:
+            shown.image(fr.picture(content, figure["page"], figure["region"]))
+        read.markdown(f"**Figure {figure['label']}** · page {figure['page']}")
+        read.write(figure["shows"])
+        for label, key in (("Axes", "axes"), ("Printed on the figure", "printed_values"),
+                           ("Approximate, estimated from the shapes", "estimated_values"), ("Unclear", "unclear")):
+            if figure[key]:
+                read.caption(f"{label}: " + "; ".join(figure[key]))
+        if figure["authors_say"]:
+            read.caption("The authors say: " + figure["authors_say"])
+    if result.get("figures_not_read") or result.get("figure_errors"):
+        st.warning("Some figures were not read: "
+                   + (", ".join(result.get("figures_not_read") or []) or "; ".join(result.get("figure_errors") or [])))
+
+
+def evidence_claims(st, item, store=None, pid=None) -> bool:
     entry = latest_analysis(item)
     if not entry:
         return False
@@ -245,6 +280,8 @@ def evidence_claims(st, item) -> bool:
         st.caption("No evidence claims were found.")
     if entry["result"].get("unread_pages"):
         st.warning(f"Pages not fully read: {entry['result']['unread_pages']}")
+    if store is not None:
+        figure_readings(st, store, pid, entry["result"])
     return True
 
 
@@ -311,9 +348,10 @@ def finalise(store, pid, item, row):
     refs = [str(item[k]) for k in ("doi", "url", "title") if item.get(k)]
     result = row.get("result") or {}
     title = str(item.get("title") or "Untitled")[:120]
-    if result.get("claims"):
+    if result.get("claims") or result.get("figures"):
         store.add_artifact(pid, "scientific_extraction", title,
-                           {"history_id": row["id"], "claims": result["claims"], "study": result.get("study", {})}, refs)
+                           {"history_id": row["id"], "claims": result.get("claims", []), "study": result.get("study", {}),
+                            "figures": result.get("figures", [])}, refs)
     if result.get("causal"):
         store.add_artifact(pid, "causal_evidence_extraction", title,
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)
