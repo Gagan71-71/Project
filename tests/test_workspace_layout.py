@@ -32,14 +32,13 @@ def test_every_app_page_has_a_layout_entry_and_permission():
 
 def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
     # Ids are stored in sessions, permissions and nav_<id> keys, so the existing ones stay.
-    for legacy in ("New Research", "Research Facets", "Access & Evidence", "Evidence Lab", "Scientific Assurance",
+    for legacy in ("New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
                    "Systematic Review", "Projects", "Chats", "Research Map", "Settings", "Access Admin"):
         assert legacy in layout.PAGE_BY_ID
     labels = [p.label for p in layout.PAGES]
     assert len(labels) == len(set(labels))
     assert layout.label_for("Access & Evidence") == "Find & Collect Sources"
     assert layout.label_for("Evidence Lab") == "Extract & Examine Evidence"
-    assert layout.label_for("Scientific Assurance") == "Research Quality Check"
     assert layout.label_for("Write") == "Manuscript Workspace"
     assert layout.label_for("Research Map") == "Research Map"
     assert layout.label_for("unknown page") == "unknown page"
@@ -48,7 +47,7 @@ def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
 def test_research_map_is_separate_from_the_evidence_workflow():
     assert layout.PAGE_BY_ID["Research Map"].group == "Plan & Write"
     evidence = [p.page_id for p in layout.PAGES if p.group == "Evidence workflow"]
-    assert evidence == ["Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review"]
+    assert evidence == ["Access & Evidence", "Evidence Lab", "Systematic Review"]
     assert tuple(evidence) == layout.EVIDENCE_WORKFLOW
 
 
@@ -109,8 +108,6 @@ def test_project_progress_suggests_the_next_missing_step():
     p["artifacts"].append({"id": "a1", "type": "source_document", "payload": {"sha256": "x", "file_name": "a.pdf"}})
     assert layout.project_progress(p)["suggested_next"] == "Evidence Lab"
     p["artifacts"].append({"id": "a2", "type": "claim_assessment", "payload": {}})
-    assert layout.project_progress(p)["suggested_next"] == "Scientific Assurance"
-    p["artifacts"].append({"id": "a3", "type": "scientific_reproducibility_manifest", "payload": {}})
     assert layout.project_progress(p)["suggested_next"] == "Research Map"
     progress = layout.project_progress(p, research_map_count=1)
     assert progress["suggested_next"] == "Write"
@@ -241,7 +238,7 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
     assert not app.exception
     labels = _labels(app)
     # Evidence tools open from papers; Research Map and Manuscript are views of Plan & Write.
-    for hidden in ("nav_Access & Evidence", "nav_Evidence Lab", "nav_Scientific Assurance",
+    for hidden in ("nav_Access & Evidence", "nav_Evidence Lab",
                    "nav_Systematic Review", "nav_Write", "nav_Research Map", "nav_Research Facets"):
         assert hidden not in labels
     assert labels["nav_Plan & Write"] == "Plan & Write"

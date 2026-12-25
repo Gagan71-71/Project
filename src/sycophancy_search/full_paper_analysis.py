@@ -80,20 +80,21 @@ def _batches(pages):
 
 
 def analyse(client, extraction: Mapping[str, Any], paper_id: str, *,
-            progress: Callable[[dict[str, Any], float], None] | None = None) -> dict[str, Any]:
+            progress: Callable[[dict[str, Any], float], None] | None = None,
+            question: str = "") -> dict[str, Any]:
     """Extract from every page. A failed batch is reported with its pages, never hidden."""
     pages = assign_source_evidence_ids(extraction.get("pages") or [], paper_id)
     if not pages:
         raise ValueError("No page text to analyse.")
     flags = {p.get("page"): page_flags(p) for p in pages}
-    result: dict[str, Any] = {"claims": [], "causal": [], "study": {}, "unread_pages": [], "errors": [],
+    result: dict[str, Any] = {"claims": [], "causal": [], "study": {}, "study_evidence": {}, "unread_pages": [], "errors": [],
                               "pages_total": extraction.get("page_count") or len(pages),
                               "model": getattr(client, "model", "")}
     batches = list(_batches(pages))
     for number, batch in enumerate(batches, 1):
         numbers = [p.get("page") for p in batch]
         try:
-            found = extract_scientific_evidence(client, batch)
+            found = extract_scientific_evidence(client, batch, question=question.strip())
             for claim in found["claims"]:
                 first = claim["evidence"][0]
                 result["claims"].append({"statement": claim["statement"], "type": claim["claim_type"],
@@ -102,6 +103,7 @@ def analyse(client, extraction: Mapping[str, Any], paper_id: str, *,
             for key, value in found["study"].items():
                 if value is not None:
                     result["study"].setdefault(key, value)
+                    result["study_evidence"].setdefault(key, found.get("study_evidence", {}).get(key, []))
         except Exception as exc:
             result["unread_pages"].extend(numbers)
             result["errors"].append(f"Evidence claims, pages {numbers}: {type(exc).__name__}: {exc}")

@@ -1,7 +1,7 @@
 """Evidence workflow on the papers themselves.
 
-The four evidence tools (Find & Collect Sources, Extract & Examine Evidence,
-Research Quality Check, Systematic Review) left the sidebar. They open from any
+The evidence tools (Find & Collect Sources, Extract & Examine Evidence,
+Systematic Review) left the sidebar. They open from any
 paper in search results, Worth looking, Source Tools and Saved Papers, one
 paper at a time or for a selection. The papers travel in
 ``st.session_state["workflow_focus"]``; each tool shows them in a banner and
@@ -19,7 +19,6 @@ SELECTION_KEY = "workflow_selection"
 STEPS: tuple[tuple[str, str, str], ...] = (
     ("Access & Evidence", "Find & collect", "Check lawful full-text access and bring PDFs into the project."),
     ("Evidence Lab", "Extract evidence", "Extract claims and page-linked quotations from the papers' PDFs."),
-    ("Scientific Assurance", "Quality check", "Record reproducibility, integrity and reviewer decisions."),
     ("Systematic Review", "Add to systematic review", "Deduplicate and screen the papers in a review."),
 )
 STEP_LABEL = {page: label for page, label, _ in STEPS}
@@ -191,7 +190,7 @@ def bulk_bar(st, *, origin: str, key_prefix: str) -> None:
     """Run a step on every selected paper. Drawn where the papers are listed."""
     chosen = selected(st, key_prefix)
     with st.container(border=True):
-        cols = st.columns([0.22] + [0.195] * 4)
+        cols = st.columns([0.22] + [0.26] * len(STEPS))
         cols[0].markdown(f"**{len(chosen)} selected**" if chosen else "Select papers to run a step on several")
         for col, (page, label, purpose) in zip(cols[1:], STEPS):
             col.button(label, key=f"bulk_{key_prefix}_{page}", help=purpose, disabled=not chosen,

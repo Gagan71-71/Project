@@ -9,7 +9,7 @@ from test_app_neurosync_search import _search, page  # noqa: F401  (fixture)
 def test_search_result_has_analysis_tabs_and_no_iasr_form(page):  # noqa: F811
     app, calls = page
     _search(app)
-    assert [t.label for t in app.tabs][-5:] == ["NeuroSync", "Evidence", "Datasets", "Quality", "Systematic review"]
+    assert [t.label for t in app.tabs][-4:] == ["NeuroSync", "Evidence", "Datasets", "Systematic review"]
     assert not any(e.label.startswith("IASR") for e in app.expander)  # the chat handles interpretations
     next(b for b in app.button if b.label == "Run NeuroSync on this paper").click().run()
     assert not app.exception

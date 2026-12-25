@@ -50,9 +50,9 @@ SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
 LABELS = {page_id: label for page_id, label, _ in SECTION_PAGES}
 HEADINGS = dict(SECTIONS)
 # Evidence tools: opened from papers, or along the workflow with the next-step button.
-EVIDENCE_FLOW = ("Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review")
+EVIDENCE_FLOW = ("Access & Evidence", "Evidence Lab", "Systematic Review")
 FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources", "Evidence Lab": "Extract & Examine Evidence",
-               "Scientific Assurance": "Research Quality Check", "Systematic Review": "Systematic Review"}
+               "Systematic Review": "Systematic Review"}
 PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Write"}
 
 DEFAULT_TIMEOUT_MS = int(os.environ.get("SYCO_E2E_TIMEOUT_MS", "30000"))

@@ -28,7 +28,7 @@ RESEARCH_PERMISSIONS = frozenset({
     "map.use",
 })
 # Researcher adds: workspace export and engineering-adjacent research views
-# whose output can include model identifiers (Evidence Lab, Scientific Assurance).
+# whose output can include model identifiers (Evidence Lab).
 RESEARCHER_EXTRA = frozenset({
     "workspace.export",
     "view.model_details",    # model names inside research outputs (e.g. manifests)
@@ -155,10 +155,9 @@ APP_PAGE_PERMISSIONS: dict[str, str] = {
     # The Manuscript Workspace holds the output roadmap formerly under Research Map,
     # so it keeps the same permission.
     "Write": "map.use",
-    # Evidence Lab shows local-verifier configuration; Scientific Assurance
+    # Evidence Lab shows local-verifier configuration; Evidence Lab
     # manifests embed prompts and model identifiers.
     "Evidence Lab": "view.model_details",
-    "Scientific Assurance": "view.model_details",
     "Settings": "engineering.actions",
     "Access Admin": "audit.read",
 }

@@ -188,7 +188,7 @@ The blinded LLM panel adjudicates the real-paper subset (`LLM_JUDGED`), with dis
 
 ## 9. Executable assurance implementation (2026-12-11)
 
-The application implements the protocol helpers in `src/sycophancy_search/scientific_assurance.py` and exposes them in the Scientific Assurance workspace:
+The application implements the protocol helpers in `src/sycophancy_search/scientific_assurance.py`. They are library functions; the Research Quality Check page that exposed them was removed on 2026-12-25:
 - `assign_doi_heldout_splits` canonicalizes DOI identities and assigns every record for a DOI to one deterministic split; records without DOI are rejected.
 - `validate_doi_split_leakage` verifies that a canonical DOI does not appear in more than one split.
 - `adjudicate_reviewer_labels` requires at least two distinct reviewer IDs, preserves disagreements, supports a third-reviewer decision and reports Cohen's kappa for two paired reviewers.

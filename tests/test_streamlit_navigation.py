@@ -27,7 +27,7 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     app.button(key="nav_New Research").click().run(timeout=30)
     app.button(key="open_source_tools").click().run(timeout=30)
     assert not app.exception and app.session_state["page"]=="Research Facets"
-    for section in ("Access & Evidence","Evidence Lab","Scientific Assurance","Systematic Review","Research Map","Write"):
+    for section in ("Access & Evidence","Evidence Lab","Systematic Review","Research Map","Write"):
         app.session_state["page"]=section; app.run(timeout=30)
         assert not app.exception, f"section {section} raised an app exception"
         assert app.session_state["page"]==section
@@ -99,15 +99,7 @@ def test_evidence_lab_runs_reviewer_confirmed_synthesis_end_to_end(tmp_path, mon
 
 
 
-def test_scientific_assurance_page_exposes_manifest_doi_split_and_adjudication():
-    source=(Path(__file__).resolve().parents[1]/"app.py").read_text(encoding="utf-8")
-    for item in ("Create content-addressed manifest", "Assign DOI-held-out splits",
-                 "Adjudicate reviewer labels", "Evaluate scientific benchmark",
-                 "build_reproducibility_manifest", "evaluate_adjudicated_cases", "evidence_records_json", "reviewer_record_json", "align_study_contexts"):
-        assert item in source
-
-
-def test_scientific_assurance_page_renders_without_app_errors(tmp_path, monkeypatch):
+def test_removed_quality_check_page_cannot_be_opened(tmp_path, monkeypatch):
     pytest.importorskip("streamlit.testing.v1")
     from streamlit.testing.v1 import AppTest
 
@@ -120,7 +112,7 @@ def test_scientific_assurance_page_renders_without_app_errors(tmp_path, monkeypa
     app=AppTest.from_file(str(app_copy)).run(timeout=30)
     app.session_state["page"] = "Scientific Assurance"; app.run(timeout=30)
     assert not app.exception
-    assert app.session_state["page"]=="Scientific Assurance"
+    assert app.session_state["page"]=="New Research"
 
 
 def test_new_research_draft_survives_navigation_and_app_restart(tmp_path, monkeypatch):

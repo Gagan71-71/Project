@@ -1,7 +1,10 @@
 """Warnings with Resolve, full-paper analysis and review history for one saved paper."""
 from __future__ import annotations
 
-from .. import draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc
+import hashlib
+import json
+
+from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
 from . import evidence_actions as ev
 from .. import back_navigation
 
@@ -13,8 +16,12 @@ ADVICE = {
 }
 
 
-def _log(store, pid, item, **entry):
+def log(store, pid, item, **entry):
+    """One Review history entry for a saved paper."""
     return store.record_history(pid, item["id"], entry)
+
+
+ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Evidence integrity", "Dataset provenance"]
 
 
 def _check_again(store, pid, item, changes=None):
@@ -23,7 +30,7 @@ def _check_again(store, pid, item, changes=None):
     fixes = result["paper_check"]["auto_fixes"]
     store.update_saved_item(pid, item["id"], {**(changes or {}), **result})
     for fix in fixes:
-        _log(store, pid, item, kind="Automatic fix", status="final",
+        log(store, pid, item, kind="Automatic fix", status="final", tabs=["Paper warnings"],
              summary=f"Filled {fix['field']} with {fix['new']} from {fix['source']} (was blank).")
 
 
@@ -42,7 +49,7 @@ def recheck_stale(st, store, pid, items, limit=3) -> bool:
 def _resolved(st, store, pid, item, warning, summary):
     resolved = {**(item.get("resolved_warnings") or {}), warning["id"]: warning["text"]}
     store.update_saved_item(pid, item["id"], {"resolved_warnings": resolved})
-    _log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"], summary=summary)
+    log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"], tabs=["Paper warnings"], summary=summary)
     st.rerun()
 
 
@@ -53,7 +60,7 @@ def _use_suggestion(st, store, pid, item, warning):
     if not check["warnings"] and check["status"] == "warning":
         check["status"] = "verified"
     store.update_saved_item(pid, item["id"], {field: warning["suggestion"], "paper_check": check})
-    _log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"],
+    log(store, pid, item, kind="Warning resolved", status="final", why=warning["text"], tabs=["Paper warnings"],
          summary=f"Changed {field} from {item.get(field) or 'blank'} to {warning['suggestion']}.")
     st.rerun()
 
@@ -67,7 +74,7 @@ def _edit_details(st, store, pid, item, warning, key):
             st.caption("Nothing was changed.")
             return
         _check_again(store, pid, item, changed)
-        _log(store, pid, item, kind="Manual edit", status="final", why=warning["text"],
+        log(store, pid, item, kind="Manual edit", status="final", why=warning["text"], tabs=["Paper warnings"],
              summary="; ".join(f"{k}: {item.get(k) or 'blank'} → {v or 'blank'}" for k, v in changed.items()))
         st.rerun()
 
@@ -114,30 +121,42 @@ def warnings(st, store, pid, item):
         message, action = st.columns([0.8, 0.2])
         message.caption("Not checked yet.")
         if action.button("Check now", key="recheck_" + item["id"], width="stretch"):
-            _check_again(store, pid, item)
+            check_again(store, pid, item)
             st.rerun()
 
 
-def _run(st, store, pid, item, extraction, why, document_id, content):
+def check_again(store, pid, item):
+    """The reader asked for a new record check: run it and note it in Review history."""
+    _check_again(store, pid, item)
+    current = next(x for x in store.get_project(pid)["saved_items"] if x["id"] == item["id"])
+    log(store, pid, item, kind="Record check", status="final", tabs=["Paper warnings"],
+        summary=pc.status_line(current))
+
+
+def _run(st, store, pid, item, extraction, why, source, document_id, content):
     """Analyse and keep a draft in Review history from the first batch onwards."""
     bar = st.progress(0.0, text="Reading the paper…")
     try:
-        client = fpa.model_client()
-        entry = _log(store, pid, item, kind="Full paper analysis", why=why, status="draft",
-                     summary="Started, not finished yet.", result={})
+        client = records.RecordingClient(fpa.model_client())
+        entry = log(store, pid, item, kind="Full paper analysis", why=why, status="draft",
+                     summary="Started, not finished yet.", result={},
+                     tabs=ANALYSIS_TABS)
     except Exception as exc:
-        _log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
+        log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
              summary=f"{type(exc).__name__}: {exc}")
         st.error(f"Claude is not available: {exc}")
         return
 
     def save(result, share, *, summary=None, status="draft"):
-        store.record_history(pid, item["id"], {**entry, "status": status, "result": result, "summary": summary or (
+        store.record_history(pid, item["id"], {**entry, "status": status, "result": result,
+            "provenance": records.provenance(extraction, source, result.get("unread_pages", [])),
+            "receipt": records.receipt(item, extraction, source, model=str(result.get("model") or ""),
+                                       prompts=client.prompts, why=why), "summary": summary or (
             f"Partly done: {len(result['claims'])} evidence claims, {len(result['causal'])} causal claims.")})
         bar.progress(share, text="Reading the paper…")
 
     try:
-        result = fpa.analyse(client, extraction, str(item.get("doi") or item["id"]), progress=save)
+        result = fpa.analyse(client, extraction, str(item.get("doi") or item["id"]), progress=save, question=why)
         result["document_id"] = document_id
         try:
             result.update(fr.read_figures(client, content, progress=lambda share: bar.progress(
@@ -153,6 +172,7 @@ def _run(st, store, pid, item, extraction, why, document_id, content):
         unread += f" Figures not read: {', '.join(result.get('figures_not_read') or []) or 'all'}."
     save(result, 1.0, summary=f"{len(result['claims'])} evidence claims and {len(result['causal'])} causal claims "
                               f"and {len(result.get('figures', []))} figures from {result['pages_total']} pages.{unread}")
+    accuracy_log.start(store.root, pid, item, result["causal"])
     st.rerun()
 
 
@@ -167,7 +187,9 @@ def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
     if st.button("Analyse full paper", key="analyse_" + key, type="primary") and allowed():
         try:
             document = fpa.saved_document(project, item)
+            origin = "PDF already saved in this project"
             if document is None:
+                origin = "free copy found by the app"
                 from ..pdf_collect import collect_pdf
                 with st.spinner("Looking for a free copy…"):
                     if collect_pdf(store, pid, item)["status"] == "saved":
@@ -175,11 +197,11 @@ def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
             if document is None:
                 st.session_state[need] = True
             else:
-                _, content = store.read_document_bytes(pid, document["id"])
+                name, content = store.read_document_bytes(pid, document["id"])
                 _run(st, store, pid, item, fpa.extract_bytes(content, store.root.parent / "extraction_cache"), why,
-                     document["id"], content)
+                     {"file_name": name, "sha256": hashlib.sha256(content).hexdigest(), "origin": origin}, document["id"], content)
         except Exception as exc:
-            _log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
+            log(store, pid, item, kind="Full paper analysis", why=why, status="failed",
                  summary=f"{type(exc).__name__}: {exc}")
             st.error(f"Could not analyse: {exc}")
     if not st.session_state.get(need):
@@ -201,7 +223,9 @@ def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
         saved = store.save_document(pid, upload.name, upload.getvalue(), extraction)
         store.update_saved_item(pid, key, {"full_text_artifact_id": saved["id"]})
         st.session_state.pop(need, None)
-        _run(st, store, pid, item, extraction, why)
+        _run(st, store, pid, item, extraction, why,
+             {"file_name": upload.name, "sha256": hashlib.sha256(upload.getvalue()).hexdigest(),
+              "origin": "uploaded by you"}, saved["id"], upload.getvalue())
 
 
 def latest_analysis(item):
@@ -279,10 +303,22 @@ def causal_claims(st, item) -> bool:
 def history(st, store, pid, item, linked_artifacts):
     rows = sorted(item.get("history") or [], key=lambda h: h.get("at", ""), reverse=True)
     for row in rows:
-        st.markdown(f"**{row.get('at', '')[:16].replace('T', ' ')} UTC · {row.get('kind')} · {row.get('status', '').title()}**")
+        analysis = row.get("kind") in ("Full paper analysis", "NeuroSync")
+        status = f" · {row.get('status', '').title()}" if analysis else ""
+        st.markdown(f"**{row.get('at', '')[:16].replace('T', ' ')} UTC · {row.get('kind')}{status}**")
+        if row.get("tabs"):
+            st.caption("From: " + ", ".join(row["tabs"]))
         if row.get("why"):
             st.caption("Why: " + row["why"])
-        st.write(row.get("summary", ""))
+        st.text(row.get("summary", ""))
+        if row.get("seal"):
+            st.caption(f"Saved as final on {row['seal']['sealed_at'][:10]}")
+        if row.get("receipt"):
+            st.download_button("Download receipt", json.dumps(records.receipt_file(row), ensure_ascii=False, indent=2),
+                               file_name=f"receipt-{row['id']}.json", mime="application/json",
+                               key="receipt_" + row["id"])
+        elif row.get("kind") == "Full paper analysis" and row.get("status") != "failed":
+            st.caption("No receipt: what was used was not recorded for this run.")
         if row.get("status") == "final":
             continue
         save, discard = st.columns(2)
@@ -298,6 +334,15 @@ def history(st, store, pid, item, linked_artifacts):
         st.caption("Nothing has been run on this paper yet.")
 
 
+def all_receipts(st, items) -> None:
+    """One file with every receipt in the project."""
+    rows = [{"paper": item.get("title"), **records.receipt_file(entry)}
+            for item in items for entry in item.get("history") or [] if entry.get("receipt")]
+    if rows:
+        st.download_button(f"Download all receipts ({len(rows)})", json.dumps(rows, ensure_ascii=False, indent=2),
+                           file_name="all-receipts.json", mime="application/json", key="all_receipts")
+
+
 def finalise(store, pid, item, row):
     """Mark a draft final and publish it as project artifacts for the other tools."""
     refs = [str(item[k]) for k in ("doi", "url", "title") if item.get(k)]
@@ -310,7 +355,8 @@ def finalise(store, pid, item, row):
     if result.get("causal"):
         store.add_artifact(pid, "causal_evidence_extraction", title,
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)
-    store.record_history(pid, item["id"], {**row, "status": "final"})
+    sealed = {"seal": records.seal(row)} if row.get("receipt") else {}
+    store.record_history(pid, item["id"], {**row, "status": "final", **sealed})
 
 
 def log_for_paper(store, pid, paper, **entry) -> None:
