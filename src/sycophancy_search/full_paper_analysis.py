@@ -3,7 +3,7 @@
 Reuses the existing extractors: every claim must carry a verbatim quote found in the
 page text, and causal claims get a second Gatekeeper pass. Pages that were OCR-read,
 hold tables or hold images are flagged so a person checks them by eye. Figures are
-not interpreted.
+read separately, as pictures (see ``figure_reading``).
 """
 from __future__ import annotations
 
