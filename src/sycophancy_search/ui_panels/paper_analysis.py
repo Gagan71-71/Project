@@ -36,7 +36,7 @@ def _neurosync(st, paper, key, *, question, store, project_id, verify, allowed, 
                     st.session_state[state_key] = {"error": f"{type(exc).__name__}: {exc}"}
             done = st.session_state[state_key]
             from .saved_paper_panel import log_for_paper
-            log_for_paper(store, project_id, paper, kind="NeuroSync", why=asked.strip(),
+            log_for_paper(store, project_id, paper, kind="NeuroSync", why=asked.strip(), tabs=["Causal analysis"],
                           status="failed" if done.get("error") else "draft",
                           summary=done.get("error") or f"Verdict: {(done.get('summary') or {}).get('verdict')}",
                           result={})
@@ -62,13 +62,13 @@ def render(st, paper: dict[str, Any], *, question: str, store: Any, project_id: 
            render_reading: Callable[..., None]) -> None:
     key = ev.paper_key(paper)
     st.markdown("**Analyses for this paper**")
-    neuro, evidence, data, quality, review = back_navigation.tabs(
-        st, ["NeuroSync", "Evidence", "Datasets", "Quality", "Systematic review"], f"tabs_paper_{key}")
+    neuro, evidence, data, review = back_navigation.tabs(
+        st, ["NeuroSync", "Evidence", "Datasets", "Systematic review"], f"tabs_paper_{key}")
     with neuro:
         _neurosync(st, paper, key, question=question, store=store, project_id=project_id, verify=verify,
                    allowed=allowed, render_verdict=render_verdict, render_reading=render_reading)
     for tab, step in ((evidence, "Access & Evidence"), (evidence, "Evidence Lab"),
-                      (quality, "Scientific Assurance"), (review, "Systematic Review")):
+                      (review, "Systematic Review")):
         with tab:
             if step not in pages:
                 continue

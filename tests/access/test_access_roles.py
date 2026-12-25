@@ -64,5 +64,5 @@ def test_every_app_page_has_a_permission():
             pages.add(node.comparators[0].value)
     assert "Settings" in pages and "Access Admin" in pages
     assert pages <= set(APP_PAGE_PERMISSIONS), sorted(pages - set(APP_PAGE_PERMISSIONS))
-    for hidden in ("Settings", "Access Admin", "Evidence Lab", "Scientific Assurance"):
+    for hidden in ("Settings", "Access Admin", "Evidence Lab"):
         assert not can_view_page("tester", hidden)

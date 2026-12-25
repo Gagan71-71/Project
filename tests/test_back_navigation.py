@@ -39,7 +39,7 @@ def test_back_retraces_pages_and_keeps_typed_text(tmp_path, monkeypatch):
     at.text_input(key="access_title").input("My paper").run()
     _go(at, "Evidence Lab")
     at.text_area(key="research_claim").input("A claim").run()
-    _go(at, "Scientific Assurance")
+    _go(at, "Systematic Review")
 
     _back(at).click().run()
     assert at.session_state["page"] == "Evidence Lab"
@@ -81,8 +81,8 @@ def test_back_skips_a_page_the_user_may_no_longer_open():
 
 def test_prefilled_fields_keep_edits_on_another_page(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch)
-    _go(at, "Scientific Assurance")
-    at.text_input(key="assurance_split_salt").input("my-salt").run()
+    _go(at, "Systematic Review")
+    at.text_area(key="sr_protocol_question").input("my question").run()
     _go(at, "Access & Evidence")
     at.checkbox(key="hierarchical_ocr").uncheck().run()
     _go(at, "Evidence Lab")
@@ -90,7 +90,7 @@ def test_prefilled_fields_keep_edits_on_another_page(tmp_path, monkeypatch):
     _back(at).click().run()
     assert at.checkbox(key="hierarchical_ocr").value is False
     _back(at).click().run()
-    assert at.text_input(key="assurance_split_salt").value == "my-salt"
+    assert at.text_area(key="sr_protocol_question").value == "my question"
     assert not at.exception and not [w for w in at.warning if "default value" in w.value]
 
 

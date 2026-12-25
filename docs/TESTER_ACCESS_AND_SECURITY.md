@@ -69,7 +69,7 @@ permission, API route or app page is denied.
 | Permission | tester | researcher | operator | administrator |
 |------------|:-:|:-:|:-:|:-:|
 | Search, projects, chats, uploads, evidence tools, maps | yes | yes | yes | yes |
-| Export own workspace; see model names in research outputs (Evidence Lab, Scientific Assurance) | | yes | yes | yes |
+| Export own workspace; see model names in research outputs (Evidence Lab) | | yes | yes | yes |
 | Diagnostics, prompts, gateway/verifier configuration, Settings page, audit log, revoke sessions in own workspace | | | yes | yes |
 | Invites, users and roles, workspaces, deletion, whole-store backup and restore, retention | | | | yes |
 

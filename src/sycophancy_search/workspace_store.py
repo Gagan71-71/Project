@@ -898,7 +898,16 @@ class WorkspaceStore:
             existing["deliverables"]=list(dict.fromkeys(prior_deliverables+list(item.get("deliverables") or [])))
             item_id=saved_id
         else:
-            item={**item,"id":_id("saved"),"saved_at":_now(),"deliverables":list(dict.fromkeys(item.get("deliverables") or []))}
+            archived=next((x for x in p.get("unsaved_items",[])
+                           if key and str(x.get("doi") or x.get("url") or x.get("title") or "").strip().casefold()==key),None)
+            if archived:
+                # Saved again: the paper returns with its history, notes and appraisal.
+                p["unsaved_items"]=[x for x in p["unsaved_items"] if x is not archived]
+                archived.update({k:v for k,v in item.items() if v not in (None,"",[],{}) and k not in {"id","saved_at","deliverables","history"}})
+                archived["deliverables"]=list(dict.fromkeys(list(archived.get("deliverables") or [])+list(item.get("deliverables") or [])))
+                item=archived
+            else:
+                item={**item,"id":_id("saved"),"saved_at":_now(),"deliverables":list(dict.fromkeys(item.get("deliverables") or []))}
             p["saved_items"].append(item); item_id=item["id"]
             p["events"].append({"type":"item_saved","item_id":item_id,"at":_now()})
         self.update_project(p); return p
@@ -939,6 +948,7 @@ class WorkspaceStore:
         removed=[x for x in p["saved_items"] if key and identity(x)==key]
         if removed:
             p["saved_items"]=[x for x in p["saved_items"] if x not in removed]
+            p["unsaved_items"]=[x for x in p.get("unsaved_items",[]) if identity(x)!=key]+removed
             p["events"].extend({"type":"item_unsaved","item_id":x.get("id"),"at":_now()} for x in removed)
             self.update_project(p)
         return p

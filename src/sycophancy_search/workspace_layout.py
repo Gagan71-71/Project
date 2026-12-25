@@ -67,11 +67,6 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "What do these papers actually say, and does a passage support my claim?",
                   "An extracted passage still has to be checked against the original PDF.",
                   needs=("a configured AI model for extraction",), former_name="Evidence Lab"),
-    WorkspacePage("Scientific Assurance", "Research Quality Check", "Evidence workflow",
-                  "Record reproducibility, evidence integrity and independent reviewer decisions.",
-                  "How reliable and consistent is this evidence?",
-                  "Software checks are not independent scientific validation; qualified reviewers decide.",
-                  former_name="Scientific Assurance"),
     WorkspacePage("Systematic Review", "Systematic Review", "Evidence workflow",
                   "Run a protocol-driven review for a project: deduplicate, screen, extract and account for every record.",
                   "Which studies belong in my review, and why were others excluded?",
@@ -122,7 +117,7 @@ PAGE_BY_ID = {page.page_id: page for page in PAGES}
 # open from each paper (search results and Saved Papers); Research Map and the
 # Manuscript Workspace open as the two views of "Plan & Write". They stay routable
 # page ids, so links, permissions and the guided flow keep working.
-EVIDENCE_WORKFLOW: tuple[str, ...] = ("Access & Evidence", "Evidence Lab", "Scientific Assurance", "Systematic Review")
+EVIDENCE_WORKFLOW: tuple[str, ...] = ("Access & Evidence", "Evidence Lab", "Systematic Review")
 PLAN_WRITE_VIEWS: tuple[str, ...] = ("Research Map", "Write")
 SIDEBAR_HIDDEN = frozenset(EVIDENCE_WORKFLOW + PLAN_WRITE_VIEWS + ("Research Facets",))
 
@@ -140,7 +135,7 @@ def sidebar_navigation(visible: Iterable[str]) -> list[tuple[str, list[str]]]:
 
 # The guided research flow, in order. Settings, chat and admin sit outside it.
 FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence", "Evidence Lab",
-                         "Scientific Assurance", "Systematic Review", "Research Map", "Write")
+                         "Systematic Review", "Research Map", "Write")
 
 # All pages in navigation order (Access Admin is appended by the access layer).
 NAV_ORDER: tuple[str, ...] = tuple(page.page_id for page in PAGES if page.page_id != "Access Admin")
@@ -260,8 +255,6 @@ def project_progress(project: dict[str, Any] | None, research_map_count: int = 0
         nxt, why = "Access & Evidence", "Check access and bring full-text PDFs into the project."
     elif not counts["evidence_records"]:
         nxt, why = "Evidence Lab", "Extract claims and page-linked passages from the saved PDFs."
-    elif not counts["quality_records"]:
-        nxt, why = "Scientific Assurance", "Record how reliable the extracted evidence is."
     elif not counts["research_maps"]:
         nxt, why = "Research Map", "Map the directions your evidence points to."
     else:
