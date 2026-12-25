@@ -1,6 +1,8 @@
 """Year matching, the search gate, warnings, history and full-paper analysis."""
 from unittest.mock import patch
 
+from test_app_neurosync_search import page  # noqa: F401  (fixture)
+
 from sycophancy_search import full_paper_analysis as fpa, paper_checks as pc
 from sycophancy_search.integrity import compare_crossref_metadata
 from sycophancy_search.link_validation import verify_live_candidate
@@ -90,3 +92,21 @@ def test_full_analysis_keeps_only_quoted_claims_and_flags_ocr_pages():
     result = fpa.analyse(Fake(), {"pages": pages, "page_count": 1}, "paper")
     assert [c["statement"] for c in result["claims"]] == ["Noise lowers detection"]
     assert result["claims"][0]["check"] == ["scanned page (OCR)"]
+
+
+def test_saved_paper_has_no_quality_tab_and_resolve_asks_which_year(page):  # noqa: F811
+    app, _ = page
+    store = WorkspaceStore()
+    pid = store.create_project("p")["id"]
+    item = store.save_item(pid, {"title": "A Study", "doi": "10.1/x", "year": 2023, "paper_check": {
+        "status": "warning", "checked_at": "2099-01-01T00:00:00+00:00",
+        "warnings": [{"id": "year", "text": "Years differ.", "field": "year", "suggestion": 2025}]}})["saved_items"][0]
+    app.session_state["page"] = "Saved Papers"
+    app.session_state["active_project"] = pid
+    app.run()
+    assert "Quality & integrity" not in [t.label for t in app.tabs]
+    app.button(key=f"open_{item['id']}_year").click().run()
+    app.button(key=f"apply_{item['id']}_year").click().run()
+    assert not app.exception
+    saved = store.get_project(pid)["saved_items"][0]
+    assert saved["year"] == 2025 and pc.open_warnings(saved) == []

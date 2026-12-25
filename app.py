@@ -1424,7 +1424,7 @@ elif page=="Saved Papers":
                         payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
-                    analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis", "Quality & integrity", "Review history"], f"tabs_saved_{item_id}")
+                    analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
@@ -1450,16 +1450,6 @@ elif page=="Saved Papers":
                         if not shown and not propositions and not causal_rows and not item.get("causal_reading"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
                     with analysis_tabs[2]:
-                        quality_rows = [a for a in linked_artifacts if a.get("type") in layout.QUALITY_TYPES or a.get("type") in {"dataset_provenance_manifest", "publication_currency_check"}]
-                        from sycophancy_search.paper_checks import status_line
-                        st.write(status_line(item))
-                        if st.button("Check this paper again", key="recheck_" + str(item_id)):
-                            spp._check_again(STORE, pid, item)
-                            st.rerun()
-                        for artifact in quality_rows:
-                            st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
-                            st.json(artifact.get("payload") or {}, expanded=False)
-                    with analysis_tabs[3]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Project-level quality overview", expanded=False):
             quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
