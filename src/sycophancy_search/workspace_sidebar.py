@@ -55,6 +55,8 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
     mode_key = f"menu_mode_{kind}_{uid}"
     mode = st.session_state.get(mode_key)
     back = lambda: st.session_state.pop(mode_key, None)
+    if kind == "draft":
+        from . import draft_autosave, research_sessions as drafts
     with st.popover("", icon=":material/more_horiz:", help=f"{kind.title()} actions"):
         with st.container(key=f"rowmenu_{kind}_{uid}"):
             if mode is None:
@@ -64,7 +66,8 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                 if kind == "chat":
                     _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{uid}", mode_key, "move",
                                ":material/drive_file_move:")
-                if st.button("Duplicate", key=f"{kind}_duplicate_{uid}", icon=":material/content_copy:",
+                # One draft per project page, so a draft cannot be duplicated.
+                if kind != "draft" and st.button("Duplicate", key=f"{kind}_duplicate_{uid}", icon=":material/content_copy:",
                              type="tertiary", use_container_width=True):
                     try:
                         if kind == "research":
@@ -89,7 +92,9 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                     value = st.text_input("Name", value=obj.get("name" if kind == "project" else "title") or "")
                     if st.form_submit_button("Save"):
                         try:
-                            if kind == "research":
+                            if kind == "draft":
+                                drafts.rename_draft(store, scope_id, oid, value)
+                            elif kind == "research":
                                 rename_session(store, scope_id, oid, value)
                             else:
                                 (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
@@ -102,7 +107,9 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                     body = st.text_area("Note", height=90)
                     if st.form_submit_button("Save note"):
                         try:
-                            if kind == "research":
+                            if kind == "draft":
+                                drafts.add_draft_note(store, scope_id, oid, title, body)
+                            elif kind == "research":
                                 add_session_note(store, scope_id, oid, title, body)
                             else:
                                 (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
@@ -117,9 +124,13 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                             ("sources_zip", "With sources (ZIP)")))
                 if kind == "research":
                     formats = (("md", "Markdown"), ("json", "JSON"))
+                elif kind == "draft":
+                    formats = (("md", "Markdown"), ("txt", "TXT"), ("json", "JSON"))
                 for fmt, label in formats:
                     try:
-                        if kind == "research":
+                        if kind == "draft":
+                            data, mime, filename = drafts.draft_export_bytes(store, scope_id, oid, fmt)
+                        elif kind == "research":
                             data, mime, filename = session_export_bytes(obj, fmt)
                         else:
                             data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
@@ -142,11 +153,16 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
             elif mode == "delete":
                 st.caption("Moves it to Trash" + (" with its chats." if kind == "project" else ".")
                            + " You can restore it from Trash.")
+                if kind == "draft" and obj.get("slot") == "manuscript":
+                    st.caption("This holds all the Write text for this project.")
                 with st.container(key=f"menu_delete_confirm_{kind}_{uid}"):
                     if st.button("Delete", key=f"{kind}_trash_{uid}", icon=":material/delete:", type="tertiary",
                                  use_container_width=True):
                         try:
-                            if kind == "research":
+                            if kind == "draft":
+                                drafts.trash_draft(store, scope_id, oid)
+                                draft_autosave.forget(obj.get("project_id"), obj["slot"])
+                            elif kind == "research":
                                 trash_session(store, scope_id, oid)
                                 if st.session_state.get("last_research_session_id") == oid:
                                     st.session_state.pop("last_research_session_id", None)
@@ -235,7 +251,12 @@ def _render_drafts(st, store, draft_scope: str) -> None:
         slot, project = draft["slot"], draft["project_id"]
         kind = {"manuscript": "Writing", "assistant": "Assistant"}.get(slot, "Chat" if slot.startswith("chat:") else "Research")
         text = " ".join(draft["text"].split()) or "Other saved versions"
-        if st.button(f"{kind}: {text}"[:52], key="draft_" + draft["file"], type="tertiary", use_container_width=True):
+        label = draft.get("title") or f"{kind}: {text}"
+        row = st.columns([0.84, 0.16], vertical_alignment="center")
+        with row[1]:
+            _row_menu(st, store, "draft", {"id": draft["file"], "title": label[:120], "slot": slot,
+                                           "project_id": project}, scope_id=draft_scope)
+        if row[0].button(label[:52], key="draft_" + draft["file"], type="tertiary", use_container_width=True):
             if project and project != "unassigned":
                 st.session_state["active_project"] = project
             if slot.startswith("chat:"):
