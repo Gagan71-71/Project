@@ -135,6 +135,27 @@ def _indicator(store, scope, binding: str, text_widgets: list[str]) -> None:
                stored_at=stored_at, key=_component_key(binding), default=None)
 
 
+def forget(project_id: str | None, slot: str) -> None:
+    """Empty the boxes bound to a deleted draft, so their old text is not saved again.
+
+    Call before those widgets render in this run.
+    """
+    state = _state()
+    for binding, item in list(state["bindings"].items()):
+        chat_slot = slot.startswith("chat:")
+        if item["slot"] != slot or (not chat_slot and (item["project"] or "unassigned") != (project_id or "unassigned")):
+            continue
+        for widget, field in item["fields"].items():
+            if state["owner"].get(widget) == binding:
+                if isinstance(st.session_state.get(widget), str):
+                    st.session_state[widget] = ""
+                state["owner"].pop(widget, None)
+            state["observed"].pop((binding, field), None)
+            state["known"].pop((binding, field), None)
+        state["bindings"].pop(binding, None)
+        state["ack"].pop(binding, None)
+
+
 def indicator(store, scope, binding: str, text_widgets: list[str]) -> None:
     """Call right after the text widgets: saves as the user types and shows the status."""
     _indicator(store, scope, binding, text_widgets)

@@ -132,7 +132,8 @@ def save_draft(store, scope_id: str, project_id: str | None, values: dict[str, A
                         and not (isinstance(value, str) and value.startswith(old))):
                     conflicts.append({"field": key, "value": old, "saved_at": stored.get("updated_at")})
         saved_at = _now()
-        payload = {"schema_version": 1, "project_id": project, "slot": slot, "updated_at": saved_at,
+        payload = {**{k: stored[k] for k in ("title", "notes") if k in stored},  # set from the sidebar menu
+                   "schema_version": 1, "project_id": project, "slot": slot, "updated_at": saved_at,
                    "values": {**previous, **safe_values}, "conflicts": conflicts[-20:]}
         _write(path, payload)
         written = _read(path, {}).get("values") or {}
@@ -193,10 +194,121 @@ def list_drafts(store, scope_id: str, limit: int = 20) -> list[dict[str, Any]]:
         except Exception:
             continue
         field = fields[0] if fields else None
-        rows.append({"slot": slot, "project_id": project, "field": field, "file": name,
+        rows.append({"slot": slot, "project_id": project, "field": field, "file": name, "title": record.get("title"),
                      "text": values.get(field, "") if field else "", "conflicts": conflicts,
                      "updated_at": record.get("updated_at", "")})
     return sorted(rows, key=lambda r: r["updated_at"], reverse=True)[:limit]
+
+
+# ------------------------------------------------------------- draft row actions
+# A draft is named by its file. Deleting renames the file, so autosave cannot write into it.
+_DRAFT_FILE = re.compile(r"(?:trash-[0-9a-f]{8}-)?(draft-[A-Za-z0-9_-]{1,100}\.json)\Z")
+DRAFT_EXPORT_FORMATS = {"md": "text/markdown", "txt": "text/plain", "json": "application/json"}
+
+
+def _draft_record(store, scope_id: str, name: str) -> tuple[Path, dict[str, Any], str]:
+    """(path, record, original file name) of a draft the caller may change."""
+    match = _DRAFT_FILE.match(str(name))
+    if not match:
+        raise ValueError("Invalid draft")
+    path = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id) / name
+    with _lock(store):
+        record = _read(path, None)
+    if not record:
+        raise FileNotFoundError("Draft not found")
+    chat = re.match(r"draft-(chat_[0-9a-f]{12})\.json\Z", match.group(1))
+    if chat:
+        store.get_chat(chat.group(1))
+    elif record.get("project_id") != "unassigned":
+        store.get_project(record.get("project_id"))
+    return path, record, match.group(1)
+
+
+def _change_draft(store, scope_id: str, name: str, change) -> None:
+    path, _, _ = _draft_record(store, scope_id, name)
+    with _lock(store):
+        record = _read(path, None)
+        if not record:
+            raise FileNotFoundError("Draft not found")
+        change(record)
+        _write(path, record)
+
+
+def rename_draft(store, scope_id: str, name: str, title: str) -> None:
+    title = " ".join(str(title or "").split())[:120]
+    if not title:
+        raise ValueError("A name is required")
+    _change_draft(store, scope_id, name, lambda r: r.update(title=title))
+
+
+def add_draft_note(store, scope_id: str, name: str, title: str, content: str) -> None:
+    title, content = str(title or "").strip(), str(content or "").strip()
+    if not title or not content:
+        raise ValueError("Note title and content are required.")
+    note = {"title": title, "content": content, "created_at": _now()}
+    _change_draft(store, scope_id, name, lambda r: r.update(notes=[*(r.get("notes") or []), note]))
+
+
+def trash_draft(store, scope_id: str, name: str) -> dict[str, Any]:
+    path, _, original = _draft_record(store, scope_id, name)
+    with _lock(store):
+        record = _read(path, {})
+        record["deleted_at"] = _now()
+        _write(path, record)
+        os.replace(path, path.with_name(f"trash-{uuid.uuid4().hex[:8]}-{original}"))
+    return record
+
+
+def restore_draft(store, scope_id: str, name: str) -> None:
+    path, record, original = _draft_record(store, scope_id, name)
+    target = path.with_name(original)
+    with _lock(store):
+        newer = _read(target, {})
+        if newer.get("conflicts") or any(str(v).strip() for v in (newer.get("values") or {}).values()):
+            raise ValueError("A newer draft is in its place. Delete that draft first.")
+        record.pop("deleted_at", None)
+        _write(path, record)
+        os.replace(path, target)
+
+
+def purge_draft(store, scope_id: str, name: str) -> None:
+    if not str(name).startswith("trash-"):
+        raise ValueError("Move the draft to Trash before deleting it permanently")
+    path, _, _ = _draft_record(store, scope_id, name)
+    with _lock(store):
+        path.unlink()
+
+
+def list_trashed_drafts(store, scope_id: str) -> list[dict[str, Any]]:
+    root = Path(store.root).resolve() / ".research_sessions" / _safe_scope(scope_id)
+    rows = []
+    for path in root.glob("trash-*-draft-*.json") if root.is_dir() else ():
+        try:
+            _, record, _ = _draft_record(store, scope_id, path.name)
+        except Exception:
+            continue
+        text = next((v for v in (record.get("values") or {}).values() if isinstance(v, str) and v.strip()), "")
+        rows.append({"id": path.name, "deleted_at": record.get("deleted_at", ""),
+                     "title": record.get("title") or " ".join(text.split())[:72] or "Untitled draft"})
+    return sorted(rows, key=lambda r: r["deleted_at"], reverse=True)
+
+
+def draft_export_bytes(store, scope_id: str, name: str, fmt: str) -> tuple[bytes, str, str]:
+    if fmt not in DRAFT_EXPORT_FORMATS:
+        raise ValueError("Unsupported export format")
+    _, record, original = _draft_record(store, scope_id, name)
+    if fmt == "json":
+        text = json.dumps(record, ensure_ascii=False, indent=2, default=str)
+    else:
+        mark = "#" if fmt == "md" else ""
+        lines = [f"{mark} {record.get('title') or 'Unfinished draft'}".strip(), ""]
+        for key, value in (record.get("values") or {}).items():
+            if isinstance(value, str) and value.strip():
+                lines += [f"{mark}{mark} {key.replace('_', ' ')}".strip(), value, ""]
+        for note in record.get("notes") or []:
+            lines += [f"{mark}{mark} {note['title']}".strip(), note["content"], ""]
+        text = "\n".join(lines)
+    return text.encode("utf-8"), DRAFT_EXPORT_FORMATS[fmt], f"{original.removesuffix('.json')}.{fmt}"
 
 
 def save_location(store, scope_id: str, location: dict[str, Any]) -> None:
@@ -415,8 +527,9 @@ def purge_session(store, scope_id: str, session_id: str) -> None:
         if not record or not record.get("deleted_at"):
             raise ValueError("Move the research to Trash before deleting it permanently")
         path.unlink()
-        for draft in path.parent.glob(f"draft-*--{session_id}.json"):
-            draft.unlink()
+        for pattern in (f"draft-*--{session_id}.json", f"trash-*-draft-*--{session_id}.json"):
+            for draft in path.parent.glob(pattern):
+                draft.unlink()
 
 
 def session_export_bytes(record: dict[str, Any], fmt: str) -> tuple[bytes, str, str]:

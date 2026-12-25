@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-25 | The ⋯ menu also covers unfinished drafts, with restore from Trash; rebuilds the remaining part of PR #344 (user request) | New `test_draft_row_menu.py`; full local suite |
 | 2026-12-24 | Back also keeps uploaded files, the open tab, edited pre-filled fields and an unsubmitted review protocol (user request); kept values are dropped when another user signs in on the tab; fixed a NameError on saving a protocol | New tests in `test_back_navigation.py`; no existing test changed; full local suite; tabs and upload checked in Chromium |
 | 2026-12-24 | Paper checks with Resolve, review history with drafts, Analyse full paper; search keeps flagged and not-checked papers and drops only unverifiable ones (user request) | New `test_paper_checks_and_analysis.py`; no existing test changed. Full local suite excluding e2e and autonomy tests: 5841 passed, 19 skipped. Checked in Chromium with a stand-in model; real Claude and Crossref not tried |
 | 2026-12-24 | A finished search reopens with its saved results after a refresh or restart, has a Re-run button, and opens from Recent research when it is not in the active project (user request) | New `test_app_saved_research.py`; 5 of its 6 tests fail without the change. No existing assertion changed. Full local suite before and after |
