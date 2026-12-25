@@ -185,14 +185,14 @@ def render_research_chat(store, project_id: str | None, result: dict[str, Any] |
         st.caption("Choose or create a project in the sidebar to chat.")
         return
     render_assistant(store, project, chat_papers(list(project.get("saved_items", [])), result), None,
-                     draft_scope=draft_scope, height=360,
+                     draft_scope=draft_scope, height=360, composer="research_chat_input",
                      intro="Ask about these results or your saved papers, or attach a data file.")
 
 
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
                      selected_paper: dict[str, Any] | None, *, draft_scope: str = "local",
                      intro: str = "How can I help? Ask a question, or attach a data file.",
-                     height: int = 560) -> None:
+                     height: int = 560, composer: str = "assistant_input") -> None:
     pid = project["id"]
     history_key, data_key = f"assistant_history_{pid}", f"assistant_data_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
@@ -211,7 +211,7 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
             _render_tools(turn, saved_items, f"{pid}_{i}")
-    composer_key = f"assistant_input_{pid}"
+    composer_key = f"{composer}_{pid}"  # one box per page; both share the saved draft
     binding = draft_autosave.restore(store, draft_scope, pid, "assistant", {composer_key: "composer"},
                                      name="assistant", committed=False)
     sent = st.chat_input("Ask anything…", key=composer_key, accept_file=True,

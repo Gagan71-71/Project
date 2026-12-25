@@ -29,7 +29,7 @@ def test_new_research_has_the_project_chat(tmp_path, monkeypatch):
     app.session_state["active_project"] = project["id"]
     app.run(timeout=30)
     assert not app.exception
-    assert app.chat_input(key="assistant_input_" + project["id"]) is not None
+    assert app.chat_input(key="research_chat_input_" + project["id"]) is not None
     assert any(m.value == "#### Chat" for m in app.markdown)
 
 
