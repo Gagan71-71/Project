@@ -18,6 +18,7 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 | Date | What | Verification |
 |---|---|---|
+| 2026-12-25 | Analyse full paper also reads figures: each is sent to Claude as a picture with its caption and mentions; estimates are kept apart from printed values (user request) | Three tests added to `test_paper_checks_and_analysis.py`; no existing assertion changed. Claude Code image input checked against a local stand-in server; real Claude not tried |
 | 2026-12-25 | Quality & integrity tab removed from Saved Papers; Resolve asks one question with its choices inline (user request) | One AppTest added to `test_paper_checks_and_analysis.py`; no existing assertion changed |
 | 2026-12-25 | The ⋯ menu also covers unfinished drafts, with restore from Trash; rebuilds the remaining part of PR #344 (user request) | New `test_draft_row_menu.py`; full local suite |
 | 2026-12-24 | Back also keeps uploaded files, the open tab, edited pre-filled fields and an unsubmitted review protocol (user request); kept values are dropped when another user signs in on the tab; fixed a NameError on saving a protocol | New tests in `test_back_navigation.py`; no existing test changed; full local suite; tabs and upload checked in Chromium |
