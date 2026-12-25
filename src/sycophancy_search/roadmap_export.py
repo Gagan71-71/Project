@@ -8,7 +8,12 @@ from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, ListFlowabl
 from xml.sax.saxutils import escape
 
 
-def roadmap_markdown(roadmap: dict) -> str:
+def _evidence_line(row: dict) -> str:
+    state = "reviewed" if row["reviewed"] else f"needs review ({row['review_status']})"
+    return f"{row['title']} [{row['type']}, {state}]"
+
+
+def roadmap_markdown(roadmap: dict, evidence: list | None = None, references: list | None = None) -> str:
     lines = [f"# {roadmap.get('mode', 'Research roadmap')}", "",
              f"Project: {roadmap.get('project_name') or 'Unspecified'}", "",
              "## Source basis", "",
@@ -27,12 +32,20 @@ def roadmap_markdown(roadmap: dict) -> str:
         for interpretation in step.get("iasr_interpretations", []):
             lines.append(f"- Interpretation: {interpretation.get('title')} (model/heuristic score: {interpretation.get('alignment_score')})")
         lines.append("")
+    if evidence is not None:
+        lines.extend(["## Evidence in this project", "", "Check every claim against its source before writing.", ""])
+        lines.extend([f"- {_evidence_line(row)}" for row in evidence] or ["No evidence records saved yet."])
+        lines.append("")
+    if references is not None:
+        lines.extend(["## References", ""])
+        lines.extend([f"{i}. {ref}" for i, ref in enumerate(references, 1)] or ["No saved papers yet."])
+        lines.append("")
     lines.extend(["## Limitations", ""])
     lines.extend([f"- {note}" for note in roadmap.get("limitations", [])])
     return "\n".join(lines).rstrip() + "\n"
 
 
-def roadmap_pdf(roadmap: dict) -> bytes:
+def roadmap_pdf(roadmap: dict, evidence: list | None = None, references: list | None = None) -> bytes:
     styles = getSampleStyleSheet()
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=0.7*inch, leftMargin=0.7*inch,
@@ -48,6 +61,15 @@ def roadmap_pdf(roadmap: dict) -> bytes:
         for row in step.get("pri_directions", []): bullets.append(Paragraph("Candidate direction: " + escape(str(row.get("label", ""))) + " — " + escape(str(row.get("description", ""))), styles["BodyText"]))
         if bullets: story.append(ListFlowable([ListItem(x) for x in bullets], bulletType="bullet"))
         story.append(Spacer(1, 8))
+    if evidence is not None:
+        story.append(Paragraph("Evidence in this project", styles["Heading2"]))
+        story.append(Paragraph("Check every claim against its source before writing.", styles["BodyText"]))
+        for line in [_evidence_line(row) for row in evidence] or ["No evidence records saved yet."]:
+            story.append(Paragraph("• " + escape(str(line)), styles["BodyText"]))
+    if references is not None:
+        story.append(Paragraph("References", styles["Heading2"]))
+        for i, ref in enumerate(references or ["No saved papers yet."], 1):
+            story.append(Paragraph(f"{i}. " + escape(str(ref)), styles["BodyText"]))
     story.append(Paragraph("Limitations", styles["Heading2"]))
     for note in roadmap.get("limitations", []): story.append(Paragraph("• " + escape(str(note)), styles["BodyText"]))
     doc.build(story)

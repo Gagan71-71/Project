@@ -17,7 +17,7 @@ def store_of(server):
 def open_page(context, server):
     page = context.new_page()
     page.goto(server.base_url)
-    page.get_by_role("button", name="New Chat", exact=True).wait_for()
+    page.get_by_role("button", name="New Research", exact=True).wait_for()
     return page
 
 

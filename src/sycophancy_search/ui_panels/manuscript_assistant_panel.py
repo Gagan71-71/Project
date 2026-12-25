@@ -160,8 +160,39 @@ def _read_table(upload) -> dict[str, Any]:
             "truncated": table["profile"]["truncated"], "columns": profile_skew(table["columns"], table["rows"])}
 
 
+def chat_papers(saved_items: list[dict[str, Any]], result: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Saved papers first, then the search results not already among them."""
+    def key(paper):
+        return str(paper.get("doi") or paper.get("title") or "").strip().casefold()
+    seen = {key(p) for p in saved_items}
+    extra = []
+    for paper in (result or {}).get("papers", []):
+        if key(paper) and key(paper) not in seen:
+            seen.add(key(paper))
+            extra.append(paper)
+    return [*saved_items, *extra]
+
+
+def render_research_chat(store, project_id: str | None, result: dict[str, Any] | None, *,
+                         draft_scope: str = "local") -> None:
+    """The Plan & Write chat on New Research, which can also answer from the results on the page."""
+    try:
+        project = store.get_project(project_id) if project_id else None
+    except FileNotFoundError:
+        project = None
+    if project is None:
+        st.markdown("#### Chat")
+        st.caption("Choose or create a project in the sidebar to chat.")
+        return
+    render_assistant(store, project, chat_papers(list(project.get("saved_items", [])), result), None,
+                     draft_scope=draft_scope, height=360,
+                     intro="Ask about these results or your saved papers, or attach a data file.")
+
+
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
-                     selected_paper: dict[str, Any] | None, *, draft_scope: str = "local") -> None:
+                     selected_paper: dict[str, Any] | None, *, draft_scope: str = "local",
+                     intro: str = "How can I help? Ask a question, or attach a data file.",
+                     height: int = 560) -> None:
     pid = project["id"]
     history_key, data_key = f"assistant_history_{pid}", f"assistant_data_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
@@ -174,9 +205,9 @@ def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str,
     client = ma.default_client(getattr(store, "root", None))
     if client is None:
         st.caption(f"Local model not running. Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
-    with st.container(height=560, border=False):
+    with st.container(height=height, border=False):
         if not history:
-            st.caption("How can I help? Ask a question, or attach a data file.")
+            st.caption(intro)
         for i, turn in enumerate(history):
             _render_turn(turn, f"{pid}_{i}")
             _render_tools(turn, saved_items, f"{pid}_{i}")
