@@ -1428,7 +1428,7 @@ elif page=="Saved Papers":
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
-                        shown = spp.evidence_claims(st, item)
+                        shown = spp.evidence_claims(st, item, STORE, pid)
                         evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES
                                          and a.get("type") != "causal_evidence_extraction"
                                          and not (a.get("payload") or {}).get("history_id")]

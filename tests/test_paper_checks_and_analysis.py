@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from test_app_neurosync_search import page  # noqa: F401  (fixture)
 
+from sycophancy_search import figure_reading as fr
 from sycophancy_search import full_paper_analysis as fpa, paper_checks as pc
 from sycophancy_search.integrity import compare_crossref_metadata
 from sycophancy_search.link_validation import verify_live_candidate
@@ -110,3 +111,56 @@ def test_saved_paper_has_no_quality_tab_and_resolve_asks_which_year(page):  # no
     assert not app.exception
     saved = store.get_project(pid)["saved_items"][0]
     assert saved["year"] == 2025 and pc.open_warnings(saved) == []
+
+
+def _figure_pdf():
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 80), "Detection fell with noise, as Figure 1 shows.")
+    page.draw_rect(pymupdf.Rect(150, 150, 350, 320), fill=(0, 0, 1))
+    page.insert_text((150, 350), "Figure 1. Detection with and without noise.")
+    return doc.tobytes()
+
+
+class Seeing:
+    def __init__(self, answer):
+        self.answer, self.sent = answer, []
+
+    def complete_json_with_images(self, system, payload, images):
+        self.sent.append((payload, images))
+        return self.answer
+
+
+def test_figure_is_sent_with_caption_and_mention_and_estimates_stay_apart():
+    client = Seeing({"shows": "Bars.", "printed_values": [], "estimated_values": ["noise about 40%"]})
+    result = fr.read_figures(client, _figure_pdf())
+    payload, images = client.sent[0]
+    assert payload["caption"].startswith("Figure 1.") and "as Figure 1 shows" in payload["mentioned_in_text"]
+    assert images[0].startswith(b"\x89PNG")
+    figure = result["figures"][0]
+    assert figure["estimated_values"] == ["noise about 40%"] and figure["printed_values"] == []
+    assert figure["region"][3] - figure["region"][1] < 400  # the figure, not the whole page
+
+
+def test_unreadable_figure_is_listed_not_hidden():
+    result = fr.read_figures(Seeing({}), _figure_pdf())
+    assert result["figures"] == [] and result["figures_not_read"] == ["1"] and result["figure_errors"]
+
+
+def test_pictures_are_sent_on_stdin_without_extra_tools(tmp_path):
+    import json
+    from sycophancy_search import claude_code_client as cc
+    env = {"PATH": "/usr/bin", "CLAUDE_CODE_OAUTH_TOKEN": "test-token", "PUBLIC_EGRESS_PROXY": "http://proxy.example:3128"}
+    client = cc.ClaudeCodeClient(environ=env, binary="claude")
+    seen = {}
+
+    def run(command, **kwargs):
+        seen.update(command=command, stdin=kwargs["input"])
+        out = '{"type":"system"}\n{"type":"result","result":"{\\"shows\\":\\"ok\\"}"}\n'
+        return cc.subprocess.CompletedProcess(command, 0, out, "")
+
+    with patch.object(cc.subprocess, "run", run):
+        assert client.complete_json_with_images("s", {}, [b"png"]) == {"shows": "ok"}
+    assert "--input-format" in seen["command"] and "--disallowedTools" in seen["command"]
+    assert json.loads(seen["stdin"])["message"]["content"][0]["type"] == "image"

@@ -21,6 +21,7 @@ Safety properties:
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -153,6 +154,16 @@ def redact(text: str, limit: int = 400) -> str:
     return value[-limit:]
 
 
+def _events(text: str) -> list:
+    rows = []
+    for line in text.splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
 def _json_object(text: str) -> dict[str, Any]:
     value = (text or "").strip()
     fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", value, re.DOTALL)
@@ -235,15 +246,24 @@ class ClaudeCodeClient:
             with self.cache_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps({"key": key, "response": response}, ensure_ascii=False) + "\n")
 
-    def _command(self, system_flag: str, system: str) -> list[str]:
-        cmd = [self.binary, "-p", "--output-format", "json", "--max-turns", "1",
+    def _command(self, system_flag: str, system: str, streamed: bool = False) -> list[str]:
+        formats = (["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+                   if streamed else ["--output-format", "json"])
+        cmd = [self.binary, "-p", *formats, "--max-turns", "1",
                "--disallowedTools", DISALLOWED_TOOLS, system_flag, system]
         if self.model:
             cmd += ["--model", self.model]
         return cmd
 
-    def complete_json(self, system: str, payload: dict[str, Any]) -> dict[str, Any]:
-        key = self._key(system, payload)
+    def complete_json_with_images(self, system: str, payload: dict[str, Any],
+                                  images: list[bytes]) -> dict[str, Any]:
+        """Like :meth:`complete_json`, with PNG pictures in the same message. Still no tools."""
+        return self.complete_json(system, payload, images=images)
+
+    def complete_json(self, system: str, payload: dict[str, Any],
+                      images: list[bytes] | None = None) -> dict[str, Any]:
+        key = self._key(system, {**payload, "_images": [hashlib.sha256(i).hexdigest() for i in images]}
+                        if images else payload)
         if key in self._cache:
             self.cache_hits += 1
             return dict(self._cache[key])
@@ -257,6 +277,11 @@ class ClaudeCodeClient:
         prompt = ("Return only one JSON object, with no prose and no code fence.\n\nINPUT JSON:\n"
                   + json.dumps(payload, ensure_ascii=False))
         system_text = system + "\n\nAnswer with a single JSON object only."
+        if images:  # pictures can only be sent as a structured message on stdin
+            content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                     "data": base64.b64encode(i).decode("ascii")}} for i in images]
+            content.append({"type": "text", "text": prompt})
+            prompt = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
         with tempfile.TemporaryDirectory(prefix="claude-extract-") as workdir:
             proc = None
             for flag in ("--system-prompt", "--append-system-prompt"):
@@ -267,7 +292,7 @@ class ClaudeCodeClient:
                         # A fresh config dir means no saved login or settings on this computer can
                         # take precedence over the token (Claude Code keeps its login per config dir).
                         env["CLAUDE_CONFIG_DIR"] = os.path.join(workdir, "claude-config")
-                    proc = subprocess.run(self._command(flag, system_text), input=prompt, capture_output=True,
+                    proc = subprocess.run(self._command(flag, system_text, bool(images)), input=prompt, capture_output=True,
                                           text=True, timeout=self.timeout, cwd=workdir, env=env, check=False)
                 except subprocess.TimeoutExpired:
                     raise ClaudeCodeError(f"Claude Code timed out after {self.timeout}s") from None
@@ -280,7 +305,7 @@ class ClaudeCodeClient:
         try:
             envelope = json.loads(out) if out.strip() else {}
         except json.JSONDecodeError:
-            envelope = {}
+            envelope = _events(out)  # stream-json: one event per line
         if isinstance(envelope, list):  # some versions stream a list of events
             envelope = next((e for e in reversed(envelope) if isinstance(e, dict) and e.get("type") == "result"), {})
         text = str(envelope.get("result") or "") if isinstance(envelope, dict) else ""
