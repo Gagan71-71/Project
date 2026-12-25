@@ -205,10 +205,10 @@ section[data-testid="stSidebar"] button[data-testid="stPopoverButton"] div[aria-
 section[data-testid="stSidebar"] button[data-testid^="stBaseButton"]:hover { background: rgba(49, 51, 63, 0.07); }
 section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
     background: rgba(49, 51, 63, 0.10); color: inherit; font-weight: 600; }
-section[data-testid="stSidebar"] .st-key-workspace_new_chat button {
+section[data-testid="stSidebar"] .st-key-nav_New-Research button {
     background: #8c1d40; color: #fff; font-weight: 600; margin: 0.3rem 0 0.6rem; }
-section[data-testid="stSidebar"] .st-key-workspace_new_chat button > div { justify-content: center; }
-section[data-testid="stSidebar"] .st-key-workspace_new_chat button:hover { background: #6f1733; color: #fff; }
+section[data-testid="stSidebar"] .st-key-nav_New-Research button > div { justify-content: center; }
+section[data-testid="stSidebar"] .st-key-nav_New-Research button:hover { background: #6f1733; color: #fff; }
 section[data-testid="stSidebar"] .st-key-nav_Projects, section[data-testid="stSidebar"] .st-key-nav_Chats { margin-top: 0.7rem; }
 section[data-testid="stSidebar"] .sidebar-heading {
     font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: rgba(49, 51, 63, 0.6);
@@ -277,7 +277,7 @@ def _render_drafts(st, store, draft_scope: str) -> None:
 def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                   access=None, principal=None, raw_store=None, export_workspace_fn=None,
                   scope_id: str = "local", draft_scope: str | None = None) -> None:
-    """ChatGPT-style sidebar: New Chat, work pages, a project tree, recent chats, workspace tools.
+    """ChatGPT-style sidebar: New Research, work pages, a project tree, recent chats, workspace tools.
 
     Page ids (``nav_<id>`` keys) stay stable for sessions, permissions and tests.
     """
@@ -289,10 +289,7 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
     with st.sidebar:
         st.markdown(SIDEBAR_CSS + ROW_MENU_CSS, unsafe_allow_html=True)
         st.markdown("### :material/science: Research Workspace")
-        st.button("New Chat", icon=":material/edit_square:", type="secondary", use_container_width=True,
-                  key="workspace_new_chat",
-                  on_click=lambda: _navigate(st, "Chats", project_id=active_project,
-                                             chat_id=store.create_chat("New chat", active_project)["id"]))
+        # New Research is the main action; chatting happens beside the results and in the project tree.
         for page_id in SIDEBAR_TOP:
             if page_id in allowed or (page_id == "Plan & Write" and can_plan_write):
                 _nav_button(st, page_id, page_id, active_project)
