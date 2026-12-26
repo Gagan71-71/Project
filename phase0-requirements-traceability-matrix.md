@@ -186,9 +186,9 @@
 | # | Requirement | Status | Location | Notes |
 |---|-------------|--------|----------|-------|
 | 9.1 | Research graph tab | ✅ | `app.py:2180-2210` | Via `research_map/streamlit_component.py` |
-| 9.2 | Saved papers & searches tab | ✅ | `app.py:2210-2250` | Search history + saved artifacts |
-| 9.3 | Citation graph refresh | ✅ | `app.py` (Research Map) | Reconciled graph construction |
-| 9.4 | Literature monitoring (live pub-status checks) | ✅ | `app.py` (Research Map) | Crossref/OpenAlex status checks |
+| 9.2 | Saved papers, searches and artefacts | ✅ | Saved Papers and Projects pages | Separate Research Map tab removed |
+| 9.3 | Citation graph refresh | ✅ | `app.py` (Saved Papers) | Reconciled graph construction |
+| 9.4 | Literature monitoring (live pub-status checks) | ✅ | `app.py` (Saved Papers) | Crossref/OpenAlex status checks |
 | 9.5 | Saved collections tab | ✅ | `app.py` (Research Map) | Via `render_collections` |
 | 9.6 | Deduplication | ✅ | `app.py` (Research Map) | Cross-provider dedup |
 

@@ -1,6 +1,6 @@
 # Research Workspace — Phase 1.4 access-aware evidence and currency build
 
-The current user interface has eight sections: **New Research, Access & Evidence, Evidence Lab, Systematic Review, Projects, Chats, Research Map, and Settings**. Projects persist searches, PRI recommendations, IASR outputs and saved papers. Research Map contains saved research and a format-specific Roadmap for journal articles, review/systematic reviews, theses, audiobooks, videos/presentations, podcasts/lectures, books/chapters, proposals and custom outputs. Chats persist locally and can be linked to projects.
+The current user interface has eight sections: **New Research, Access & Evidence, Evidence Lab, Systematic Review, Projects, Chats, Research Map, and Settings**. Projects persist searches, PRI recommendations, IASR outputs and saved papers. Research Map contains the research graph and saved collections; Write holds a format-specific Roadmap for journal articles, review/systematic reviews, theses, audiobooks, videos/presentations, podcasts/lectures, books/chapters, proposals and custom outputs. Chats persist locally and can be linked to projects.
 
 The application includes model-assisted interpretation alignment (IASR), corpus-grounded research directions (PRI), page/quote-validated scientific extraction, evidence-linked two-study investigations, project-aware chat, source-placement suggestions, saved source PDFs and extraction artefacts with reviewer corrections, persistent literature snapshots, and citation graph snapshots. Model scores remain uncalibrated advisory outputs. The clean UI excludes developer demos and raw diagnostics. QA fixtures and test modules remain in the source archive, outside the normal interface. The release assessment is in `FINAL_BUILD_RELEASE_ASSESSMENT.md`; run instructions and limits are documented below.
 
@@ -407,6 +407,6 @@ For Claude Desktop and MCP-compatible clients, see `CLAUDE_DESKTOP_MCP_SETUP.md`
 
 The **Access & Evidence** page adds: (1) a paper access resolver that distinguishes metadata, abstract and provider-listed open full-text locations; and (2) hierarchical multi-PDF evidence extraction with per-page coverage, unreadable-page reporting and exact candidate passages. Optional model synthesis is validated against evidence IDs and verbatim quotations.
 
-The Research Map also supports on-demand Crossref/OpenAlex publication-status checks for saved DOI records. The scheduled project monitor performs bounded DOI status checks for up to 50 saved papers per project per run.
+Saved Papers also supports on-demand Crossref/OpenAlex publication-status checks for saved DOI records. The scheduled project monitor performs bounded DOI status checks for up to 50 saved papers per project per run.
 
 Important: a provider-listed full-text location does not mean the application has read the paper or verified redistribution rights. Candidate extraction is not a guarantee of semantic recall. A missing retraction/update signal is not proof that no publisher notice exists.

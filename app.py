@@ -1472,6 +1472,69 @@ elif page=="Saved Papers":
                         record_tabs.study_appraisal(st, STORE, pid, item)
                     with analysis_tabs[5]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
+        with st.expander("Literature updates and citation graph", expanded=False):
+            p = project
+            st.markdown("#### Citation graph and literature monitoring")
+            st.caption("Refresh uses the latest saved project queries against connected scholarly metadata providers, then compares a persisted snapshot. Provider coverage and retraction metadata are not exhaustive.")
+            if st.button("Refresh literature snapshot and citation graph", key="refresh_project_citations_"+str(pid)):
+                try:
+                    refreshed = []
+                    seen_queries = []
+                    for saved_search in reversed(p.get("searches", [])):
+                        q = str(saved_search.get("query", "")).strip()
+                        if q and q not in seen_queries:
+                            seen_queries.append(q)
+                        if len(seen_queries) >= 5: break
+                    for q in seen_queries:
+                        fresh = run_search(q, iterations=1, per_provider=20, use_citations=False,
+                            use_embeddings=False, use_reranker=False, use_llm_verifier=False,
+                            verify_records=False, top_k=50)
+                        refreshed.extend(fresh.get("papers", []))
+                    combined = p.get("saved_items", []) + refreshed
+                    # Stable DOI/OpenAlex identity deduplication before graph construction.
+                    unique = {}
+                    for record in combined:
+                        key = str(record.get("doi") or record.get("openalex_id") or record.get("title") or "").casefold()
+                        if key: unique.setdefault(key, record)
+                    # Reconciled graph: per-edge provenance/corroboration; uncertain identities never merged.
+                    graph = build_reconciled_citation_graph(list(unique.values()))
+                    monitor = STORE.save_monitor_snapshot("project_"+pid, list(unique.values()))
+                    graph_artifact = STORE.add_artifact(pid, "citation_graph_snapshot", "Citation graph refresh", graph,
+                        source_refs=[str(x.get("doi") or x.get("openalex_id") or x.get("title")) for x in unique.values()])
+                    monitor_artifact = STORE.add_artifact(pid, "literature_monitor_snapshot", "Literature changes", monitor)
+                    st.success(f"Refreshed {len(refreshed)} provider records; {len(monitor['new_records'])} new, {len(monitor['changed_records'])} changed, {len(monitor['removed_record_ids'])} no longer returned.")
+                    st.write("Graph nodes:", graph.get("diagnostics", {}).get("unique_nodes", len(graph.get("nodes", []))))
+                    st.write("Graph edges:", graph.get("diagnostics", {}).get("citation_edges_in_corpus", len(graph.get("edges", []))))
+                    st.write("Retraction/correction flags:", len(monitor.get("retraction_or_correction_flags", [])))
+                    _recon = graph.get("coverage", {}).get("reconciliation", {})
+                    if _recon:
+                        with st.container(border=True):
+                            st.markdown("**Reconciliation coverage**")
+                            st.caption("Denominators shown; missing references are counted, never invented.")
+                            st.json(_recon, expanded=False)
+                    st.caption("A record disappearing from a search is not evidence of retraction. Flags are surfaced only when returned metadata explicitly contains a retraction/correction field.")
+                    st.session_state["last_citation_graph_artifact"] = graph_artifact["id"]
+                    st.session_state["last_literature_monitor_artifact"] = monitor_artifact["id"]
+                except Exception as exc:
+                    st.error(f"Citation graph refresh failed: {type(exc).__name__}: {exc}")
+            # Keep publication checks independent of the refresh button so they remain
+            # available on subsequent Streamlit reruns.
+            st.markdown("#### Live publication-status checks")
+            st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
+            currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
+            if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
+                currency_rows=[]
+                with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
+                    for item in currency_candidates:
+                        try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
+                        except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
+                currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
+                STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
+                st.session_state["currency_result_"+str(pid)]=currency_payload
+            currency_result=st.session_state.get("currency_result_"+str(pid))
+            if currency_result:
+                st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
+                st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
         with st.expander("Project-level quality overview", expanded=False):
             quality_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.QUALITY_TYPES]
             st.write(f"{len(quality_artifacts)} saved quality / reproducibility record(s).")
@@ -2170,99 +2233,15 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                                     format_func=lambda v: "Write" if v == "Manuscript" else v,
                                     label_visibility="collapsed") or _pw_default
     if _pw_view == "Research Map":
-        st.caption("Topics, questions and linked papers for a project, plus its saved searches and collections.")
+        st.caption("Topics, questions and linked papers for a project, plus its saved collections.")
         pid=project_picker("Choose project")
         if pid:
-            p=STORE.get_project(pid); tabs=back_navigation.tabs(st,["Research graph","Saved papers & searches","Saved collections"],"tabs_map_"+str(pid))
+            p=STORE.get_project(pid); tabs=back_navigation.tabs(st,["Research graph","Saved collections"],"tabs_map_"+str(pid))
             # The output roadmap moved to the Write view (page "Write").
-            with tabs[2]:
+            with tabs[1]:
                 from sycophancy_search.ui_panels.collections_panel import render_collections
                 render_collections(STORE.root,p,can_edit=can("project.write"),
                                    record_action=lambda record, key: bookmark(record, key, pid=pid))
-            with tabs[1]:
-                st.subheader(p["name"])
-                st.metric("Saved searches",len(p.get("searches",[])))
-                st.markdown("#### Search history")
-                for s in reversed(p.get("searches",[])):
-                    with st.expander(s.get("query","Untitled search")):
-                        st.caption(s.get("created_at","")); st.write(f"{len(s.get('result',{}).get('papers',[]))} papers retained")
-                        if s.get("pri"): st.write("PRI directions:",len(s["pri"].get("recommendations",[])))
-                        if s.get("iasr"): st.write("IASR output retained")
-                st.markdown("#### Saved evidence and analyses")
-                for artifact in p.get("artifacts",[]):
-                    with st.expander(f"{artifact.get('title') or artifact.get('type','Analysis')}"):
-                        st.caption(f"{artifact.get('created_at','')} · {artifact.get('type','')}")
-                        st.json(artifact.get("payload",{}), expanded=False)
-                        st.download_button("Download as JSON",json.dumps(artifact,ensure_ascii=False,indent=2,default=str),file_name=f"{artifact.get('type','artifact')}.json",key="artifact_export_"+artifact.get("id",""))
-                st.markdown("#### Citation graph and literature monitoring")
-                st.caption("Refresh uses the latest saved project queries against connected scholarly metadata providers, then compares a persisted snapshot. Provider coverage and retraction metadata are not exhaustive.")
-                if st.button("Refresh literature snapshot and citation graph", key="refresh_project_citations_"+str(pid)):
-                    try:
-                        refreshed = []
-                        seen_queries = []
-                        for saved_search in reversed(p.get("searches", [])):
-                            q = str(saved_search.get("query", "")).strip()
-                            if q and q not in seen_queries:
-                                seen_queries.append(q)
-                            if len(seen_queries) >= 5: break
-                        for q in seen_queries:
-                            fresh = run_search(q, iterations=1, per_provider=20, use_citations=False,
-                                use_embeddings=False, use_reranker=False, use_llm_verifier=False,
-                                verify_records=False, top_k=50)
-                            refreshed.extend(fresh.get("papers", []))
-                        combined = p.get("saved_items", []) + refreshed
-                        # Stable DOI/OpenAlex identity deduplication before graph construction.
-                        unique = {}
-                        for record in combined:
-                            key = str(record.get("doi") or record.get("openalex_id") or record.get("title") or "").casefold()
-                            if key: unique.setdefault(key, record)
-                        # Reconciled graph: per-edge provenance/corroboration; uncertain identities never merged.
-                        graph = build_reconciled_citation_graph(list(unique.values()))
-                        monitor = STORE.save_monitor_snapshot("project_"+pid, list(unique.values()))
-                        graph_artifact = STORE.add_artifact(pid, "citation_graph_snapshot", "Citation graph refresh", graph,
-                            source_refs=[str(x.get("doi") or x.get("openalex_id") or x.get("title")) for x in unique.values()])
-                        monitor_artifact = STORE.add_artifact(pid, "literature_monitor_snapshot", "Literature changes", monitor)
-                        st.success(f"Refreshed {len(refreshed)} provider records; {len(monitor['new_records'])} new, {len(monitor['changed_records'])} changed, {len(monitor['removed_record_ids'])} no longer returned.")
-                        st.write("Graph nodes:", graph.get("diagnostics", {}).get("unique_nodes", len(graph.get("nodes", []))))
-                        st.write("Graph edges:", graph.get("diagnostics", {}).get("citation_edges_in_corpus", len(graph.get("edges", []))))
-                        st.write("Retraction/correction flags:", len(monitor.get("retraction_or_correction_flags", [])))
-                        _recon = graph.get("coverage", {}).get("reconciliation", {})
-                        if _recon:
-                            with st.expander("Reconciliation coverage", expanded=False):
-                                st.caption("Denominators shown; missing references are counted, never invented.")
-                                st.json(_recon, expanded=False)
-                        st.caption("A record disappearing from a search is not evidence of retraction. Flags are surfaced only when returned metadata explicitly contains a retraction/correction field.")
-                        st.session_state["last_citation_graph_artifact"] = graph_artifact["id"]
-                        st.session_state["last_literature_monitor_artifact"] = monitor_artifact["id"]
-                    except Exception as exc:
-                        st.error(f"Citation graph refresh failed: {type(exc).__name__}: {exc}")
-                # Keep publication checks independent of the refresh button so they remain
-                # available on subsequent Streamlit reruns.
-                st.markdown("#### Live publication-status checks")
-                st.caption("Checks saved DOI records against Crossref and OpenAlex on demand. This is not a continuous publisher-notice feed.")
-                currency_candidates = [x for x in p.get("saved_items", []) if x.get("doi")][:30]
-                if currency_candidates and st.button("Check saved papers for publication updates", key="currency_check_"+str(pid)):
-                    currency_rows=[]
-                    with st.spinner(f"Checking {len(currency_candidates)} DOI records..."):
-                        for item in currency_candidates:
-                            try: currency_rows.append({"title":item.get("title"), **check_paper_currency(item)})
-                            except Exception as exc: currency_rows.append({"title":item.get("title"),"doi":item.get("doi"),"status":"CHECK_FAILED","errors":[str(exc)]})
-                    currency_payload={"checks":currency_rows,"checked_count":len(currency_rows),"scope":"saved_project_DOIs"}
-                    STORE.add_artifact(pid,"publication_currency_check","Publication update checks",currency_payload,source_refs=[x.get("doi","") for x in currency_rows])
-                    st.session_state["currency_result_"+str(pid)]=currency_payload
-                currency_result=st.session_state.get("currency_result_"+str(pid))
-                if currency_result:
-                    st.dataframe([{"Title":x.get("title"),"DOI":x.get("doi"),"Status":x.get("status"),"Signals":len(x.get("signals",[])),"Errors":len(x.get("errors",[]))} for x in currency_result["checks"]],use_container_width=True,hide_index=True)
-                    st.download_button("Download publication update report",json.dumps(currency_result,ensure_ascii=False,indent=2),file_name="publication-currency-report.json",key="currency_download_"+str(pid))
-                st.markdown("#### Saved papers")
-                for item in p.get("saved_items",[]):
-                    st.write("• **"+item.get("title","Untitled")+"**")
-                    safe_url=safe_external_url(item.get("url"))
-                    if safe_url: st.link_button("Open paper",safe_url)
-                st.info("Planning a paper, thesis or other output? The roadmap is now in the Write view.")
-                if st.button("Open Write", key="research_map_open_write_"+str(pid)):
-                    st.session_state.page="Write"; st.rerun()
-                st.download_button("Export Research Map data",json.dumps({"project":p,"map_version":1},ensure_ascii=False,indent=2,default=str),file_name="research-map.json")
             with tabs[0]:
                 from sycophancy_search.ui_panels import research_graph_panel
                 research_graph_panel.render(STORE.root, p, can_edit=can("project.write"),
