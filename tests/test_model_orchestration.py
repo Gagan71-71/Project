@@ -1,4 +1,5 @@
 import pytest
+from sycophancy_search.scope_guard import CLASSIFIER_PROMPT
 from sycophancy_search.model_orchestration import (
     ModelConfigurationError, OpenAICompatibleClient, extract_scientific_evidence,
     explain_study_disagreement, project_chat_reply, semantic_roadmap_assignments,
@@ -6,7 +7,9 @@ from sycophancy_search.model_orchestration import (
 
 class FakeClient:
     def __init__(self, obj=None, text='Grounded reply'): self.obj=obj or {}; self.text=text; self.calls=[]
-    def complete_json(self, system, payload): self.calls.append(payload); return self.obj
+    def complete_json(self, system, payload):
+        if system == CLASSIFIER_PROMPT: return {'in_scope': True}
+        self.calls.append(payload); return self.obj
     def complete_text(self, system, payload): self.calls.append(payload); return self.text
 
 def test_client_requires_credentials_and_https(monkeypatch):

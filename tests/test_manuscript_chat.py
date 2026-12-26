@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from sycophancy_search import manuscript_assistant as ma
+from sycophancy_search import scope_guard
 from sycophancy_search.data_skew import profile_skew
 
 PAPERS = [
@@ -26,6 +27,8 @@ class Model:
         return "A plain reply."
 
     def complete_json(self, system, payload):
+        if system == scope_guard.CLASSIFIER_PROMPT:
+            return {"in_scope": True}
         return {"statements": [{"text": "Reported.", "evidence_ids": ["E1.1"], "kind": "source_finding"}]}
 
 
