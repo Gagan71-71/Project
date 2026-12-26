@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from sycophancy_search import manuscript_assistant as ma
+from sycophancy_search import scope_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 COHORT = {"id": "p1", "title": "Blood pressure and incident stroke: a prospective cohort", "doi": "10.1/bp",
@@ -32,6 +33,8 @@ class FakeModel:
         self.response, self.payloads = response, []
 
     def complete_json(self, system, payload):
+        if system == scope_guard.CLASSIFIER_PROMPT:
+            return {"in_scope": True}
         self.payloads.append(payload)
         return self.response(payload) if callable(self.response) else self.response
 

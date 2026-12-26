@@ -30,6 +30,8 @@ MODE_LABEL = {
     "no_evidence": "No saved paper addresses this",
     "general": "General model answer: not from your saved papers",
     "general_unavailable": "No model answer",
+    "out_of_scope": "Outside this workspace's scope",
+    "unavailable": "Scope check failed",
 }
 
 
