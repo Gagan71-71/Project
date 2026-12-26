@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;font:13px/1.35 "Source Sans Pro",system-ui,sans-serif;color:#31333f;background:transparent}
+body.dark{color:#fafafa}
+#scroll{overflow-x:auto}
+#map{position:relative}
+.box{position:absolute;display:flex;align-items:center;height:48px;border:1px solid #8a8d98;border-radius:8px;box-sizing:border-box;overflow:hidden}
+.box.on{border:2px solid #80263f;background:rgba(128,38,63,.12)}
+.box button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:4px 8px;text-align:left}
+.pick{flex:1;min-width:0}
+.pick span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.box.source{border-style:dashed}
+.line{position:absolute;background:#8a8d98}
+</style></head><body><div id="scroll"><div id="map" role="group" aria-label="Research map flowchart"></div></div>
+<script>
+(function () {
+  var args = null, folded = {}, clicks = 0, stamp = Math.random().toString(36).slice(2);
+  var map = document.getElementById("map");
+  function send(type, data) {
+    window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data), "*");
+  }
+  function add(tag, cls, parent, text) {
+    var node = document.createElement(tag);
+    node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function line(x, y, w, h) {
+    var l = add("div", "line", map);
+    l.style.cssText = "left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px";
+  }
+  function draw() {
+    map.textContent = "";
+    var byId = {}, kids = {}, root = null, row = 0, depth = 0, pos = {};
+    args.nodes.forEach(function (n) { byId[n.id] = n; kids[n.id] = []; });
+    args.nodes.forEach(function (n) { if (n.parent === null) root = n.id; });
+    args.links.forEach(function (l) { kids[l[0]].push(l[1]); });
+    (function place(id, d) {
+      if (pos[id]) return;
+      pos[id] = {d: d, y: 0};
+      depth = Math.max(depth, d);
+      var shown = folded[id] ? [] : kids[id];
+      if (!shown.length) { pos[id].y = row++ * 60; return; }
+      shown.forEach(function (k) { place(k, d + 1); });
+      pos[id].y = (pos[shown[0]].y + pos[shown[shown.length - 1]].y) / 2;
+    })(root, 0);
+    var column = Math.max(190, document.body.clientWidth / (depth + 1)), width = column - 20;
+    map.style.width = column * (depth + 1) + "px";
+    map.style.height = row * 60 + "px";
+    Object.keys(pos).forEach(function (id) {
+      var n = byId[id], at = pos[id], x = at.d * column;
+      var box = add("div", "box" + (id === args.selected ? " on" : "") + (n.source ? " source" : ""), map);
+      box.style.cssText = "left:" + x + "px;top:" + at.y + "px;width:" + width + "px";
+      var pick = add("button", "pick", box);
+      add("span", "", pick, n.title);
+      pick.title = n.title;
+      pick.setAttribute("aria-pressed", id === args.selected);
+      pick.onclick = function () {
+        clicks += 1;
+        send("streamlit:setComponentValue", {dataType: "json", value: {id: id, nonce: stamp + clicks}});
+      };
+      if (kids[id].length) {
+        var fold = add("button", "", box, folded[id] ? "▸ " + kids[id].length : "▾");
+        fold.setAttribute("aria-label", folded[id] ? "Show branch" : "Hide branch");
+        fold.onclick = function () { folded[id] = !folded[id]; draw(); };
+      }
+      if (!folded[id]) kids[id].forEach(function (k) {
+        var to = pos[k], mid = x + width + 10, from = at.y + 24, end = to.y + 24;
+        line(x + width, from, 10, 1);
+        line(mid, Math.min(from, end), 1, Math.abs(end - from) + 1);
+        line(mid, end, 10, 1);
+      });
+    });
+    send("streamlit:setFrameHeight", {height: row * 60 + 18});
+  }
+  window.addEventListener("message", function (event) {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    args = event.data.args;
+    document.body.className = event.data.theme && event.data.theme.base === "dark" ? "dark" : "";
+    draw();
+  });
+  window.addEventListener("resize", function () { if (args) draw(); });
+  send("streamlit:componentReady", {apiVersion: 1});
+})();
+</script></body></html>

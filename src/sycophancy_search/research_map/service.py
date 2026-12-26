@@ -144,6 +144,46 @@ class ResearchMapService:
         m.record("node_reparented",node_id,{"new_parent_id":new_parent_id})
         self.store.save(m)
 
+    @_map_locked
+    def insert_above(self, map_id: str, node_id: str, title: str, description: str = "") -> ResearchNode:
+        """Put a new topic between a node and its parent."""
+        m = self.store.get(map_id)
+        if node_id == m.root_node_id:
+            raise ValueError("Nothing can be placed above the main paper")
+        if node_id not in m.nodes:
+            raise KeyError(node_id)
+        position = next(i for i, e in enumerate(m.edges) if e.target_id == node_id)
+        old = m.edges[position]
+        node = ResearchNode.create("research_direction", title, description=description, order=old.order)
+        m.nodes[node.id] = node
+        m.edges[position] = ResearchEdge.create(old.source_id, node.id, relation="explores", order=old.order)
+        m.edges.append(ResearchEdge.create(node.id, node_id, relation=old.relation, metadata=old.metadata))
+        m.record("parent_inserted", node.id, {"child_id": node_id})
+        self.store.save(m)
+        return node
+
+    @_map_locked
+    def delete_branch(self, map_id: str, node_id: str) -> int:
+        """Remove a node and everything under it. The main paper stays."""
+        m = self.store.get(map_id)
+        if node_id == m.root_node_id:
+            raise ValueError("The main paper cannot be deleted")
+        if node_id not in m.nodes:
+            raise KeyError(node_id)
+        gone = {node_id}
+        while True:
+            more = {e.target_id for e in m.edges if e.source_id in gone} - gone
+            if not more:
+                break
+            gone |= more
+        title = m.nodes[node_id].title
+        for nid in gone:
+            del m.nodes[nid]
+        m.edges = [e for e in m.edges if e.source_id not in gone and e.target_id not in gone]
+        m.record("branch_deleted", node_id, {"title": title, "removed": len(gone)})
+        self.store.save(m)
+        return len(gone)
+
     def export(self, map_id: str) -> dict:
         m=self.store.get(map_id); m.validate(); return m.to_dict()
 

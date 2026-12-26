@@ -222,11 +222,17 @@ def test_research_map_create_edit_export_and_persist_inside_workspace(context, s
     wait_idle(page)
     click(page, "Create research map")
     alert(page, "success", "Research map created and saved.")
-    enter_text(page, "Title", "Mechanisms of agreement")
-    page.get_by_text(re.compile(r"· 1 nodes · 0 links")).wait_for()
-    click(page, "Add node to map")
+    page.get_by_text(re.compile(r"· 1 boxes")).wait_for()
+    page.get_by_text("A topic or question", exact=True).click()
+    wait_idle(page)
+    # "Name" also labels the Edit tab's box, so fill the Add tab's own field.
+    name_box = page.locator(".st-key-rg_topic_name_0 input")
+    name_box.fill("Mechanisms of agreement")
+    name_box.press("Enter")
+    wait_idle(page)
+    click(page, "Add to map")
     # The app reruns immediately after saving, so assert the persisted outcome.
-    page.get_by_text(re.compile(r"· 2 nodes · 1 links")).wait_for()
+    page.get_by_text(re.compile(r"· 2 boxes")).wait_for()
 
     exported = json.loads(download(page, "Export research map JSON", tmp_path / "map.json").read_text(encoding="utf-8"))
     titles = {n["title"] for n in exported["nodes"].values()} if isinstance(exported["nodes"], dict) else {
@@ -245,8 +251,8 @@ def test_research_map_create_edit_export_and_persist_inside_workspace(context, s
     go(fresh, "Research Map")
     fresh.get_by_role("tab", name="Research graph").click()
     wait_idle(fresh)
-    fresh.get_by_text(re.compile(r"· 2 nodes · 1 links")).wait_for()
-    assert "Seed paper on sycophancy · 2 nodes" in selected_value(fresh, "Open research map")
+    fresh.get_by_text(re.compile(r"· 2 boxes")).first.wait_for()
+    assert "Seed paper on sycophancy · created" in selected_value(fresh, "Choose a map")
 
 
 def test_settings_reports_offline_model_status_and_produces_a_valid_backup(page, server, tmp_path):
