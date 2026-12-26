@@ -1514,6 +1514,8 @@ elif page=="Access & Evidence":
                             st.session_state["access_pdf"]=collect_pdf(STORE, st.session_state["active_project"],
                                 {"title":found["paper"].get("title"), "arxiv_id":found["arxiv_id"]})
             except Exception as exc: st.error(f"Access resolution failed: {type(exc).__name__}: {exc}")
+        from sycophancy_search.ui_panels import access_panel
+        access_panel.statement_checker(st)
         resolved = st.session_state.get("access_resolution")
         if resolved:
             st.subheader(resolved["access_status"].replace("_", " "))

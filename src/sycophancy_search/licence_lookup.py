@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import html
 import re
+import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from typing import Any, Callable, Mapping
 from urllib.parse import quote
 
@@ -19,6 +22,8 @@ _ARXIV_REF = re.compile(r"(?:arxiv\.org/(?:abs|pdf)/|^10\.48550/arxiv\.|^arxiv:)
 _ARXIV_ID = re.compile(r"^(?:[a-z-]+(?:\.[a-z]{2})?/\d{7}|\d{4}\.\d{4,5})(?:v\d+)?$", re.I)
 _LICENCE_LINK = re.compile(r'class="abs-license">\s*<a href="(https?://(?:creativecommons|arxiv)\.org/[^"]+)"', re.I)
 MAX_ARXIV_LOOKUPS = 20
+RETRY_FAILED_AFTER = 60  # seconds before a lookup with a failed provider is tried again
+WORKERS = 3  # Crossref and OpenAlex only; arXiv asks for one request at a time
 
 
 def same_title(a: Any, b: Any) -> bool:
@@ -82,14 +87,32 @@ def crossref_doi_by_title(title: str, *, get_json: Callable[..., Any] = _get_jso
     return None
 
 
+def crossref_records(entries: Any, today: date | None = None) -> list[dict]:
+    """Creative Commons records from Crossref's licence list that are in effect today.
+
+    Publishers also list text-mining terms here, so other links are left out.
+    """
+    today = today or date.today()
+    out = []
+    for entry in entries or []:
+        url = str(entry.get("URL") or "")
+        if "creativecommons.org/" not in url:
+            continue
+        parts = ((entry.get("start") or {}).get("date-parts") or [[None]])[0]
+        if parts and parts[0]:
+            year, month, day = (list(parts) + [1, 1])[:3]
+            if (year, month, day) > (today.year, today.month, today.day):
+                continue  # embargoed: the licence has not started
+        source = "Crossref (accepted manuscript)" if entry.get("content-version") == "am" else "Crossref"
+        out.append({"source": source, "licence": url, "url": url})
+    return out
+
+
 def _crossref_licences(dois: list[str], get_json) -> dict[str, list[dict]]:
     data = get_json("https://api.crossref.org/works",
                     params={"filter": ",".join("doi:" + d for d in dois), "rows": len(dois),
                             "select": "DOI,license"})
-    # Only Creative Commons links: publishers also list text-mining terms here.
-    return {str(item.get("DOI")).casefold():
-            [{"source": "Crossref", "licence": x["URL"], "url": x["URL"]}
-             for x in (item.get("license") or []) if "creativecommons.org/" in str(x.get("URL") or "")]
+    return {str(item.get("DOI")).casefold(): crossref_records(item.get("license"))
             for item in (data.get("message") or {}).get("items", [])}
 
 
@@ -120,9 +143,13 @@ def enrich(papers: list[dict], cache: dict, *, by_title: bool = False,
     """Copies of the papers with looked-up licences, arXiv id and full-text evidence.
 
     ``by_title`` also looks up a missing DOI or arXiv copy by exact title; it costs
-    two requests a paper, so it is for short lists. Results are kept in ``cache``.
+    two requests a paper, so it is for short lists. Results are kept in ``cache``;
+    one with a failed provider is looked up again after ``RETRY_FAILED_AFTER`` seconds.
     """
-    todo = [p for p in papers if (paper_id(p), by_title) not in cache]
+    def stale(row: dict | None) -> bool:
+        return row is None or bool(row["failed"]) and time.time() - row.get("at", 0) >= RETRY_FAILED_AFTER
+
+    todo = [p for p in papers if stale(cache.get((paper_id(p), by_title)))]
     found: dict[str, dict] = {paper_id(p): {"records": [], "failed": [], "oa": False,
                                              "doi": normalize_doi(p.get("doi")),
                                              "arxiv_id": arxiv_id_of(p)} for p in todo}
@@ -134,18 +161,27 @@ def enrich(papers: list[dict], cache: dict, *, by_title: bool = False,
             row["failed"].append(provider)
             return None
 
-    for p in todo:
-        row, title = found[paper_id(p)], str(p.get("title") or "")
-        if by_title and title and not row["doi"]:
-            row["doi"] = attempt(row, "Crossref", lambda: crossref_doi_by_title(title, get_json=get_json))
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        if by_title:
+            wanted = [(found[paper_id(p)], str(p.get("title"))) for p in todo
+                      if p.get("title") and not found[paper_id(p)]["doi"]]
+            answers = [(row, pool.submit(crossref_doi_by_title, title, get_json=get_json)) for row, title in wanted]
+            for row, answer in answers:
+                row["doi"] = attempt(row, "Crossref", answer.result)
 
-    dois = list(dict.fromkeys(r["doi"].casefold() for r in found.values() if r["doi"] and "," not in r["doi"] and "|" not in r["doi"]))
-    for start in range(0, len(dois), 40):
-        chunk = dois[start:start + 40]
-        rows = [r for r in found.values() if r["doi"] and r["doi"].casefold() in chunk]
-        for provider, call in (("Crossref", _crossref_licences), ("OpenAlex", _openalex)):
+        # A comma or pipe would split the batch filter, so such a DOI cannot be checked here.
+        for row in found.values():
+            if row["doi"] and ("," in row["doi"] or "|" in row["doi"]):
+                row["failed"] += ["Crossref", "OpenAlex"]
+        dois = list(dict.fromkeys(r["doi"].casefold() for r in found.values()
+                                  if r["doi"] and "," not in r["doi"] and "|" not in r["doi"]))
+        chunks = [dois[start:start + 40] for start in range(0, len(dois), 40)]
+        calls = [(chunk, provider, pool.submit(call, chunk, get_json)) for chunk in chunks
+                 for provider, call in (("Crossref", _crossref_licences), ("OpenAlex", _openalex))]
+        for chunk, provider, pending in calls:  # applied in a fixed order, whichever answers first
+            rows = [r for r in found.values() if r["doi"] and r["doi"].casefold() in chunk]
             try:
-                answer = call(chunk, get_json)
+                answer = pending.result()
             except Exception:
                 for r in rows:
                     r["failed"].append(provider)
@@ -171,6 +207,7 @@ def enrich(papers: list[dict], cache: dict, *, by_title: bool = False,
             record = attempt(row, "arXiv", lambda: arxiv_licence(row["arxiv_id"], text=text))
             if record:
                 row["records"].append(record)
+        row["at"] = time.time()
         cache[(paper_id(p), by_title)] = row
 
     out = []

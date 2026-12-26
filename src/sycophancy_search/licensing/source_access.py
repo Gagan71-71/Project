@@ -28,8 +28,10 @@ UNKNOWN = "unknown"
 _LICENCE_FIELDS = {"primary_location.license", "license", "openAccessPdf.license"}
 _ACCESS_FLAG_FIELDS = {"primary_location.is_oa", "isOpenAccess"}
 
-_CC_URL = re.compile(r"creativecommons\.org/licenses/([a-z-]+)/(\d(?:\.\d)?)", re.I)
-_CC0_URL = re.compile(r"creativecommons\.org/publicdomain/zero/(\d\.\d)", re.I)
+# Anchored to the start of the value, so a look-alike host or a link inside a query string is not read as CC.
+_CC_HOST = r"^(?:https?://)?(?:www\.)?creativecommons\.org/"
+_CC_URL = re.compile(_CC_HOST + r"licenses/([a-z-]+)/(\d(?:\.\d)?)(?![\w.])[\w./?=&#-]*$", re.I)
+_CC0_URL = re.compile(_CC_HOST + r"publicdomain/zero/(\d\.\d)(?![\w.])[\w./?=&#-]*$", re.I)
 
 
 def _licence_text(value: Any) -> list[str]:

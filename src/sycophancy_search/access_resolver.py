@@ -123,8 +123,8 @@ def resolve_paper_access(record: dict[str, Any], *, email: str | None = None,
                 metadata.setdefault("publisher", crossref.get("publisher"))
                 metadata["crossref_update_to"] = crossref.get("update-to", [])
                 # Only Creative Commons links: publishers also list text-mining terms here.
-                licence_records.extend({"source": "Crossref", "licence": x["URL"], "url": x["URL"]}
-                    for x in (crossref.get("license") or []) if "creativecommons.org/" in str(x.get("URL") or ""))
+                from .licence_lookup import crossref_records
+                licence_records.extend(crossref_records(crossref.get("license")))
         except Exception as exc:
             errors.append({"provider": "Crossref", "error": type(exc).__name__})
 

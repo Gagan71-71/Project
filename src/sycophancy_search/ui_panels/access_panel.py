@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 from ..licence_lookup import enrich, has_full_text, library_url, request_text
+from ..licensing.licence_model import read_statement
+from ..local_chat_client import from_env
 from ..pdf_collect import collect_pdf
 from ..safe_links import safe_external_url
 from .evidence_actions import open_step, paper_key
@@ -34,6 +36,22 @@ def ways_to_get(st, paper: dict[str, Any], *, key_prefix: str, origin: str) -> N
                  on_click=open_step, args=(st, [paper], "Access & Evidence", origin))
     st.caption("4. Request a copy from the author. Use the contact details published with the paper:")
     st.code(request_text(paper), language=None)
+
+
+def statement_checker(st, *, client=None) -> None:
+    """Check licence wording copied from a website or a PDF footer."""
+    with st.expander("Check a licence statement you found (website or PDF)"):
+        statement = st.text_area("Licence statement", key="licence_statement")
+        if not st.button("Check statement", key="check_licence_statement", disabled=not statement.strip()):
+            return
+        with st.spinner("Reading the statement..."):
+            result = read_statement(statement, client=client or from_env())
+        st.markdown(f"**Reuse: {result['label']}**")
+        if result["suggestion"]:
+            st.caption(f"Local model suggestion, not confirmed: the statement {result['suggestion']}. It quoted:")
+            st.text(result["quote"])
+        if result["note"]:
+            st.caption(result["note"])
 
 
 def collect_button(st, store, project_id: str | None, papers: list[dict]) -> None:
