@@ -302,12 +302,21 @@ def test_manuscript_workspace_holds_the_roadmap_outline_and_references(tmp_path,
     assert any(m.value == "### Research paper / journal article" for m in app.markdown)
 
 
-def test_research_map_keeps_the_graph_and_points_to_the_manuscript_workspace(tmp_path, monkeypatch):
+def test_research_map_keeps_the_graph_and_collections_only(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_project_with_pdf(tmp_path)
     app.run(timeout=30)
     app.session_state["page"] = "Research Map"; app.run(timeout=30)
     assert not app.exception
-    assert [t.label for t in app.tabs] == ["Research graph", "Saved papers & searches", "Saved collections"]
-    app.button(key=next(b.key for b in app.button if (b.key or "").startswith("research_map_open_write_"))).click().run(timeout=30)
-    assert app.session_state["page"] == "Write"
+    assert [t.label for t in app.tabs] == ["Research graph", "Saved collections"]
+    assert not [b for b in app.button if (b.key or "").startswith(("research_map_open_write_", "refresh_project_citations_"))]
+
+
+def test_saved_papers_holds_the_literature_update_actions(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    _seed_project_with_pdf(tmp_path)
+    app.run(timeout=30)
+    app.session_state["page"] = "Saved Papers"; app.run(timeout=30)
+    assert not app.exception
+    assert any(e.label == "Literature updates and citation graph" for e in app.expander)
+    assert [b for b in app.button if (b.key or "").startswith("refresh_project_citations_")]
