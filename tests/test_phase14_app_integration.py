@@ -31,11 +31,13 @@ def test_access_and_currency_modules_do_not_bypass_login_or_paywalls():
 def test_research_graph_is_wired_into_project_research_map():
     source=(ROOT/'app.py').read_text(encoding='utf-8')
     tree=ast.parse(source)
-    assert 'ResearchMapStore' in source
-    assert 'ResearchMapService' in source
+    panel=(ROOT/'src/sycophancy_search/ui_panels/research_graph_panel.py').read_text(encoding='utf-8')
+    assert 'research_graph_panel.render(' in source
+    assert 'ResearchMapStore' in panel
+    assert 'ResearchMapService' in panel
     assert 'Research graph' in source
-    assert 'Add PRI directions to map' in source
-    assert 'Export research map Mermaid' in source
+    assert 'Suggested search directions' in panel
+    assert 'Export research map Mermaid' in panel
     # The publication-status action must remain outside the refresh-button branch;
     # otherwise Streamlit reruns hide it before the user can click it.
     refresh_branch=next(node for node in ast.walk(tree) if isinstance(node,ast.If)
