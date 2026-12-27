@@ -95,6 +95,8 @@ def reuse_verdict(paper: Mapping[str, Any]) -> dict[str, Any]:
     verdicts = {(r["code"], r["label"]) for r in granting or rows}
     if not verdicts and paper.get("lookup_failed"):
         code, label = ASK_FIRST, "Ask first: could not check " + ", ".join(paper["lookup_failed"])
+    elif not verdicts and paper.get("licence_checked") is False:
+        code, label = ASK_FIRST, "Ask first: licence not checked yet"
     elif not verdicts:
         code, label = ASK_FIRST, "Ask first: no recorded licence found"
     elif len(verdicts) == 1:

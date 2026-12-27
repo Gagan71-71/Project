@@ -1,4 +1,4 @@
-from sycophancy_search.licence_lookup import enrich, has_full_text
+from sycophancy_search.licence_lookup import enrich, has_full_text, load_cache, remembered, save_cache
 from sycophancy_search.licensing.reuse_verdict import reuse_verdict
 from sycophancy_search.pdf_collect import collect_pdf
 from sycophancy_search.workspace_store import WorkspaceStore
@@ -59,3 +59,49 @@ def test_pdf_is_saved_only_when_it_is_the_right_paper(tmp_path):
     assert collect_pdf(store, pid, {"title": "Hidden data"})["status"] == "manual"
     assert collect_pdf(store, pid, paper, fetch=lambda _: _pdf("Hidden data"))["status"] == "saved"
     assert len(list((store.documents / pid).glob("*.pdf"))) == 1
+
+
+def test_saved_results_come_back_without_going_online(tmp_path):
+    cache = {}
+    enrich([{"title": TITLE}], cache, by_title=True, get_json=_json, text=_text)
+    save_cache(tmp_path / "lookups.json", cache)
+    [paper] = remembered([{"title": TITLE}], load_cache(tmp_path / "lookups.json"), by_title=True)
+    assert reuse_verdict(paper)["code"] == "YES"
+
+
+def test_unchecked_paper_says_so(tmp_path):
+    [paper] = remembered([{"title": "A"}], load_cache(tmp_path / "missing.json"))
+    assert reuse_verdict(paper)["label"] == "Ask first: licence not checked yet"
+
+
+def test_app_goes_online_only_when_the_button_is_pressed(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from sycophancy_search.ui_panels import access_panel
+
+    calls = []
+
+    def fake(papers, cache, *, by_title=False):
+        calls.append(len(papers))
+        return enrich(papers, cache, by_title=by_title, get_json=_json, text=_text)
+
+    monkeypatch.setattr(access_panel, "enrich", fake)
+
+    def page(root):
+        from types import SimpleNamespace
+
+        import streamlit as st
+
+        from sycophancy_search.ui_panels import access_panel
+
+        access_panel.looked_up(st, SimpleNamespace(root=root), [{"title": "A"}], key="t")
+
+    app = AppTest.from_function(page, args=(str(tmp_path),)).run()
+    app.run()
+    assert calls == []
+    app.button(key="run_licence_check_t").click().run()
+    app.run()
+    assert calls == [1]
+    reopened = AppTest.from_function(page, args=(str(tmp_path),)).run()
+    assert calls == [1]
+    assert reopened.button(key="run_licence_check_t").label == "Check licences again"
