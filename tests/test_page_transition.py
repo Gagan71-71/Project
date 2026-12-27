@@ -67,3 +67,10 @@ def test_a_new_search_over_old_results_keeps_typed_values(app, monkeypatch):
     assert app.text_area(key="research_question").value == "second question"
     assert app.text_area(key="research_causal_terms").value == "driven by"
     assert app.session_state["last_query"] == "second question"
+
+
+@pytest.mark.parametrize("page", ["Plan & Write", "Research Map", "Write", "Saved Papers"])
+def test_view_identity_follows_the_project(page):
+    key = "Project_select" if page == "Saved Papers" else (
+        "Choose project for this output_select" if page == "Write" else "Choose project_select")
+    assert pt.view_identity({"page": page, key: "Alpha"}) != pt.view_identity({"page": page, key: "Beta"})

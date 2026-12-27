@@ -65,3 +65,24 @@ def test_switching_write_views_leaves_nothing_behind(server, page):
     for view, marker in (("Write", "Plan and write with your saved evidence"),
                          ("Research Map", "Topics, questions and linked papers")):
         assert leftovers(page, switch.get_by_text(view, exact=True).first.click, marker) == [], view
+
+
+def test_switching_project_on_the_same_page_leaves_nothing_behind(server, page):
+    store = WorkspaceStore(server.workspace)
+    ids = {}
+    for name in ("Alpha", "Beta"):
+        ids[name] = store.create_project(name)["id"]
+        store.save_item(ids[name], {"title": f"{name} paper", "url": f"https://example.org/{name}"})
+    open_app(page, server.base_url)
+    sidebar = page.get_by_test_id("stSidebar")
+    for name in ("Alpha", "Beta"):
+        page.locator(f".st-key-project_open_{ids[name]} button, .st-key-project_toggle_{ids[name]} button").first.click()
+        wait_idle(page)
+        button = page.locator(f".st-key-project_saved_open_{ids[name]} button")
+        assert leftovers(page, button.click, f"{name} paper") == [], name
+    go(page, "Plan & Write")
+    dropdown = page.get_by_test_id("stSelectbox").filter(has_text="Choose project")
+    for name in ("Alpha", "Beta", "Alpha"):
+        dropdown.click()
+        option = page.get_by_role("option", name=name, exact=True)
+        assert leftovers(page, option.click, "Topics, questions and linked papers") == [], name
