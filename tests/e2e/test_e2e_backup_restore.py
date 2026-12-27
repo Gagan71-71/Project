@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from e2e_support import (
+    open_pdf_tools,
     StreamlitServer, alert, assert_no_app_exception, click, create_project, download, expand, go,
     load_projects, open_app, open_project_and_export, send_chat, sha256_file, upload, workspace_files, write_pdf,
 )
@@ -23,7 +24,7 @@ def _populate(page, server, tmp_path) -> Path:
     pdf = write_pdf(tmp_path / "backup-paper.pdf", pages=2)
     open_app(page, server.base_url)
     create_project(page, "Backup Project", "Round-trip fixture")
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     upload(page, "Upload research paper PDF", pdf)
     click(page, "Extract paper text")
     page.get_by_text(re.compile(r"^Extracted [\d,]+ characters")).wait_for()

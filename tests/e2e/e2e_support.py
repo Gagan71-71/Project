@@ -38,7 +38,6 @@ SECTION_PAGES = (
     ("New Research", "New Research", "New Research"),
     ("Research Facets", None, "Source Tools"),
     ("Access & Evidence", None, "Find & Collect Sources"),
-    ("Evidence Lab", None, "Extract & Examine Evidence"),
     ("Systematic Review", None, "Systematic Review"),
     ("Research Map", None, "Plan & Write"),
     ("Write", None, "Plan & Write"),
@@ -50,8 +49,8 @@ SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
 LABELS = {page_id: label for page_id, label, _ in SECTION_PAGES}
 HEADINGS = dict(SECTIONS)
 # Evidence tools: opened from papers, or along the workflow with the next-step button.
-EVIDENCE_FLOW = ("Access & Evidence", "Evidence Lab", "Systematic Review")
-FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources", "Evidence Lab": "Extract & Examine Evidence",
+EVIDENCE_FLOW = ("Access & Evidence", "Systematic Review")
+FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources",
                "Systematic Review": "Systematic Review"}
 PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Write"}
 
@@ -294,6 +293,23 @@ def go(page, section: str) -> None:
             wait_idle(page)
         return
     _sidebar(page, section)
+
+
+def switch_on(page, label: str) -> None:
+    page.get_by_test_id("stCheckbox").filter(has_text=label).get_by_text(label, exact=True).click()
+    wait_idle(page)
+
+
+def open_pdf_tools(page) -> None:
+    """The single-paper PDF tools, on Find & Collect Sources."""
+    go(page, "Access & Evidence")
+    switch_on(page, "Work with a PDF step by step")
+
+
+def open_claim_check(page) -> None:
+    """The claim check, beside the draft in Plan & Write."""
+    go(page, "Write")
+    switch_on(page, "Check a claim")
 
 
 def active_section(page) -> str:

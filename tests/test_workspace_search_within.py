@@ -85,11 +85,11 @@ def test_provider_query_prefers_the_question_and_never_sends_excluded_terms():
 
 # --------------------------------------------------------------------------- evidence actions (pure)
 def test_focus_deduplicates_papers_and_rejects_unknown_steps():
-    focus = ev.build_focus([BP, dict(BP), AVM], "Evidence Lab", "Search results")
+    focus = ev.build_focus([BP, dict(BP), AVM], "Access & Evidence", "Search results")
     assert [p["title"] for p in focus["papers"]] == [BP["title"], AVM["title"]]
     with pytest.raises(ValueError):
         ev.build_focus([BP], "Settings", "x")
-    assert ev.next_step("Access & Evidence") == "Evidence Lab"
+    assert ev.next_step("Access & Evidence") == "Systematic Review"
     assert ev.next_step("Systematic Review") is None
 
 
@@ -171,7 +171,7 @@ def test_results_show_pri_suggestions_worth_looking_and_evidence_menus(tmp_path,
     assert app.text_input(key="access_doi").value == "10.1/restricted"
     assert any("1 paper sent from Search results" in m.value for m in app.markdown)
     app.button(key="focus_next_Access & Evidence").click().run(timeout=30)
-    assert app.session_state["page"] == "Evidence Lab"
+    assert app.session_state["page"] == "Systematic Review"
     assert any("1 paper sent from Search results" in m.value for m in app.markdown)
 
 
@@ -211,7 +211,7 @@ def test_saved_papers_holds_deliverables_and_evidence_actions(tmp_path, monkeypa
     assert [m.value for m in app.markdown if m.value in ("**Paper A**", "**Paper B**")] == ["**Paper A**", "**Paper B**"]
     assert not any("Deliverables:" in c.value for c in app.caption)
     assert not any(b.label in ("Assign", "Assign selected") for b in app.button)
-    app.button(key=f"ev_Evidence Lab_saved_{ev.paper_key(item_a)}")  # Evidence menu on the paper
+    app.button(key=f"ev_Access & Evidence_saved_{ev.paper_key(item_a)}")  # More menu on the paper
     # The assignment made earlier is kept in the project.
     assert store.get_project(pid)["saved_items"][0]["deliverables"] == ["Article"]
 

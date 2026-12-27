@@ -13,6 +13,7 @@ import re
 import zipfile
 
 from e2e_support import (
+    open_claim_check,
     LABELS, SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, expand, go,
     load_projects, open_app, open_project_and_export, selected_value, send_chat, set_checkbox, sha256_file, timed, upload, wait_idle, write_pdf,
 )
@@ -105,7 +106,7 @@ def test_access_and_evidence_multi_document_analysis_persists_documents(page, se
 def test_evidence_lab_claim_assessment_abstains_without_a_model(page, server, tmp_path):
     open_app(page, server.base_url)
     create_project(page, "Claims Project")
-    go(page, "Evidence Lab")
+    open_claim_check(page)
     enter_text(page, "Research claim", "Language models agree with incorrect users")
     enter_text(page, "Evidence passages as JSON", json.dumps([
         {"evidence_id": "E1", "paper_id": "P1", "title": "Paper", "page": 4,
@@ -128,7 +129,7 @@ def test_evidence_lab_claim_assessment_abstains_without_a_model(page, server, tm
 
 def test_evidence_lab_rejects_malformed_evidence_json(page, server):
     open_app(page, server.base_url)
-    go(page, "Evidence Lab")
+    open_claim_check(page)
     enter_text(page, "Research claim", "Any claim")
     enter_text(page, "Evidence passages as JSON", '{"not": "a list"}')
     click(page, "Assess claim")
