@@ -4,9 +4,10 @@ A collection keeps records from any facet together, inside one project.
 
 ## Use it
 
-1. In **Research Facets**, search, tick results and choose **Save to collection**.
-2. In **Research Map**, open the **Saved collections** tab to create, open, rename, tag, archive or delete
-   collections, add papers already saved to the project, remove records, and download the collection as JSON.
+The app no longer shows collections: the **Saved collections** tab in Research Map and the save box in
+Research Facets were removed. Existing collection files are kept, and the collection routes in
+`API_INTEGRATION.md` still work. The screen code is in `ui_panels/collections_panel.py`; the sections below
+that name the tab describe what it did.
 
 ## Storage
 

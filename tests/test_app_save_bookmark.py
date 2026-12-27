@@ -47,7 +47,7 @@ def test_clicking_saved_again_removes_the_paper(page):  # noqa: F811
     assert project["saved_items"] == []
 
 
-def test_collection_record_can_be_saved_from_plan_and_write(page):  # noqa: F811
+def test_plan_and_write_does_not_show_collection_records(page):  # noqa: F811
     app, _ = page
     store = WorkspaceStore()
     project = store.create_project("Collections", "")
@@ -58,11 +58,9 @@ def test_collection_record_can_be_saved_from_plan_and_write(page):  # noqa: F811
     app.session_state["active_project"] = project["id"]
     app.session_state["page"] = "Research Map"
     app.run()
-    _bookmarks(app, "collection_")[0].click().run()
     assert not app.exception
-    saved = WorkspaceStore().get_project(project["id"])["saved_items"]
-    assert [(x["title"], x["doi"]) for x in saved] == [("A collected paper", "10.5/collected")]
-    assert _bookmarks(app, "collection_")[0].label == "Saved"
+    assert not _bookmarks(app, "collection_")
+    assert not [e for e in app.expander if "A collected paper" in e.label]
 
 
 def test_facet_record_fields_become_saved_paper_fields():

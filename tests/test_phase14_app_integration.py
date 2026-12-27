@@ -35,7 +35,7 @@ def test_research_graph_is_wired_into_project_research_map():
     assert 'research_graph_panel.render(' in source
     assert 'ResearchMapStore' in panel
     assert 'ResearchMapService' in panel
-    assert 'Research graph' in source
+    assert 'Research graph' in panel
     assert 'Suggested search directions' in panel
     assert 'Export research map Mermaid' in panel
     # The publication-status action must remain outside the refresh-button branch;
