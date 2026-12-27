@@ -52,7 +52,7 @@ from sycophancy_search.causal_adjudicator import DEFAULT_FIELD, FIELDS as EFFECT
 from sycophancy_search.workspace_sidebar import render_sidebar
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, find_session, save_open_session, load_open_session, load_draft, load_location
 from sycophancy_search import draft_autosave
-from sycophancy_search import back_navigation
+from sycophancy_search import back_navigation, page_transition
 from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
 from sycophancy_search.research_discovery import (
     field_scoped_records, worth_looking_papers, suggested_search_rows,
@@ -784,6 +784,12 @@ def suggest_sharper_searches(question):
     if not angles:
         raise ValueError("the model returned no usable suggestions")
     return angles[:5]
+
+# Each view is drawn in its own slot, so nothing of the previous one stays on screen
+# while this one loads. Entered by hand to keep the page branches below at top level.
+view_body=page_transition.open_view(st)
+view_body.__enter__()
+chat_composer=None  # drawn after the view: inside it, the chat box would not stay at the bottom
 
 if page=="New Research":
     main_column, chat_column = st.columns([2.6, 1], gap="medium") if "Plan & Write" in NAV else (st.container(), None)
@@ -2205,23 +2211,8 @@ elif page=="Chats":
         st.caption("AI replies use the configured model endpoint and the linked project's saved research. Without credentials, the chat remains a persistent notes thread.")
         composer_key=f"chat_composer_{cid}"
         composer_binding=draft_autosave.restore(STORE,DRAFT_SCOPE,chat.get("project_id"),f"chat:{cid}",{composer_key:"composer"},name="composer",committed=False)
-        text=st.chat_input("Ask about this project or add a research note",key=composer_key)
         draft_autosave.indicator(STORE,DRAFT_SCOPE,composer_binding,[composer_key])
-        if text:
-            STORE.add_message(cid,"user",text)
-            draft_autosave.clear(STORE,DRAFT_SCOPE,composer_binding,"composer")
-            if chat.get("project_id"):
-                try:
-                    client=OpenAICompatibleClient()
-                    project=STORE.get_project(chat["project_id"])
-                    history=STORE.get_chat(cid).get("messages",[])
-                    reply=project_chat_reply(client,text,project,history,read=open_access_text)
-                    STORE.add_message(cid,"assistant",reply)
-                except Exception as exc:
-                    STORE.add_message(cid,"system",f"AI reply was not generated: {type(exc).__name__}: {exc}")
-            else:
-                STORE.add_message(cid,"system","This chat is not linked to a project. Link it to a project to enable project-grounded AI replies.")
-            st.rerun()
+        chat_composer=(cid,chat,composer_key,composer_binding)
     else: st.info("No chats yet. Create one above.")
 
 elif page=="Plan & Write" or page=="Research Map" or page=="Write":
@@ -2504,5 +2495,26 @@ if _next_page:
     _c1.caption(f"Next step: {_next_info.label}. {_next_info.purpose}")
     if _c2.button(f"Go to {_next_info.label}",key="next_step_"+page,use_container_width=True):
         st.session_state.page=_next_page; st.rerun()
+
+view_body.__exit__(None,None,None)
+page_transition.settle(st.session_state)
+if chat_composer:
+    cid,chat,composer_key,composer_binding=chat_composer
+    text=st.chat_input("Ask about this project or add a research note",key=composer_key)
+    if text:
+        STORE.add_message(cid,"user",text)
+        draft_autosave.clear(STORE,DRAFT_SCOPE,composer_binding,"composer")
+        if chat.get("project_id"):
+            try:
+                client=OpenAICompatibleClient()
+                project=STORE.get_project(chat["project_id"])
+                history=STORE.get_chat(cid).get("messages",[])
+                reply=project_chat_reply(client,text,project,history,read=open_access_text)
+                STORE.add_message(cid,"assistant",reply)
+            except Exception as exc:
+                STORE.add_message(cid,"system",f"AI reply was not generated: {type(exc).__name__}: {exc}")
+        else:
+            STORE.add_message(cid,"system","This chat is not linked to a project. Link it to a project to enable project-grounded AI replies.")
+        st.rerun()
 
 st.sidebar.caption("Build: Research Workspace · Phase 1.4")
