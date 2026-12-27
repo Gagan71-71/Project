@@ -84,11 +84,8 @@ def test_new_research_exposes_causal_analysis_and_evidence_lab(running_workspace
             # The evidence tools left the sidebar: walk the workflow with the next-step buttons.
             page.get_by_role("button", name="Go to Find & Collect Sources").click()
             page.get_by_role("heading", name="Find & Collect Sources").wait_for(timeout=15000)
-            page.get_by_role("button", name="Go to Extract & Examine Evidence").click()
-            page.get_by_role("heading", name="Extract & Examine Evidence").wait_for(timeout=15000)
-            # The heading renders before the uploader; is_visible() does not wait, so
-            # waiting for the uploader itself removes a race seen once in CI.
-            page.get_by_role("tab", name="Compare studies").click()
+            compare = page.get_by_test_id("stCheckbox").filter(has_text="Compare studies")
+            compare.get_by_text("Compare studies", exact=True).click()
             page.get_by_label("Study PDFs (upload two or more)").wait_for(state="visible", timeout=15000)
         finally:
             browser.close()

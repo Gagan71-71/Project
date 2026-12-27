@@ -107,7 +107,7 @@ def test_developer_log_uses_third_judge_and_reports_missing_models(tmp_path):
 
 def test_quality_check_is_gone():
     assert "Scientific Assurance" not in layout.FLOW and "Scientific Assurance" not in layout.PAGE_BY_ID
-    assert [label for _, label, _ in ev.STEPS] == ["Find & collect", "Extract evidence", "Add to systematic review"]
+    assert [label for _, label, _ in ev.STEPS] == ["Find & collect", "Add to systematic review"]
 
 
 def saved_page(monkeypatch, tmp_path):

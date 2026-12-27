@@ -678,6 +678,321 @@ def render_single_paper():
                             st.success("Reviewer correction recorded with an immutable prior revision.")
 
 
+def render_compare_studies():
+    # Shared project context: PDFs already saved to the active project (for example from
+    # Find & Collect Sources or New Research) can be used here without uploading them again.
+    lab_project=active_project_record()
+    lab_saved_docs=layout.source_documents(lab_project) if lab_project else []
+    chosen_saved_docs=[]
+    if lab_saved_docs:
+        saved_labels={f"{d['file_name']} · {d['page_count']} pages":d["artifact_id"] for d in lab_saved_docs}
+        picked=st.multiselect(f"Use PDFs already saved in {lab_project['name']}",list(saved_labels),key="evidence_lab_saved_documents",
+            help="These PDFs are read from the project, checked against the checksum recorded when they were saved, and extracted the same way as an upload.")
+        chosen_saved_docs=[saved_labels[x] for x in picked]
+    elif lab_project:
+        st.caption(f"No PDFs saved in {lab_project['name']} yet. Save PDFs in Find & Collect Sources to reuse them here, or upload them below.")
+    multi_files=file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
+    corpus_size=len(multi_files or [])+len(chosen_saved_docs)
+    if st.button("Extract study corpus",type="primary",disabled=corpus_size<2):
+        try:
+            import tempfile
+            from sycophancy_search.fast_pdf_extraction import extract_pdf,to_evidence_chunks
+            client=OpenAICompatibleClient()
+            extracted=[]
+            corpus_sources=[(uploaded.name,uploaded.getvalue()) for uploaded in (multi_files or [])]
+            for artifact_id in chosen_saved_docs:
+                corpus_sources.append(STORE.read_document_bytes(lab_project["id"],artifact_id))
+            for source_name,source_bytes in corpus_sources:
+                with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as tmp:
+                    tmp.write(source_bytes); path=tmp.name
+                try:
+                    data=extract_pdf(path,ocr_if_needed=True,cache_dir=STORE.root.parent/"extraction_cache")
+                finally:
+                    Path(path).unlink(missing_ok=True)
+                data["file_name"]=source_name
+                chunks=to_evidence_chunks(data)
+                science=extract_scientific_evidence(client,chunks)
+                extracted.append({"file_name":data["file_name"],"file_sha256":data.get("file_sha256"),
+                                  "chunks":chunks,"extraction":science})
+            st.session_state["evidence_lab_studies"]=extracted
+            back_navigation.forget(st.session_state, back_navigation.STUDY_PREFIXES)
+            st.session_state.pop("evidence_lab_study_synthesis",None)
+            st.session_state.pop("evidence_lab_contradiction",None)
+            st.success(f"Processed {len(extracted)} study documents. Review descriptors and claims before synthesis.")
+        except Exception as exc:
+            st.error(f"Study corpus extraction failed: {type(exc).__name__}: {exc}")
+    studies=st.session_state.get("evidence_lab_studies",[])
+    if len(studies)>=2:
+        st.markdown(f"#### Extracted study corpus · {len(studies)} documents")
+        for index,study in enumerate(studies):
+            with st.expander(f"Study {index+1}: {study['file_name']}",expanded=False):
+                st.json(study["extraction"].get("study",{}))
+                for claim in study["extraction"].get("claims",[]):
+                    st.markdown("**"+claim.get("statement","Extracted claim")+"**")
+                    for ev in claim.get("evidence",[]):
+                        st.info(f"Page {ev.get('page')}: {ev.get('quote')}")
+        if len(studies)==2 and st.button("Investigate why these two study findings differ"):
+            try:
+                client=OpenAICompatibleClient()
+                result=explain_study_disagreement(client,studies[0]["extraction"].get("study",{}),studies[1]["extraction"].get("study",{}),studies[0]["chunks"],studies[1]["chunks"])
+                st.session_state["evidence_lab_contradiction"]=result
+            except Exception as exc:
+                st.error(f"Contradiction investigation failed: {type(exc).__name__}: {exc}")
+
+        st.markdown("#### Study-level synthesis (reviewer-confirmed)")
+        st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity. Unknown cohort identity is not treated as independent.")
+        question_type=st.selectbox("Review question type",["intervention_effect","other / not an intervention-effect question"],key="study_appraisal_question_type")
+        reviewer_rows=[]
+        alignment_profiles=[]
+        for index,study in enumerate(studies):
+            label=f"Study {index+1}"
+            extraction=study["extraction"]
+            with st.expander(f"Reviewer assessment: {label} · {study['file_name']}",expanded=True):
+                appraisal=recommend_risk_of_bias_framework(
+                    (extraction.get("study") or {}).get("design"),
+                    question_type="intervention_effect" if question_type=="intervention_effect" else "other")
+                if appraisal.get("framework"):
+                    st.info(f"Suggested appraisal framework: {appraisal['framework']} ({appraisal.get('variant','')}). {appraisal['reason']} [Guidance]({appraisal['guidance_url']})")
+                else:
+                    st.warning("No appraisal framework selected: "+appraisal["reason"])
+                study_id=st.text_input(label+" study identity",key=back_navigation.prefilled(st.session_state,f"study_synthesis_id_{index}",study["file_name"].rsplit(".",1)[0][:60]),
+                    help="A stable identifier for this study. Defaults to the file name. The internal content hash is preserved in the evidence record.")
+                cohort_id=st.text_input(label+" cohort identifier",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=back_navigation.prefilled(st.session_state,f"study_synthesis_cohort_{index}","unknown"))
+                study_meta=extraction.get("study") or {}
+                estimand=st.text_input(label+" estimand",key=back_navigation.prefilled(st.session_state,f"study_estimand_{index}",str(study_meta.get("estimand") or "unknown")))
+                population=st.text_input(label+" population",key=back_navigation.prefilled(st.session_state,f"study_population_{index}",str(study_meta.get("population") or "unknown")))
+                exposure=st.text_input(label+" exposure / intervention",key=back_navigation.prefilled(st.session_state,f"study_exposure_{index}",str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown")))
+                comparator=st.text_input(label+" comparator",key=back_navigation.prefilled(st.session_state,f"study_comparator_{index}",str(study_meta.get("comparator") or "unknown")))
+                outcome=st.text_input(label+" outcome",key=back_navigation.prefilled(st.session_state,f"study_outcome_{index}",str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown")))
+                outcome_measurement=st.text_input(label+" outcome measurement",key=back_navigation.prefilled(st.session_state,f"study_outcome_measurement_{index}",str(study_meta.get("measurement") or "unknown")))
+                timeframe=st.text_input(label+" timeframe",key=back_navigation.prefilled(st.session_state,f"study_timeframe_{index}",str(study_meta.get("timeframe") or "unknown")))
+                analysis_method=st.text_input(label+" analysis method",key=back_navigation.prefilled(st.session_state,f"study_analysis_method_{index}",str(study_meta.get("analysis_method") or "unknown")))
+                alignment_profiles.append({
+                    "estimand": estimand, "population": population, "exposure": exposure,
+                    "comparator": comparator, "outcome": outcome,
+                    "outcome_measurement": outcome_measurement,
+                    "timeframe": timeframe, "analysis_method": analysis_method, "cohort_id": cohort_id,
+                })
+                direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
+                default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
+                finding_text=st.text_area(label+" finding statement",key=back_navigation.prefilled(st.session_state,f"study_synthesis_finding_{index}",default_finding),height=100)
+                try:
+                    reviewer_rows.append(study_finding_from_extraction(
+                        extraction,study_id=study_id,direction=direction,
+                        finding=finding_text,cohort_id=cohort_id))
+                except ValueError as exc:
+                    st.warning(f"{label} is excluded until a validated finding is available: {exc}")
+        if len(alignment_profiles) >= 2:
+            st.markdown("#### Estimand-level study alignment")
+            alignment_rows=[]
+            for left_index in range(len(alignment_profiles)):
+                for right_index in range(left_index+1,len(alignment_profiles)):
+                    alignment=align_study_contexts(alignment_profiles[left_index],alignment_profiles[right_index])
+                    alignment_rows.append({
+                        "Study A": studies[left_index]["file_name"],
+                        "Study B": studies[right_index]["file_name"],
+                        "Alignment": alignment["status"],
+                        "Shared cohort": alignment["independence_status"],
+                        "Unknown fields": ", ".join(alignment["unknown_fields"]),
+                        "Differences": "; ".join(x["field"] for x in alignment["differences"]),
+                    })
+            st.dataframe(alignment_rows,use_container_width=True,hide_index=True)
+            st.caption("A direct comparison requires aligned estimands and adequate context. Distinct cohort IDs do not prove sample independence; missing fields prevent a confident comparability claim.")
+        if st.button("Run conservative study-level synthesis",key="run_study_level_synthesis",disabled=len(reviewer_rows)<2):
+            try:
+                st.session_state["evidence_lab_study_synthesis"]=synthesize_study_findings(reviewer_rows)
+            except Exception as exc:
+                st.error(f"Study-level synthesis failed: {type(exc).__name__}: {exc}")
+        synthesis=st.session_state.get("evidence_lab_study_synthesis")
+        if synthesis:
+            st.write("Study count:",synthesis.get("study_count")," · Input records:",synthesis.get("input_record_count"))
+            st.dataframe(synthesis.get("pairwise_comparisons",[]),use_container_width=True,hide_index=True)
+            if synthesis.get("within_study_assessments"):
+                st.warning("Within-study disagreement or identity conflicts require source review.")
+                st.json(synthesis["within_study_assessments"])
+            st.warning("This is conservative deterministic triage, not a meta-analysis or scientific verdict. Distinct cohort identifiers do not prove zero participant overlap. Unknown cohort identity is not treated as confirmed independence.")
+            st.download_button("Download study-level synthesis",json.dumps(synthesis,ensure_ascii=False,indent=2),file_name="study-level-synthesis.json",mime="application/json")
+            synthesis_pid=project_picker("Save study-level synthesis to project")
+            if st.button("Save study-level synthesis",key="save_study_level_synthesis",disabled=not synthesis_pid):
+                STORE.add_artifact(synthesis_pid,"study_level_synthesis","Conservative study-level synthesis",synthesis,
+                    source_refs=[x.get("file_name") for x in studies])
+                st.success("Study-level synthesis saved with its explicit limitations.")
+        investigation=st.session_state.get("evidence_lab_contradiction")
+        if investigation and len(studies)==2:
+            st.markdown("#### Evidence-linked investigation")
+            st.write(investigation.get("overall_assessment"))
+            st.caption(investigation.get("warning",""))
+            for h in investigation.get("hypotheses",[]):
+                with st.expander(h.get("factor","Potential explanation")):
+                    st.write(h.get("explanation")); st.write("Study A evidence IDs:",", ".join(h.get("evidence_a_ids",[]))); st.write("Study B evidence IDs:",", ".join(h.get("evidence_b_ids",[])))
+            st.write("Unresolved questions",investigation.get("unresolved_questions",[]))
+            st.download_button("Download contradiction investigation",json.dumps(investigation,ensure_ascii=False,indent=2),file_name="contradiction-investigation.json",mime="application/json")
+            save_pid=project_picker("Save contradiction investigation to project")
+            if st.button("Save investigation",key="save_contradiction_artifact",disabled=not save_pid):
+                STORE.add_artifact(save_pid,"contradiction_investigation","Study disagreement investigation",investigation,
+                    source_refs=[x.get("file_name") for x in studies])
+                st.success("Investigation and its evidence references saved to the project.")
+
+
+def render_claim_check():
+    with st.expander("Use an imported evidence bundle"):
+        imported_bundles = []
+        for bundle_project in STORE.list_projects():
+            for bundle_artifact in bundle_project.get("artifacts", []):
+                if bundle_artifact.get("type") == "imported_evidence_bundle":
+                    imported_bundles.append((bundle_project, bundle_artifact))
+        if imported_bundles:
+            bundle_options = {
+                f"{project['name']} · {artifact.get('title', 'Evidence bundle')} · {artifact.get('id', '')[-6:]}":
+                    (project, artifact)
+                for project, artifact in imported_bundles
+            }
+            selected_bundle_label = st.selectbox(
+                "Imported evidence bundle",
+                list(bundle_options),
+                key="claim_imported_bundle_select",
+            )
+            if st.button("Load selected bundle passages", key="load_imported_evidence_bundle"):
+                try:
+                    from sycophancy_search.evidence_bundle import export_evidence_bundle
+                    bundle_project, bundle_artifact = bundle_options[selected_bundle_label]
+                    payload = bundle_artifact.get("payload") or {}
+                    reconstructed = export_evidence_bundle(
+                        payload.get("records", []),
+                        context=payload.get("context") or {},
+                    )
+                    if reconstructed["content_sha256"] != payload.get("content_sha256"):
+                        raise ValueError("Stored evidence bundle digest no longer matches its records.")
+                    st.session_state["claim_evidence_json"] = json.dumps(
+                        reconstructed["records"], ensure_ascii=False, indent=2, allow_nan=False
+                    )
+                    st.success(
+                        f"Loaded {len(reconstructed['records'])} integrity-checked passages "
+                        f"from {bundle_project['name']}."
+                    )
+                except Exception as exc:
+                    st.error(f"Could not load imported evidence: {type(exc).__name__}: {exc}")
+        else:
+            st.info("Import a verified evidence bundle from Projects before loading passages here.")
+    st.subheader("Assess a claim against supplied paper passages")
+    claim=st.text_area("Research claim",key="research_claim",placeholder="Enter a specific, falsifiable claim")
+    evidence_json=st.text_area("Evidence passages as JSON",key="claim_evidence_json",placeholder='[{"evidence_id":"E1","paper_id":"P1","title":"Paper title","page":4,"text":"Verbatim passage from the paper."}]',height=130)
+    if st.button("Assess claim",disabled=not (claim.strip() and evidence_json.strip())):
+        try:
+            rows=json.loads(evidence_json)
+            if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
+            try:
+                verifier=OpenAICompatibleVerifier()
+            except ValueError:
+                # FR-07: without a configured verifier, abstain with candidate
+                # retrieval only rather than failing the assessment outright.
+                verifier=None
+            result=EvidenceIntelligence(verifier=verifier).assess_claim(claim,rows,top_k=max(1,min(8,len(rows))))
+            st.session_state["claim_assessment"]=result
+        except Exception as exc: st.error(f"Claim assessment failed: {type(exc).__name__}: {exc}")
+    assessment=st.session_state.get("claim_assessment")
+    if assessment:
+        st.write("Verdict:",assessment.get("verdict")); st.write("Confidence:",assessment.get("confidence")); st.write("Evidence IDs:",assessment.get("evidence_ids",[])); st.caption(assessment.get("warning",""))
+        st.json(assessment.get("relations",[]))
+        st.download_button("Download claim assessment",json.dumps(assessment,ensure_ascii=False,indent=2),file_name="claim-assessment.json",mime="application/json")
+        save_claim_pid=project_picker("Save claim assessment to project")
+        if st.button("Save claim assessment",key="save_claim_assessment",disabled=not save_claim_pid):
+            STORE.add_artifact(save_claim_pid,"claim_assessment",assessment.get("claim","Claim assessment"),assessment,
+                source_refs=assessment.get("evidence_ids",[]))
+            st.success("Claim assessment saved to the project.")
+    with st.expander("Atomic claim check (deterministic checks, local verifier)"):
+        local_verifier,local_status=local_verifier_status()
+        verifier_note = (f"Local verifier: {'available' if local_status['status']=='configured' else 'not available'}." if UI_ROLE==TESTER else
+                         f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL).")
+        st.caption("Splits the claim into parts and runs quote, number, population, comparator, causal-language and polarity checks first; their restrictions always win. "
+                   f"{verifier_note} Without a verifier every part stays Unverified.")
+        if st.button("Run atomic claim check",key="run_checked_claim",disabled=not (claim.strip() and evidence_json.strip())):
+            try:
+                rows=json.loads(evidence_json)
+                if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
+                st.session_state["checked_claim"]=verify_claim_checked(claim,rows,verifier=local_verifier)
+            except Exception as exc: st.error(f"Atomic claim check failed: {type(exc).__name__}: {exc}")
+        checked=st.session_state.get("checked_claim")
+        if checked:
+            st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
+            st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
+            st.json(checked,expanded=False)
+        st.markdown("#### Read a claim in its paper's context")
+        st.caption("Paste the paper text and one sentence from it. The reading uses the stated design, comparator, uncertainty and analysis status, and abstains when they are missing. It is a rule-based aid, not expert review.")
+        context_text=st.text_area("Paper text (abstract or full text)",key="context_paper_text",height=160)
+        context_claim=st.text_input("Exact sentence from the paper",key="context_claim")
+        if st.button("Read claim in context",key="context_read_submit"):
+            if not context_text.strip() or not context_claim.strip(): st.warning("Enter the paper text and one sentence from it.")
+            else: st.session_state["context_reading"]=interpret_record_claim({"title":"Pasted text","full_text":context_text},context_claim)
+        reading=st.session_state.get("context_reading")
+        if reading:
+            st.write("Reading:",reading["classification"].replace("_"," ")+(" (abstained)" if reading["abstained"] else ""))
+            for why in reading["abstention_reasons"]: st.warning(why)
+            st.dataframe([{"side":side,"reason":r["detail"],"quote":" | ".join(x["quote"] for x in r["locators"])}
+                for side,rows in (("for",reading["evidence_for"]),("against",reading["evidence_against"])) for r in rows],use_container_width=True,hide_index=True)
+            if reading["missing_context"]: st.caption("Not found in the text: "+", ".join(x.replace("_"," ").replace(":",": ") for x in reading["missing_context"]))
+            for step in reading["verification_requirements"]: st.write("• "+step)
+            st.json(reading,expanded=False)
+
+
+def evidence_tools_allowed():
+    return "Evidence Lab" in NAV
+
+
+AI_AID_WARNING="AI outputs are research aids. Verify every quoted passage and interpretation against the original PDF before citing or publishing."
+
+
+def render_pdf_tool_toggles():
+    """PDF comparison and step-by-step tools, shown where PDFs are collected and saved."""
+    if not evidence_tools_allowed():
+        return
+    if st.toggle("Compare studies", key="show_compare_studies", help="Compare findings across two or more PDFs"):
+        with st.container(border=True):
+            missing=st.session_state.get("compare_missing_pdfs")
+            if missing and page=="Saved Papers":
+                st.warning("No saved PDF for: "+"; ".join(missing)+". Use Analyse full paper on them, or upload the PDFs below.")
+            st.caption(AI_AID_WARNING)
+            render_compare_studies()
+    if st.toggle("Work with a PDF step by step", key="show_pdf_tools",
+                 help="Extracted text and tables, causal propositions, figures, corrections and downloads"):
+        with st.container(border=True):
+            st.caption(AI_AID_WARNING)
+            render_single_paper()
+
+
+def choose_papers_to_compare(project_id, papers):
+    """Open the comparison with the ticked papers' saved PDFs already picked."""
+    from sycophancy_search.full_paper_analysis import saved_document
+    project=STORE.get_project(project_id)
+    labels={d["artifact_id"]:f"{d['file_name']} · {d['page_count']} pages" for d in layout.source_documents(project)}
+    picked,missing=[],[]
+    for paper in papers:
+        item=next((x for x in project.get("saved_items",[]) if (x.get("doi") or x.get("title"))==(paper.get("doi") or paper.get("title"))),paper)
+        document=saved_document(project,item)
+        if document and document["id"] in labels:
+            picked.append(labels[document["id"]])
+        else:
+            missing.append(paper.get("title") or "Untitled paper")
+    st.session_state["evidence_lab_saved_documents"]=list(dict.fromkeys(picked))
+    st.session_state["compare_missing_pdfs"]=missing
+    st.session_state["show_compare_studies"]=True
+
+
+def use_saved_quotes(project_id):
+    """Fill the claim check with the page-linked quotes already found in saved papers."""
+    from sycophancy_search.ui_panels.saved_paper_panel import latest_analysis
+    rows=[]
+    for item in STORE.get_project(project_id).get("saved_items",[]):
+        entry=latest_analysis(item)
+        for claim in (entry or {}).get("result",{}).get("claims",[]):
+            if claim.get("quote"):
+                rows.append({"evidence_id":f"E{len(rows)+1}","paper_id":str(item.get("doi") or item.get("id")),
+                             "title":item.get("title") or "Untitled paper","page":claim.get("page"),"text":claim["quote"]})
+    if rows:
+        st.session_state["claim_evidence_json"]=json.dumps(rows,ensure_ascii=False,indent=2)
+    st.session_state["claim_quotes_loaded"]=len(rows)
+
+
 def render_causal_verdict(reading):
     """NeuroSync's answer for the searched question, shown above the paper list."""
     summ=reading.get("summary") or {}
@@ -1382,7 +1697,9 @@ elif page=="Saved Papers":
             st.info(f"Removed · {removed[1].get('title') or 'Untitled paper'}. Its history is kept.")
             st.button("Undo", key="undo_remove", on_click=lambda: (
                 STORE.save_item(pid, removed[1]), st.session_state.pop("removed_paper", None)))
-        ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved")
+        ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved",
+                    on_compare=(lambda papers, pid=pid: choose_papers_to_compare(pid, papers)) if evidence_tools_allowed() else None)
+        render_pdf_tool_toggles()
         if not saved_items:
             st.info("No papers are saved yet.")
         from sycophancy_search.ui_panels import access_panel, saved_paper_panel as spp, paper_record_tabs as record_tabs
@@ -1460,6 +1777,7 @@ elif page=="Saved Papers":
                         render_saved_claims(item)
                         propositions = item.get("causal_propositions") or []
                         shown = spp.causal_claims(st, item)
+                        spp.causal_graph_view(st, item)
                         causal_rows = [a for a in linked_artifacts if a.get("type") == "causal_evidence_extraction"
                                        and not (a.get("payload") or {}).get("history_id")]
                         for artifact in causal_rows:
@@ -1674,6 +1992,7 @@ elif page=="Access & Evidence":
                 st.write("Evidence-grounded observations")
                 st.json(st.session_state["hierarchical_synthesis"])
             st.download_button("Download evidence register and coverage report", json.dumps(mapped,ensure_ascii=False,indent=2), file_name="hierarchical-evidence-report.json", mime="application/json")
+    render_pdf_tool_toggles()
 
 elif page=="Evidence Lab":
     page_heading("Evidence Lab")
@@ -1685,258 +2004,9 @@ elif page=="Evidence Lab":
     with single_tab:
         render_single_paper()
     with compare_tab:
-        # Shared project context: PDFs already saved to the active project (for example from
-        # Find & Collect Sources or New Research) can be used here without uploading them again.
-        lab_project=active_project_record()
-        lab_saved_docs=layout.source_documents(lab_project) if lab_project else []
-        chosen_saved_docs=[]
-        if lab_saved_docs:
-            saved_labels={f"{d['file_name']} · {d['page_count']} pages":d["artifact_id"] for d in lab_saved_docs}
-            picked=st.multiselect(f"Use PDFs already saved in {lab_project['name']}",list(saved_labels),key="evidence_lab_saved_documents",
-                help="These PDFs are read from the project, checked against the checksum recorded when they were saved, and extracted the same way as an upload.")
-            chosen_saved_docs=[saved_labels[x] for x in picked]
-        elif lab_project:
-            st.caption(f"No PDFs saved in {lab_project['name']} yet. Save PDFs in Find & Collect Sources to reuse them here, or upload them below.")
-        multi_files=file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
-        corpus_size=len(multi_files or [])+len(chosen_saved_docs)
-        if st.button("Extract study corpus",type="primary",disabled=corpus_size<2):
-            try:
-                import tempfile
-                from sycophancy_search.fast_pdf_extraction import extract_pdf,to_evidence_chunks
-                client=OpenAICompatibleClient()
-                extracted=[]
-                corpus_sources=[(uploaded.name,uploaded.getvalue()) for uploaded in (multi_files or [])]
-                for artifact_id in chosen_saved_docs:
-                    corpus_sources.append(STORE.read_document_bytes(lab_project["id"],artifact_id))
-                for source_name,source_bytes in corpus_sources:
-                    with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as tmp:
-                        tmp.write(source_bytes); path=tmp.name
-                    try:
-                        data=extract_pdf(path,ocr_if_needed=True,cache_dir=STORE.root.parent/"extraction_cache")
-                    finally:
-                        Path(path).unlink(missing_ok=True)
-                    data["file_name"]=source_name
-                    chunks=to_evidence_chunks(data)
-                    science=extract_scientific_evidence(client,chunks)
-                    extracted.append({"file_name":data["file_name"],"file_sha256":data.get("file_sha256"),
-                                      "chunks":chunks,"extraction":science})
-                st.session_state["evidence_lab_studies"]=extracted
-                back_navigation.forget(st.session_state, back_navigation.STUDY_PREFIXES)
-                st.session_state.pop("evidence_lab_study_synthesis",None)
-                st.session_state.pop("evidence_lab_contradiction",None)
-                st.success(f"Processed {len(extracted)} study documents. Review descriptors and claims before synthesis.")
-            except Exception as exc:
-                st.error(f"Study corpus extraction failed: {type(exc).__name__}: {exc}")
-        studies=st.session_state.get("evidence_lab_studies",[])
-        if len(studies)>=2:
-            st.markdown(f"#### Extracted study corpus · {len(studies)} documents")
-            for index,study in enumerate(studies):
-                with st.expander(f"Study {index+1}: {study['file_name']}",expanded=False):
-                    st.json(study["extraction"].get("study",{}))
-                    for claim in study["extraction"].get("claims",[]):
-                        st.markdown("**"+claim.get("statement","Extracted claim")+"**")
-                        for ev in claim.get("evidence",[]):
-                            st.info(f"Page {ev.get('page')}: {ev.get('quote')}")
-            if len(studies)==2 and st.button("Investigate why these two study findings differ"):
-                try:
-                    client=OpenAICompatibleClient()
-                    result=explain_study_disagreement(client,studies[0]["extraction"].get("study",{}),studies[1]["extraction"].get("study",{}),studies[0]["chunks"],studies[1]["chunks"])
-                    st.session_state["evidence_lab_contradiction"]=result
-                except Exception as exc:
-                    st.error(f"Contradiction investigation failed: {type(exc).__name__}: {exc}")
-
-            st.markdown("#### Study-level synthesis (reviewer-confirmed)")
-            st.caption("Study descriptors are quote-validated, but result direction is not inferred. Confirm each direction and cohort identity. Unknown cohort identity is not treated as independent.")
-            question_type=st.selectbox("Review question type",["intervention_effect","other / not an intervention-effect question"],key="study_appraisal_question_type")
-            reviewer_rows=[]
-            alignment_profiles=[]
-            for index,study in enumerate(studies):
-                label=f"Study {index+1}"
-                extraction=study["extraction"]
-                with st.expander(f"Reviewer assessment: {label} · {study['file_name']}",expanded=True):
-                    appraisal=recommend_risk_of_bias_framework(
-                        (extraction.get("study") or {}).get("design"),
-                        question_type="intervention_effect" if question_type=="intervention_effect" else "other")
-                    if appraisal.get("framework"):
-                        st.info(f"Suggested appraisal framework: {appraisal['framework']} ({appraisal.get('variant','')}). {appraisal['reason']} [Guidance]({appraisal['guidance_url']})")
-                    else:
-                        st.warning("No appraisal framework selected: "+appraisal["reason"])
-                    study_id=st.text_input(label+" study identity",key=back_navigation.prefilled(st.session_state,f"study_synthesis_id_{index}",study["file_name"].rsplit(".",1)[0][:60]),
-                        help="A stable identifier for this study. Defaults to the file name. The internal content hash is preserved in the evidence record.")
-                    cohort_id=st.text_input(label+" cohort identifier",help="Use the same identifier only when the papers report overlapping/shared participants or the same cohort.",key=back_navigation.prefilled(st.session_state,f"study_synthesis_cohort_{index}","unknown"))
-                    study_meta=extraction.get("study") or {}
-                    estimand=st.text_input(label+" estimand",key=back_navigation.prefilled(st.session_state,f"study_estimand_{index}",str(study_meta.get("estimand") or "unknown")))
-                    population=st.text_input(label+" population",key=back_navigation.prefilled(st.session_state,f"study_population_{index}",str(study_meta.get("population") or "unknown")))
-                    exposure=st.text_input(label+" exposure / intervention",key=back_navigation.prefilled(st.session_state,f"study_exposure_{index}",str(study_meta.get("intervention") or study_meta.get("exposure") or "unknown")))
-                    comparator=st.text_input(label+" comparator",key=back_navigation.prefilled(st.session_state,f"study_comparator_{index}",str(study_meta.get("comparator") or "unknown")))
-                    outcome=st.text_input(label+" outcome",key=back_navigation.prefilled(st.session_state,f"study_outcome_{index}",str(study_meta.get("outcomes") or study_meta.get("outcome") or "unknown")))
-                    outcome_measurement=st.text_input(label+" outcome measurement",key=back_navigation.prefilled(st.session_state,f"study_outcome_measurement_{index}",str(study_meta.get("measurement") or "unknown")))
-                    timeframe=st.text_input(label+" timeframe",key=back_navigation.prefilled(st.session_state,f"study_timeframe_{index}",str(study_meta.get("timeframe") or "unknown")))
-                    analysis_method=st.text_input(label+" analysis method",key=back_navigation.prefilled(st.session_state,f"study_analysis_method_{index}",str(study_meta.get("analysis_method") or "unknown")))
-                    alignment_profiles.append({
-                        "estimand": estimand, "population": population, "exposure": exposure,
-                        "comparator": comparator, "outcome": outcome,
-                        "outcome_measurement": outcome_measurement,
-                        "timeframe": timeframe, "analysis_method": analysis_method, "cohort_id": cohort_id,
-                    })
-                    direction=st.selectbox(label+" finding direction",["unknown","positive","negative","null","mixed"],key=f"study_synthesis_direction_{index}")
-                    default_finding=" | ".join(x.get("statement","") for x in extraction.get("claims",[]) if x.get("statement"))
-                    finding_text=st.text_area(label+" finding statement",key=back_navigation.prefilled(st.session_state,f"study_synthesis_finding_{index}",default_finding),height=100)
-                    try:
-                        reviewer_rows.append(study_finding_from_extraction(
-                            extraction,study_id=study_id,direction=direction,
-                            finding=finding_text,cohort_id=cohort_id))
-                    except ValueError as exc:
-                        st.warning(f"{label} is excluded until a validated finding is available: {exc}")
-            if len(alignment_profiles) >= 2:
-                st.markdown("#### Estimand-level study alignment")
-                alignment_rows=[]
-                for left_index in range(len(alignment_profiles)):
-                    for right_index in range(left_index+1,len(alignment_profiles)):
-                        alignment=align_study_contexts(alignment_profiles[left_index],alignment_profiles[right_index])
-                        alignment_rows.append({
-                            "Study A": studies[left_index]["file_name"],
-                            "Study B": studies[right_index]["file_name"],
-                            "Alignment": alignment["status"],
-                            "Shared cohort": alignment["independence_status"],
-                            "Unknown fields": ", ".join(alignment["unknown_fields"]),
-                            "Differences": "; ".join(x["field"] for x in alignment["differences"]),
-                        })
-                st.dataframe(alignment_rows,use_container_width=True,hide_index=True)
-                st.caption("A direct comparison requires aligned estimands and adequate context. Distinct cohort IDs do not prove sample independence; missing fields prevent a confident comparability claim.")
-            if st.button("Run conservative study-level synthesis",key="run_study_level_synthesis",disabled=len(reviewer_rows)<2):
-                try:
-                    st.session_state["evidence_lab_study_synthesis"]=synthesize_study_findings(reviewer_rows)
-                except Exception as exc:
-                    st.error(f"Study-level synthesis failed: {type(exc).__name__}: {exc}")
-            synthesis=st.session_state.get("evidence_lab_study_synthesis")
-            if synthesis:
-                st.write("Study count:",synthesis.get("study_count")," · Input records:",synthesis.get("input_record_count"))
-                st.dataframe(synthesis.get("pairwise_comparisons",[]),use_container_width=True,hide_index=True)
-                if synthesis.get("within_study_assessments"):
-                    st.warning("Within-study disagreement or identity conflicts require source review.")
-                    st.json(synthesis["within_study_assessments"])
-                st.warning("This is conservative deterministic triage, not a meta-analysis or scientific verdict. Distinct cohort identifiers do not prove zero participant overlap. Unknown cohort identity is not treated as confirmed independence.")
-                st.download_button("Download study-level synthesis",json.dumps(synthesis,ensure_ascii=False,indent=2),file_name="study-level-synthesis.json",mime="application/json")
-                synthesis_pid=project_picker("Save study-level synthesis to project")
-                if st.button("Save study-level synthesis",key="save_study_level_synthesis",disabled=not synthesis_pid):
-                    STORE.add_artifact(synthesis_pid,"study_level_synthesis","Conservative study-level synthesis",synthesis,
-                        source_refs=[x.get("file_name") for x in studies])
-                    st.success("Study-level synthesis saved with its explicit limitations.")
-            investigation=st.session_state.get("evidence_lab_contradiction")
-            if investigation and len(studies)==2:
-                st.markdown("#### Evidence-linked investigation")
-                st.write(investigation.get("overall_assessment"))
-                st.caption(investigation.get("warning",""))
-                for h in investigation.get("hypotheses",[]):
-                    with st.expander(h.get("factor","Potential explanation")):
-                        st.write(h.get("explanation")); st.write("Study A evidence IDs:",", ".join(h.get("evidence_a_ids",[]))); st.write("Study B evidence IDs:",", ".join(h.get("evidence_b_ids",[])))
-                st.write("Unresolved questions",investigation.get("unresolved_questions",[]))
-                st.download_button("Download contradiction investigation",json.dumps(investigation,ensure_ascii=False,indent=2),file_name="contradiction-investigation.json",mime="application/json")
-                save_pid=project_picker("Save contradiction investigation to project")
-                if st.button("Save investigation",key="save_contradiction_artifact",disabled=not save_pid):
-                    STORE.add_artifact(save_pid,"contradiction_investigation","Study disagreement investigation",investigation,
-                        source_refs=[x.get("file_name") for x in studies])
-                    st.success("Investigation and its evidence references saved to the project.")
+        render_compare_studies()
     st.divider()
-    with st.expander("Use an imported evidence bundle"):
-        imported_bundles = []
-        for bundle_project in STORE.list_projects():
-            for bundle_artifact in bundle_project.get("artifacts", []):
-                if bundle_artifact.get("type") == "imported_evidence_bundle":
-                    imported_bundles.append((bundle_project, bundle_artifact))
-        if imported_bundles:
-            bundle_options = {
-                f"{project['name']} · {artifact.get('title', 'Evidence bundle')} · {artifact.get('id', '')[-6:]}":
-                    (project, artifact)
-                for project, artifact in imported_bundles
-            }
-            selected_bundle_label = st.selectbox(
-                "Imported evidence bundle",
-                list(bundle_options),
-                key="claim_imported_bundle_select",
-            )
-            if st.button("Load selected bundle passages", key="load_imported_evidence_bundle"):
-                try:
-                    from sycophancy_search.evidence_bundle import export_evidence_bundle
-                    bundle_project, bundle_artifact = bundle_options[selected_bundle_label]
-                    payload = bundle_artifact.get("payload") or {}
-                    reconstructed = export_evidence_bundle(
-                        payload.get("records", []),
-                        context=payload.get("context") or {},
-                    )
-                    if reconstructed["content_sha256"] != payload.get("content_sha256"):
-                        raise ValueError("Stored evidence bundle digest no longer matches its records.")
-                    st.session_state["claim_evidence_json"] = json.dumps(
-                        reconstructed["records"], ensure_ascii=False, indent=2, allow_nan=False
-                    )
-                    st.success(
-                        f"Loaded {len(reconstructed['records'])} integrity-checked passages "
-                        f"from {bundle_project['name']}."
-                    )
-                except Exception as exc:
-                    st.error(f"Could not load imported evidence: {type(exc).__name__}: {exc}")
-        else:
-            st.info("Import a verified evidence bundle from Projects before loading passages here.")
-    st.subheader("Assess a claim against supplied paper passages")
-    claim=st.text_area("Research claim",key="research_claim",placeholder="Enter a specific, falsifiable claim")
-    evidence_json=st.text_area("Evidence passages as JSON",key="claim_evidence_json",placeholder='[{"evidence_id":"E1","paper_id":"P1","title":"Paper title","page":4,"text":"Verbatim passage from the paper."}]',height=130)
-    if st.button("Assess claim",disabled=not (claim.strip() and evidence_json.strip())):
-        try:
-            rows=json.loads(evidence_json)
-            if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
-            try:
-                verifier=OpenAICompatibleVerifier()
-            except ValueError:
-                # FR-07: without a configured verifier, abstain with candidate
-                # retrieval only rather than failing the assessment outright.
-                verifier=None
-            result=EvidenceIntelligence(verifier=verifier).assess_claim(claim,rows,top_k=max(1,min(8,len(rows))))
-            st.session_state["claim_assessment"]=result
-        except Exception as exc: st.error(f"Claim assessment failed: {type(exc).__name__}: {exc}")
-    assessment=st.session_state.get("claim_assessment")
-    if assessment:
-        st.write("Verdict:",assessment.get("verdict")); st.write("Confidence:",assessment.get("confidence")); st.write("Evidence IDs:",assessment.get("evidence_ids",[])); st.caption(assessment.get("warning",""))
-        st.json(assessment.get("relations",[]))
-        st.download_button("Download claim assessment",json.dumps(assessment,ensure_ascii=False,indent=2),file_name="claim-assessment.json",mime="application/json")
-        save_claim_pid=project_picker("Save claim assessment to project")
-        if st.button("Save claim assessment",key="save_claim_assessment",disabled=not save_claim_pid):
-            STORE.add_artifact(save_claim_pid,"claim_assessment",assessment.get("claim","Claim assessment"),assessment,
-                source_refs=assessment.get("evidence_ids",[]))
-            st.success("Claim assessment saved to the project.")
-    with st.expander("Atomic claim check (deterministic checks, local verifier)"):
-        local_verifier,local_status=local_verifier_status()
-        verifier_note = (f"Local verifier: {'available' if local_status['status']=='configured' else 'not available'}." if UI_ROLE==TESTER else
-                         f"Local verifier: {local_status['status']} (loopback only, set SYCO_LOCAL_VERIFIER_URL and SYCO_LOCAL_VERIFIER_MODEL).")
-        st.caption("Splits the claim into parts and runs quote, number, population, comparator, causal-language and polarity checks first; their restrictions always win. "
-                   f"{verifier_note} Without a verifier every part stays Unverified.")
-        if st.button("Run atomic claim check",key="run_checked_claim",disabled=not (claim.strip() and evidence_json.strip())):
-            try:
-                rows=json.loads(evidence_json)
-                if not isinstance(rows,list): raise ValueError("Evidence JSON must be a list of passage objects.")
-                st.session_state["checked_claim"]=verify_claim_checked(claim,rows,verifier=local_verifier)
-            except Exception as exc: st.error(f"Atomic claim check failed: {type(exc).__name__}: {exc}")
-        checked=st.session_state.get("checked_claim")
-        if checked:
-            st.write("Outcome:",checked["outcome_label"]); st.caption(checked["explanation"])
-            st.dataframe([{"part":p["text"],"outcome":p["outcome_label"],"reasons":", ".join(p["reasons"])} for p in checked["atomic_claims"]],use_container_width=True,hide_index=True)
-            st.json(checked,expanded=False)
-        st.markdown("#### Read a claim in its paper's context")
-        st.caption("Paste the paper text and one sentence from it. The reading uses the stated design, comparator, uncertainty and analysis status, and abstains when they are missing. It is a rule-based aid, not expert review.")
-        context_text=st.text_area("Paper text (abstract or full text)",key="context_paper_text",height=160)
-        context_claim=st.text_input("Exact sentence from the paper",key="context_claim")
-        if st.button("Read claim in context",key="context_read_submit"):
-            if not context_text.strip() or not context_claim.strip(): st.warning("Enter the paper text and one sentence from it.")
-            else: st.session_state["context_reading"]=interpret_record_claim({"title":"Pasted text","full_text":context_text},context_claim)
-        reading=st.session_state.get("context_reading")
-        if reading:
-            st.write("Reading:",reading["classification"].replace("_"," ")+(" (abstained)" if reading["abstained"] else ""))
-            for why in reading["abstention_reasons"]: st.warning(why)
-            st.dataframe([{"side":side,"reason":r["detail"],"quote":" | ".join(x["quote"] for x in r["locators"])}
-                for side,rows in (("for",reading["evidence_for"]),("against",reading["evidence_against"])) for r in rows],use_container_width=True,hide_index=True)
-            if reading["missing_context"]: st.caption("Not found in the text: "+", ".join(x.replace("_"," ").replace(":",": ") for x in reading["missing_context"]))
-            for step in reading["verification_requirements"]: st.write("• "+step)
-            st.json(reading,expanded=False)
+    render_claim_check()
 
 elif page=="Systematic Review":
     page_heading("Systematic Review")
@@ -2238,6 +2308,15 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
         pick_col, project_col = st.columns([1, 2])
         with project_col:
             pid=project_picker("Choose project for this output")
+        if evidence_tools_allowed() and st.toggle("Check a claim", key="show_claim_check",
+                                                  help="Test a sentence against passages from your papers"):
+            with st.container(border=True):
+                st.caption(AI_AID_WARNING)
+                if pid:
+                    st.button("Use quotes from my saved papers", key="claim_use_saved_quotes", on_click=use_saved_quotes, args=(pid,))
+                    if st.session_state.get("claim_quotes_loaded")==0:
+                        st.info("No quotes yet. Run Analyse full paper on a saved paper first.")
+                render_claim_check()
         if pid:
             from sycophancy_search import deliverables as dv
             from sycophancy_search.ui_panels import deliverable_workspace
@@ -2286,7 +2365,7 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                     st.caption(f"{len(inventory)} evidence and quality records in this project; {reviewed} record a reviewed status. Records without one need your review before you cite them.")
                     st.dataframe([{"Record":r["title"],"Kind":r["type"].replace("_"," "),"Review status":r["review_status"],"Saved":r["created_at"]} for r in inventory],use_container_width=True,hide_index=True)
                 else:
-                    st.caption("No evidence saved yet. Extract & Examine Evidence saves its results here.")
+                    st.caption("No evidence saved yet. Analyse full paper and the PDF tools save their results here.")
                 st.subheader("References")
                 refs=layout.reference_list(p)
                 if refs:
