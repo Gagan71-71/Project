@@ -6,11 +6,15 @@ source it came from. Only hosts already on the research egress list are used.
 from __future__ import annotations
 
 import html
+import json
+import os
 import re
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.parse import quote
 
@@ -210,21 +214,54 @@ def enrich(papers: list[dict], cache: dict, *, by_title: bool = False,
         row["at"] = time.time()
         cache[(paper_id(p), by_title)] = row
 
+    return [_with_lookup(p, cache[(paper_id(p), by_title)]) for p in papers]
+
+
+def _with_lookup(paper: Mapping[str, Any], row: Mapping[str, Any]) -> dict:
+    copy = dict(paper)
+    kept = list(paper.get("reuse_evidence") or [])
+    kept += [r for r in row["records"] if r not in kept]
+    if kept:
+        copy["reuse_evidence"] = kept
+    if row["doi"] and not copy.get("doi"):
+        copy["found_doi"] = row["doi"]
+    if row["arxiv_id"]:
+        copy["arxiv_id"] = row["arxiv_id"]
+    copy["full_text_found"] = bool(row["oa"] or row["arxiv_id"] or paper.get("full_text_found"))
+    copy["lookup_failed"] = sorted(set(row["failed"]))
+    return copy
+
+
+def remembered(papers: list[dict], cache: dict, *, by_title: bool = False) -> list[dict]:
+    """Copies of the papers with what an earlier check found. Never goes online.
+
+    A paper with no earlier check is marked ``licence_checked: False``.
+    """
     out = []
     for p in papers:
-        row, copy = cache[(paper_id(p), by_title)], dict(p)
-        kept = list(p.get("reuse_evidence") or [])
-        kept += [r for r in row["records"] if r not in kept]
-        if kept:
-            copy["reuse_evidence"] = kept
-        if row["doi"] and not copy.get("doi"):
-            copy["found_doi"] = row["doi"]
-        if row["arxiv_id"]:
-            copy["arxiv_id"] = row["arxiv_id"]
-        copy["full_text_found"] = bool(row["oa"] or row["arxiv_id"] or p.get("full_text_found"))
-        copy["lookup_failed"] = sorted(set(row["failed"]))
-        out.append(copy)
+        key = paper_id(p)
+        row = cache.get((key, by_title)) or cache.get((key, not by_title))
+        out.append(_with_lookup(p, row) if row else {**p, "licence_checked": False})
     return out
+
+
+def load_cache(path: Path) -> dict:
+    """Saved lookups; an absent or unreadable file means nothing has been checked."""
+    try:
+        rows = json.loads(Path(path).read_text(encoding="utf-8"))
+        return {(str(key), bool(by_title)): {k: row[k] for k in ("records", "failed", "oa", "doi", "arxiv_id", "at")}
+                for key, by_title, row in rows}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+
+def save_cache(path: Path, cache: Mapping) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        json.dump([[key, by_title, row] for (key, by_title), row in cache.items()], out)
+    os.replace(temporary, path)
 
 
 def has_full_text(paper: Mapping[str, Any]) -> bool:

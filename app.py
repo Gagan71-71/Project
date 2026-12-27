@@ -1051,7 +1051,7 @@ if page=="New Research":
                            "it does not prove the paper shows cause and effect.")
             from sycophancy_search.ui_panels import access_panel
             from sycophancy_search.licence_lookup import has_full_text
-            shown=access_panel.looked_up(st, shown)
+            shown=access_panel.looked_up(st, STORE, shown, key="results")
             if st.checkbox("Full text only", key="results_full_text_only",
                            help="Show only papers with a known free full copy"):
                 hidden=len(shown)
@@ -1394,7 +1394,7 @@ elif page=="Saved Papers":
             project = STORE.get_project(pid)
             saved_items = list(project.get("saved_items", []))
         spp.all_receipts(st, saved_items)
-        for item, checked in zip(saved_items, access_panel.looked_up(st, saved_items, by_title=True)):
+        for item, checked in zip(saved_items, access_panel.looked_up(st, STORE, saved_items, key="saved", by_title=True)):
             item_id = item.get("id")
             if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
                 STORE.save_item(pid, {**{k: item[k] for k in ("doi", "url", "title") if item.get(k)},
