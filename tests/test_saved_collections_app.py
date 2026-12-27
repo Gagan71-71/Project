@@ -1,4 +1,7 @@
-"""Saved collections through the real Streamlit app: save, reopen, organise, remove, recover, delete (issue #213)."""
+"""Saved collections panel: save, reopen, organise, remove, recover, delete (issue #213).
+
+The app no longer shows the panel, so it is driven on its own. The panel is kept so that the tab can come back.
+"""
 import shutil
 from pathlib import Path
 
@@ -13,6 +16,27 @@ def _start(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     return lambda: AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
+
+
+def _panel(tmp_path, pid, results=None):
+    """Draw the collections panel for one project; with results, the save box instead."""
+    from streamlit.testing.v1 import AppTest
+
+    def script():
+        import streamlit as st
+        from sycophancy_search.ui_panels import collections_panel as panel
+        from sycophancy_search.workspace_store import WorkspaceStore
+        store = WorkspaceStore()
+        results = st.session_state["results"]
+        if results is None:
+            panel.render_collections(store.root, store.get_project(st.session_state["pid"]))
+        else:
+            panel.render_save_results(store.root, st.session_state["pid"], results, query="glucose sensor")
+
+    app = AppTest.from_function(script)
+    app.session_state["pid"] = pid
+    app.session_state["results"] = results
+    return app.run(timeout=30)
 
 
 def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
@@ -37,6 +61,8 @@ def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
     app.button(key="facet_search_submit").click().run(timeout=30)
     item = app.session_state["facet_result"]["results"][0]["item"]
     app.checkbox(key="facet_pick_" + item.record_id).check().run(timeout=30)
+    assert not [b for b in app.button if b.key == "facet_collection_submit"]  # the app no longer offers it
+    app = _panel(tmp_path, pid, app.session_state["facet_result"]["results"][:1])
     app.text_input(key="facet_collection_name").input("Sensors").run(timeout=30)
     app.button(key="facet_collection_submit").click().run(timeout=30)
     assert not app.exception
@@ -46,8 +72,7 @@ def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
     (row,) = store.list()
     assert (row["name"], row["record_count"], row["facets"]) == ("Sensors", 1, ["datasets"])
 
-    fresh = start()  # a new session: everything below comes from disk
-    fresh.session_state["page"] = "Research Map"; fresh.run(timeout=30)
+    fresh = _panel(tmp_path, pid)  # a new session: everything below comes from disk
     assert not fresh.exception
     assert any("Glucose sensor dataset" in e.label for e in fresh.expander)
     cid = row["id"]
@@ -64,7 +89,7 @@ def test_save_a_dataset_result_and_reopen_it(tmp_path, monkeypatch):
 
 
 def test_damaged_collection_is_shown_and_restored(tmp_path, monkeypatch):
-    start = _start(tmp_path, monkeypatch)
+    _start(tmp_path, monkeypatch)
     from sycophancy_search.saved_collections import project_collections
     from sycophancy_search.workspace_store import WorkspaceStore
     workspace = WorkspaceStore()
@@ -73,8 +98,7 @@ def test_damaged_collection_is_shown_and_restored(tmp_path, monkeypatch):
     cid = store.create("Fragile")["id"]
     store.add_records(cid, [{"record_id": "a", "title": "A"}])
     (store.directory / f"{cid}.json").write_text("{", encoding="utf-8")
-    app = start()
-    app.session_state["page"] = "Research Map"; app.run(timeout=30)
+    app = _panel(tmp_path, pid)
     assert not app.exception
     assert any("cannot be read" in e.value for e in app.error)
     app.button(key="collection_recover_" + cid).click().run(timeout=30)
