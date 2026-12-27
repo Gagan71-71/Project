@@ -1614,7 +1614,7 @@ elif page=="Research Facets":
             st.caption(f"{len(facet_result['duplicates_merged'])} duplicate record(s) merged on an exact identifier.")
         if not main_results:
             st.info("No results from the providers that could be searched.")
-        selected_items, selected_ranked = [], []
+        selected_items = []
         for ranked in main_results:
             row = result_row(ranked)
             with st.container(border=True):
@@ -1627,7 +1627,7 @@ elif page=="Research Facets":
                     st.caption(row["why"])
                 with right:
                     if st.checkbox("Select", key="facet_pick_" + row["record_id"]):
-                        selected_items.append(ranked["item"]); selected_ranked.append(ranked)
+                        selected_items.append(ranked["item"])
                     from sycophancy_search.ui_panels import evidence_actions as ev
                     _it = ranked["item"]; _ids = getattr(_it, "identifiers", {}) or {}
                     ev.paper_menu(st, {"title": row["title"], "doi": _ids.get("doi"), "url": _ids.get("url"),
@@ -1666,9 +1666,6 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
-        from sycophancy_search.ui_panels.collections_panel import render_save_results
-        render_save_results(STORE.root, st.session_state.active_project, selected_ranked,
-                            query=facet_result["query"], can_edit=can("project.write"))
     if st.session_state.get("dataset_focus"):
         st.info("Dataset work for: " + st.session_state["dataset_focus"] + ". Use the dataset upload below.")
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
@@ -2305,20 +2302,15 @@ elif page=="Plan & Write" or page=="Research Map" or page=="Write":
                                     format_func=lambda v: "Write" if v == "Manuscript" else v,
                                     label_visibility="collapsed") or _pw_default
     if _pw_view == "Research Map":
-        st.caption("Topics, questions and linked papers for a project, plus its saved collections.")
+        st.caption("Topics, questions and linked papers for a project.")
         pid=project_picker("Choose project")
         if pid:
-            p=STORE.get_project(pid); tabs=back_navigation.tabs(st,["Research graph","Saved collections"],"tabs_map_"+str(pid))
+            p=STORE.get_project(pid)
             # The output roadmap moved to the Write view (page "Write").
-            with tabs[1]:
-                from sycophancy_search.ui_panels.collections_panel import render_collections
-                render_collections(STORE.root,p,can_edit=can("project.write"),
-                                   record_action=lambda record, key: bookmark(record, key, pid=pid))
-            with tabs[0]:
-                from sycophancy_search.ui_panels import research_graph_panel
-                research_graph_panel.render(STORE.root, p, can_edit=can("project.write"),
-                                            allowed=lambda: action_allowed("facet_search"),
-                                            bookmark=lambda paper, key: bookmark(paper, key, pid=pid))
+            from sycophancy_search.ui_panels import research_graph_panel
+            research_graph_panel.render(STORE.root, p, can_edit=can("project.write"),
+                                        allowed=lambda: action_allowed("facet_search"),
+                                        bookmark=lambda paper, key: bookmark(paper, key, pid=pid))
 
     else:
         st.caption("Plan and write with your saved evidence at hand. Nothing here confirms that a claim is true.")

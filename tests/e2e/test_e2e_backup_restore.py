@@ -181,7 +181,7 @@ def test_workspace_backup_includes_research_maps(context, server, tmp_path):
     page = context.new_page()
     open_app(page, server.base_url)
     go(page, "Research Map")
-    page.get_by_role("tab", name="Research graph").click()
+    page.get_by_role("heading", name="Research graph").wait_for()
     click(page, "Create research map")
     alert(page, "success", "Research map created and saved.")
     go(page, "Settings")
