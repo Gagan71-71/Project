@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
+from ..causal_graph import build_causal_graph, find_causal_paths
 from . import evidence_actions as ev
 from .. import back_navigation
 
@@ -298,6 +299,38 @@ def causal_claims(st, item) -> bool:
     if not entry["result"].get("causal"):
         st.caption("No causal claims were found.")
     return True
+
+
+def causal_graph_view(st, item) -> None:
+    """The same causal claims drawn as a graph, with a path search between two entities."""
+    entry = latest_analysis(item)
+    rows = (entry or {}).get("result", {}).get("causal", [])
+    key = str(item["id"])
+    if not rows or not st.toggle("Show as graph", key="graph_" + key):
+        return
+    graph = build_causal_graph(rows, paper_id=str(item.get("doi") or item["id"]),
+                               source_sha256=(entry.get("provenance") or {}).get("sha256"))
+    labels = {n["id"]: n["label"] for n in graph["nodes"]}
+    if not graph["edges"]:
+        st.info(f"No claim passed the second check, so there is nothing to draw ({len(graph['rejected_claims'])} left out).")
+        return
+    quoted = lambda text: '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    st.graphviz_chart("digraph { rankdir=LR; node [shape=box]; " + " ".join(
+        f"{quoted(labels[e['source']])} -> {quoted(labels[e['target']])} [label={quoted(e['relationship_type'])}"
+        + ("" if e["edge_class"] == "causal" else ", style=dashed") + "];" for e in graph["edges"]) + " }")
+    st.caption("Solid lines are causal claims, dashed lines are not. These are readings of the paper, not proof of causality. "
+               f"{len(graph['rejected_claims'])} claim(s) left out.")
+    st.dataframe([{"Cause": labels[e["source"]], "Relationship": e["relationship_type"], "Effect": labels[e["target"]],
+                   "Page": e["page"], "Exact quote": e["exact_quote"]} for e in graph["edges"]], hide_index=True)
+    start_col, end_col = st.columns(2)
+    start = start_col.text_input("Path from", key="graph_start_" + key)
+    end = end_col.text_input("Path to", key="graph_end_" + key)
+    if start.strip() and end.strip():
+        paths = find_causal_paths(graph, start, end, max_hops=8)
+        st.write(f"Evidence paths found: {len(paths)}")
+        for path in paths:
+            for edge in path["edges"]:
+                st.text(f"Page {edge.get('page')}: “{edge['exact_quote']}”")
 
 
 def history(st, store, pid, item, linked_artifacts):

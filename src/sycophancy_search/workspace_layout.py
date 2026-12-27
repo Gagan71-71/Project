@@ -134,7 +134,7 @@ def sidebar_navigation(visible: Iterable[str]) -> list[tuple[str, list[str]]]:
     return grouped_navigation(shown)
 
 # The guided research flow, in order. Settings, chat and admin sit outside it.
-FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence", "Evidence Lab",
+FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence",
                          "Systematic Review", "Research Map", "Write")
 
 # All pages in navigation order (Access Admin is appended by the access layer).
@@ -253,8 +253,10 @@ def project_progress(project: dict[str, Any] | None, research_map_count: int = 0
         nxt, why = "New Research", "Search for papers and save the relevant ones."
     elif not counts["source_documents"]:
         nxt, why = "Access & Evidence", "Check access and bring full-text PDFs into the project."
-    elif not counts["evidence_records"]:
-        nxt, why = "Evidence Lab", "Extract claims and page-linked passages from the saved PDFs."
+    elif not counts["evidence_records"] and not any(
+            row.get("kind") == "Full paper analysis" and row.get("status") != "failed"
+            for item in project.get("saved_items", []) for row in item.get("history") or []):
+        nxt, why = "Saved Papers", "Run Analyse full paper on a saved paper."
     elif not counts["research_maps"]:
         nxt, why = "Research Map", "Map the directions your evidence points to."
     else:

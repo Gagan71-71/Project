@@ -18,7 +18,6 @@ SELECTION_KEY = "workflow_selection"
 # (page id, button label, what the step does with the papers)
 STEPS: tuple[tuple[str, str, str], ...] = (
     ("Access & Evidence", "Find & collect", "Check lawful full-text access and bring PDFs into the project."),
-    ("Evidence Lab", "Extract evidence", "Extract claims and page-linked quotations from the papers' PDFs."),
     ("Systematic Review", "Add to systematic review", "Deduplicate and screen the papers in a review."),
 )
 STEP_LABEL = {page: label for page, label, _ in STEPS}
@@ -162,9 +161,9 @@ def open_step(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
 
 
 def paper_menu(st, paper: dict[str, Any], *, origin: str, key_prefix: str) -> None:
-    """One "Evidence" menu per paper with the four steps in workflow order."""
+    """One "More" menu per paper with the workflow steps in order."""
     key = f"{key_prefix}_{paper_key(paper)}"
-    with st.popover("Evidence ▾", help="Run the evidence workflow on this paper"):
+    with st.popover("More ▾", help="Find the full text or add this paper to a review"):
         for number, (page, label, purpose) in enumerate(STEPS, 1):
             st.button(f"{number}. {label}", key=f"ev_{page}_{key}", help=purpose,
                       on_click=open_step, args=(st, [paper], page, origin), use_container_width=True)
@@ -186,7 +185,7 @@ def selected(st, key_prefix: str) -> list[dict[str, Any]]:
     return [paper for key, paper in listed.items() if st.session_state.get(f"sel_{key_prefix}_{key}")]
 
 
-def bulk_bar(st, *, origin: str, key_prefix: str) -> None:
+def bulk_bar(st, *, origin: str, key_prefix: str, on_compare=None) -> None:
     """Run a step on every selected paper. Drawn where the papers are listed."""
     chosen = selected(st, key_prefix)
     with st.container(border=True):
@@ -195,6 +194,9 @@ def bulk_bar(st, *, origin: str, key_prefix: str) -> None:
         for col, (page, label, purpose) in zip(cols[1:], STEPS):
             col.button(label, key=f"bulk_{key_prefix}_{page}", help=purpose, disabled=not chosen,
                        on_click=open_step, args=(st, chosen, page, origin), use_container_width=True)
+        if on_compare:
+            st.button("Compare findings", key=f"bulk_{key_prefix}_compare", disabled=len(chosen) < 2,
+                      help="Tick two or more papers to compare their findings", on_click=on_compare, args=(chosen,))
 
 
 def focus_banner(st, page: str) -> dict[str, Any] | None:

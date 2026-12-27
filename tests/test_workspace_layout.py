@@ -76,7 +76,7 @@ def test_sidebar_navigation_hides_pages_opened_from_the_work():
 def test_next_step_follows_the_flow_and_skips_hidden_pages():
     everything = set(layout.PAGE_BY_ID)
     assert layout.next_step("New Research", everything) == "Access & Evidence"
-    assert layout.next_step("Access & Evidence", everything) == "Evidence Lab"
+    assert layout.next_step("Access & Evidence", everything) == "Systematic Review"
     assert layout.next_step("Research Map", everything) == "Write"
     assert layout.next_step("Write", everything) is None
     assert layout.next_step("Settings", everything) is None
@@ -106,7 +106,7 @@ def test_project_progress_suggests_the_next_missing_step():
     p = _project(saved_items=[{"title": "A"}])
     assert layout.project_progress(p)["suggested_next"] == "Access & Evidence"
     p["artifacts"].append({"id": "a1", "type": "source_document", "payload": {"sha256": "x", "file_name": "a.pdf"}})
-    assert layout.project_progress(p)["suggested_next"] == "Evidence Lab"
+    assert layout.project_progress(p)["suggested_next"] == "Saved Papers"
     p["artifacts"].append({"id": "a2", "type": "claim_assessment", "payload": {}})
     assert layout.project_progress(p)["suggested_next"] == "Research Map"
     progress = layout.project_progress(p, research_map_count=1)

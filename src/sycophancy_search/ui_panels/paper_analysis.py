@@ -67,8 +67,7 @@ def render(st, paper: dict[str, Any], *, question: str, store: Any, project_id: 
     with neuro:
         _neurosync(st, paper, key, question=question, store=store, project_id=project_id, verify=verify,
                    allowed=allowed, render_verdict=render_verdict, render_reading=render_reading)
-    for tab, step in ((evidence, "Access & Evidence"), (evidence, "Evidence Lab"),
-                      (review, "Systematic Review")):
+    for tab, step in ((evidence, "Access & Evidence"), (review, "Systematic Review")):
         with tab:
             if step not in pages:
                 continue

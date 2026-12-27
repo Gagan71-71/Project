@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from e2e_support import (
+    open_pdf_tools, open_claim_check,
     REPO_ROOT, alert, assert_no_app_exception, click, create_project, download, enter_text, expand, go, load_projects,
     open_app, open_project_and_export, sha256_file, timed, upload, wait_idle, workspace_files,
     write_large_pdf, write_pdf,
@@ -24,7 +25,7 @@ DISCONNECT_NOISE = (r"WebSocket|websocket|ERR_CONNECTION|Failed to fetch|Network
 
 
 def _upload_and_extract(page, pdf: Path, timeout_ms: int = 60_000) -> int:
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     upload(page, "Upload research paper PDF", pdf)
     click(page, "Extract paper text", timeout_ms=timeout_ms)
     message = page.get_by_text(EXTRACTED)
@@ -149,7 +150,7 @@ def test_interrupted_extraction_does_not_persist_partial_state(page, server, tmp
     pdf = write_pdf(tmp_path / "interrupt.pdf", pages=150)
     open_app(page, server.base_url)
     create_project(page, "Interrupt Project")
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     upload(page, "Upload research paper PDF", pdf)
     page.get_by_role("button", name="Extract paper text", exact=True).click()
     # Navigate away immediately; Streamlit interrupts the running script.
@@ -174,7 +175,7 @@ def test_invalid_pdf_uploads_fail_clearly_and_persist_nothing(page, server, tmp_
     open_app(page, server.base_url)
     create_project(page, "Invalid Upload Project")
     before = workspace_files(server.workspace)
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     upload(page, "Upload research paper PDF", bad)
     click(page, "Extract paper text")
     alert(page, "error", "Extraction failed:")
@@ -187,7 +188,7 @@ def test_disallowed_file_type_is_rejected_by_the_uploader(page, server, tmp_path
     text_file = tmp_path / "notes.txt"
     text_file.write_text("not a pdf", encoding="utf-8")
     open_app(page, server.base_url)
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     uploader = page.get_by_test_id("stFileUploader").filter(has_text="Upload research paper PDF")
     uploader.locator('input[type="file"]').set_input_files(str(text_file))
     wait_idle(page)
@@ -217,7 +218,7 @@ def test_upload_above_configured_limit_is_refused(page, server, tmp_path):
     server.start()
     pdf = write_large_pdf(tmp_path / "too-large.pdf", text_pages=1, noise_megabytes=3)
     open_app(page, server.base_url)
-    go(page, "Evidence Lab")
+    open_pdf_tools(page)
     uploader = page.get_by_test_id("stFileUploader").filter(has_text="Upload research paper PDF")
     uploader.get_by_text(re.compile(r"\b1\s?MB per file", re.I)).first.wait_for()
     uploader.locator('input[type="file"]').set_input_files(str(pdf))
@@ -291,7 +292,7 @@ def test_evidence_bundle_ui_exports_validates_and_persists_imported_provenance(p
     assert payload["record_count"] == 2
     assert len(payload["records"]) == 2
 
-    go(page, "Evidence Lab")
+    open_claim_check(page)
     expand(page, "Use an imported evidence bundle")
     click(page, "Load selected bundle passages")
     evidence_input = page.get_by_label("Evidence passages as JSON")
