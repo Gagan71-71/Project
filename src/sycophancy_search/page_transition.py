@@ -12,6 +12,15 @@ from typing import Any
 
 SHOWN_KEY = "view_shown"  # (slot number, identity of the view drawn in it)
 
+# The project dropdown of each page. Its choice reaches active_project only after the
+# page has started drawing, so the dropdown's own value is what shows the move.
+_PROJECT_PICKERS = {
+    "Plan & Write": ("Choose project_select", "Choose project for this output_select"),
+    "Research Map": ("Choose project_select",),
+    "Write": ("Choose project for this output_select",),
+    "Saved Papers": ("Project_select",),
+}
+
 # Buttons and one-shot requests that replace the results on screen with other ones.
 _REPLACES_RESULTS = (
     ("last_result", ("search_literature_submit", "rerun_research_session_id", "pending_search_query")),
@@ -23,7 +32,10 @@ def view_identity(state: Any) -> tuple:
     """What the page is showing, read from state that is set before the page is drawn."""
     page = state.get("page")
     identity: list = [page]
-    if page == "Chats":
+    identity += [state.get(key) for key in _PROJECT_PICKERS.get(page, ())]
+    if page == "Saved Papers":
+        identity.append(state.get("active_project"))
+    elif page == "Chats":
         identity.append(state.get("active_chat"))
     elif page in ("Plan & Write", "Research Map", "Write"):
         default = "Manuscript" if page == "Write" else "Research Map"
