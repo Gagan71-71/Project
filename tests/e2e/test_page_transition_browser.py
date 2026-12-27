@@ -32,6 +32,21 @@ def leftovers(page, action, marker):
     return page.evaluate("window.__leftovers")
 
 
+# Tag what the view shows now. A view drawn over the old one reuses these elements, so any
+# tag left afterwards is a piece of the old view that stayed up while the new one loaded.
+TAG = """() => document.querySelectorAll('[data-testid="stMain"] [data-testid="stElementContainer"]').forEach(e => {
+  if (e.innerText.trim() && !e.closest('.st-key-nav_back')) e.dataset.oldView = '1';
+})"""
+
+
+def reused(page, action):
+    page.evaluate(TAG)
+    assert page.locator("[data-old-view]").count()
+    action()
+    wait_idle(page)
+    return page.locator("[data-old-view]").all_inner_texts()
+
+
 def test_no_previous_page_under_the_next(server, page):
     open_app(page, server.base_url)
     for section, heading in (("Settings", "Settings"), ("Plan & Write", "Plan & Write"), ("Projects", "Projects"),
@@ -74,15 +89,18 @@ def test_switching_project_on_the_same_page_leaves_nothing_behind(server, page):
         ids[name] = store.create_project(name)["id"]
         store.save_item(ids[name], {"title": f"{name} paper", "url": f"https://example.org/{name}"})
     open_app(page, server.base_url)
-    sidebar = page.get_by_test_id("stSidebar")
-    for name in ("Alpha", "Beta"):
-        page.locator(f".st-key-project_open_{ids[name]} button, .st-key-project_toggle_{ids[name]} button").first.click()
-        wait_idle(page)
-        button = page.locator(f".st-key-project_saved_open_{ids[name]} button")
-        assert leftovers(page, button.click, f"{name} paper") == [], name
+    toggle = {name: page.locator(f".st-key-project_toggle_{ids[name]} button") for name in ids}
+    toggle["Alpha"].click()
+    wait_idle(page)
+    page.locator(f".st-key-project_saved_open_{ids['Alpha']} button").click()
+    wait_idle(page)
+    # On Saved Papers, picking another project in the sidebar is what changes the view.
+    for name in ("Beta", "Alpha"):
+        assert reused(page, toggle[name].click) == [], name
+        page.get_by_text(f"{name} paper").first.wait_for()
     go(page, "Plan & Write")
     dropdown = page.get_by_test_id("stSelectbox").filter(has_text="Choose project")
-    for name in ("Alpha", "Beta", "Alpha"):
+    for name in ("Beta", "Alpha"):
         dropdown.click()
         option = page.get_by_role("option", name=name, exact=True)
-        assert leftovers(page, option.click, "Topics, questions and linked papers") == [], name
+        assert reused(page, option.click) == [], name
