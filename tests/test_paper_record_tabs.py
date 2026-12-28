@@ -126,7 +126,7 @@ def test_saved_paper_has_new_tabs_appraisal_and_undoable_bookmark(monkeypatch, t
     at, store, pid = saved_page(monkeypatch, tmp_path)
     assert not at.exception
     labels = [t.label for t in at.tabs]
-    assert labels[-8:] == ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments",
+    assert labels[-8:] == ["Evidence & claims", "Causal analysis", "Dataset analysis", "Methodology", "Experiments",
                            "Dataset provenance", "Study appraisal", "Review history"]
     item_id = store.get_project(pid)["saved_items"][0]["id"]
     at.text_input(key="appraiser_" + item_id).input("R1")
