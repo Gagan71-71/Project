@@ -8,10 +8,12 @@ import streamlit as st
 
 from .. import deliverables as dv
 from .. import draft_autosave
+from .. import full_paper_analysis as fpa
 from .. import llm_markdown
 from .. import manuscript_assistant as ma
 from .. import source_check as sc
 from .. import workspace_layout as layout
+from .saved_paper_panel import latest_analysis
 from ..local_chat_client import DEFAULT_MODEL
 from ..local_claim_verifier import local_verifier_status
 from ..research_sessions import load_draft, save_draft
@@ -295,7 +297,8 @@ def render_brief(page: _Page, values: dict[str, Any]) -> None:
 
 
 def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
-                selected: dict[str, Any] | None, can_generate: bool) -> None:
+                selected: dict[str, Any] | None, can_generate: bool,
+                allowed: Callable[[], bool]) -> None:
     shape, unit = dv.kind(page.name), dv.unit(page.name)
     titles = {x.get("id"): x.get("title") or "Untitled paper" for x in items}
     if part.get("purpose"):
@@ -340,7 +343,7 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
             with st.expander("Preview"):
                 st.markdown(text)
     if st.session_state.get(f"write_source_check_{page.pid}") and dv.can_draft(part):
-        render_source_check(page, st.session_state.get(keys["draft"], ""))
+        render_source_check(page, st.session_state.get(keys["draft"], ""), part["id"], allowed)
 
     if dv.can_draft(part):
         st.button(f"Generate this {unit.lower()}", key=f"write_generate_{page.pid}_{part['id']}", type="primary",
@@ -377,17 +380,47 @@ def _source_check(page: _Page, draft: str) -> list[dict[str, Any]]:
     project = page.project()
     return sc.check_draft(draft, list(project.get("saved_items", [])), project,
                           verifier=local_verifier_status()[0], spoken=dv.kind(page.name) == "audio",
-                          cache=st.session_state.setdefault("write_source_check_cache", {}))
+                          cache=st.session_state.setdefault("write_source_check_cache", {}),
+                          readings=st.session_state.setdefault("write_source_check_readings", {}))
 
 
-def render_source_check(page: _Page, draft: str) -> None:
+def _ask_claude(page: _Page, draft: str) -> None:
+    project = page.project()
+    try:
+        with st.spinner("Claude is reading the cited passages…"):
+            sc.ask_model(draft, list(project.get("saved_items", [])), project, fpa.model_client(),
+                         st.session_state.setdefault("write_source_check_readings", {}),
+                         spoken=dv.kind(page.name) == "audio")
+    except Exception as exc:  # no login, usage limit or a bad reply must not lose the page
+        st.error(f"Claude could not check: {type(exc).__name__}: {exc}")
+
+
+def _partly_read(page: _Page, titles: set[str]) -> list[str]:
+    """Cited papers whose full-paper analysis did not read every page."""
+    out = []
+    for item in page.project().get("saved_items", []):
+        title = item.get("title") or "Untitled paper"
+        info = (latest_analysis(item) or {}).get("provenance") or {}
+        read, total = info.get("pages_read"), info.get("pages_total")
+        if title in titles and isinstance(read, int) and isinstance(total, int) and read < total:
+            out.append(f"Only {read} of {total} pages were read in the analysis of: {title[:80]}")
+    return out
+
+
+def render_source_check(page: _Page, draft: str, part_id: str, allowed: Callable[[], bool]) -> None:
     """One row per sentence: the finding, why, and the passage it was compared with."""
+    if st.button("Check meaning with Claude", key=f"write_source_claude_{page.pid}_{part_id}",
+                 help="Sends your cited sentences and nearby source text to Claude through your Claude login.") \
+            and allowed():
+        _ask_claude(page, draft)
     results = _source_check(page, draft)
     if not results:
         st.caption("Source check: nothing to check yet.")
         return
     count = sum(x["status"] in sc.NEEDS_ATTENTION for x in results)
     st.markdown(f"**Source check: {count} of {len(results)} sentences to look at**")
+    for message in _partly_read(page, {x["paper"] for x in results if x["paper"]}):
+        st.warning(message)
     for result in results:
         with st.container(border=True):
             text, chip = st.columns([0.8, 0.2])
@@ -477,7 +510,7 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
         st.toggle("Source check", key=f"write_source_check_{page.pid}",
                   help="Flags sentences that may not say what their cited source says. Read the source yourself.")
         if st.session_state.get(f"write_source_check_{page.pid}") and local_verifier_status()[0] is None:
-            st.caption("Running rules only (no local verifier). They miss reworded and subtle errors.")
+            st.caption("Rules run as you write and miss reworded errors. Use Check meaning with Claude as well.")
         render_brief(page, values)
         opened = page.open_part(plan)
         for number, part in enumerate(plan["parts"], 1):
@@ -495,7 +528,7 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
                                   help="Remove from the outline. Its text is kept and it can be restored.",
                                   on_click=page.remove_part, args=(part["id"],))
                 if is_open:
-                    render_part(page, part, items, selected, client is not None)
+                    render_part(page, part, items, selected, client is not None, allowed)
         if can_edit and dv.kind(name) != "llm":
             st.button(f"+ Add {unit.lower()}", key=f"write_add_part_{page.pid}", on_click=page.add_part,
                       use_container_width=True)
