@@ -9,8 +9,10 @@ import streamlit as st
 from .. import deliverables as dv
 from .. import draft_autosave
 from .. import manuscript_assistant as ma
+from .. import source_check as sc
 from .. import workspace_layout as layout
 from ..local_chat_client import DEFAULT_MODEL
+from ..local_claim_verifier import local_verifier_status
 from ..research_sessions import load_draft, save_draft
 from ..roadmap import build_roadmap
 from ..roadmap_export import roadmap_markdown, roadmap_pdf
@@ -314,6 +316,8 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
     if shape == "slides":
         st.text_area(f"Speaker notes: {part['title']}", key=keys["notes"], height=140)
     draft_autosave.indicator(page.store, page.scope, binding, list(keys.values()))
+    if st.session_state.get(f"write_source_check_{page.pid}") and dv.can_draft(part):
+        render_source_check(page, st.session_state.get(keys["draft"], ""))
 
     if dv.can_draft(part):
         st.button(f"Generate this {unit.lower()}", key=f"write_generate_{page.pid}_{part['id']}", type="primary",
@@ -340,11 +344,62 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
                   key=f"write_cite_{page.pid}_{part['id']}", on_click=insert)
 
 
+_ICONS = {sc.MISMATCH: ":red[:material/error:]", sc.REVIEW: ":orange[:material/warning:]",
+          sc.UNCHECKED: ":gray[:material/help:]", sc.NO_SOURCE: ":gray[:material/link_off:]",
+          sc.MATCH: ":green[:material/check_circle:]", sc.CLEAR: ":green[:material/check:]"}
+
+
+def _source_check(page: _Page, draft: str) -> list[dict[str, Any]]:
+    project = page.project()
+    return sc.check_draft(draft, list(project.get("saved_items", [])), project,
+                          verifier=local_verifier_status()[0], spoken=dv.kind(page.name) == "audio",
+                          cache=st.session_state.setdefault("write_source_check_cache", {}))
+
+
+def render_source_check(page: _Page, draft: str) -> None:
+    """One row per sentence: the finding, why, and the passage it was compared with."""
+    results = _source_check(page, draft)
+    if not results:
+        st.caption("Source check: nothing to check yet.")
+        return
+    count = sum(x["status"] in sc.NEEDS_ATTENTION for x in results)
+    st.markdown(f"**Source check: {count} of {len(results)} sentences to look at**")
+    for result in results:
+        with st.container(border=True):
+            text, chip = st.columns([0.8, 0.2])
+            text.markdown(f"{_ICONS[result['status']]} {sc.LABELS[result['status']]}")
+            text.text(result["sentence"])
+            for reason in result["reasons"]:
+                text.caption(reason)
+            if result["passage"]:
+                label = f"p. {result['page']}" if result["page"] else (
+                    "Abstract" if result["basis"] == "ABSTRACT_ONLY" else "Source")
+                with chip.popover(label):
+                    st.text(result["paper"])
+                    if result["document"]:
+                        st.text(result["document"])
+                    st.text(result["passage"])
+
+
+def render_export_check(page: _Page, sections: list[dict[str, Any]]) -> None:
+    found = [(x["heading"], r) for x in sections for r in _source_check(page, x.get("draft", ""))
+             if r["status"] in sc.NEEDS_ATTENTION]
+    if not found:
+        st.caption("Source check found nothing to look at in the drafts.")
+        return
+    st.warning(f"Before you export: {len(found)} sentences to check.")
+    with st.expander("Show them"):
+        for heading, result in found:
+            st.text(f"{heading}: {sc.LABELS[result['status']]}\n{result['sentence']}")
+
+
 def _export_menu(page: _Page, project: dict[str, Any], name: str, text: str, sections: list[dict[str, Any]]) -> None:
     """Every Plan & Write download behind one button: what you wrote, and the research plan."""
     roadmap = build_roadmap(dv.mode_for(name), project)
     inventory, references = layout.evidence_inventory(project), layout.reference_list(project)
     with st.popover("Export", use_container_width=True):
+        if st.session_state.get(f"write_source_check_{page.pid}"):
+            render_export_check(page, sections)
         st.markdown("**My manuscript**")
         st.caption("What you have written")
         st.download_button("Markdown", text or "No content yet.", file_name="manuscript.md",
@@ -394,6 +449,10 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
             st.caption("Drafts come from your local model, using paper abstracts only. Check every claim.")
         for notice in st.session_state.get(page.notice_key, []):
             st.warning(notice)
+        st.toggle("Source check", key=f"write_source_check_{page.pid}",
+                  help="Flags sentences that may not say what their cited source says. Read the source yourself.")
+        if st.session_state.get(f"write_source_check_{page.pid}") and local_verifier_status()[0] is None:
+            st.caption("Running rules only (no local verifier). They miss reworded and subtle errors.")
         render_brief(page, values)
         opened = page.open_part(plan)
         for number, part in enumerate(plan["parts"], 1):
