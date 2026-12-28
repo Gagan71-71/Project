@@ -151,6 +151,28 @@ def save_button(st, paper: dict[str, Any], *, key: str, saved: set[str], on_save
               disabled=not identity, on_click=toggle)
 
 
+def save_picker(st, paper: dict[str, Any], *, key: str, projects: list[tuple[str, str, set[str]]],
+                on_save, on_unsave, on_create, on_open) -> None:
+    """Save from outside a project: the reader picks which project (name, id, saved identities) gets the paper."""
+    item = saved_item(paper)
+    identity = saved_identity(item)
+    done = any(identity in saved for _, _, saved in projects)
+    with st.popover("Saved" if done else "Save", disabled=not identity, use_container_width=True,
+                    icon=":material/bookmark_added:" if done else ":material/bookmark:"):
+        for pid, name, saved in projects:
+            if identity in saved:
+                st.button(f"Remove from {name}", key=f"bookmark_{key}_{pid}", on_click=on_unsave,
+                          args=(pid, item), use_container_width=True)
+                st.button(f"Open in {name}", key=f"open_saved_{key}_{pid}", on_click=on_open,
+                          args=(pid, item), use_container_width=True)
+            else:
+                st.button(f"Save to {name}", key=f"bookmark_{key}_{pid}", on_click=on_save,
+                          args=(pid, item), use_container_width=True)
+        new_name = st.text_input("New project name", key=f"newproject_{key}")
+        st.button("Create project and save", key=f"newsave_{key}", on_click=on_create,
+                  args=(f"newproject_{key}", item), use_container_width=True)
+
+
 def open_step(st, papers: list[dict[str, Any]], step: str, origin: str) -> None:
     focus = build_focus(papers, step, origin)
     st.session_state[FOCUS_KEY] = focus
@@ -164,8 +186,8 @@ def paper_menu(st, paper: dict[str, Any], *, origin: str, key_prefix: str) -> No
     """One "More" menu per paper with the workflow steps in order."""
     key = f"{key_prefix}_{paper_key(paper)}"
     with st.popover("More ▾", help="Find the full text or add this paper to a review"):
-        for number, (page, label, purpose) in enumerate(STEPS, 1):
-            st.button(f"{number}. {label}", key=f"ev_{page}_{key}", help=purpose,
+        for page, label, purpose in STEPS:
+            st.button(label, key=f"ev_{page}_{key}", help=purpose,
                       on_click=open_step, args=(st, [paper], page, origin), use_container_width=True)
 
 
@@ -207,7 +229,7 @@ def focus_banner(st, page: str) -> dict[str, Any] | None:
     papers = focus["papers"]
     with st.container(border=True):
         st.markdown(f"**{len(papers)} paper{'s' if len(papers) != 1 else ''} sent from "
-                    f"{focus.get('origin', 'your papers')}** · step: {STEP_LABEL[page]}")
+                    f"{focus.get('origin', 'your papers')}**")
         for paper in papers[:8]:
             st.caption(f"• {paper.get('title') or 'Untitled'} ({paper.get('year') or 'year n/a'})"
                        + (f" · DOI {paper['doi']}" if paper.get("doi") else ""))
@@ -222,7 +244,7 @@ def focus_banner(st, page: str) -> dict[str, Any] | None:
         a, b = st.columns(2)
         nxt = next_step(page)
         if nxt:
-            a.button(f"Next: {STEP_LABEL[nxt]} ›", key=f"focus_next_{page}",
+            a.button(f"{STEP_LABEL[nxt]} ›", key=f"focus_next_{page}",
                      on_click=open_step, args=(st, papers, nxt, focus.get("origin", "your papers")))
         b.button("Clear", key=f"focus_clear_{page}", on_click=lambda: st.session_state.pop(FOCUS_KEY, None))
     return focus

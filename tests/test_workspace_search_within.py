@@ -154,7 +154,17 @@ def test_new_research_shows_search_within_instead_of_research_facets(tmp_path, m
                for c in app.caption)
 
 
-def test_results_show_pri_suggestions_worth_looking_and_evidence_menus(tmp_path, monkeypatch):
+def _saved_project(app, tmp_path):
+    from sycophancy_search.workspace_store import WorkspaceStore
+    store = WorkspaceStore(tmp_path / "data" / "workspace")
+    pid = store.create_project("Valuation")["id"]
+    store.save_item(pid, OPEN)
+    store.save_item(pid, RESTRICTED)
+    app.session_state["active_project"] = pid
+    app.session_state["page"] = "Saved Papers"
+
+
+def test_results_show_pri_suggestions_and_worth_looking_without_step_menus(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _seed_results(app)
     app.run(timeout=30)
@@ -163,26 +173,33 @@ def test_results_show_pri_suggestions_worth_looking_and_evidence_menus(tmp_path,
     assert "Suggested searches" in subheaders and "Worth looking" in subheaders
     assert any(m.value.startswith("### Search Results") and "2 results" in m.value for m in app.markdown)
     assert any("Purchase required" in m.value for m in app.markdown)
+    assert not [b for b in app.button if str(b.key).startswith(("ev_", "bulk_results"))]
+
+
+def test_saved_paper_menu_opens_find_and_collect_then_review(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    _saved_project(app, tmp_path)
+    app.run(timeout=30)
     # The per-paper menu opens Find & collect with this paper filled in.
-    app.button(key=f"ev_Access & Evidence_results_{ev.paper_key(RESTRICTED)}").click().run(timeout=30)
+    app.button(key=f"ev_Access & Evidence_saved_{ev.paper_key(RESTRICTED)}").click().run(timeout=30)
     assert not app.exception
     assert app.session_state["page"] == "Access & Evidence"
     assert app.text_input(key="access_title").value == RESTRICTED["title"]
     assert app.text_input(key="access_doi").value == "10.1/restricted"
-    assert any("1 paper sent from Search results" in m.value for m in app.markdown)
+    assert any("1 paper sent from Saved Papers" in m.value for m in app.markdown)
     app.button(key="focus_next_Access & Evidence").click().run(timeout=30)
     assert app.session_state["page"] == "Systematic Review"
-    assert any("1 paper sent from Search results" in m.value for m in app.markdown)
+    assert any("1 paper sent from Saved Papers" in m.value for m in app.markdown)
 
 
 def test_selected_papers_go_to_a_systematic_review_and_are_deduplicated(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
-    _seed_results(app)
+    _saved_project(app, tmp_path)
     app.run(timeout=30)
-    app.checkbox(key=f"sel_results_{ev.paper_key(OPEN)}").check().run(timeout=30)
-    app.checkbox(key=f"sel_results_{ev.paper_key(RESTRICTED)}").check().run(timeout=30)
+    app.checkbox(key=f"sel_saved_{ev.paper_key(OPEN)}").check().run(timeout=30)
+    app.checkbox(key=f"sel_saved_{ev.paper_key(RESTRICTED)}").check().run(timeout=30)
     assert any(m.value == "**2 selected**" for m in app.markdown)
-    app.button(key="bulk_results_Systematic Review").click().run(timeout=30)
+    app.button(key="bulk_saved_Systematic Review").click().run(timeout=30)
     assert not app.exception and app.session_state["page"] == "Systematic Review"
     app.button(key="sr_dedup_focus").click().run(timeout=30)
     assert not app.exception
