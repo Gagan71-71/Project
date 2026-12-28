@@ -108,6 +108,17 @@ def prefilled(state: Any, key: str, default: Any) -> str:
     return key
 
 
+def expander(st, label: str, key: str, **kwargs):
+    """``st.expander`` that stays open across reruns.
+
+    Without a key, a panel can be rebuilt (and so close) while someone is filling it in.
+    Streamlit releases that take no expander key get the plain expander.
+    """
+    if "key" in inspect.signature(st.expander).parameters:
+        kwargs["key"] = key
+    return st.expander(label, **kwargs)
+
+
 def tabs(st, labels: list[str], key: str):
     """st.tabs that opens on the tab last used. Older Streamlit gets plain tabs."""
     if "on_change" not in inspect.signature(st.tabs).parameters:
