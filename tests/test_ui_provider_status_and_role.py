@@ -225,7 +225,9 @@ def test_saving_a_result_works_with_no_project(tmp_path, monkeypatch):
     paper = {"title": "A paper", "doi": "10.1000/example"}
     app.session_state["last_result"] = {"papers": [paper], "top_results": [paper], "capability_status": {}}
     app.run(timeout=60)
-    button = next(b for b in app.button if (b.key or "").startswith("bookmark_results_"))
+    assert not [b for b in app.button if (b.key or "").startswith("bookmark_results_")]  # nowhere to save yet
+    next(t for t in app.text_input if (t.key or "").startswith("newproject_results_")).input("My research")
+    button = next(b for b in app.button if (b.key or "").startswith("newsave_results_"))
     assert not button.disabled
     button.click().run(timeout=60)
     assert not app.exception
