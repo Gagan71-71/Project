@@ -24,7 +24,7 @@ def log(store, pid, item, **entry):
 
 
 ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments",
-                 "Evidence integrity", "Dataset provenance"]
+                 "Dataset provenance"]
 
 
 def _check_again(store, pid, item, changes=None):

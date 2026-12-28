@@ -126,7 +126,8 @@ def test_saved_paper_has_new_tabs_appraisal_and_undoable_bookmark(monkeypatch, t
     at, store, pid = saved_page(monkeypatch, tmp_path)
     assert not at.exception
     labels = [t.label for t in at.tabs]
-    assert labels[-4:] == ["Evidence integrity", "Dataset provenance", "Study appraisal", "Review history"]
+    assert labels[-5:] == ["Evidence & claims", "Causal analysis", "Dataset provenance", "Study appraisal",
+                           "Review history"]
     item_id = store.get_project(pid)["saved_items"][0]["id"]
     at.text_input(key="appraiser_" + item_id).input("R1")
     at.selectbox(key=f"risk_{item_id}_missing_data").select("Serious")
@@ -141,6 +142,40 @@ def test_saved_paper_has_new_tabs_appraisal_and_undoable_bookmark(monkeypatch, t
     assert store.get_project(pid)["saved_items"] == []
     at.button(key="undo_remove").click().run()
     assert store.get_project(pid)["saved_items"][0]["history"]
+    assert not at.exception
+
+
+def test_study_facts_sit_under_evidence_and_claims_and_a_correction_can_be_undone(monkeypatch, tmp_path):
+    at, store, pid = saved_page(monkeypatch, tmp_path)
+    item_id = store.get_project(pid)["saved_items"][0]["id"]
+    result = fpa.analyse(Fake(), EXTRACTION, "paper")
+    store.record_history(pid, item_id, {"kind": "Full paper analysis", "status": "draft", "result": result})
+    at.run()
+
+    def saved():
+        return store.get_project(pid)["saved_items"][0]
+
+    def evidence_tab():
+        return next(t for t in at.tabs if t.label == "Evidence & claims")
+
+    assert [w.value for w in evidence_tab().warning] == ["10 participants or samples were not analysed."]
+    assert "100" in [t.value for t in evidence_tab().text]
+    assert "p-value" not in " ".join(m.value for m in evidence_tab().markdown)
+    at.toggle(key="missing_" + item_id).set_value(True).run()
+    assert "p-value" in " ".join(m.value for m in evidence_tab().markdown)
+
+    field = f"{item_id}_sample_size_analysed"
+    at.text_input(key=f"correct_{field}_90").input("100")
+    at.button(key="save_correct_" + field).click().run()
+    assert saved()["integrity_corrections"] == {"sample_size_analysed": "100"}
+    assert saved()["history"][-1]["tabs"] == ["Evidence & claims"]
+    assert not evidence_tab().warning
+
+    at.button(key="undo_correct_" + field).click().run()
+    assert saved()["integrity_corrections"] == {}
+    assert "undone" in saved()["history"][-1]["summary"]
+    assert at.text_input(key=f"correct_{field}_90").value == "90"
+    assert len(evidence_tab().warning) == 1
     assert not at.exception
 
 
