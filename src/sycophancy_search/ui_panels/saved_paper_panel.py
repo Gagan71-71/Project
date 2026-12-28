@@ -23,8 +23,7 @@ def log(store, pid, item, **entry):
     return store.record_history(pid, item["id"], entry)
 
 
-ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments",
-                 "Dataset provenance"]
+ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments"]
 
 
 def _check_again(store, pid, item, changes=None):
