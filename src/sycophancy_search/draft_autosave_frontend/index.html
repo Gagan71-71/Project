@@ -9,6 +9,7 @@ body.bad{color:#b3261e}
   var host = window.parent.document;
   var nonce = Math.random().toString(36).slice(2);
   var args = null, seq = 0, acked = 0, dirty = {}, latest = {};
+  var sending = false;
   var timer = null, firstDirty = 0, watchdog = null, ageTimer = null;
 
   function send(type, data) {
@@ -59,6 +60,7 @@ body.bad{color:#b3261e}
     if (widget && event.key === "Enter" && !event.shiftKey && !event.isComposing &&
         event.target.closest('[data-testid="stChatInput"]')) {
       clearTimeout(timer); clearTimeout(watchdog); delete dirty[widget]; delete latest[widget];
+      sending = true;
       show("Sending…");
     }
   }
@@ -75,6 +77,7 @@ body.bad{color:#b3261e}
     if (!event.data || event.data.type !== "streamlit:render") return;
     var first = args === null;
     args = event.data.args;
+    if (sending) { sending = false; show("Autosave on"); }  // the run that took the message has finished
     var ack = args.ack;
     if (ack && ack.nonce === nonce && ack.seq > acked) {
       if (!ack.ok) { clearTimeout(watchdog); retry(); return; }

@@ -1130,6 +1130,10 @@ def suggest_sharper_searches(question):
         raise ValueError("the model returned no usable suggestions")
     return angles[:5]
 
+if set(NAV) & {"Plan & Write", "Write", "Research Map"}:
+    from sycophancy_search.ui_panels import assistant_drawer
+    assistant_drawer.render(STORE, draft_scope=DRAFT_SCOPE)
+
 # Each view is drawn in its own slot, so nothing of the previous one stays on screen
 # while this one loads. Entered by hand to keep the page branches below at top level.
 view_body=page_transition.open_view(st)
@@ -1762,7 +1766,7 @@ elif page=="Saved Papers":
                         payload_refs = {str(payload.get(key) or "") for key in ("paper_id", "saved_item_id", "doi", "source_doi", "url", "title")}
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
-                    analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis",
+                    analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "My focus", "Causal analysis",
                         "Dataset", "Methodology", "Experiments", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
@@ -1778,6 +1782,8 @@ elif page=="Saved Papers":
                         if not shown and not evidence_rows:
                             st.caption("Nothing extracted yet. Use Analyse full paper.")
                     with analysis_tabs[1]:
+                        record_tabs.focus(st, STORE, pid, item)
+                    with analysis_tabs[2]:
                         paper_analysis.render(st, STORE, pid, item, question=st.session_state.get("last_query",""),
                             verify=st.session_state.get("search_causal_verify",True),
                             allowed=lambda: action_allowed("literature_search"), render_verdict=render_causal_verdict)
@@ -1798,14 +1804,14 @@ elif page=="Saved Papers":
                                 st.json(payload, expanded=False)
                         if not shown and not propositions and not causal_rows and not item.get("causal_reading") and not item.get("question_check"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
-                    for tab, name in zip(analysis_tabs[2:5], ("dataset", "methodology", "experiments")):
+                    for tab, name in zip(analysis_tabs[3:6], ("dataset", "methodology", "experiments")):
                         with tab:
                             spp.paper_section(st, item, name)
-                    with analysis_tabs[5]:
-                        record_tabs.dataset_provenance(st, STORE, pid, item)
                     with analysis_tabs[6]:
-                        record_tabs.study_appraisal(st, STORE, pid, item)
+                        record_tabs.dataset_provenance(st, STORE, pid, item)
                     with analysis_tabs[7]:
+                        record_tabs.study_appraisal(st, STORE, pid, item)
+                    with analysis_tabs[8]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Literature updates and citation graph", expanded=False):
             p = project

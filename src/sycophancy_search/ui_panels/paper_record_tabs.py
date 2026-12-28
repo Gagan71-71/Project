@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .. import paper_checks as pc, paper_records as records
+from .. import assistant_context as ac, back_navigation, paper_checks as pc, paper_records as records
 from ..scientific_assurance import APPRAISAL_DOMAINS, validate_study_appraisal
 from .saved_paper_panel import latest_analysis, log
 
@@ -155,3 +155,29 @@ def study_appraisal(st, store, pid, item) -> None:
             log(store, pid, item, kind="Study appraisal", status="final", tabs=["Study appraisal"],
                 summary=f"By {checked['reviewer_id']}. {lines}", appraisal=checked)
             st.success("Saved. It is in Review history.")
+
+
+FOCUS_FIELDS = (("question", "What do you want from this paper?"), ("points", "Points to focus on"),
+                ("careful", "Be careful about, or leave out"))
+
+
+def focus(st, store, pid, item) -> None:
+    """The researcher's own intent for this paper; drafting and the assistant read it."""
+    saved = ac.focus_of(item)
+    st.caption("Your intent for this paper. Plan & Write and the assistant use it to decide what to emphasise. "
+               "It is never treated as a finding of the paper.")
+    key = item["id"]
+    values = {name: st.text_area(label, key=back_navigation.prefilled(st.session_state, f"focus_{name}_{key}",
+                                                                      saved.get(name, "")), height=80)
+              for name, label in FOCUS_FIELDS}
+    values["uses"] = st.multiselect("How will you use it?", list(ac.USES), key=back_navigation.prefilled(
+        st.session_state, f"focus_uses_{key}", saved.get("uses", [])))
+    if st.button("Save focus", key="save_focus_" + key, type="primary"):
+        new = ac.focus_of({"focus": values})
+        if new == saved:
+            st.caption("Nothing was changed.")
+            return
+        store.update_saved_item(pid, key, {"focus": new})
+        log(store, pid, item, kind="Focus saved", status="final", tabs=["My focus"],
+            summary=new.get("question") or "Focus updated." if new else "Focus cleared.")
+        st.rerun()
