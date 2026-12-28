@@ -2028,7 +2028,7 @@ elif page=="Systematic Review":
     _focus=ev.focus_banner(st, "Systematic Review")
     st.caption("Protocol, deduplication, dual-review screening, extraction provenance and PRISMA-style accounting. Eligibility decisions remain with human reviewers.")
     sr_pid = project_picker("Save systematic-review work to project")
-    with st.expander("1. Review protocol", expanded=True):
+    with back_navigation.expander(st, "1. Review protocol", "sr_panel_protocol", expanded=True):
         rq=st.text_area("Review question",key="sr_protocol_question")
         dbs=st.text_input("Databases / sources (comma separated)",key="sr_protocol_databases")
         search_date=st.date_input("Search date",key="sr_protocol_date")
@@ -2052,7 +2052,7 @@ elif page=="Systematic Review":
             if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_protocol","Review protocol",status)
             if status["valid"]: st.success("Protocol complete and saved.")
             else: st.warning("Protocol is incomplete: "+", ".join(status["missing_fields"]))
-    with st.expander("2. Import records and deduplicate", expanded=bool(_focus)):
+    with back_navigation.expander(st, "2. Import records and deduplicate", "sr_panel_dedup", expanded=bool(_focus)):
         if _focus:
             focus_rows=ev.review_records(_focus)
             if st.button(f"Deduplicate the {len(focus_rows)} paper(s) sent here",key="sr_dedup_focus"):
@@ -2073,7 +2073,7 @@ elif page=="Systematic Review":
             st.write(f"Identified {d['identified']} · unique {d['unique_records']} · duplicates removed {d['duplicates_removed']}")
             st.caption(d["warning"]); st.dataframe(d["duplicates"],use_container_width=True,hide_index=True)
             st.download_button("Download deduplication audit CSV",__import__("pandas").DataFrame(d["duplicates"]).to_csv(index=False),file_name="deduplication-audit.csv",mime="text/csv")
-    with st.expander("3. Dual-review screening"):
+    with back_navigation.expander(st, "3. Dual-review screening", "sr_panel_screening"):
         screen_file=file_uploader("Screening decisions CSV (record_id, reviewer_a, reviewer_b; optional adjudicator_decision and adjudication_reason)",type=["csv"],key="sr_screen_csv")
         if screen_file and st.button("Adjudicate screening records",key="sr_screen_button"):
             try:
@@ -2088,7 +2088,7 @@ elif page=="Systematic Review":
                 _col.metric(_label.replace("_", " ").title(), _val)
             st.dataframe(st.session_state["sr_screen_result"]["records"],use_container_width=True,hide_index=True)
             st.caption(st.session_state["sr_screen_result"]["rule"])
-    with st.expander("4. Structured extraction validation"):
+    with back_navigation.expander(st, "4. Structured extraction validation", "sr_panel_extraction"):
         extraction_rows=st.text_area("Extraction rows as JSON; each row must include record_id and evidence [{page, quote}].",height=140,
             placeholder='[{"record_id":"R1","population":"Adults","evidence":[{"page":3,"quote":"Adult participants were recruited."}]}]',key="sr_extraction_rows")
         allowed_fields=st.text_input("Allowed extraction fields (comma separated)",key=back_navigation.prefilled(st.session_state,"sr_allowed_fields","population, intervention, comparator, outcomes, design, measurement, limitations"))
@@ -2108,11 +2108,7 @@ elif page=="Systematic Review":
                     st.write(f"• {_err}")
             with st.expander("Full validation report", expanded=False):
                 st.json(_exval)
-    # Keep the section open while it holds values: a rerun could otherwise close it mid-entry.
-    _prisma_in_use = any(st.session_state.get("prisma_" + x) for x in (
-        "identified", "duplicates", "screened", "excluded", "sought", "not_retrieved", "assessed",
-        "full_excluded", "included", "result"))
-    with st.expander("5. PRISMA-style flow reconciliation", expanded=_prisma_in_use):
+    with back_navigation.expander(st, "5. PRISMA-style flow reconciliation", "sr_panel_prisma"):
         cols=st.columns(3)
         identified=cols[0].number_input("Records identified",min_value=0,step=1,key="prisma_identified")
         duplicates=cols[1].number_input("Duplicates removed",min_value=0,step=1,key="prisma_duplicates")
@@ -2185,7 +2181,7 @@ elif page=="Projects":
                 st.markdown("**Evidence and analysis artefacts**")
                 for artifact in p.get("artifacts",[]): st.write("•",artifact.get("type"),"—",artifact.get("title"))
                 st.download_button("Export project JSON",json.dumps(p,ensure_ascii=False,indent=2,default=str),file_name=f"{p['name'].replace(' ','_')}.json",key="export_"+p["id"])
-                with st.expander("Evidence bundle — provenance-preserving export/import"):
+                with back_navigation.expander(st, "Evidence bundle — provenance-preserving export/import", "evidence_bundle_panel_"+p["id"]):
                     st.caption("Export stored PDF evidence passages with stable IDs, document SHA-256, DOI/URL identity, page/character offsets, passage hashes and retrieval score availability. Imported bundles are integrity-checked and stored as project artefacts; this does not establish scientific validity.")
                     try:
                         from sycophancy_search.evidence_bundle import (
