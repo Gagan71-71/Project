@@ -1,4 +1,4 @@
-"""New Research is the main sidebar action with a chat beside it; Plan & Write has one Export menu."""
+"""New Research and Plan & Write have no chat (user request); Plan & Write has one Export menu."""
 from __future__ import annotations
 
 import shutil
@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from sycophancy_search.research_sessions import save_draft
 from sycophancy_search.roadmap_export import roadmap_markdown, roadmap_pdf
 from sycophancy_search.ui_panels.manuscript_assistant_panel import chat_papers
 from sycophancy_search.workspace_store import WorkspaceStore
@@ -23,20 +24,25 @@ def _app(tmp_path, monkeypatch):
     return AppTest.from_file(str(tmp_path / "app.py"))
 
 
-def test_new_research_has_the_project_chat(tmp_path, monkeypatch):
+def test_no_chat_on_new_research_or_write_and_old_chat_data_stays_hidden(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
-    project = WorkspaceStore(tmp_path / "data" / "workspace").create_project("Steganography")
+    store = WorkspaceStore(tmp_path / "data" / "workspace")
+    project = store.create_project("Steganography")
+    chat = store.create_chat("Old discussion", project["id"])
+    store.trash_chat(store.create_chat("Trashed discussion")["id"])
+    save_draft(store, "local", project["id"], {"composer": "unsent question"}, slot="assistant")
+    save_draft(store, "local", project["id"], {"composer": "unsent note"}, slot="chat:" + chat["id"])
     app.session_state["active_project"] = project["id"]
-    app.run(timeout=30)
-    assert not app.exception
-    assert app.chat_input(key="research_chat_input_" + project["id"]) is not None
-    assert any(m.value == "#### Chat" for m in app.markdown)
-
-
-def test_new_research_without_a_project_says_how_to_chat(tmp_path, monkeypatch):
-    app = _app(tmp_path, monkeypatch).run(timeout=30)
-    assert not app.exception
-    assert any("create a project" in c.value for c in app.caption)
+    for page in ("New Research", "Write", "Trash", "Chats"):
+        app.session_state["page"] = page
+        app.run(timeout=30)
+        assert not app.exception, page
+        assert not app.chat_input, page
+        assert not any(m.value == "#### Chat" for m in app.markdown), page
+        shown = [b.label for b in app.button] + [m.value for m in app.markdown]
+        assert not any("discussion" in text or "unsent" in text for text in shown), page
+    assert app.session_state["page"] == "New Research"  # the removed page cannot be forced
+    assert store.get_chat(chat["id"])["title"] == "Old discussion"  # saved data is kept
 
 
 def test_chat_reads_saved_papers_then_new_results_without_duplicates():

@@ -20,7 +20,7 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     assert not app.exception
     # Sidebar sections. The evidence tools open from papers, Research Map and Write are the
     # two views of Plan & Write, and Source Tools opens from New Research.
-    for section in ("Projects","New Research","Plan & Write","Chats","Settings"):
+    for section in ("Projects","New Research","Plan & Write","Settings"):
         app.button(key="nav_"+section).click().run(timeout=30)
         assert not app.exception, f"section {section} raised an app exception"
         assert app.session_state["page"]==section

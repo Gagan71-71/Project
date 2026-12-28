@@ -1,4 +1,4 @@
-"""The ⋯ menu on Recent chats and Recent research."""
+"""The ⋯ menu on Recent research. Saved chats are not listed anywhere (user request)."""
 from __future__ import annotations
 
 import pytest
@@ -42,12 +42,13 @@ def test_recent_rows_have_menus_and_delete_goes_to_trash(page):  # noqa: F811
     chat = store.create_chat("A chat", project["id"])
     research = create_session(store, "local", None, "A question", {})
     app.session_state["expanded_project_ids"] = [project["id"]]
-    app.session_state[f"project_chats_open_{project['id']}"] = True
     app.run()
-    assert not app.exception  # the chat is listed twice without clashing widget keys
+    assert not app.exception
     keys = {str(b.key) for b in app.button}
-    assert f"menu_rename_chat_recent_{chat['id']}" in keys
+    assert not any(chat["id"] in key for key in keys)
+    assert "nav_Chats" not in keys and not any(key.startswith("project_chats_") for key in keys)
     assert f"menu_rename_research_{research['id']}" in keys
+    assert not any(c.value == "No chats yet." for c in app.sidebar.caption)
 
     app.button(key=f"menu_delete_btn_research_{research['id']}").click().run()
     app.button(key=f"research_trash_{research['id']}").click().run()

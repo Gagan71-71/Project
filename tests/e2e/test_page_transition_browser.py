@@ -2,7 +2,7 @@
 import pytest
 
 pytest.importorskip("playwright.sync_api")
-from e2e_support import chat_input, go, open_app, wait_idle  # noqa: E402
+from e2e_support import go, open_app, wait_idle  # noqa: E402
 from sycophancy_search.workspace_store import WorkspaceStore  # noqa: E402
 
 # On every DOM change: once something only the new view has is drawn, count the main-area
@@ -55,21 +55,6 @@ def test_no_previous_page_under_the_next(server, page):
         assert leftovers(page, button.click, heading) == [], section
     back = page.locator(".st-key-nav_back button")
     assert leftovers(page, back.click, "Projects") == []
-
-
-def test_no_previous_chat_under_the_next_and_composer_stays_at_the_bottom(server, page):
-    store = WorkspaceStore(server.workspace)
-    ids = {}
-    for name in ("First", "Second"):
-        ids[name] = store.create_chat(f"{name} chat")["id"]
-        store.add_message(ids[name], "user", f"{name} message")
-    open_app(page, server.base_url)
-    for name in ("First", "Second", "First"):
-        button = page.locator(f".st-key-recent_chat_{ids[name]} button")
-        assert leftovers(page, button.click, f"{name} message") == [], name
-    assert page.get_by_test_id("stBottom").get_by_placeholder(
-        "Ask about this project or add a research note").count() == 1
-    assert chat_input(page).count() == 1
 
 
 def test_switching_write_views_leaves_nothing_behind(server, page):

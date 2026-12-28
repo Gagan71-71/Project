@@ -33,7 +33,7 @@ def test_every_app_page_has_a_layout_entry_and_permission():
 def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
     # Ids are stored in sessions, permissions and nav_<id> keys, so the existing ones stay.
     for legacy in ("New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
-                   "Systematic Review", "Projects", "Chats", "Research Map", "Settings", "Access Admin"):
+                   "Systematic Review", "Projects", "Research Map", "Settings", "Access Admin"):
         assert legacy in layout.PAGE_BY_ID
     labels = [p.label for p in layout.PAGES]
     assert len(labels) == len(set(labels))
@@ -52,9 +52,9 @@ def test_research_map_is_separate_from_the_evidence_workflow():
 
 
 def test_grouped_navigation_keeps_order_and_only_visible_pages():
-    groups = layout.grouped_navigation(["Chats", "Research Map", "New Research", "Evidence Lab", "Projects"])
+    groups = layout.grouped_navigation(["Settings", "Research Map", "New Research", "Evidence Lab", "Projects"])
     assert groups == [("Start", ["Projects", "New Research"]), ("Evidence workflow", ["Evidence Lab"]),
-                      ("Plan & Write", ["Research Map"]), ("Workspace", ["Chats"])]
+                      ("Plan & Write", ["Research Map"]), ("Workspace", ["Settings"])]
 
 
 def test_sidebar_navigation_hides_pages_opened_from_the_work():
@@ -243,10 +243,9 @@ def test_sidebar_shows_plain_labels_grouped_with_stable_keys(tmp_path, monkeypat
         assert hidden not in labels
     assert labels["nav_Plan & Write"] == "Plan & Write"
     assert layout.label_for("Evidence Lab") == "Extract & Examine Evidence"
-    # ChatGPT-style order: work pages, the project tree, recent chats, then workspace tools.
-    assert list(labels) == ["nav_New Research", "nav_Plan & Write", "nav_Projects", "nav_Chats",
+    # Order: work pages, the project tree, then workspace tools. There is no chat entry (user request).
+    assert list(labels) == ["nav_New Research", "nav_Plan & Write", "nav_Projects",
                             "nav_Settings", "nav_Plugins", "nav_Trash"]
-    assert labels["nav_Chats"] == "Recent"
     # New Research is the one top action; New Chat was removed from the sidebar (user request).
     assert app.sidebar.button[0].key == "nav_New Research"
     assert "New Chat" not in [b.label for b in app.sidebar.button]

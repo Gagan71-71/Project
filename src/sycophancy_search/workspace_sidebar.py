@@ -1,20 +1,18 @@
-"""ChatGPT-style project/chat navigation for the Research Workspace."""
+"""Project navigation for the Research Workspace."""
 from __future__ import annotations
 
 from typing import Any
 
 from .research_sessions import (add_session_note, duplicate_session, list_sessions, rename_session,
                                 session_export_bytes, trash_session)
-from .workspace_exports import chat_export_bytes, project_export_bytes
+from .workspace_exports import project_export_bytes
 
 
 
-def _navigate(st, page: str, *, project_id: str | None = None, chat_id: str | None = None,
+def _navigate(st, page: str, *, project_id: str | None = None,
               paper_id: str | None = None) -> None:
     if project_id is not None:
         st.session_state["active_project"] = project_id
-    if chat_id is not None:
-        st.session_state["active_chat"] = chat_id
     if paper_id is not None:
         st.session_state["selected_saved_paper_id"] = paper_id
     if page == "New Research":
@@ -47,11 +45,11 @@ def _menu_item(st, label: str, key: str, mode_key: str, mode: str, icon: str | N
               on_click=lambda: st.session_state.update({mode_key: mode}))
 
 
-def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str, Any]] | None = None,
+def _row_menu(st, store, kind: str, obj: dict[str, Any],
               *, place: str = "", scope_id: str = "local") -> None:
     """A compact ⋯ menu: one line per action; a clicked action opens its small form in place."""
     oid = obj["id"]
-    uid = place + oid  # a chat can be listed twice (its project and Recent)
+    uid = place + oid
     mode_key = f"menu_mode_{kind}_{uid}"
     mode = st.session_state.get(mode_key)
     back = lambda: st.session_state.pop(mode_key, None)
@@ -63,22 +61,15 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                 _menu_item(st, "Rename", f"menu_rename_{kind}_{uid}", mode_key, "rename", ":material/edit:")
                 _menu_item(st, "Write note", f"menu_note_{kind}_{uid}", mode_key, "note", ":material/sticky_note_2:")
                 _menu_item(st, "Export  ›", f"menu_export_{kind}_{uid}", mode_key, "export", ":material/download:")
-                if kind == "chat":
-                    _menu_item(st, "Move to project  ›", f"menu_move_{kind}_{uid}", mode_key, "move",
-                               ":material/drive_file_move:")
                 # One draft per project page, so a draft cannot be duplicated.
                 if kind != "draft" and st.button("Duplicate", key=f"{kind}_duplicate_{uid}", icon=":material/content_copy:",
                              type="tertiary", use_container_width=True):
                     try:
                         if kind == "research":
                             duplicate_session(store, scope_id, oid)
-                        elif kind == "project":
+                        else:
                             clone = store.duplicate_project(oid)
                             st.session_state["active_project"] = clone["id"]
-                        else:
-                            clone = store.duplicate_chat(oid)
-                            st.session_state["active_chat"] = clone["id"]
-                            st.session_state["page"] = "Chats"
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not duplicate: {type(exc).__name__}: {exc}")
@@ -97,7 +88,7 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                             elif kind == "research":
                                 rename_session(store, scope_id, oid, value)
                             else:
-                                (store.rename_project if kind == "project" else store.rename_chat)(oid, value)
+                                store.rename_project(oid, value)
                             back(); st.rerun()
                         except Exception as exc:
                             st.error(f"Rename failed: {type(exc).__name__}: {exc}")
@@ -112,7 +103,7 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                             elif kind == "research":
                                 add_session_note(store, scope_id, oid, title, body)
                             else:
-                                (store.add_project_note if kind == "project" else store.add_chat_note)(oid, title, body)
+                                store.add_project_note(oid, title, body)
                             st.success("Note saved.")
                         except Exception as exc:
                             st.error(f"Note could not be saved: {type(exc).__name__}: {exc}")
@@ -133,25 +124,13 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                         elif kind == "research":
                             data, mime, filename = session_export_bytes(obj, fmt)
                         else:
-                            data, mime, filename = (project_export_bytes if kind == "project" else chat_export_bytes)(store, oid, fmt)
+                            data, mime, filename = project_export_bytes(store, oid, fmt)
                         st.download_button(label, data, file_name=filename, mime=mime, type="tertiary",
                                            icon=":material/description:", key=f"{kind}_export_{uid}_{fmt}")
                     except Exception as exc:
                         st.caption(f"{label}: unavailable ({type(exc).__name__})")
-            elif mode == "move":
-                destinations = [("No project", None)] + [(p["name"], p["id"]) for p in projects or []]
-                for name, target in destinations:
-                    if target == obj.get("project_id"):
-                        continue
-                    if st.button(name, key=f"chat_move_{uid}_{target}", type="tertiary", icon=":material/folder:",
-                                 use_container_width=True):
-                        try:
-                            store.move_chat(oid, target)
-                            back(); st.rerun()
-                        except Exception as exc:
-                            st.error(f"Chat could not be moved: {type(exc).__name__}: {exc}")
             elif mode == "delete":
-                st.caption("Moves it to Trash" + (" with its chats." if kind == "project" else ".")
+                st.caption("Moves it to Trash" + "."
                            + " You can restore it from Trash.")
                 if kind == "draft" and obj.get("slot") == "manuscript":
                     st.caption("This holds all the Write text for this project.")
@@ -168,14 +147,10 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
                                     st.session_state.pop("last_research_session_id", None)
                                     st.session_state.pop("research_slot", None)
                                     st.session_state["last_result"] = None
-                            elif kind == "project":
+                            else:
                                 store.trash_project(oid)
                                 if st.session_state.get("active_project") == oid:
                                     st.session_state["active_project"] = None
-                            else:
-                                store.trash_chat(oid)
-                                if st.session_state.get("active_chat") == oid:
-                                    st.session_state.pop("active_chat", None)
                             back(); st.rerun()
                         except Exception as exc:
                             st.error(f"Could not move to Trash: {type(exc).__name__}: {exc}")
@@ -183,10 +158,6 @@ def _row_menu(st, store, kind: str, obj: dict[str, Any], projects: list[dict[str
 
 def _project_actions(st, store, project: dict[str, Any]) -> None:
     _row_menu(st, store, "project", project)
-
-
-def _chat_actions(st, store, chat: dict[str, Any], projects: list[dict[str, Any]]) -> None:
-    _row_menu(st, store, "chat", chat, projects)
 
 
 SIDEBAR_CSS = """
@@ -209,7 +180,7 @@ section[data-testid="stSidebar"] .st-key-nav_New-Research button {
     background: #8c1d40; color: #fff; font-weight: 600; margin: 0.3rem 0 0.6rem; }
 section[data-testid="stSidebar"] .st-key-nav_New-Research button > div { justify-content: center; }
 section[data-testid="stSidebar"] .st-key-nav_New-Research button:hover { background: #6f1733; color: #fff; }
-section[data-testid="stSidebar"] .st-key-nav_Projects, section[data-testid="stSidebar"] .st-key-nav_Chats { margin-top: 0.7rem; }
+section[data-testid="stSidebar"] .st-key-nav_Projects { margin-top: 0.7rem; }
 section[data-testid="stSidebar"] .sidebar-heading {
     font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; color: rgba(49, 51, 63, 0.6);
     margin: 0.9rem 0 0.1rem 0.55rem; }
@@ -218,10 +189,10 @@ section[data-testid="stSidebar"] .sidebar-heading {
 
 PAGE_ICONS = {
     "New Research": ":material/search:", "Plan & Write": ":material/edit_note:", "Projects": ":material/folder:",
-    "Chats": ":material/history:", "Settings": ":material/settings:", "Plugins": ":material/extension:",
+    "Settings": ":material/settings:", "Plugins": ":material/extension:",
     "Trash": ":material/delete:", "Access Admin": ":material/admin_panel_settings:",
 }
-# Sidebar order (ChatGPT style): work at the top, workspace tools at the bottom. The evidence
+# Sidebar order: work at the top, workspace tools at the bottom. The evidence
 # tools open from papers, Research Map and Write are views of Plan & Write, Source Tools opens
 # from New Research and Saved Papers from each project, so none of them is listed here.
 SIDEBAR_TOP = ("New Research", "Plan & Write")
@@ -241,7 +212,8 @@ def _nav_button(st, page_id: str, label: str, active_project: str | None) -> Non
 def _render_drafts(st, store, draft_scope: str) -> None:
     from .research_sessions import list_drafts
     try:
-        drafts = list_drafts(store, draft_scope, limit=10)
+        drafts = [d for d in list_drafts(store, draft_scope, limit=None)
+                  if d["slot"] != "assistant" and not d["slot"].startswith("chat:")][:10]
     except (OSError, ValueError):
         return
     if not drafts:
@@ -249,7 +221,7 @@ def _render_drafts(st, store, draft_scope: str) -> None:
     st.markdown("**Unfinished drafts**")
     for draft in drafts:
         slot, project = draft["slot"], draft["project_id"]
-        kind = {"manuscript": "Writing", "assistant": "Assistant"}.get(slot, "Chat" if slot.startswith("chat:") else "Research")
+        kind = "Writing" if slot == "manuscript" else "Research"
         text = " ".join(draft["text"].split()) or "Other saved versions"
         label = draft.get("title") or f"{kind}: {text}"
         row = st.columns([0.84, 0.16], vertical_alignment="center")
@@ -259,10 +231,7 @@ def _render_drafts(st, store, draft_scope: str) -> None:
         if row[0].button(label[:52], key="draft_" + draft["file"], type="tertiary", use_container_width=True):
             if project and project != "unassigned":
                 st.session_state["active_project"] = project
-            if slot.startswith("chat:"):
-                st.session_state["active_chat"] = slot.split(":", 1)[1]
-                st.session_state["page"] = "Chats"
-            elif slot in ("manuscript", "assistant"):
+            if slot == "manuscript":
                 st.session_state["page"] = "Write"
             else:
                 st.session_state["page"] = "Research Facets" if draft["field"] == "facet_query" else "New Research"
@@ -277,19 +246,17 @@ def _render_drafts(st, store, draft_scope: str) -> None:
 def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                   access=None, principal=None, raw_store=None, export_workspace_fn=None,
                   scope_id: str = "local", draft_scope: str | None = None) -> None:
-    """ChatGPT-style sidebar: New Research, work pages, a project tree, recent chats, workspace tools.
+    """Sidebar: New Research, work pages, a project tree, recent research, workspace tools.
 
     Page ids (``nav_<id>`` keys) stay stable for sessions, permissions and tests.
     """
     allowed = set(allowed_pages)
     can_plan_write = bool(allowed & {"Plan & Write", "Research Map", "Write"})
     projects = store.list_projects()
-    chats = store.list_chats()
     active_project = st.session_state.get("active_project")
     with st.sidebar:
         st.markdown(SIDEBAR_CSS + ROW_MENU_CSS, unsafe_allow_html=True)
         st.markdown("### :material/science: Research Workspace")
-        # New Research is the main action; chatting happens beside the results and in the project tree.
         for page_id in SIDEBAR_TOP:
             if page_id in allowed or (page_id == "Plan & Write" and can_plan_write):
                 _nav_button(st, page_id, page_id, active_project)
@@ -348,47 +315,6 @@ def render_sidebar(st, store, allowed_pages: list[str] | tuple[str, ...], *,
                                                            icon=":material/bookmarks:", type="tertiary",
                                                            use_container_width=True):
                     _navigate(st, "Saved Papers", project_id=pid)
-                project_chats = store.list_chats(project_id=pid)
-                chats_open = st.session_state.get("expanded_chat_project") == pid
-                if st.button(f"Chats ({len(project_chats)})", key="project_chats_toggle_" + pid, type="tertiary",
-                             icon=":material/expand_more:" if chats_open else ":material/chevron_right:",
-                             use_container_width=True):
-                    st.session_state["expanded_chat_project"] = None if chats_open else pid
-                    st.rerun()
-                if chats_open:
-                    for chat in project_chats:
-                        c1, c2 = st.columns([0.84, 0.16], vertical_alignment="center")
-                        if c1.button((chat.get("title") or "New chat")[:42], key="chat_open_" + chat["id"],
-                                     icon=":material/chat_bubble:", use_container_width=True,
-                                     type="primary" if chat["id"] == st.session_state.get("active_chat")
-                                     and st.session_state.get("page") == "Chats" else "tertiary"):
-                            _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
-                        with c2:
-                            _chat_actions(st, store, chat, projects)
-                    if st.button("New Chat in Project", key="new_chat_project_" + pid, icon=":material/add:",
-                                 type="tertiary", use_container_width=True):
-                        chat = store.create_chat("New chat", pid)
-                        _navigate(st, "Chats", project_id=pid, chat_id=chat["id"])
-
-        # ---------------------------------------------------------------- Recent chats
-        if "Chats" in allowed:
-            _nav_button(st, "Chats", "Recent", active_project)
-        else:
-            _heading(st, "Recent")
-        recent_limit = 20 if st.session_state.get("show_all_recent") else 8
-        for chat in chats[:recent_limit]:
-            row = st.columns([0.84, 0.16], vertical_alignment="center")
-            if row[0].button((chat.get("title") or "New chat")[:58], key="recent_chat_" + chat["id"], type="tertiary",
-                             icon=":material/chat_bubble:", use_container_width=True):
-                _navigate(st, "Chats", project_id=chat.get("project_id"), chat_id=chat["id"])
-            with row[1]:
-                _row_menu(st, store, "chat", chat, projects, place="recent_")
-        if not chats:
-            st.caption("No chats yet.")
-        if len(chats) > 8 and st.button("Show more" if not st.session_state.get("show_all_recent") else "Show fewer",
-                                         key="recent_show_more", type="tertiary"):
-            st.session_state["show_all_recent"] = not st.session_state.get("show_all_recent", False)
-            st.rerun()
 
         # Research sessions are created before provider work starts, so they remain
         # visible here even while searching or after a failed/interrupted run.

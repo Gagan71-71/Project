@@ -16,7 +16,7 @@ PASS = "correct horse battery staple"
 ROOT = Path(__file__).resolve().parents[2]
 # Page ids in grouped navigation order (Start, Evidence & Analysis, Plan & Write, Workspace).
 ALL_PAGES = ("Projects", "New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
-             "Systematic Review", "Research Map", "Write", "Chats", "Settings", "Access Admin")
+             "Systematic Review", "Research Map", "Write", "Settings", "Access Admin")
 SECRETS = {"RESEARCH_LLM_API_KEY": "sk-test-app-secret-abcdefghijklmnop",
            "RESEARCH_LLM_ENDPOINT": "https://gateway.internal-lab.example/v1",
            "PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
@@ -97,10 +97,10 @@ def test_wrong_passphrase_is_refused(app_env):
 # New Research, so none of them is a sidebar entry; which of them a role may open is
 # checked in test_pages_reached_from_the_work_follow_role_permissions.
 @pytest.mark.parametrize("role,expected", [
-    ("tester", ["New Research", "Plan & Write", "Projects", "Chats", "Plugins", "Trash"]),
-    ("researcher", ["New Research", "Plan & Write", "Projects", "Chats", "Plugins", "Trash"]),
-    ("operator", ["New Research", "Plan & Write", "Projects", "Chats", "Settings", "Plugins", "Trash", "Access Admin"]),
-    ("administrator", ["New Research", "Plan & Write", "Projects", "Chats", "Settings", "Plugins", "Trash",
+    ("tester", ["New Research", "Plan & Write", "Projects", "Plugins", "Trash"]),
+    ("researcher", ["New Research", "Plan & Write", "Projects", "Plugins", "Trash"]),
+    ("operator", ["New Research", "Plan & Write", "Projects", "Settings", "Plugins", "Trash", "Access Admin"]),
+    ("administrator", ["New Research", "Plan & Write", "Projects", "Settings", "Plugins", "Trash",
                        "Access Admin"]),
 ])
 def test_navigation_is_filtered_by_role(app_env, role, expected):

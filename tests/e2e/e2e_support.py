@@ -42,7 +42,6 @@ SECTION_PAGES = (
     ("Research Map", None, "Plan & Write"),
     ("Write", None, "Plan & Write"),
     ("Plan & Write", "Plan & Write", "Plan & Write"),
-    ("Chats", "Recent", "Project Chat"),
     ("Settings", "Settings", "Settings"),
 )
 SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
@@ -448,18 +447,6 @@ def set_checkbox(page, label: str, checked: bool) -> None:
 def selected_value(page, label: str) -> str:
     """Current value of a Streamlit selectbox (rendered as a labelled input)."""
     return page.get_by_label(label, exact=True).input_value()
-
-
-def chat_input(page):
-    return page.get_by_placeholder("Ask about this project or add a research note")
-
-
-def send_chat(page, text: str) -> None:
-    box = chat_input(page)
-    box.fill(text)
-    box.press("Enter")
-    page.get_by_text(text, exact=True).first.wait_for(timeout=DEFAULT_TIMEOUT_MS)
-    wait_idle(page)
 
 
 @contextmanager

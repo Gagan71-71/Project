@@ -15,7 +15,7 @@ import zipfile
 from e2e_support import (
     open_claim_check,
     LABELS, SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, expand, go,
-    load_projects, open_app, open_project_and_export, selected_value, send_chat, set_checkbox, sha256_file, timed, upload, wait_idle, write_pdf,
+    load_projects, open_app, open_project_and_export, selected_value, set_checkbox, sha256_file, timed, upload, wait_idle, write_pdf,
 )
 
 
@@ -168,38 +168,6 @@ def test_systematic_review_deduplication_and_prisma_reconciliation(page, server,
     kinds = [a["type"] for a in load_projects(server.workspace)[0]["artifacts"]]
     assert kinds.count("systematic_review_deduplication") == 1
     assert kinds.count("prisma_flow_audit") == 2
-
-
-def test_chats_create_and_persist_notes_across_restart(page, context, server):
-    open_app(page, server.base_url)
-    create_project(page, "Chat Project")
-    go(page, "Chats")
-    enter_text(page, "New chat title", "Unlinked notes")
-    click(page, "Create chat")
-    send_chat(page, "First research note")
-    page.get_by_text("This chat is not linked to a project.").wait_for()
-
-    enter_text(page, "New chat title", "Linked chat")
-    page.get_by_test_id("stForm").filter(has_text="Link to project").get_by_test_id("stSelectbox").click()
-    page.get_by_role("option", name="Chat Project").click()
-    click(page, "Create chat")
-    send_chat(page, "Question needing a model")
-    page.get_by_text(re.compile(r"AI reply was not generated: ModelConfigurationError")).wait_for()
-
-    page.close()
-    server.restart()
-    fresh = context.new_page()
-    open_app(fresh, server.base_url)
-    go(fresh, "Chats")
-    fresh.get_by_test_id("stMainBlockContainer").get_by_text("Question needing a model").wait_for()
-    # The app renames a chat to its first user message.
-    chats = {c["messages"][0]["content"]: c for c in
-             (json.loads(p.read_text(encoding="utf-8")) for p in (server.workspace / "chats").glob("*.json"))}
-    assert set(chats) == {"First research note", "Question needing a model"}
-    assert [m["role"] for m in chats["First research note"]["messages"]] == ["user", "system"]
-    assert chats["First research note"]["project_id"] is None
-    assert chats["Question needing a model"]["project_id"] == load_projects(server.workspace)[0]["id"]
-    assert [m["role"] for m in chats["Question needing a model"]["messages"]] == ["user", "system"]
 
 
 def test_research_map_create_edit_export_and_persist_inside_workspace(context, server, tmp_path):

@@ -25,10 +25,6 @@ def question(page):
     return page.get_by_role("textbox", name="Research question")
 
 
-def composer(page, placeholder="Ask about this project or add a research note"):
-    return page.get_by_placeholder(placeholder)
-
-
 def saved(page, text="Saved just now"):
     """The indicator lives in the component's frame; wait until one of them shows ``text``."""
     deadline = time.time() + 15
@@ -112,44 +108,6 @@ def test_projects_are_isolated_and_reload_returns_to_the_same_one(server, contex
     assert first != second
 
 
-def test_chats_are_isolated_and_sending_does_not_duplicate_or_lose(server, context):
-    one = store_of(server).create_chat("Same title")["id"]
-    two = store_of(server).create_chat("Same title")["id"]
-    server.start()
-    page = open_page(context, server)
-
-    def open_chat(chat_id):
-        nonlocal page
-        sessions = server.workspace / ".research_sessions" / "local"
-        sessions.mkdir(parents=True, exist_ok=True)
-        (sessions / "location.json").write_text(
-            '{"schema_version":1,"active_chat":"%s"}' % chat_id)
-        # Navigating away mid-load makes WebKit log aborted module imports as errors.
-        page.close()
-        page = open_page(context, server)
-        question(page).wait_for()
-        nav(page, "Recent")
-        composer(page).wait_for()
-
-    open_chat(one)
-    type_without_blur(page, composer(page), "unsent in chat one")
-    open_chat(two)
-    expect_value(composer(page), "")
-    type_without_blur(page, composer(page), "unsent in chat two")
-    open_chat(one)
-    expect_value(composer(page), "unsent in chat one")
-    composer(page).press("Enter")
-    page.get_by_text("This chat is not linked to a project").wait_for()
-    page.wait_for_timeout(2500)
-    open_chat(one)
-    page.wait_for_timeout(2000)
-    expect_value(composer(page), "")
-    messages = [m["content"] for m in store_of(server).get_chat(one)["messages"] if m["role"] == "user"]
-    assert messages == ["unsent in chat one"]
-    open_chat(two)
-    expect_value(composer(page), "unsent in chat two")
-
-
 def test_writing_editor_survives_refresh(server, context):
     store_of(server).create_project("Paper")
     server.start()
@@ -210,17 +168,3 @@ def test_failed_save_is_reported_and_recovers(server, context):
     saved(page)
     page.reload()
     expect_value(question(page), "written while storage is broken")
-
-
-def test_facet_and_assistant_inputs_survive_refresh(server, context):
-    store_of(server).create_project("Paper")
-    server.start()
-    page = open_page(context, server)
-    page.get_by_role("button", name="source", exact=False).first.wait_for()
-    nav(page, "Plan & Write")
-    page.get_by_role("radio", name="Write").or_(page.get_by_role("button", name="Write", exact=True)).first.click()
-    box = composer(page, "Ask anything…")
-    type_without_blur(page, box, "half a question for the assistant")
-    page.reload()
-    page.locator('[data-testid="stSidebar"]').get_by_role("button", name="Assistant: half a question").click()
-    expect_value(box, "half a question for the assistant")

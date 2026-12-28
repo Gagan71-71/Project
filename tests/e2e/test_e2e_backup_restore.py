@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import sys
 import zipfile
 from pathlib import Path
 
@@ -13,14 +14,18 @@ import pytest
 from e2e_support import (
     open_pdf_tools,
     StreamlitServer, alert, assert_no_app_exception, click, create_project, download, expand, go,
-    load_projects, open_app, open_project_and_export, send_chat, sha256_file, upload, workspace_files, write_pdf,
+    load_projects, open_app, open_project_and_export, sha256_file, upload, workspace_files, write_pdf,
 )
+from e2e_support import REPO_ROOT
+
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from sycophancy_search.workspace_store import WorkspaceStore  # noqa: E402
 
 RESTORED = re.compile(r"^Restored (\d+) files; skipped (\d+) existing files\.$")
 
 
 def _populate(page, server, tmp_path) -> Path:
-    """Project + saved PDF with evidence + linked chat, all through the UI."""
+    """Project + saved PDF with evidence through the UI, plus a chat saved by an earlier version."""
     pdf = write_pdf(tmp_path / "backup-paper.pdf", pages=2)
     open_app(page, server.base_url)
     create_project(page, "Backup Project", "Round-trip fixture")
@@ -31,9 +36,9 @@ def _populate(page, server, tmp_path) -> Path:
     expand(page, "Save source PDF and extraction to a project")
     click(page, "Save PDF, extracted text and evidence chunks")
     alert(page, "success", "PDF, page-level extraction and evidence chunks saved")
-    go(page, "Chats")
-    click(page, "Create chat")
-    send_chat(page, "Note to survive backup")
+    chats = WorkspaceStore(server.workspace)
+    chat = chats.create_chat("Earlier chat", load_projects(server.workspace)[0]["id"])
+    chats.add_message(chat["id"], "user", "Note to survive backup")
     return pdf
 
 
@@ -89,8 +94,9 @@ def test_backup_restores_into_a_separate_workspace_with_identical_hashes(page, c
     document = next(a for a in exported["artifacts"] if a["type"] == "source_document")["payload"]
     assert document["sha256"] == sha256_file(pdf)
     assert sha256_file(second_server.workspace / document["stored_path"]) == sha256_file(pdf)
-    go(target, "Chats")
-    target.get_by_text("Note to survive backup").first.wait_for()
+    restored_chats = WorkspaceStore(second_server.workspace)
+    chat = restored_chats.list_chats()[0]
+    assert restored_chats.get_chat(chat["id"])["messages"][0]["content"] == "Note to survive backup"
 
     # The restored workspace survives a restart of the target process.
     target.close()

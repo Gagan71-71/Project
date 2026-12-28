@@ -21,8 +21,7 @@ from sycophancy_search.workspace_store import WorkspaceStore
 from sycophancy_search.roadmap import build_roadmap
 from sycophancy_search.safe_links import safe_external_url
 from sycophancy_search.benchmark import evaluate as evaluate_benchmark
-from sycophancy_search.deep_reading import open_access_text
-from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, project_chat_reply, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_pri, extract_pdf_figures)
+from sycophancy_search.model_orchestration import (OpenAICompatibleClient, ModelConfigurationError, extract_scientific_evidence, explain_study_disagreement, semantic_roadmap_assignments, model_assisted_pri, extract_pdf_figures)
 from sycophancy_search.evidence_intelligence import EvidenceIntelligence, OpenAICompatibleVerifier
 from sycophancy_search.claim_verification import verify_claim_checked
 from sycophancy_search.scientific_context import interpret_record_claim
@@ -53,7 +52,7 @@ from sycophancy_search.workspace_sidebar import render_sidebar
 from sycophancy_search.research_sessions import DRAFT_KEYS, create_session, update_session, find_session, save_open_session, load_open_session, load_draft, load_location
 from sycophancy_search import draft_autosave
 from sycophancy_search import back_navigation, page_transition
-from sycophancy_search.workspace_exports import chat_export_bytes, project_export_bytes
+from sycophancy_search.workspace_exports import project_export_bytes
 from sycophancy_search.research_discovery import (
     field_scoped_records, worth_looking_papers, suggested_search_rows,
 )
@@ -160,11 +159,11 @@ def action_allowed(action,permission="search.run"):
     return problem is None
 NAV=nav_for(ACCESS,PRINCIPAL.role,list(layout.NAV_ORDER))
 # A new browser session (refresh, reopen, restart) still starts on New Research, but with the
-# project, chat and research session of the last saved draft, so that draft comes back.
+# project and research session of the last saved draft, so that draft comes back.
 if "page" not in st.session_state:
     try:
         _location = load_location(STORE, DRAFT_SCOPE)
-        for _name in ("active_project", "active_chat", "research_slot"):
+        for _name in ("active_project", "research_slot"):
             if _location.get(_name):
                 st.session_state[_name] = _location[_name]
         if st.session_state.get("active_project"):
@@ -1104,17 +1103,8 @@ def suggest_sharper_searches(question):
 # while this one loads. Entered by hand to keep the page branches below at top level.
 view_body=page_transition.open_view(st)
 view_body.__enter__()
-chat_composer=None  # drawn after the view: inside it, the chat box would not stay at the bottom
-
 if page=="New Research":
-    main_column, chat_column = st.columns([2.6, 1], gap="medium") if "Plan & Write" in NAV else (st.container(), None)
-    if chat_column is not None:
-        # Drawn first so it stays on screen while a search runs or waits for a choice.
-        with chat_column:
-            from sycophancy_search.ui_panels.manuscript_assistant_panel import render_research_chat
-            render_research_chat(STORE, st.session_state.get("active_project"),
-                                 st.session_state.get("last_result"), draft_scope=DRAFT_SCOPE)
-    with main_column:
+    with st.container():
         with st.columns([3,1])[1],st.container(key="developer_options"):
             with st.popover("Developer options",use_container_width=True):
                 causal_verify=st.toggle(
@@ -2241,47 +2231,6 @@ elif page=="Projects":
                         except Exception as exc:
                             st.error(f"Evidence bundle import rejected: {type(exc).__name__}: {exc}")
 
-elif page=="Chats":
-    page_heading("Chats"); st.caption("Persistent research conversations, optionally linked to a project. Chat threads are stored locally.")
-    projects=STORE.list_projects(); opts={p["name"]:p["id"] for p in projects}
-    with st.form("new_chat"):
-        title=st.text_input("New chat title",value="New research discussion")
-        project_name=st.selectbox("Link to project",["No project"]+list(opts))
-        new=st.form_submit_button("Create chat",type="primary")
-    if new:
-        c=STORE.create_chat(title,opts.get(project_name)); st.session_state.active_chat=c["id"]; st.rerun()
-    chats=STORE.list_chats()
-    if chats:
-        # Options are ids: chats that share a title and date must stay separately selectable.
-        labels={c["id"]:f"{c['title']} · {c['updated_at'][:10]}" for c in chats}
-        ids=list(labels)
-        cid=st.selectbox("Open chat",ids,format_func=labels.get,index=ids.index(st.session_state.active_chat) if st.session_state.get("active_chat") in ids else 0)
-        if st.session_state.get("active_chat")!=cid:
-            st.session_state.active_chat=cid; st.rerun()
-        chat=STORE.get_chat(cid)
-        if chat.get("project_id"):
-            try: st.caption("Project: "+STORE.get_project(chat["project_id"])["name"])
-            except FileNotFoundError: pass
-        notes = chat.get("notes", [])
-        with st.expander(f"Chat notes ({len(notes)})", expanded=bool(notes)):
-            if not notes:
-                st.caption("No saved notes for this chat yet. Use the note action beside the chat in the sidebar.")
-            for note in notes:
-                st.markdown("**" + str(note.get("title") or "Untitled note") + "**")
-                st.write(note.get("content", ""))
-                st.caption(str(note.get("created_at", "")))
-        for msg in chat.get("messages",[]):
-            role=msg.get("role","assistant")
-            with st.chat_message("user" if role=="user" else "assistant"):
-                if role=="system": st.warning(msg["content"])
-                else: st.write(msg["content"])
-        st.caption("AI replies use the configured model endpoint and the linked project's saved research. Without credentials, the chat remains a persistent notes thread.")
-        composer_key=f"chat_composer_{cid}"
-        composer_binding=draft_autosave.restore(STORE,DRAFT_SCOPE,chat.get("project_id"),f"chat:{cid}",{composer_key:"composer"},name="composer",committed=False)
-        draft_autosave.indicator(STORE,DRAFT_SCOPE,composer_binding,[composer_key])
-        chat_composer=(cid,chat,composer_key,composer_binding)
-    else: st.info("No chats yet. Create one above.")
-
 elif page=="Plan & Write" or page=="Research Map" or page=="Write":
     # One unit: Research Map and the Manuscript Workspace as two views of Plan & Write.
     page_heading("Plan & Write")
@@ -2383,7 +2332,7 @@ elif page=="Settings":
     st.write(model_status_text(model_ready, role=UI_ROLE))
     if UI_ROLE!=TESTER:
         st.caption("Set RESEARCH_LLM_ENDPOINT, RESEARCH_LLM_API_KEY and RESEARCH_LLM_MODEL in your local .env or shell environment. Use an HTTPS OpenAI-compatible /chat/completions endpoint. Credentials are never written into project exports.")
-    st.write("Configured model features: project-aware chat, scientific claim/method extraction with quote provenance, and AI-assisted roadmap source placement.")
+    st.write("Configured model features: scientific claim/method extraction with quote provenance, and AI-assisted roadmap source placement.")
     st.markdown("#### Local data and recovery")
     if not can("workspace.backup"):
         st.caption("Whole-store backup and restore are limited to administrators. Use 'Export this workspace' in the sidebar for your workspace's data.")
@@ -2439,10 +2388,10 @@ elif page=="Plugins":
 
 elif page=="Trash":
     page_heading("Trash")
-    st.caption("Restore deleted projects, chats, research and drafts, or permanently delete selected items. Permanent deletion cannot be undone.")
+    st.caption("Restore deleted projects, research and drafts, or permanently delete selected items. Permanent deletion cannot be undone.")
     from sycophancy_search.research_sessions import list_sessions, purge_session, restore_session
     from sycophancy_search.research_sessions import list_trashed_drafts, purge_draft, restore_draft
-    trash_items = STORE.list_trash() + [
+    trash_items = [row for row in STORE.list_trash() if row["kind"] != "chat"] + [
         {**row, "kind": "research"}
         for row in list_sessions(STORE, RESEARCH_SCOPE, limit=None, deleted=True)]
     trash_items += [{**row, "kind": "draft"} for row in list_trashed_drafts(STORE, DRAFT_SCOPE)]
@@ -2459,10 +2408,8 @@ elif page=="Trash":
                         restore_draft(STORE, DRAFT_SCOPE, item["id"])
                     elif item["kind"] == "research":
                         restore_session(STORE, RESEARCH_SCOPE, item["id"])
-                    elif item["kind"] == "project":
-                        STORE.restore_project(item["id"])
                     else:
-                        STORE.restore_chat(item["id"])
+                        STORE.restore_project(item["id"])
                     st.success("Restored.")
                     st.rerun()
                 except Exception as exc:
@@ -2474,10 +2421,8 @@ elif page=="Trash":
                         purge_draft(STORE, DRAFT_SCOPE, item["id"])
                     elif item["kind"] == "research":
                         purge_session(STORE, RESEARCH_SCOPE, item["id"])
-                    elif item["kind"] == "project":
-                        STORE.purge_project(item["id"])
                     else:
-                        STORE.purge_chat(item["id"])
+                        STORE.purge_project(item["id"])
                     st.success("Permanently deleted.")
                     st.rerun()
                 except Exception as exc:
@@ -2569,23 +2514,3 @@ if _next_page:
 
 view_body.__exit__(None,None,None)
 page_transition.settle(st.session_state)
-if chat_composer:
-    cid,chat,composer_key,composer_binding=chat_composer
-    text=st.chat_input("Ask about this project or add a research note",key=composer_key)
-    if text:
-        STORE.add_message(cid,"user",text)
-        draft_autosave.clear(STORE,DRAFT_SCOPE,composer_binding,"composer")
-        if chat.get("project_id"):
-            try:
-                client=OpenAICompatibleClient()
-                project=STORE.get_project(chat["project_id"])
-                history=STORE.get_chat(cid).get("messages",[])
-                reply=project_chat_reply(client,text,project,history,read=open_access_text)
-                STORE.add_message(cid,"assistant",reply)
-            except Exception as exc:
-                STORE.add_message(cid,"system",f"AI reply was not generated: {type(exc).__name__}: {exc}")
-        else:
-            STORE.add_message(cid,"system","This chat is not linked to a project. Link it to a project to enable project-grounded AI replies.")
-        st.rerun()
-
-st.sidebar.caption("Build: Research Workspace · Phase 1.4")

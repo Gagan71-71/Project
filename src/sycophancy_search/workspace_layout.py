@@ -39,7 +39,7 @@ GROUP_HELP = {
     "Start": "Set up a project and find papers.",
     "Evidence workflow": "What do the studies say, and how strong is the evidence? Opened from each paper.",
     "Plan & Write": "What connects to my question, what should I investigate next, and how do I write it up?",
-    "Workspace": "Discuss the project and manage the workspace.",
+    "Workspace": "Manage the workspace.",
 }
 
 PAGES: tuple[WorkspacePage, ...] = (
@@ -96,11 +96,6 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "How do I turn this project's evidence into a paper or other output?",
                   "Generated drafts come from a local model reading abstracts only; they are not checked, so verify every claim against its source.",
                   readiness="early"),
-    WorkspacePage("Chats", "Project Chat", "Workspace",
-                  "Ask questions about a project's saved material.",
-                  "What does my saved project contain?",
-                  "Chat answers come from a configured AI model and need checking.",
-                  needs=("a configured AI model",), former_name="Chats"),
     WorkspacePage("Settings", "Settings", "Workspace",
                   "Back up and restore the workspace and check engineering status.",
                   "Is the workspace healthy and backed up?",
@@ -133,7 +128,7 @@ def sidebar_navigation(visible: Iterable[str]) -> list[tuple[str, list[str]]]:
         shown.append("Plan & Write")
     return grouped_navigation(shown)
 
-# The guided research flow, in order. Settings, chat and admin sit outside it.
+# The guided research flow, in order. Settings and admin sit outside it.
 FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence",
                          "Systematic Review", "Research Map", "Write")
 
