@@ -119,7 +119,7 @@ def test_clean_app_excludes_debug_demos_and_uses_safe_link_validation():
     assert 'run_citation_demo_cases' not in app
     assert 'safe_external_url(p.get("url"))' in app
     assert 'safe_external_url(item.get("url"))' in app
-    assert 'Research Map' in app and 'Chats' in app and 'Projects' in app
+    assert 'Research Map' in app and 'Chats' not in app and 'Projects' in app
 
 
 def test_all_existing_llm_evidence_paths_mark_source_text_untrusted():

@@ -83,7 +83,6 @@ def test_refused_messages_are_not_passed_to_later_replies():
 
 # A new chat box or a new conversational model call must be added here, after it calls the guard.
 CHAT_BOXES = {
-    "app.py": "project_chat_reply(",
     "src/sycophancy_search/ui_panels/manuscript_assistant_panel.py": "ma.chat_turn(",
 }
 CONVERSATIONAL_CALLS = {

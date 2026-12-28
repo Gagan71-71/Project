@@ -141,13 +141,11 @@ def test_no_model_answers_from_evidence_and_no_paper_says_so():
 
 
 # --------------------------------------------------------------------------- app
-def test_manuscript_chat_runs_the_engine_and_shows_the_analysis(tmp_path, monkeypatch):
+def test_chat_panel_runs_the_engine_and_shows_the_analysis(tmp_path, monkeypatch):
     pytest.importorskip("streamlit.testing.v1")
     pytest.importorskip("filelock")
     from streamlit.testing.v1 import AppTest
     from sycophancy_search.workspace_store import WorkspaceStore
-    shutil.copy2(ROOT / "app.py", tmp_path / "app.py")
-    shutil.copytree(ROOT / "src", tmp_path / "src")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     store = WorkspaceStore(tmp_path / "data" / "workspace")
@@ -158,8 +156,15 @@ def test_manuscript_chat_runs_the_engine_and_shows_the_analysis(tmp_path, monkey
         {"text": "The cohort reported an association.", "evidence_ids": [payload["evidence_packs"][0]["passages"][0]["evidence_id"]],
          "kind": "source_finding"}], "insufficient_evidence": False})
     monkeypatch.setattr(ma, "default_client", lambda root=None: model)
-    app = AppTest.from_file(str(tmp_path / "app.py")).run(timeout=30)
-    app.session_state["page"] = "Write"; app.run(timeout=30)
+
+    def panel(root, project_id):  # the app no longer shows the panel, so drive it directly
+        from sycophancy_search.ui_panels.manuscript_assistant_panel import render_assistant
+        from sycophancy_search.workspace_store import WorkspaceStore
+        store = WorkspaceStore(root)
+        project = store.get_project(project_id)
+        render_assistant(store, project, project["saved_items"], None)
+
+    app = AppTest.from_function(panel, args=(str(store.root), pid)).run(timeout=30)
     assert not app.exception
     assert any(m.value == "#### Chat" for m in app.markdown)
     app.chat_input(key=f"assistant_input_{pid}").set_value("What did the cohort find about stroke?").run(timeout=30)

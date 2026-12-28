@@ -1,4 +1,4 @@
-"""Plan & Write for one deliverable: saved research, one outline with its drafts, and chat."""
+"""Plan & Write for one deliverable: saved research, and one outline with its drafts."""
 from __future__ import annotations
 
 import json
@@ -375,7 +375,7 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
     plan = page.plan()
     unit = dv.unit(name)
 
-    left, centre, right = st.columns([1, 1.7, 1.4])
+    left, centre = st.columns([1, 2.4])
     with left:
         selected = render_library(page, plan, items)
     with centre:
@@ -429,6 +429,3 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
                     for w in ("title", "draft", "notes")}} for x in plan["parts"]]
         with export_slot:
             _export_menu(page, project, name, text, sections)
-    with right:
-        from .manuscript_assistant_panel import render_assistant
-        render_assistant(store, project, items, selected, draft_scope=draft_scope)
