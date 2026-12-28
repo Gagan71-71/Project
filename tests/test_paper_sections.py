@@ -53,9 +53,9 @@ def test_seal_and_receipt_cover_the_sections_only_when_present():
 
 def test_tabs_show_findings_even_behind_an_older_final_analysis(monkeypatch, tmp_path):
     at, store, pid = saved_page(monkeypatch, tmp_path)
-    assert [t.label for t in at.tabs][-8:-3] == ["Evidence & claims", "Causal analysis", "Dataset",
+    assert [t.label for t in at.tabs][-8:-3] == ["Evidence & claims", "Causal analysis", "Dataset analysis",
                                                  "Methodology", "Experiments"]
-    assert any("fill in the Dataset tab" in i.value for i in at.info)
+    assert any("fill in the Dataset analysis tab" in i.value for i in at.info)
     saved = store.get_project(pid)["saved_items"][0]
     store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "final", "result": {"claims": []}})
     store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "draft",
