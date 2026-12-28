@@ -1,4 +1,4 @@
-"""Each search result offers its analyses; a saved project can be sent to systematic review."""
+"""The question check lives under a saved paper's Causal analysis tab; search results only list and save."""
 from __future__ import annotations
 
 from sycophancy_search.workspace_store import WorkspaceStore
@@ -6,40 +6,53 @@ from sycophancy_search.workspace_store import WorkspaceStore
 from test_app_neurosync_search import _search, page  # noqa: F401  (fixture)
 
 
-def test_search_result_has_analysis_tabs_and_no_iasr_form(page):  # noqa: F811
-    app, calls = page
-    _search(app)
-    assert [t.label for t in app.tabs][-4:] == ["NeuroSync", "Evidence", "Datasets", "Systematic review"]
-    assert not any(e.label.startswith("IASR") for e in app.expander)  # the chat handles interpretations
-    next(b for b in app.button if b.label == "Run NeuroSync on this paper").click().run()
+def _saved_papers(app, papers):
+    store = WorkspaceStore()
+    project = store.create_project("Review project", "")
+    for paper in papers:
+        store.save_item(project["id"], paper)
+    app.session_state["page"] = "Saved Papers"
+    app.session_state["active_project"] = project["id"]
+    app.run()
     assert not app.exception
-    assert len(calls) == 1  # this paper only; the search itself does not call NeuroSync
-    assert any("SUPPORTED" in str(m.value) for m in app.markdown)
+    return store, project["id"]
 
 
-def test_paper_can_be_sent_to_systematic_review(page):  # noqa: F811
+def test_search_results_have_no_analysis_tabs_menus_or_selection(page):  # noqa: F811
     app, _ = page
     _search(app)
-    next(b for b in app.button if str(b.key).startswith("pa_Systematic Review_")).click().run()
+    assert not {"NeuroSync", "Evidence", "Datasets"} & {t.label for t in app.tabs}
+    assert not [b for b in app.button if str(b.key).startswith(("pa_", "ev_", "bulk_results"))]
+    assert not [c for c in app.checkbox if str(c.key).startswith("sel_results_")]
+    assert not any("Select papers to run a step" in m.value for m in app.markdown)
+    assert not any(e.label.startswith("IASR") for e in app.expander)  # the chat handles interpretations
+
+
+def test_saved_paper_answers_a_question_and_keeps_the_answer(page):  # noqa: F811
+    app, calls = page
+    store, pid = _saved_papers(app, [{"title": "Warfarin paper", "doi": "10.1/a", "abstract": "Warfarin reduced stroke."}])
+    item = store.get_project(pid)["saved_items"][0]
+    assert calls == []
+    app.text_input(key=f"pa_question_{item['id']}").input("Does warfarin reduce stroke?").run()
+    app.button(key=f"pa_run_{item['id']}").click().run()
     assert not app.exception
-    assert app.session_state["page"] == "Systematic Review"
-    assert len(app.session_state["workflow_focus"]["papers"]) == 1
+    assert calls == ["Does warfarin reduce stroke?"]
+    assert any("SUPPORTED" in str(m.value) for m in app.markdown)
+    assert any(c.value == "Read: the abstract only." for c in app.caption)
+    saved = store.get_project(pid)["saved_items"][0]
+    assert saved["question_check"]["summary"]["verdict"] == "SUPPORTED"
+    assert saved["history"][-1]["kind"] == "NeuroSync"
 
 
 def test_whole_project_goes_to_systematic_review(page):  # noqa: F811
     app, _ = page
-    store = WorkspaceStore()
-    project = store.create_project("Review project", "")
-    for n in (1, 2):
-        store.save_item(project["id"], {"title": f"Paper number {n} about anticoagulation", "doi": f"10.1/{n}"})
-    app.session_state["page"] = "Saved Papers"
-    app.session_state["active_project"] = project["id"]
-    app.run()
+    store, pid = _saved_papers(app, [{"title": f"Paper number {n} about anticoagulation", "doi": f"10.1/{n}"}
+                                     for n in (1, 2)])
     app.button(key="saved_review_project").click().run()
     assert not app.exception
     assert app.session_state["page"] == "Systematic Review"
     assert len(app.session_state["workflow_focus"]["papers"]) == 2
     app.session_state["page"] = "Projects"
     app.run()
-    app.button(key="review_" + project["id"]).click().run()
+    app.button(key="review_" + pid).click().run()
     assert not app.exception and app.session_state["page"] == "Systematic Review"

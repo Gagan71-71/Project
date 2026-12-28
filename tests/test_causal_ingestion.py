@@ -460,6 +460,8 @@ def test_research_search_saves_gatekeeper_summary_and_displays_verdicts(tmp_path
     monkeypatch.delenv("FORMIDABLE_UI_ROLE", raising=False)
     app = AppTest.from_file(str(tmp_path / "app.py"), default_timeout=60)
     app.session_state["last_result"] = {"papers": [paper], "top_results": [paper], "capability_status": {}}
+    from sycophancy_search.workspace_store import WorkspaceStore
+    WorkspaceStore().create_project("Claims", "")
     app.run()
     next(b for b in app.button if (b.key or "").startswith("bookmark_results_")).click().run()
     assert not app.exception
