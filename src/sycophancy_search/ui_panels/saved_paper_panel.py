@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
+from .. import paper_sections as ps
 from ..causal_graph import build_causal_graph, find_causal_paths
 from . import evidence_actions as ev
 from .. import back_navigation
@@ -22,7 +23,8 @@ def log(store, pid, item, **entry):
     return store.record_history(pid, item["id"], entry)
 
 
-ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Evidence integrity", "Dataset provenance"]
+ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments",
+                 "Evidence integrity", "Dataset provenance"]
 
 
 def _check_again(store, pid, item, changes=None):
@@ -164,6 +166,11 @@ def _run(st, store, pid, item, extraction, why, source, document_id, content):
                 share, text="Reading the figures…")))
         except Exception as exc:  # the text claims are kept even if figures cannot be read
             result["figure_errors"] = [f"{type(exc).__name__}: {exc}"]
+        try:
+            result.update(ps.read_sections(client, extraction, str(item.get("doi") or item["id"]), progress=lambda share: bar.progress(
+                share, text="Reading the datasets, methodology and experiments…")))
+        except Exception as exc:  # the claims are kept even if these tabs cannot be filled
+            result["sections_errors"] = [f"{type(exc).__name__}: {exc}"]
     except Exception as exc:
         store.record_history(pid, item["id"], {**entry, "status": "failed", "summary": f"{type(exc).__name__}: {exc}"})
         st.error(f"Analysis failed: {exc}")
@@ -171,6 +178,8 @@ def _run(st, store, pid, item, extraction, why, source, document_id, content):
     unread = f" Pages not fully read: {result['unread_pages']}." if result["unread_pages"] else ""
     if result.get("figures_not_read") or result.get("figure_errors"):
         unread += f" Figures not read: {', '.join(result.get('figures_not_read') or []) or 'all'}."
+    if result.get("sections_errors"):
+        unread += " Dataset, methodology and experiment reading was not complete."
     save(result, 1.0, summary=f"{len(result['claims'])} evidence claims and {len(result['causal'])} causal claims "
                               f"and {len(result.get('figures', []))} figures from {result['pages_total']} pages.{unread}")
     accuracy_log.start(store.root, pid, item, result["causal"])
@@ -233,6 +242,49 @@ def latest_analysis(item):
     rows = [h for h in item.get("history") or []
             if h.get("kind") == "Full paper analysis" and h.get("status") != "failed" and h.get("result")]
     return max(rows, key=lambda h: (h.get("status") == "final", h.get("at", ""))) if rows else None
+
+
+def paper_section(st, item, name) -> None:
+    """The Dataset, Methodology or Experiments tab: each finding with its quote and where it sits."""
+    title, fields = ps.SECTIONS[name]
+    # A final analysis made before these tabs existed must not hide a newer one that has them.
+    entry = latest_analysis({"history": [h for h in item.get("history") or []
+                                         if "sections" in (h.get("result") or {})]})
+    if not entry:
+        previous = latest_analysis(item)
+        errors = (previous or {}).get("result", {}).get("sections_errors")
+        if errors:
+            st.warning("This part could not be read: " + "; ".join(errors))
+        st.info(f"Use Analyse full paper{' again' if previous else ''} to fill in the {title} tab.")
+        return
+    result = entry["result"]
+    rows = result["sections"].get(name, [])
+    st.caption(("Saved as final" if entry["status"] == "final" else "Draft, not reviewed yet")
+               + ". Each quote was found in the paper. The summaries are Claude's reading of it.")
+    if result.get("sections_unread_pages"):
+        st.warning(f"Pages not read for this tab: {result['sections_unread_pages']}")
+    if result.get("sections_rejected"):
+        st.caption(f"{result['sections_rejected']} finding(s) across these three tabs were left out because "
+                   "they could not be matched to the paper's text.")
+    pages = sorted({r["page"] for r in rows if r["page"] is not None})
+    covered = [f for f in fields if any(r["field"] == f for r in rows)]
+    st.caption(f"Found {len(covered)} of {len(fields)} items."
+               + (f" Discussed on page(s) {', '.join(map(str, pages))}." if pages else ""))
+    for field, label in fields.items():
+        if field not in covered:
+            continue
+        st.markdown(f"**{label}**")
+        for row in (r for r in rows if r["field"] == field):
+            st.text(row["summary"])
+            st.text(f"Page {row['page']}: “{row['quote']}”")
+            with st.popover("Show where it sits"):
+                st.caption(f"Page {row['page']}, with the text either side of the quote")
+                st.text(f"…{row['before']}»» {row['quote']} «« {row['after']}…")
+    missing = [label for field, label in fields.items() if field not in covered]
+    if missing:
+        st.markdown("**Not found**")
+        st.caption(", ".join(missing) + ". Check the paper before concluding it leaves these out. "
+                   "A review or theory paper may have no use for some of them.")
 
 
 def _checks(st, row):
@@ -381,10 +433,11 @@ def finalise(store, pid, item, row):
     refs = [str(item[k]) for k in ("doi", "url", "title") if item.get(k)]
     result = row.get("result") or {}
     title = str(item.get("title") or "Untitled")[:120]
-    if result.get("claims") or result.get("figures"):
+    if result.get("claims") or result.get("figures") or any((result.get("sections") or {}).values()):
         store.add_artifact(pid, "scientific_extraction", title,
                            {"history_id": row["id"], "claims": result.get("claims", []), "study": result.get("study", {}),
-                            "figures": result.get("figures", [])}, refs)
+                            "figures": result.get("figures", []),
+                            **({"sections": result["sections"]} if "sections" in result else {})}, refs)
     if result.get("causal"):
         store.add_artifact(pid, "causal_evidence_extraction", title,
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)

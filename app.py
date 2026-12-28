@@ -1756,7 +1756,7 @@ elif page=="Saved Papers":
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
                     analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis",
-                        "Evidence integrity", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
+                        "Dataset", "Methodology", "Experiments", "Evidence integrity", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
@@ -1785,13 +1785,16 @@ elif page=="Saved Papers":
                             st.json(artifact.get("payload") or {}, expanded=False)
                         if not shown and not propositions and not causal_rows and not item.get("causal_reading"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
-                    with analysis_tabs[2]:
-                        record_tabs.evidence_integrity(st, STORE, pid, item)
-                    with analysis_tabs[3]:
-                        record_tabs.dataset_provenance(st, STORE, pid, item)
-                    with analysis_tabs[4]:
-                        record_tabs.study_appraisal(st, STORE, pid, item)
+                    for tab, name in zip(analysis_tabs[2:5], ("dataset", "methodology", "experiments")):
+                        with tab:
+                            spp.paper_section(st, item, name)
                     with analysis_tabs[5]:
+                        record_tabs.evidence_integrity(st, STORE, pid, item)
+                    with analysis_tabs[6]:
+                        record_tabs.dataset_provenance(st, STORE, pid, item)
+                    with analysis_tabs[7]:
+                        record_tabs.study_appraisal(st, STORE, pid, item)
+                    with analysis_tabs[8]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Literature updates and citation graph", expanded=False):
             p = project
