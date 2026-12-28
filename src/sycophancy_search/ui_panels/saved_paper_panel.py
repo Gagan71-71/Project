@@ -443,14 +443,3 @@ def finalise(store, pid, item, row):
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)
     sealed = {"seal": records.seal(row)} if row.get("receipt") else {}
     store.record_history(pid, item["id"], {**row, "status": "final", **sealed})
-
-
-def log_for_paper(store, pid, paper, **entry) -> None:
-    """Record a run made elsewhere (search results) on the matching saved paper, if there is one."""
-    if not pid:
-        return
-    wanted = ev.saved_identity(paper)
-    for item in store.get_project(pid).get("saved_items", []):
-        if wanted and ev.saved_identity(item) == wanted:
-            store.record_history(pid, item["id"], entry)
-            return
