@@ -1721,7 +1721,6 @@ elif page=="Saved Papers":
         if not saved_items:
             st.info("No papers are saved yet.")
         from sycophancy_search.ui_panels import access_panel, paper_analysis, saved_paper_panel as spp, paper_record_tabs as record_tabs
-        from sycophancy_search.paper_records import health_report
         if spp.recheck_stale(st, STORE, pid, saved_items):
             project = STORE.get_project(pid)
             saved_items = list(project.get("saved_items", []))
@@ -1774,13 +1773,11 @@ elif page=="Saved Papers":
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
                     analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis",
-                        "Evidence integrity", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
+                        "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
-                        latest = spp.latest_analysis(item)
-                        for flag in (health_report(item, latest["result"])["flags"] if latest else []):
-                            st.warning(flag + " See Evidence integrity.")
+                        record_tabs.study_summary(st, STORE, pid, item)
                         shown = spp.evidence_claims(st, item, STORE, pid)
                         evidence_rows = [a for a in linked_artifacts if a.get("type") in layout.EVIDENCE_TYPES
                                          and a.get("type") != "causal_evidence_extraction"
@@ -1812,12 +1809,10 @@ elif page=="Saved Papers":
                         if not shown and not propositions and not causal_rows and not item.get("causal_reading") and not item.get("question_check"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
                     with analysis_tabs[2]:
-                        record_tabs.evidence_integrity(st, STORE, pid, item)
-                    with analysis_tabs[3]:
                         record_tabs.dataset_provenance(st, STORE, pid, item)
-                    with analysis_tabs[4]:
+                    with analysis_tabs[3]:
                         record_tabs.study_appraisal(st, STORE, pid, item)
-                    with analysis_tabs[5]:
+                    with analysis_tabs[4]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Literature updates and citation graph", expanded=False):
             p = project

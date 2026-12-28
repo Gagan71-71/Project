@@ -1,4 +1,4 @@
-"""Evidence integrity, Dataset provenance and Study appraisal tabs for one saved paper."""
+"""Study facts for Evidence & claims, and the Dataset provenance and Study appraisal tabs."""
 from __future__ import annotations
 
 import json
@@ -17,44 +17,64 @@ def concern_label(domain: str) -> str:
     return CONCERNS.get(domain) or domain.replace("_", " ").capitalize()
 
 
-def evidence_integrity(st, store, pid, item) -> None:
+def _save_corrections(st, store, pid, item, corrections, summary) -> None:
+    store.update_saved_item(pid, item["id"], {"integrity_corrections": corrections})
+    log(store, pid, item, kind="Correction", status="final", tabs=["Evidence & claims"], summary=summary)
+    st.rerun()
+
+
+def _fact(st, store, pid, item, row, original) -> None:
+    """One study fact with its quote, an edit control and, once edited, Undo."""
+    left, right = st.columns([0.8, 0.2])
+    value = row["value"] if row["value"] not in (None, "") else "Not reported"
+    left.markdown(f"**{row['label']}**")
+    left.text(str(value))
+    key = f"{item['id']}_{row['field']}"
+    corrections = item.get("integrity_corrections") or {}
+    if row["corrected"]:
+        left.caption("Corrected by you. Original answer:")
+        left.text(str(original if original not in (None, "") else "Not reported"))
+        if left.button("Undo", key="undo_correct_" + key):
+            _save_corrections(st, store, pid, item, {k: v for k, v in corrections.items() if k != row["field"]},
+                              f"{row['label']}: correction undone")
+    elif row["quote"]:
+        left.caption(f"Page {row['page']}:")
+        left.text(f"“{row['quote']}”")
+    with right.popover("Edit", icon=":material/edit:"):
+        # the current value is part of the key, so the box never offers a value that was undone
+        new = st.text_input(row["label"], value=str(row["value"] or ""), key=f"correct_{key}_{row['value']}")
+        if st.button("Save correction", key="save_correct_" + key) and new.strip() != str(row["value"] or ""):
+            _save_corrections(st, store, pid, item, {**corrections, row["field"]: new.strip()},
+                              f"{row['label']}: {row['value'] or 'not reported'} → {new.strip() or 'blank'}")
+
+
+def study_summary(st, store, pid, item) -> None:
+    """Problems first, then the study facts, at the top of Evidence & claims."""
     entry = latest_analysis(item)
     if not entry:
-        st.info("Full paper needed. Use Analyse full paper to fill in this report.")
         return
     report = records.health_report(item, entry["result"])
-    if entry["result"].get("unread_pages"):
-        st.warning(f"Pages not fully read: {entry['result']['unread_pages']}. Details on them are missing.")
+    if report["flags"]:
+        st.markdown("#### Needs your attention")
+        for flag in report["flags"]:
+            st.warning(flag)
+    st.markdown("#### About this study")
     if report["review_of_articles"]:
         st.info("This looks like a review of published articles, so checks about participants are hidden.")
-    for flag in report["flags"]:
-        st.warning(flag)
-    for row in report["rows"]:
-        left, right = st.columns([0.8, 0.2])
-        value = row["value"] if row["value"] not in (None, "") else "Not reported"
-        left.markdown(f"**{row['label']}**")
-        left.text(str(value))
-        if row["corrected"]:
-            left.caption("Corrected by you")
-        elif row["quote"]:
-            left.caption(f"Page {row['page']}:")
-            left.text(f"“{row['quote']}”")
-        key = f"{item['id']}_{row['field']}"
-        with right.popover("Correct"):
-            new = st.text_input(row["label"], value=str(row["value"] or ""), key="correct_" + key)
-            if st.button("Save correction", key="save_correct_" + key) and new.strip() != str(row["value"] or ""):
-                store.update_saved_item(pid, item["id"], {"integrity_corrections": {
-                    **(item.get("integrity_corrections") or {}), row["field"]: new.strip()}})
-                log(store, pid, item, kind="Correction", status="final", tabs=["Evidence integrity"],
-                    summary=f"{row['label']}: {row['value'] or 'not reported'} → {new.strip() or 'blank'}")
-                st.rerun()
-    st.markdown("**Record check**")
+    study = entry["result"].get("study") or {}
+    known = [r for r in report["rows"] if r["corrected"] or r["value"] not in (None, "")]
+    missing = [r for r in report["rows"] if r not in known]
+    for row in known:
+        _fact(st, store, pid, item, row, study.get(row["field"]))
+    if missing and st.toggle(f"Show fields not reported ({len(missing)})", key="missing_" + item["id"]):
+        for row in missing:
+            _fact(st, store, pid, item, row, study.get(row["field"]))
     st.caption(pc.status_line(item))
     citations = item.get("cited_by_count")
     st.caption(f"Citations: {citations if citations is not None else 'not available'}. "
                "This shows attention, not quality.")
-    st.caption("Suggested checklist: " + (report["framework"] or "choose by hand"))
     st.caption("No overall score is given. Check each figure against its quote.")
+    st.markdown("#### What the paper claims")
 
 
 def dataset_provenance(st, store, pid, item) -> None:
@@ -97,6 +117,10 @@ def study_appraisal(st, store, pid, item) -> None:
     saved = item.get("appraisal") or {}
     previous = saved.get("domains") or {}
     st.caption("You make these judgements. A rating needs a reason and a page. No overall score is given.")
+    entry = latest_analysis(item)
+    if entry:
+        framework = records.health_report(item, entry["result"])["framework"]
+        st.caption("Suggested checklist: " + (framework or "choose by hand"))
     key = item["id"]
     name = st.text_input("Your name", value=saved.get("reviewer_id", ""), key="appraiser_" + key)
     extra = st.multiselect("Add another concern", [d for d in APPRAISAL_DOMAINS if d not in CONCERNS],
