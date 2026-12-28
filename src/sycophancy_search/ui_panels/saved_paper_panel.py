@@ -5,7 +5,7 @@ import hashlib
 import json
 
 from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
-from .. import paper_sections as ps
+from .. import link_validation, paper_sections as ps, section_analysis as sa
 from ..causal_graph import build_causal_graph, find_causal_paths
 from . import evidence_actions as ev
 from .. import back_navigation
@@ -23,7 +23,7 @@ def log(store, pid, item, **entry):
     return store.record_history(pid, item["id"], entry)
 
 
-ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset", "Methodology", "Experiments",
+ANALYSIS_TABS = ["Evidence & claims", "Causal analysis", "Dataset analysis", "Methodology", "Experiments",
                  "Dataset provenance"]
 
 
@@ -245,8 +245,10 @@ def latest_analysis(item):
 
 
 def paper_section(st, item, name) -> None:
-    """The Dataset, Methodology or Experiments tab: each finding with its quote and where it sits."""
+    """The Dataset analysis, Methodology or Experiments tab: findings, fit, gaps, balance and checks."""
     title, fields = ps.SECTIONS[name]
+    if name == "dataset":
+        title = "Dataset analysis"
     # A final analysis made before these tabs existed must not hide a newer one that has them.
     entry = latest_analysis({"history": [h for h in item.get("history") or []
                                          if "sections" in (h.get("result") or {})]})
@@ -270,6 +272,12 @@ def paper_section(st, item, name) -> None:
     covered = [f for f in fields if any(r["field"] == f for r in rows)]
     st.caption(f"Found {len(covered)} of {len(fields)} items."
                + (f" Discussed on page(s) {', '.join(map(str, pages))}." if pages else ""))
+    _fit(st, rows, fields)
+    _strengths_and_gaps(st, name, rows, fields, result)
+    _balance(st, name, result)
+    _authenticity(st, item, name, result)
+    if rows:
+        st.markdown("#### Findings")
     for field, label in fields.items():
         if field not in covered:
             continue
@@ -280,11 +288,89 @@ def paper_section(st, item, name) -> None:
             with st.popover("Show where it sits"):
                 st.caption(f"Page {row['page']}, with the text either side of the quote")
                 st.text(f"…{row['before']}»» {row['quote']} «« {row['after']}…")
-    missing = [label for field, label in fields.items() if field not in covered]
-    if missing:
-        st.markdown("**Not found**")
-        st.caption(", ".join(missing) + ". Check the paper before concluding it leaves these out. "
-                   "A review or theory paper may have no use for some of them.")
+    _coverage(st, item, name, result)
+
+
+def _fit(st, rows, fields) -> None:
+    """Each finding under the paper's own section heading."""
+    if not rows:
+        return
+    st.markdown("#### Where it fits")
+    if not any("section" in r for r in rows):
+        st.caption("This analysis is older. Use Analyse full paper again to place the findings.")
+        return
+    st.dataframe([{"Section of the paper": r.get("section") or "Heading not detected", "Page": r["page"],
+                   "Item": fields[r["field"]], "What it is used for": r.get("used_for") or "Not stated"}
+                  for r in sorted(rows, key=lambda r: r["page"] or 0)], hide_index=True)
+
+
+def _strengths_and_gaps(st, name, rows, fields, result) -> None:
+    report = sa.strengths_and_gaps(name, rows, result.get("sections_unread_pages") or [])
+    strong, gaps = st.columns(2)
+    strong.markdown("#### Strong points")
+    for field, why in report["strengths"]:
+        strong.markdown(f"- **{fields[field]}** is reported, so {why}.")
+    if not report["strengths"]:
+        strong.caption("None found.")
+    gaps.markdown("#### Gaps")
+    for field, why in report["gaps"]:
+        gaps.markdown(f"- **{fields[field]}** not found. It is needed so that {why}.")
+    if not report["gaps"]:
+        gaps.caption("Every item was found.")
+    if report["gaps"]:
+        st.caption(("Every page was read. " if report["complete_read"] else "Some pages were not read. ")
+                   + "Check the paper before concluding it leaves these out. "
+                     "A review or theory paper may have no use for some of them.")
+
+
+def _balance(st, name, result) -> None:
+    if name == "methodology":
+        return
+    st.markdown("#### Data skew" if name == "dataset" else "#### Balance between groups")
+    counts = [b for b in result.get("breakdowns") or [] if b["section"] == name]
+    if not counts:
+        st.caption("Cannot be assessed: no group counts were found with a quote that prints all of them. "
+                   "This does not mean the data are balanced.")
+    for row in counts:
+        ratio = "one group is empty" if row["imbalance_ratio"] is None else f"largest is {row['imbalance_ratio']}× the smallest"
+        st.markdown(f"**{row['group_by']}** · page {row['page']} · {row['level']} imbalance ({ratio})")
+        st.dataframe([{"Group": g["label"], "Count": g["count"], "Share %": g["share_percent"]}
+                      for g in row["groups"]], hide_index=True)
+        st.text(f"“{row['quote']}”")
+
+
+def _authenticity(st, item, name, result) -> None:
+    st.markdown("#### Authenticity report")
+    marks = {"ok": "✅ OK", "concern": "⚠️ Concern", "unknown": "➖ Not established"}
+    st.dataframe([{"Check": c["check"], "Result": marks[c["status"]], "Detail": c["detail"]}
+                  for c in sa.authenticity(name, result, item.get("paper_check"))], hide_index=True)
+    links = (result.get("section_context") or {}).get("identifiers") or []
+    if name != "methodology" and links:
+        for link in links:
+            st.text(f"Page {link['page']}: {link['value']}")
+        web = [x["value"] for x in links if "/" in x["value"]][:10]
+        if web and st.button("Check that these links open", key=f"links_{name}_{item['id']}"):
+            for value in web:
+                url = value if value.startswith("http") else (
+                    "https://doi.org/" + value if value.startswith("10.") else "https://" + value)
+                st.text(f"{value}: {link_validation.request_status(url, timeout=8, retries=0)['status']}")
+    st.caption("These checks show traceability and consistency. They cannot show that data are genuine "
+               "or that results were not selected.")
+
+
+def _coverage(st, item, name, result) -> None:
+    """Sentences about this topic anywhere in the paper that no finding quotes."""
+    mentions = ((result.get("section_context") or {}).get("mentions") or {}).get(name)
+    if not mentions or not mentions["total"]:
+        return
+    left = mentions["uncovered"]
+    st.markdown("#### Coverage check")
+    st.caption(f"The whole text was searched sentence by sentence: {mentions['total']} mention this topic, "
+               f"{mentions['total'] - len(left)} are quoted above, {len(left)} are not.")
+    if left and st.toggle(f"Show the {len(left)} not quoted", key=f"uncovered_{name}_{item['id']}"):
+        for row in left:
+            st.caption(f"Page {row['page']} · {row['section'] or 'heading not detected'}")
+            st.text(row["text"])
 
 
 def _checks(st, row):
@@ -437,7 +523,7 @@ def finalise(store, pid, item, row):
         store.add_artifact(pid, "scientific_extraction", title,
                            {"history_id": row["id"], "claims": result.get("claims", []), "study": result.get("study", {}),
                             "figures": result.get("figures", []),
-                            **({"sections": result["sections"]} if "sections" in result else {})}, refs)
+                            **{k: result[k] for k in ("sections", "breakdowns", "section_context") if k in result}}, refs)
     if result.get("causal"):
         store.add_artifact(pid, "causal_evidence_extraction", title,
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)
