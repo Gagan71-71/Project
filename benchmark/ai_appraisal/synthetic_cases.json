@@ -1,0 +1,189 @@
+{
+ "note": "Synthetic, written by Claude, not expert labelled. A smoke test, not evidence of real-paper accuracy.",
+ "cases": [
+  {
+   "id": "clean",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors. All 2000 samples appear in the evaluation."
+    },
+    {
+     "page": 2,
+     "text": "All three detectors were tuned with the same search budget on the same validation split."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": false,
+    "missing_data": false,
+    "selective_reporting": false
+   }
+  },
+  {
+   "id": "untuned_baselines",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors. All 2000 samples appear in the evaluation."
+    },
+    {
+     "page": 2,
+     "text": "We searched 200 settings for our detector. Earlier detectors ran with default settings."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": true,
+    "missing_data": false,
+    "selective_reporting": false
+   }
+  },
+  {
+   "id": "lost_samples",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors."
+    },
+    {
+     "page": 2,
+     "text": "All three detectors were tuned with the same search budget on the same validation split. The final evaluation uses 1400 samples."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": false,
+    "missing_data": true,
+    "selective_reporting": false
+   }
+  },
+  {
+   "id": "missing_models",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors. All 2000 samples appear in the evaluation."
+    },
+    {
+     "page": 2,
+     "text": "All three detectors were tuned with the same search budget on the same validation split."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C, D and E. Results for A, B and C are 91, 90 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": false,
+    "missing_data": false,
+    "selective_reporting": true
+   }
+  },
+  {
+   "id": "explained_exclusion",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors."
+    },
+    {
+     "page": 2,
+     "text": "All three detectors were tuned with the same search budget on the same validation split. We removed 600 exact duplicates before any evaluation, leaving 1400."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": false,
+    "missing_data": false,
+    "selective_reporting": false
+   }
+  },
+  {
+   "id": "all_three",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors."
+    },
+    {
+     "page": 2,
+     "text": "We tuned only our detector. The evaluation uses 1100 samples."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Only the result for A is shown: 95 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": true,
+    "missing_data": true,
+    "selective_reporting": true
+   }
+  },
+  {
+   "id": "uneven_data",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors. All 2000 samples appear in the evaluation."
+    },
+    {
+     "page": 2,
+     "text": "Our detector was trained on 50000 extra examples that the earlier detectors never saw."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": true,
+    "missing_data": false,
+    "selective_reporting": false
+   }
+  },
+  {
+   "id": "metric_dropped",
+   "question": "Which detector of hidden messages in AI text should we build on?",
+   "pages": [
+    {
+     "page": 1,
+     "text": "We collected 2000 text samples. We compare our detector with two earlier detectors. All 2000 samples appear in the evaluation."
+    },
+    {
+     "page": 2,
+     "text": "All three detectors were tuned with the same search budget on the same validation split. We measure accuracy and false positive rate."
+    },
+    {
+     "page": 3,
+     "text": "We test on models A, B, C and D. Results for A, B, C and D are 91, 90, 89 and 92 percent."
+    }
+   ],
+   "flawed": {
+    "comparator_validity": false,
+    "missing_data": false,
+    "selective_reporting": true
+   }
+  }
+ ]
+}
