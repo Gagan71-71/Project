@@ -48,7 +48,10 @@ def _analysis(item: Mapping[str, Any]) -> dict[str, Any]:
                "page": c.get("page")} for c in result.get("causal") or [] if c.get("cause")]
     sections = [{"about": name, "finding": _clip(row.get("summary"), 160), "page": row.get("page")}
                 for name, found in (result.get("sections") or {}).items() for row in found or []]
-    out.update({k: v[:8] for k, v in (("claims", claims), ("causal_claims", causal),
+    counts = [{"about": b.get("section"), "by": _clip(b.get("group_by"), 80), "imbalance": b.get("level"),
+               "counts": _clip(", ".join(f"{g['label']} {g['count']}" for g in b.get("groups") or []), 160),
+               "page": b.get("page")} for b in result.get("breakdowns") or []]
+    out.update({k: v[:8] for k, v in (("group_counts", counts), ("claims", claims), ("causal_claims", causal),
                                       ("methods_and_data", sections)) if v})
     study = {k: v for k, v in (result.get("study") or {}).items() if v not in (None, "")}
     study.update(item.get("integrity_corrections") or {})  # the researcher's correction wins
@@ -167,7 +170,7 @@ def project_context(project: Mapping[str, Any] | None, papers: Iterable[Mapping[
                 return True
         return False
 
-    for key in ("methods_and_data", "study_facts", "causal_claims", "claims"):
+    for key in ("methods_and_data", "group_counts", "study_facts", "causal_claims", "claims"):
         while _size(context) > max_chars and drop(key):
             trimmed = True
     for key in ("other_analyses", "searched_questions", "intent_alignment", "papers"):

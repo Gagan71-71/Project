@@ -216,3 +216,11 @@ def test_saved_paper_focus_is_saved_and_kept(app):
     store.unsave_item(mine, saved)
     store.save_item(mine, dict(STROKE))
     assert store.get_project(mine)["saved_items"][0]["focus"]["points"] == "Effect size in older adults"
+
+
+def test_group_counts_from_the_dataset_analysis_reach_the_record():
+    item = {"title": "A", "history": [{"kind": "Full paper analysis", "status": "draft", "at": "1", "result": {
+        "breakdowns": [{"section": "dataset", "group_by": "arm", "level": "moderate", "page": 3,
+                        "groups": [{"label": "treated", "count": 90}, {"label": "control", "count": 30}]}]}}]}
+    [row] = assistant_context.paper_record(item)["earlier_analysis"]["group_counts"]
+    assert row["counts"] == "treated 90, control 30" and row["imbalance"] == "moderate" and row["page"] == 3

@@ -705,6 +705,8 @@ def render_single_paper():
 
 
 def render_compare_studies():
+    from sycophancy_search.ui_panels import section_compare
+    section_compare.render(st, active_project_record(), allowed=lambda: action_allowed("literature_search"))
     # Shared project context: PDFs already saved to the active project (for example from
     # Find & Collect Sources or New Research) can be used here without uploading them again.
     lab_project=active_project_record()
@@ -1767,7 +1769,7 @@ elif page=="Saved Papers":
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
                     analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "My focus", "Causal analysis",
-                        "Dataset", "Methodology", "Experiments", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
+                        "Dataset analysis", "Methodology", "Experiments", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
