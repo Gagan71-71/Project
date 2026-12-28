@@ -1765,7 +1765,7 @@ elif page=="Saved Papers":
                         if (analysis_refs - {""}) & (refs | payload_refs):
                             linked_artifacts.append(artifact)
                     analysis_tabs = back_navigation.tabs(st, ["Evidence & claims", "Causal analysis",
-                        "Dataset analysis", "Methodology", "Experiments", "Dataset provenance", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
+                        "Dataset analysis", "Methodology", "Experiments", "Study appraisal", "Review history"], f"tabs_saved_{item_id}")
                     with analysis_tabs[0]:
                         if item.get("evidence_completeness_status"):
                             st.write("Evidence completeness: " + str(item["evidence_completeness_status"]))
@@ -1804,10 +1804,8 @@ elif page=="Saved Papers":
                         with tab:
                             spp.paper_section(st, item, name)
                     with analysis_tabs[5]:
-                        record_tabs.dataset_provenance(st, STORE, pid, item)
-                    with analysis_tabs[6]:
                         record_tabs.study_appraisal(st, STORE, pid, item)
-                    with analysis_tabs[7]:
+                    with analysis_tabs[6]:
                         spp.history(st, STORE, pid, item, linked_artifacts)
         with st.expander("Literature updates and citation graph", expanded=False):
             p = project
