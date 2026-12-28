@@ -1,80 +1,45 @@
-"""Analysis tabs inside one paper's expansion in the search results.
+"""What one saved paper says about the reader's question, under its Causal analysis tab.
 
-NeuroSync runs here, on this paper alone. The other tabs open the existing tool
-with the paper attached. Nothing runs without a button press, and the tabs hold
-no expanders because they are drawn inside one.
+NeuroSync reads this paper alone: the abstract, plus selected full-text passages when an
+open-access copy is found. Nothing runs without a button press.
 """
 from __future__ import annotations
 
 from typing import Any, Callable
 
-from . import evidence_actions as ev
 from .. import back_navigation
+from .saved_paper_panel import log
 
 
-def _open_datasets(st, paper: dict[str, Any]) -> None:
-    st.session_state["dataset_focus"] = paper.get("title") or "Untitled paper"
-    st.session_state["page"] = "Research Facets"
-
-
-def _neurosync(st, paper, key, *, question, store, project_id, verify, allowed, render_verdict, render_reading) -> None:
-    render_reading(paper.get("causal_reading"))
-    abstract = str(paper.get("abstract") or "").strip()
-    asked = st.text_input("Causal question", key=back_navigation.prefilled(st.session_state, f"pa_question_{key}", question))
-    state_key = f"pa_neurosync_{key}"
+def render(st, store: Any, project_id: str, item: dict[str, Any], *, question: str, verify: bool,
+           allowed: Callable[[], bool], render_verdict: Callable[..., None]) -> None:
+    key = str(item["id"])
+    check = item.get("question_check") or {}
+    st.markdown("**What does this paper say about my question?**")
+    asked = st.text_input("Your question", key=back_navigation.prefilled(
+        st.session_state, f"pa_question_{key}", check.get("question") or question))
+    abstract = str(item.get("abstract") or "").strip()
     if not abstract:
-        st.caption("No abstract was supplied, so NeuroSync has nothing to read. Use Evidence with the PDF.")
-    if st.button("Run NeuroSync on this paper", key=f"pa_run_{key}", disabled=not (abstract and asked.strip())):
-        if allowed():
-            with st.spinner("NeuroSync is reading this paper…"):
-                try:
-                    from ..causal_engine_service import answer_causal_question
-                    out = answer_causal_question(asked.strip(), papers=[dict(paper)], verify=verify, harms=0)
-                    st.session_state[state_key] = {"question": asked.strip(), "summary": out.get("summary") or {},
-                                                   "pool_size": out.get("pool_size", 0), "error": out.get("error")}
-                except Exception as exc:
-                    st.session_state[state_key] = {"error": f"{type(exc).__name__}: {exc}"}
-            done = st.session_state[state_key]
-            from .saved_paper_panel import log_for_paper
-            log_for_paper(store, project_id, paper, kind="NeuroSync", why=asked.strip(), tabs=["Causal analysis"],
-                          status="failed" if done.get("error") else "draft",
-                          summary=done.get("error") or f"Verdict: {(done.get('summary') or {}).get('verdict')}",
-                          result={})
-    reading = st.session_state.get(state_key)
-    if not reading:
-        return
-    not_causal = (reading.get("summary") or {}).get("verdict") == "NOT_CAUSAL"
-    if reading.get("error") and not not_causal:
-        st.error(f"NeuroSync could not answer: {reading['error']}")
-    if reading.get("summary"):
-        if not not_causal:
-            st.caption(f"Reading of this one paper's abstract for: {reading['question']}")
-        render_verdict(reading)
-        if not not_causal and st.button("Save to project", key=f"pa_save_{key}", disabled=not project_id):
-            refs = [str(paper[k]) for k in ("doi", "url", "title") if paper.get(k)]
-            store.add_artifact(project_id, "causal_evidence_extraction",
-                               "NeuroSync: " + str(paper.get("title") or "Untitled")[:120], reading, source_refs=refs)
-            st.success("Saved. It shows under this paper in Saved Papers, Causal analysis.")
-
-
-def render(st, paper: dict[str, Any], *, question: str, store: Any, project_id: str | None, verify: bool,
-           pages: set[str], allowed: Callable[[], bool], render_verdict: Callable[..., None],
-           render_reading: Callable[..., None]) -> None:
-    key = ev.paper_key(paper)
-    st.markdown("**Analyses for this paper**")
-    neuro, evidence, data, review = back_navigation.tabs(
-        st, ["NeuroSync", "Evidence", "Datasets", "Systematic review"], f"tabs_paper_{key}")
-    with neuro:
-        _neurosync(st, paper, key, question=question, store=store, project_id=project_id, verify=verify,
-                   allowed=allowed, render_verdict=render_verdict, render_reading=render_reading)
-    for tab, step in ((evidence, "Access & Evidence"), (review, "Systematic Review")):
-        with tab:
-            if step not in pages:
-                continue
-            _, label, purpose = next(s for s in ev.STEPS if s[0] == step)
-            st.caption(purpose)
-            st.button(label, key=f"pa_{step}_{key}", on_click=ev.open_step, args=(st, [paper], step, "Search results"))
-    with data:
-        if "Research Facets" in pages:
-            st.caption("Upload a dataset and profile it. The dataset is not linked to this paper automatically.")
-            st.button("Open dataset upload", key=f"pa_data_{key}", on_click=_open_datasets, args=(st, paper))
+        st.caption("This paper has no saved abstract, so this check cannot run. Use Analyse full paper.")
+    if st.button("Check this paper", key=f"pa_run_{key}", disabled=not (abstract and asked.strip())) and allowed():
+        with st.spinner("Reading this paper…"):
+            try:
+                from ..causal_engine_service import answer_causal_question
+                out = answer_causal_question(asked.strip(), papers=[dict(item)], verify=verify, harms=0)
+                done = {"question": asked.strip(), "summary": out.get("summary") or {},
+                        "pool_size": out.get("pool_size", 0), "error": out.get("error")}
+            except Exception as exc:
+                done = {"question": asked.strip(), "summary": {}, "error": f"{type(exc).__name__}: {exc}"}
+        verdict = done["summary"].get("verdict")
+        failed = bool(done["error"]) and verdict != "NOT_CAUSAL"
+        if failed:  # an earlier answer stays as it was
+            st.error(f"NeuroSync could not answer: {done['error']}")
+        else:
+            check = item["question_check"] = done
+            store.update_saved_item(project_id, item["id"], {"question_check": done})
+        log(store, project_id, item, kind="NeuroSync", why=asked.strip(), tabs=["Causal analysis"],
+            status="failed" if failed else "final",
+            summary=done["error"] if failed else f"Verdict: {verdict}")
+    if check.get("summary"):
+        st.caption(f"Answer for: {check['question']}")
+        render_verdict(check, single=True)

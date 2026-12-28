@@ -247,11 +247,9 @@ def page_heading(page_id):
     info=layout.page_info(page_id)
     if info is None:
         st.title(page_id); return
-    pos=layout.stage_position(page_id)
-    st.caption(f"{info.group} · step {pos[0]} of {pos[1]}" if pos and info.group!="Workspace" else info.group)
     st.title(info.label)
     if page_id != "New Research":
-        with st.expander("About this workspace step",expanded=False):
+        with st.expander("About this page",expanded=False):
             st.markdown(f"**Purpose:** {info.purpose}")
             st.markdown(f"**Answers:** {info.answers}")
             st.markdown(f"**Does not prove:** {info.limits}")
@@ -267,16 +265,6 @@ def project_picker(label="Save to project"):
     return labels[name]
 
 
-def project_for_saving():
-    """Return the active project id, creating "My research" when there is no project yet."""
-    pid=st.session_state.get("active_project")
-    if pid: return pid
-    existing=STORE.list_projects()
-    project=existing[0] if existing else STORE.create_project("My research")
-    st.session_state.active_project=project["id"]
-    return project["id"]
-
-
 def saved_in(pid):
     """Identities of the papers a project already holds, for the Save bookmarks."""
     from sycophancy_search.ui_panels.evidence_actions import saved_identities
@@ -286,13 +274,52 @@ def saved_in(pid):
         return set()
 
 
-def bookmark(paper, key, pid=None, saved=None):
-    """A Save bookmark for one paper, on and off; uses `pid`, else the active project."""
-    from sycophancy_search.ui_panels.evidence_actions import save_button
-    target = pid or st.session_state.get("active_project")
-    save_button(st, paper, key=key, saved=saved_in(target) if saved is None else saved,
-                on_save=lambda item: STORE.save_item(pid or project_for_saving(), item),
-                on_unsave=lambda item: STORE.unsave_item(target, item))
+def saving_projects():
+    """(id, name, saved identities) for every project, the active one first."""
+    active=st.session_state.get("active_project")
+    rows=sorted(STORE.list_projects(), key=lambda p: p["id"]!=active)
+    return [(p["id"], p["name"], saved_in(p["id"])) for p in rows]
+
+
+def _save_to(pid, item):
+    STORE.save_item(pid, item)
+    if not st.session_state.get("active_project"):
+        st.session_state.active_project=pid
+    st.toast("Saved to "+STORE.get_project(pid).get("name","your project"))
+
+
+def _unsave_from(pid, item):
+    STORE.unsave_item(pid, item)
+    st.toast("Removed from "+STORE.get_project(pid).get("name","your project"))
+
+
+def _create_and_save(name_key, item):
+    name=str(st.session_state.get(name_key) or "").strip()
+    if not name:
+        st.toast("Type a name for the new project first")
+        return
+    _save_to(STORE.create_project(name)["id"], item)
+    st.session_state[name_key]=""
+
+
+def _open_saved(pid, item):
+    from sycophancy_search.ui_panels.evidence_actions import saved_identity
+    st.session_state.active_project=pid
+    st.session_state["selected_saved_paper_id"]=next((x.get("id") for x in STORE.get_project(pid).get("saved_items", [])
+                                                      if saved_identity(x)==saved_identity(item)), None)
+    st.session_state["page"]="Saved Papers"
+
+
+def bookmark(paper, key, pid=None, projects=None):
+    """Save for one paper. With `pid` it toggles in that project; without, the reader picks the project."""
+    from sycophancy_search.ui_panels.evidence_actions import save_button, save_picker
+    if pid:
+        save_button(st, paper, key=key, saved=saved_in(pid),
+                    on_save=lambda item: STORE.save_item(pid, item),
+                    on_unsave=lambda item: STORE.unsave_item(pid, item))
+        return
+    save_picker(st, paper, key=key, projects=saving_projects() if projects is None else projects,
+                on_save=_save_to, on_unsave=_unsave_from, on_create=_create_and_save, on_open=_open_saved)
 
 
 def run_workspace_search(query, config):
@@ -992,8 +1019,8 @@ def use_saved_quotes(project_id):
     st.session_state["claim_quotes_loaded"]=len(rows)
 
 
-def render_causal_verdict(reading):
-    """NeuroSync's answer for the searched question, shown above the paper list."""
+def render_causal_verdict(reading, single=False):
+    """NeuroSync's answer to a question; `single` means it read one saved paper."""
     summ=reading.get("summary") or {}
     if summ.get("verdict")=="NOT_CAUSAL":
         st.info("NeuroSync answers cause-and-effect questions, and this one does not look like one. "
@@ -1001,7 +1028,10 @@ def render_causal_verdict(reading):
         return
     st.markdown("#### NeuroSync causal answer")
     read=summ.get("read_in_full") or {}
-    if read.get("top_papers"):
+    if single:
+        st.caption("Read: the abstract and selected passages of the full text." if read.get("full_text")
+                   else "Read: the abstract only.")
+    elif read.get("top_papers"):
         st.caption(f"Read in full: {read['full_text']} of {read['top_papers']} top papers; the rest from the abstract.")
     st.markdown(f"**Verdict:** {summ.get('verdict')} · direction {summ.get('direction')} · "
                 f"strength {summ.get('strength')} · certainty {summ.get('certainty') or 'not rated'}")
@@ -1023,7 +1053,8 @@ def render_causal_verdict(reading):
         if r.get("reading") in ("agrees","disagrees"): st.caption(f"Systematic review {r['reading']}: {r.get('title')}")
     for ev in summ.get("evidence") or []:
         st.markdown(f"- {ev['role']}: {ev['snippet']}" + (f" ([PubMed]({ev['url']}))" if ev.get("url") else ""))
-    st.caption(f"{reading.get('pool_size',0)} papers searched. {summ.get('note','')}")
+    searched="" if single else f"{reading.get('pool_size',0)} papers searched. "
+    st.caption(searched+str(summ.get('note','')))
 
 def render_saved_claims(p):
     """Claims saved with a paper by the earlier abstract extractor, with their Gatekeeper review."""
@@ -1367,17 +1398,12 @@ if page=="New Research":
                 with st.expander(f"{len(dropped)} paper(s) removed: could not be verified"):
                     for x in dropped:
                         st.text(f"{x.get('title') or 'Untitled'} — {x.get('reason') or x.get('status')}")
-            ev.bulk_bar(st, origin="Search results", key_prefix="results")
-            saved_now = saved_in(st.session_state.get("active_project"))
+            projects_now = saving_projects()
             for position, p in enumerate(shown):
                 title=p.get("title") or "Untitled paper"
-                pc0, pc1, pc_save, pc2 = st.columns([0.04, 0.68, 0.14, 0.14])
+                pc1, pc_save = st.columns([0.82, 0.18])
                 with pc_save:
-                    bookmark(p, f"results_{position}_{ev.paper_key(p)}", saved=saved_now)
-                with pc0:
-                    ev.select_box(st, p, key_prefix="results")
-                with pc2:
-                    ev.paper_menu(st, p, origin="Search results", key_prefix="results")
+                    bookmark(p, f"results_{position}_{ev.paper_key(p)}", projects=projects_now)
                 match=p.get("causal_match") if result.get("causal_terms") else None
                 tag=" · "+describe_causal_match(match) if match else ""
                 if (p.get("paper_check") or {}).get("warnings"):
@@ -1447,11 +1473,7 @@ if page=="New Research":
                     if st.session_state.get(browser_key + "_error"):
                         st.caption("Browser test unavailable: " + st.session_state[browser_key + "_error"])
                     st.write(p.get("explanation",""))
-                    from sycophancy_search.ui_panels import paper_analysis
-                    paper_analysis.render(st, p, question=st.session_state.get("last_query",""), store=STORE,
-                        project_id=st.session_state.get("active_project"), verify=st.session_state.get("search_causal_verify",True),
-                        pages=set(NAV), allowed=lambda: action_allowed("literature_search"),
-                        render_verdict=render_causal_verdict, render_reading=render_causal_reading)
+                    render_causal_reading(p.get("causal_reading"))
                     safe_url=safe_external_url(p.get("url"))
                     if safe_url: st.link_button("Open source record",safe_url)
             with st.expander("Phase 1 benchmark — compare another research tool",expanded=False):
@@ -1526,14 +1548,12 @@ if page=="New Research":
                         with st.container(border=True):
                             st.markdown(f"**{index}. {paper.get('title') or 'Untitled paper'}**")
                             st.caption(f"{paper.get('venue') or 'Source unavailable'} · {paper.get('year') or 'Year unavailable'}")
-                            b1, b2, b3, b4 = st.columns([0.36, 0.14, 0.26, 0.24], vertical_alignment="center")
+                            b1, b2, b4 = st.columns([0.6, 0.14, 0.26], vertical_alignment="center")
                             b1.markdown(f"🔒 **{ev.access_badge(paper.get('worth_looking_access_status'))}**",
                                         help="Access status reported by the source: " + str(paper.get("worth_looking_access_status") or "restricted"))
                             safe_url = safe_external_url(paper.get("url"))
                             if safe_url:
                                 b2.link_button("↗", safe_url, help="Publisher / source record")
-                            with b3:
-                                ev.paper_menu(st, paper, origin="Worth looking", key_prefix="worth")
                             abstract = str(paper.get("abstract") or paper.get("summary") or "")
                             with st.expander("Abstract"):
                                 st.write(abstract[:1200] + ("…" if len(abstract) > 1200 else ""))
@@ -1662,8 +1682,6 @@ elif page=="Research Facets":
                                + (f"; {report['skipped']} already on it were skipped." if report["skipped"] else "."))
                 except Exception as exc:
                     st.error(f"Could not add results to the map: {type(exc).__name__}: {exc}")
-    if st.session_state.get("dataset_focus"):
-        st.info("Dataset work for: " + st.session_state["dataset_focus"] + ". Use the dataset upload below.")
     from sycophancy_search.ui_panels.dataset_panel import render_dataset_upload_panel
     render_dataset_upload_panel(STORE.root, st.session_state.active_project, uploader=file_uploader)
 
@@ -1692,7 +1710,7 @@ elif page=="Saved Papers":
         render_pdf_tool_toggles()
         if not saved_items:
             st.info("No papers are saved yet.")
-        from sycophancy_search.ui_panels import access_panel, saved_paper_panel as spp, paper_record_tabs as record_tabs
+        from sycophancy_search.ui_panels import access_panel, paper_analysis, saved_paper_panel as spp, paper_record_tabs as record_tabs
         from sycophancy_search.paper_records import health_report
         if spp.recheck_stale(st, STORE, pid, saved_items):
             project = STORE.get_project(pid)
@@ -1763,6 +1781,9 @@ elif page=="Saved Papers":
                         if not shown and not evidence_rows:
                             st.caption("Nothing extracted yet. Use Analyse full paper.")
                     with analysis_tabs[1]:
+                        paper_analysis.render(st, STORE, pid, item, question=st.session_state.get("last_query",""),
+                            verify=st.session_state.get("search_causal_verify",True),
+                            allowed=lambda: action_allowed("literature_search"), render_verdict=render_causal_verdict)
                         render_causal_reading(item.get("causal_reading"))
                         render_saved_claims(item)
                         propositions = item.get("causal_propositions") or []
@@ -1772,8 +1793,13 @@ elif page=="Saved Papers":
                                        and not (a.get("payload") or {}).get("history_id")]
                         for artifact in causal_rows:
                             st.markdown("**" + str(artifact.get("title") or "Causal extraction") + "**")
-                            st.json(artifact.get("payload") or {}, expanded=False)
-                        if not shown and not propositions and not causal_rows and not item.get("causal_reading"):
+                            payload = artifact.get("payload") or {}
+                            if (payload.get("summary") or {}).get("verdict"):  # a question check saved from search results
+                                st.caption("Question: " + str(payload.get("question") or "not recorded"))
+                                render_causal_verdict(payload, single=True)
+                            else:
+                                st.json(payload, expanded=False)
+                        if not shown and not propositions and not causal_rows and not item.get("causal_reading") and not item.get("question_check"):
                             st.caption("No linked causal analysis has been saved for this paper yet.")
                     with analysis_tabs[2]:
                         record_tabs.evidence_integrity(st, STORE, pid, item)
@@ -2508,7 +2534,7 @@ if _next_page:
     st.divider()
     _next_info=layout.page_info(_next_page)
     _c1,_c2=st.columns([3,1])
-    _c1.caption(f"Next step: {_next_info.label}. {_next_info.purpose}")
+    _c1.caption(_next_info.purpose)
     if _c2.button(f"Go to {_next_info.label}",key="next_step_"+page,use_container_width=True):
         st.session_state.page=_next_page; st.rerun()
 
