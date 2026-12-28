@@ -2108,7 +2108,11 @@ elif page=="Systematic Review":
                     st.write(f"• {_err}")
             with st.expander("Full validation report", expanded=False):
                 st.json(_exval)
-    with st.expander("5. PRISMA-style flow reconciliation"):
+    # Keep the section open while it holds values: a rerun could otherwise close it mid-entry.
+    _prisma_in_use = any(st.session_state.get("prisma_" + x) for x in (
+        "identified", "duplicates", "screened", "excluded", "sought", "not_retrieved", "assessed",
+        "full_excluded", "included", "result"))
+    with st.expander("5. PRISMA-style flow reconciliation", expanded=_prisma_in_use):
         cols=st.columns(3)
         identified=cols[0].number_input("Records identified",min_value=0,step=1,key="prisma_identified")
         duplicates=cols[1].number_input("Duplicates removed",min_value=0,step=1,key="prisma_duplicates")
