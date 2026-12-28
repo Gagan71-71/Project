@@ -1,7 +1,6 @@
-"""Study facts for Evidence & claims, and the Dataset provenance and Study appraisal tabs."""
+"""Study facts for Evidence & claims, and the Study appraisal tab."""
 from __future__ import annotations
 
-import json
 
 from .. import assistant_context as ac, back_navigation, paper_checks as pc, paper_records as records
 from ..scientific_assurance import APPRAISAL_DOMAINS, validate_study_appraisal
@@ -75,42 +74,6 @@ def study_summary(st, store, pid, item) -> None:
                "This shows attention, not quality.")
     st.caption("No overall score is given. Check each figure against its quote.")
     st.markdown("#### What the paper claims")
-
-
-def dataset_provenance(st, store, pid, item) -> None:
-    entry = latest_analysis(item)
-    info = (entry or {}).get("provenance")
-    if not info:
-        st.info("Nothing recorded yet. Analyse full paper records which PDF was read.")
-        return
-    st.text(f"PDF file: {info['file_name']}")
-    st.text(f"Added: {str(info['added_at'])[:16].replace('T', ' ')} UTC")
-    st.text(f"File fingerprint: {str(info.get('sha256') or 'not recorded')[:20]}")
-    st.text(f"Pages read: {info['pages_read']} of {info['pages_total']}")
-    st.text(f"Source: {info['origin']}")
-    st.caption("Where the file was first published and permission to reuse it are not established by this record.")
-    quotes = [(c.get("quote"), c.get("page")) for c in entry["result"].get("claims", [])]
-    quotes += [(c.get("exact_quote"), c.get("page")) for c in entry["result"].get("causal", [])]
-    quotes = [q for q in quotes if q[0]]
-    if quotes:
-        pick = st.selectbox("Trace a quote", range(len(quotes)),
-                            format_func=lambda i: f"Page {quotes[i][1]} · {quotes[i][0][:80]}", key="trace_" + item["id"])
-        quote, page = quotes[pick]
-        document = next((a for a in store.get_project(pid).get("artifacts", [])
-                         if a.get("type") == "source_document"
-                         and a.get("payload", {}).get("sha256") == info.get("sha256")), None)
-        text = next((p.get("text") for p in ((document or {}).get("payload") or {}).get("pages", [])
-                     if p.get("page") == page), None)
-        if text:
-            with st.expander(f"Page {page} of {info['file_name']}"):
-                st.text(text)
-        else:
-            st.caption("The page text is not stored in this project.")
-    st.download_button("Download record", json.dumps(info, ensure_ascii=False, indent=2),
-                       file_name="pdf-record.json", mime="application/json", key="provenance_" + item["id"],
-                       on_click=log, args=(store, pid, item),
-                       kwargs={"kind": "PDF record downloaded", "status": "final", "tabs": ["Dataset provenance"],
-                               "summary": f"{info['file_name']}, {info['pages_read']} of {info['pages_total']} pages."})
 
 
 def study_appraisal(st, store, pid, item) -> None:
