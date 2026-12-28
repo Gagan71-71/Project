@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import full_paper_analysis as fpa, paper_sections as ps, section_analysis as sa
-from .saved_paper_panel import latest_analysis
+from .saved_paper_panel import section_analysis_entry
 
 TITLES = {"dataset": "Datasets", "methodology": "Methodology", "experiments": "Experiments"}
 
@@ -13,8 +13,7 @@ def analysed(items):
     """Saved papers that have section findings, newest analysis of each."""
     out = []
     for item in items:
-        entry = latest_analysis({"history": [h for h in item.get("history") or []
-                                             if "sections" in (h.get("result") or {})]})
+        entry = section_analysis_entry(item)
         if entry:
             out.append({"id": item["id"], "title": item.get("title") or "Untitled paper",
                         "result": entry["result"], "paper_check": item.get("paper_check")})

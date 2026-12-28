@@ -1717,6 +1717,7 @@ elif page=="Saved Papers":
             project = STORE.get_project(pid)
             saved_items = list(project.get("saved_items", []))
         spp.all_receipts(st, saved_items)
+        spp.update_outdated(st, STORE, pid, saved_items, allowed=lambda: action_allowed("literature_search"))
         for item, checked in zip(saved_items, access_panel.looked_up(st, STORE, saved_items, key="saved", by_title=True)):
             item_id = item.get("id")
             if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
@@ -1802,7 +1803,7 @@ elif page=="Saved Papers":
                             st.caption("No linked causal analysis has been saved for this paper yet.")
                     for tab, name in zip(analysis_tabs[2:5], ("dataset", "methodology", "experiments")):
                         with tab:
-                            spp.paper_section(st, item, name)
+                            spp.paper_section(st, item, name, uploader=file_uploader)
                     with analysis_tabs[5]:
                         record_tabs.study_appraisal(st, STORE, pid, item)
                     with analysis_tabs[6]:
