@@ -78,3 +78,6 @@ Added scripts/causal_start_setup.py, scripts/causal_energy_cases.py and tests/te
 - Added `scripts/causal_stream_cases.py`, per-stream gate reporting and two tests plus one gate test.
 - `test_missing_answer_counts_as_wrong`: the result row now carries `domain`; the exact-match assertion includes it.
 - Added STREAMS.md and COMPETITORS.md. No app code changed. Full suite not run.
+
+## 2026-12-29: Claude benchmark on the four streams
+Saved blind Claude answers for the 192 stream cases and recorded the scores in STREAMS.md. No code or test changed.
