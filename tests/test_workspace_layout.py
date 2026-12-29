@@ -32,12 +32,13 @@ def test_every_app_page_has_a_layout_entry_and_permission():
 
 def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
     # Ids are stored in sessions, permissions and nav_<id> keys, so the existing ones stay.
-    for legacy in ("New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
-                   "Systematic Review", "Projects", "Research Map", "Settings", "Access Admin"):
+    for legacy in ("New Research", "Research Facets", "Evidence Lab",
+                   "Projects", "Research Map", "Settings", "Access Admin"):
         assert legacy in layout.PAGE_BY_ID
+    # Find & collect and Systematic Review were removed (user request).
+    assert not {"Access & Evidence", "Systematic Review"} & set(layout.PAGE_BY_ID)
     labels = [p.label for p in layout.PAGES]
     assert len(labels) == len(set(labels))
-    assert layout.label_for("Access & Evidence") == "Find & Collect Sources"
     assert layout.label_for("Evidence Lab") == "Extract & Examine Evidence"
     assert layout.label_for("Write") == "Manuscript Workspace"
     assert layout.label_for("Research Map") == "Research Map"
@@ -47,7 +48,7 @@ def test_page_ids_are_unchanged_and_labels_are_plain_and_unique():
 def test_research_map_is_separate_from_the_evidence_workflow():
     assert layout.PAGE_BY_ID["Research Map"].group == "Plan & Write"
     evidence = [p.page_id for p in layout.PAGES if p.group == "Evidence workflow"]
-    assert evidence == ["Access & Evidence", "Evidence Lab", "Systematic Review"]
+    assert evidence == ["Evidence Lab"]
     assert tuple(evidence) == layout.EVIDENCE_WORKFLOW
 
 
@@ -75,13 +76,13 @@ def test_sidebar_navigation_hides_pages_opened_from_the_work():
 
 def test_next_step_follows_the_flow_and_skips_hidden_pages():
     everything = set(layout.PAGE_BY_ID)
-    assert layout.next_step("New Research", everything) == "Access & Evidence"
-    assert layout.next_step("Access & Evidence", everything) == "Systematic Review"
+    assert layout.next_step("New Research", everything) == "Saved Papers"
+    assert layout.next_step("Saved Papers", everything) == "Research Map"
     assert layout.next_step("Research Map", everything) == "Write"
     assert layout.next_step("Write", everything) is None
     assert layout.next_step("Settings", everything) is None
-    tester = {"Projects", "New Research", "Access & Evidence", "Systematic Review", "Research Map", "Write"}
-    assert layout.next_step("Access & Evidence", tester) == "Systematic Review"
+    tester = {"Projects", "New Research", "Research Map", "Write"}
+    assert layout.next_step("New Research", tester) == "Research Map"
 
 
 def test_capability_notes_never_claim_validation():
@@ -104,7 +105,7 @@ def test_project_progress_suggests_the_next_missing_step():
     assert layout.project_progress(None)["suggested_next"] == "Projects"
     assert layout.project_progress(_project())["suggested_next"] == "New Research"
     p = _project(saved_items=[{"title": "A"}])
-    assert layout.project_progress(p)["suggested_next"] == "Access & Evidence"
+    assert layout.project_progress(p)["suggested_next"] == "Saved Papers"
     p["artifacts"].append({"id": "a1", "type": "source_document", "payload": {"sha256": "x", "file_name": "a.pdf"}})
     assert layout.project_progress(p)["suggested_next"] == "Saved Papers"
     p["artifacts"].append({"id": "a2", "type": "claim_assessment", "payload": {}})
@@ -259,8 +260,8 @@ def test_next_step_button_moves_along_the_flow(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch).run(timeout=30)
     app.button(key="next_step_New Research").click().run(timeout=30)
     assert not app.exception
-    assert app.session_state["page"] == "Access & Evidence"
-    assert [t.value for t in app.title] == ["Find & Collect Sources"]
+    assert app.session_state["page"] == "Saved Papers"
+    assert [t.value for t in app.title] == ["Saved Papers"]
 
 
 def _seed_project_with_pdf(tmp_path):

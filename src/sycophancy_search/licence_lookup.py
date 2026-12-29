@@ -1,6 +1,6 @@
 """Licences and full-text locations looked up before a verdict is shown.
 
-Used by search results, Saved Papers and Find & collect. Every record names the
+Used by search results and Saved Papers. Every record names the
 source it came from. Only hosts already on the research egress list are used.
 """
 from __future__ import annotations

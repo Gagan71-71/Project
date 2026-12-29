@@ -30,13 +30,9 @@ from sycophancy_search.causal_ingestion import adjudicate_causal_propositions, a
 from sycophancy_search.disagreement_engine import study_finding_from_extraction, synthesize_study_findings
 from sycophancy_search.study_appraisal import recommend_risk_of_bias_framework
 from sycophancy_search.scientific_assurance import assess_causal_claims, align_study_contexts
-from sycophancy_search.paper_records import collection_manifest
 from sycophancy_search import accuracy_log
 from sycophancy_search.citation_graph import build_citation_graph  # noqa: F401 (public API kept)
 from sycophancy_search.citation_intelligence import build_reconciled_citation_graph
-from sycophancy_search.systematic_review import validate_protocol, deduplicate_records, adjudicate_screening, prisma_flow, validate_extraction_rows
-from sycophancy_search.access_resolver import resolve_paper_access
-from sycophancy_search.hierarchical_evidence import map_reduce_documents, synthesize_evidence_with_model
 from sycophancy_search.research_currency import check_paper_currency
 from sycophancy_search.research_map.store import ResearchMapStore
 from sycophancy_search.research_map.service import ResearchMapService
@@ -708,7 +704,7 @@ def render_compare_studies():
     from sycophancy_search.ui_panels import section_compare
     section_compare.render(st, active_project_record(), allowed=lambda: action_allowed("literature_search"))
     # Shared project context: PDFs already saved to the active project (for example from
-    # Find & Collect Sources or New Research) can be used here without uploading them again.
+    # Analyse full paper or New Research) can be used here without uploading them again.
     lab_project=active_project_record()
     lab_saved_docs=layout.source_documents(lab_project) if lab_project else []
     chosen_saved_docs=[]
@@ -718,7 +714,7 @@ def render_compare_studies():
             help="These PDFs are read from the project, checked against the checksum recorded when they were saved, and extracted the same way as an upload.")
         chosen_saved_docs=[saved_labels[x] for x in picked]
     elif lab_project:
-        st.caption(f"No PDFs saved in {lab_project['name']} yet. Save PDFs in Find & Collect Sources to reuse them here, or upload them below.")
+        st.caption(f"No PDFs saved in {lab_project['name']} yet. Use Analyse full paper on a saved paper to reuse its PDF here, or upload them below.")
     multi_files=file_uploader("Study PDFs (upload two or more)",type=["pdf"],accept_multiple_files=True,key="evidence_study_corpus")
     corpus_size=len(multi_files or [])+len(chosen_saved_docs)
     if st.button("Extract study corpus",type="primary",disabled=corpus_size<2):
@@ -1448,7 +1444,7 @@ if page=="New Research":
                     if licence.get("license_url"):
                         st.link_button("View licence terms", licence["license_url"])
                     st.caption("Open access does not itself grant reuse rights. Confirm licence scope and third-party material.")
-                    access_panel.ways_to_get(st, p, key_prefix="results", origin="Search results")
+                    access_panel.ways_to_get(st, p, key_prefix="results")
                     doi_url = ("https://doi.org/" + str(p.get("doi","")).strip()) if p.get("doi") else ""
                     if doi_url:
                         st.link_button("Open DOI resolver", doi_url)
@@ -1650,13 +1646,7 @@ elif page=="Research Facets":
                 with right:
                     if st.checkbox("Select", key="facet_pick_" + row["record_id"]):
                         selected_items.append(ranked["item"])
-                    from sycophancy_search.ui_panels import evidence_actions as ev
-                    _it = ranked["item"]; _ids = getattr(_it, "identifiers", {}) or {}
-                    ev.paper_menu(st, {"title": row["title"], "doi": _ids.get("doi"), "url": _ids.get("url"),
-                                       "pmid": _ids.get("pmid"), "year": getattr(_it, "year", None),
-                                       "abstract": getattr(_it, "abstract", None) or getattr(_it, "summary", None),
-                                       "access_status": row["access"]},
-                                  origin="Source Tools", key_prefix="facet")
+                    _it = ranked["item"]
                     bookmark(_it.to_model_record(), "facet_" + row["record_id"])
         if facet_result["restricted_results"]:
             with st.expander(f"Restricted or embargoed records ({len(facet_result['restricted_results'])})"):
@@ -1698,21 +1688,25 @@ elif page=="Saved Papers":
         pid = project_picker("Project")
     if not pid:
         st.info("Create or select a project to see its saved papers.")
+        render_pdf_tool_toggles()  # PDF tools also work on uploads, without a project
     else:
         project = STORE.get_project(pid)
         saved_items = list(project.get("saved_items", []))
         from sycophancy_search.ui_panels import evidence_actions as ev
         st.caption(f"{project.get('name', 'Project')} · {len(saved_items)} saved paper(s)")
-        if saved_items and "Systematic Review" in NAV:
-            st.button(f"Systematic review: whole project ({len(saved_items)} saved paper(s))", key="saved_review_project",
-                      on_click=ev.open_step, args=(st, saved_items, "Systematic Review", "project " + str(project.get("name"))))
         removed = st.session_state.get("removed_paper")
         if removed and removed[0] == pid:
             st.info(f"Removed · {removed[1].get('title') or 'Untitled paper'}. Its history is kept.")
             st.button("Undo", key="undo_remove", on_click=lambda: (
                 STORE.save_item(pid, removed[1]), st.session_state.pop("removed_paper", None)))
-        ev.bulk_bar(st, origin="Saved Papers", key_prefix="saved",
-                    on_compare=(lambda papers, pid=pid: choose_papers_to_compare(pid, papers)) if evidence_tools_allowed() else None)
+        if saved_items:
+            from sycophancy_search.assistant_context import decision_counts
+            tally = decision_counts(saved_items)
+            st.caption(f"Your decisions: {tally['include']} included · {tally['exclude']} excluded · "
+                       f"{tally['undecided']} not decided. Set them in a paper's My focus tab.")
+        if evidence_tools_allowed():
+            ev.bulk_bar(st, key_prefix="saved",
+                        on_compare=lambda papers, pid=pid: choose_papers_to_compare(pid, papers))
         render_pdf_tool_toggles()
         if not saved_items:
             st.info("No papers are saved yet.")
@@ -1721,6 +1715,7 @@ elif page=="Saved Papers":
             project = STORE.get_project(pid)
             saved_items = list(project.get("saved_items", []))
         spp.all_receipts(st, saved_items)
+        access_panel.statement_checker(st)
         for item, checked in zip(saved_items, access_panel.looked_up(st, STORE, saved_items, key="saved", by_title=True)):
             item_id = item.get("id")
             if checked.get("reuse_evidence") and checked["reuse_evidence"] != item.get("reuse_evidence"):
@@ -1734,7 +1729,6 @@ elif page=="Saved Papers":
                     ev.select_box(st, item, key_prefix="saved")
                 sc1.markdown(f"**{title}**")
                 with sc2:
-                    ev.paper_menu(st, item, origin="Saved Papers", key_prefix="saved")
                     ev.save_button(st, item, key=f"saved_{item_id}", saved=ev.saved_identities(project),
                                    on_save=lambda paper: STORE.save_item(pid, paper),
                                    on_unsave=lambda paper, original=item: (
@@ -1747,7 +1741,7 @@ elif page=="Saved Papers":
                 reuse_verdict.render(st, checked, details=False)
                 spp.warnings(st, STORE, pid, item)
                 with st.expander("Paper details and analysis", expanded=selected):
-                    access_panel.ways_to_get(st, checked, key_prefix="saved", origin="Saved Papers")
+                    access_panel.ways_to_get(st, checked, key_prefix="saved", upload_for=item_id)
                     if item.get("abstract"):
                         st.write(item["abstract"])
                     if item.get("authors"):
@@ -1882,142 +1876,8 @@ elif page=="Saved Papers":
             for artifact in quality_artifacts:
                 st.markdown("**" + str(artifact.get("title") or artifact.get("type")) + "**")
                 st.json(artifact.get("payload") or {}, expanded=False)
-        with st.expander("Project-level systematic reviews", expanded=False):
-            review_artifacts = [a for a in project.get("artifacts", []) if a.get("type") in layout.REVIEW_TYPES]
-            st.write(f"{len(review_artifacts)} systematic-review record(s).")
-            if st.button("Open Systematic Reviews", key="saved_open_systematic_reviews"):
-                st.session_state["page"] = "Systematic Review"
-                st.rerun()
-
-elif page=="Access & Evidence":
-    page_heading("Access & Evidence")
-    from sycophancy_search.ui_panels import evidence_actions as ev
-    _focus=ev.focus_banner(st, "Access & Evidence")
-    if _focus:
-        from sycophancy_search.ui_panels import access_panel
-        access_panel.collect_button(st, STORE, st.session_state.get("active_project"), _focus["papers"])
-    st.caption("Resolve lawful full-text locations, distinguish metadata from full-text access, and analyse large PDF collections with page-level coverage.")
-    access_tab, batch_tab = back_navigation.tabs(st, ["Paper access resolver", "Multi-document evidence extraction"], "tabs_access")
-    with access_tab:
-        st.markdown("#### Identify what we have actually accessed")
-        access_title = st.text_input("Paper title", key="access_title")
-        access_doi = st.text_input("DOI (optional if title supplied)", key="access_doi")
-        access_abstract = st.text_area("Known abstract (optional)", key="access_abstract")
-        access_email = st.text_input("Email for optional Unpaywall DOI lookup", key="access_email", help="Optional. Used only for the DOI-specific Unpaywall API. No credentials are stored.")
-        if st.button("Resolve paper access", type="primary", disabled=not (access_title.strip() or access_doi.strip())):
-            try:
-                with st.spinner("Checking OpenAlex, Crossref and Europe PMC metadata..."):
-                    st.session_state["access_resolution"] = resolve_paper_access({"title":access_title,"doi":access_doi,"abstract":access_abstract}, email=access_email.strip() or None)
-                    ev.remember_licences(STORE, st.session_state.get("active_project"),
-                        {"title":access_title,"doi":access_doi}, st.session_state["access_resolution"])
-                    st.session_state.pop("access_pdf", None)
-                    if st.session_state.get("active_project"):
-                        from sycophancy_search.pdf_collect import collect_pdf
-                        found=st.session_state["access_resolution"]
-                        if found.get("arxiv_id"):
-                            st.session_state["access_pdf"]=collect_pdf(STORE, st.session_state["active_project"],
-                                {"title":found["paper"].get("title"), "arxiv_id":found["arxiv_id"]})
-            except Exception as exc: st.error(f"Access resolution failed: {type(exc).__name__}: {exc}")
-        from sycophancy_search.ui_panels import access_panel
-        access_panel.statement_checker(st)
-        resolved = st.session_state.get("access_resolution")
-        if resolved:
-            st.subheader(resolved["access_status"].replace("_", " "))
-            st.info(resolved["access_status_explanation"])
-            outcome=st.session_state.get("access_pdf")
-            if outcome: {"saved": st.success, "manual": st.info, "failed": st.error}[outcome["status"]](outcome["message"])
-            from sycophancy_search.licensing import reuse_verdict
-            reuse_verdict.render(st, resolved)
-            st.caption("Not legal advice. A licence may not cover third-party figures. With no recorded licence, ask the author or publisher.")
-            with st.expander("Resolution details", expanded=False):
-                st.json({"paper":resolved["paper"], "metadata_sources":resolved["metadata_sources"], "locations":resolved["locations"], "errors":resolved["errors"], "analysis_policy":resolved["analysis_policy"]})
-            for idx, location in enumerate(resolved.get("locations", [])):
-                target=safe_external_url(location.get("pdf_url") or location.get("landing_page_url"))
-                if target: st.link_button(f"Open lawful access location {idx+1} · {location.get('host') or 'Repository'}", target)
-            st.warning("A provider-listed location is not proof that the PDF was downloaded, read completely, or is licensed for redistribution. Publisher authentication is never bypassed.")
-            st.download_button("Download access report", json.dumps(resolved,ensure_ascii=False,indent=2), file_name="paper-access-report.json", mime="application/json")
-    with batch_tab:
-        st.markdown("#### Map each PDF independently, then consolidate evidence")
-        st.caption("This workflow extracts each file separately, records page-level coverage and returns exact candidate passages. It does not claim exhaustive semantic recall or infer scientific contradictions automatically.")
-        batch_pdfs = file_uploader("Upload research PDFs", type=["pdf"], accept_multiple_files=True, key="hierarchical_pdfs")
-        batch_query = st.text_area("What should be found across these documents?", key="hierarchical_query", placeholder="Example: every reported change in the CEO's position on Product Y")
-        batch_ocr = st.checkbox("Attempt OCR on sparse scanned pages",  key=back_navigation.prefilled(st.session_state,"hierarchical_ocr",True))
-        batch_project = project_picker("Persist collection and evidence in project")
-        if st.button("Analyse document collection", type="primary", disabled=not (batch_pdfs and batch_query.strip())):
-            import tempfile, os
-            paths=[]
-            try:
-                with st.spinner(f"Mapping {len(batch_pdfs)} documents independently..."):
-                    uploaded_bytes = []
-                    for upload in batch_pdfs:
-                        content = upload.getvalue()
-                        uploaded_bytes.append(content)
-                        fd, path = tempfile.mkstemp(suffix=".pdf")
-                        with os.fdopen(fd,"wb") as handle: handle.write(content)
-                        paths.append(path)
-                    mapped_result = map_reduce_documents(paths, batch_query.strip(), ocr_if_needed=batch_ocr, cache_dir=Path("data/pdf_cache"))
-                    st.session_state["hierarchical_result"] = mapped_result
-                    collection_record = collection_manifest(mapped_result["documents"], uploaded_bytes,
-                        ocr=bool(batch_ocr), question=batch_query.strip())
-                    st.session_state["dataset_provenance_manifest"] = collection_record
-                    if batch_project:
-                        STORE.add_artifact(batch_project, "dataset_provenance_manifest",
-                            "Dataset source and transformation provenance", collection_record,
-                            source_refs=[x["sha256"] for x in collection_record["sources"]])
-                    if batch_project:
-                        document_artifacts = []
-                        for upload, content, doc in zip(batch_pdfs, uploaded_bytes, mapped_result["documents"]):
-                            extraction_record = {"page_count": doc["page_count"], "characters_extracted": doc["characters_extracted"],
-                                "pages": doc["pages"], "full_text": "\n\n".join(page.get("text", "") for page in doc["pages"]),
-                                "ocr_pages": [page["page"] for page in doc["pages"] if page.get("method") == "ocr"],
-                                "ocr_errors": doc["extraction_warnings"]}
-                            saved = STORE.save_document(batch_project, upload.name, content, extraction_record, doc["evidence_chunks"])
-                            document_artifacts.append({"artifact_id": saved["id"], "file_name": upload.name, "sha256": doc["sha256"]})
-                        report_payload = {**mapped_result, "persisted_documents": document_artifacts,
-                            "review_status": "not_reviewed", "created_at_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
-                        saved_report = STORE.add_artifact(batch_project, "multi_document_evidence_report", batch_query.strip(), report_payload,
-                            source_refs=[x["sha256"] for x in document_artifacts])
-                        st.session_state["hierarchical_saved_report_id"] = saved_report["id"]
-                        st.success(f"Saved {len(document_artifacts)} source PDFs and the evidence report to the selected project.")
-            except Exception as exc: st.error(f"Document analysis failed: {type(exc).__name__}: {exc}")
-            finally:
-                for path in paths:
-                    try: os.unlink(path)
-                    except OSError: pass
-        mapped = st.session_state.get("hierarchical_result")
-        if mapped:
-            if st.session_state.get("dataset_provenance_manifest"):
-                st.download_button("Download PDF tracking record",
-                    json.dumps(st.session_state["dataset_provenance_manifest"], ensure_ascii=False, indent=2),
-                    file_name="formidable-dataset-provenance.json", mime="application/json")
-            summary=mapped["summary"]; a,b,c=st.columns(3)
-            a.metric("Documents",mapped["documents_processed"]); b.metric("Candidate passages",summary["candidate_passages"]); c.metric("Page extraction coverage",f"{summary['overall_page_coverage']:.1%}")
-            st.dataframe([{"Document":d["document"],"Pages":d["page_count"],"Readable":d["readable_page_count"],"Coverage":d["page_coverage"],"Candidates":len(d["candidate_passages"]),"Unreadable pages":d["unreadable_pages"]} for d in mapped["documents"]],use_container_width=True,hide_index=True)
-            for doc in mapped["documents"]:
-                with st.expander(f"{doc['document']} · {len(doc['candidate_passages'])} candidate passages"):
-                    for item in doc["candidate_passages"]:
-                        st.markdown(f"**Page {item['page']} · {item['evidence_id']}**")
-                        st.write(item["quote"])
-                        st.caption("Matched terms: " + ", ".join(item["matched_terms"]))
-            saved_report_id = st.session_state.get("hierarchical_saved_report_id")
-            if saved_report_id:
-                st.caption("Evidence report and source PDFs have been saved to the project workspace.")
-            st.warning("Coverage measures readable page extraction, not complete semantic recall. Review the original PDF and every quotation before using it as evidence.")
-            if st.button("Generate evidence-grounded synthesis with configured AI model", key="hierarchical_model_synthesis", disabled=not mapped.get("evidence_register")):
-                try:
-                    client=OpenAICompatibleClient()
-                    st.session_state["hierarchical_synthesis"] = synthesize_evidence_with_model(client,mapped)
-                except Exception as exc: st.error(f"Evidence synthesis unavailable: {type(exc).__name__}: {exc}")
-            if st.session_state.get("hierarchical_synthesis"):
-                st.write("Evidence-grounded observations")
-                st.json(st.session_state["hierarchical_synthesis"])
-            st.download_button("Download evidence register and coverage report", json.dumps(mapped,ensure_ascii=False,indent=2), file_name="hierarchical-evidence-report.json", mime="application/json")
-    render_pdf_tool_toggles()
-
 elif page=="Evidence Lab":
     page_heading("Evidence Lab")
-    from sycophancy_search.ui_panels import evidence_actions as ev
-    _focus=ev.focus_banner(st, "Evidence Lab")
     st.caption("Extract source-linked study evidence, assess a research claim, and investigate differences between two studies.")
     st.warning("AI outputs are research aids. Verify every quoted passage and interpretation against the original PDF before citing or publishing.")
     single_tab,compare_tab=back_navigation.tabs(st,["Single paper","Compare studies"],"tabs_evidence")
@@ -2027,117 +1887,6 @@ elif page=="Evidence Lab":
         render_compare_studies()
     st.divider()
     render_claim_check()
-
-elif page=="Systematic Review":
-    page_heading("Systematic Review")
-    from sycophancy_search.ui_panels import evidence_actions as ev
-    _focus=ev.focus_banner(st, "Systematic Review")
-    st.caption("Protocol, deduplication, dual-review screening, extraction provenance and PRISMA-style accounting. Eligibility decisions remain with human reviewers.")
-    sr_pid = project_picker("Save systematic-review work to project")
-    with back_navigation.expander(st, "1. Review protocol", "sr_panel_protocol", expanded=True):
-        rq=st.text_area("Review question",key="sr_protocol_question")
-        dbs=st.text_input("Databases / sources (comma separated)",key="sr_protocol_databases")
-        search_date=st.date_input("Search date",key="sr_protocol_date")
-        strategy=st.text_area("Search strategy",key="sr_protocol_strategy")
-        inclusion=st.text_area("Inclusion criteria",key="sr_protocol_inclusion")
-        exclusion=st.text_area("Exclusion criteria",key="sr_protocol_exclusion")
-        study_types=st.text_input("Eligible study types",key="sr_protocol_study_types")
-        outcomes=st.text_input("Primary outcomes",key="sr_protocol_outcomes")
-        screening_plan=st.text_area("Screening plan",key="sr_protocol_screening")
-        extraction_plan=st.text_area("Extraction plan",key="sr_protocol_extraction")
-        freeze=st.checkbox("Freeze this protocol version",key="sr_protocol_freeze")
-        save_protocol=st.button("Validate and save protocol",key="sr_protocol_save")
-        if save_protocol:
-            from datetime import datetime, timezone
-            protocol={"review_question":rq,"databases":[x.strip() for x in dbs.split(",") if x.strip()],
-                "search_date":str(search_date),"search_strategy":strategy,"inclusion_criteria":inclusion,
-                "exclusion_criteria":exclusion,"eligible_study_types":study_types,"primary_outcomes":outcomes,
-                "screening_plan":screening_plan,"extraction_plan":extraction_plan,
-                "frozen_at":datetime.now(timezone.utc).isoformat() if freeze else None}
-            status=validate_protocol(protocol); st.session_state["systematic_review_protocol"] = status
-            if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_protocol","Review protocol",status)
-            if status["valid"]: st.success("Protocol complete and saved.")
-            else: st.warning("Protocol is incomplete: "+", ".join(status["missing_fields"]))
-    with back_navigation.expander(st, "2. Import records and deduplicate", "sr_panel_dedup", expanded=bool(_focus)):
-        if _focus:
-            focus_rows=ev.review_records(_focus)
-            if st.button(f"Deduplicate the {len(focus_rows)} paper(s) sent here",key="sr_dedup_focus"):
-                try:
-                    result=deduplicate_records(focus_rows); st.session_state["sr_dedup_result"]=result
-                    if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_deduplication","Deduplicated records (sent from "+str(_focus.get("origin"))+")",result)
-                except Exception as exc: st.error(f"Deduplication failed: {type(exc).__name__}: {exc}")
-            st.caption("Or import a CSV export from a database below.")
-        dedup_file=file_uploader("Records CSV (title, DOI and metadata columns)",type=["csv"],key="sr_dedup_csv")
-        if dedup_file and st.button("Deduplicate records",key="sr_dedup_button"):
-            try:
-                rows=__import__("pandas").read_csv(dedup_file).fillna("").to_dict(orient="records")
-                result=deduplicate_records(rows); st.session_state["sr_dedup_result"]=result
-                if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_deduplication","Deduplicated records",result)
-            except Exception as exc: st.error(f"Deduplication failed: {type(exc).__name__}: {exc}")
-        if st.session_state.get("sr_dedup_result"):
-            d=st.session_state["sr_dedup_result"]
-            st.write(f"Identified {d['identified']} · unique {d['unique_records']} · duplicates removed {d['duplicates_removed']}")
-            st.caption(d["warning"]); st.dataframe(d["duplicates"],use_container_width=True,hide_index=True)
-            st.download_button("Download deduplication audit CSV",__import__("pandas").DataFrame(d["duplicates"]).to_csv(index=False),file_name="deduplication-audit.csv",mime="text/csv")
-    with back_navigation.expander(st, "3. Dual-review screening", "sr_panel_screening"):
-        screen_file=file_uploader("Screening decisions CSV (record_id, reviewer_a, reviewer_b; optional adjudicator_decision and adjudication_reason)",type=["csv"],key="sr_screen_csv")
-        if screen_file and st.button("Adjudicate screening records",key="sr_screen_button"):
-            try:
-                rows=__import__("pandas").read_csv(screen_file).fillna("").to_dict(orient="records")
-                result=adjudicate_screening(rows); st.session_state["sr_screen_result"]=result
-                if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_screening","Dual-review screening",result)
-            except Exception as exc: st.error(f"Screening failed: {type(exc).__name__}: {exc}")
-        if st.session_state.get("sr_screen_result"):
-            _sr_counts = st.session_state["sr_screen_result"]["counts"]
-            _count_cols = st.columns(len(_sr_counts))
-            for _col, (_label, _val) in zip(_count_cols, _sr_counts.items()):
-                _col.metric(_label.replace("_", " ").title(), _val)
-            st.dataframe(st.session_state["sr_screen_result"]["records"],use_container_width=True,hide_index=True)
-            st.caption(st.session_state["sr_screen_result"]["rule"])
-    with back_navigation.expander(st, "4. Structured extraction validation", "sr_panel_extraction"):
-        extraction_rows=st.text_area("Extraction rows as JSON; each row must include record_id and evidence [{page, quote}].",height=140,
-            placeholder='[{"record_id":"R1","population":"Adults","evidence":[{"page":3,"quote":"Adult participants were recruited."}]}]',key="sr_extraction_rows")
-        allowed_fields=st.text_input("Allowed extraction fields (comma separated)",key=back_navigation.prefilled(st.session_state,"sr_allowed_fields","population, intervention, comparator, outcomes, design, measurement, limitations"))
-        if st.button("Validate extraction rows",key="sr_extract_validate",disabled=not extraction_rows.strip()):
-            try:
-                result=validate_extraction_rows(json.loads(extraction_rows),[x.strip() for x in allowed_fields.split(",") if x.strip()])
-                st.session_state["sr_extraction_validation"]=result
-                if sr_pid: STORE.add_artifact(sr_pid,"systematic_review_extraction_validation","Extraction validation",result)
-            except Exception as exc: st.error(f"Extraction validation failed: {type(exc).__name__}: {exc}")
-        if st.session_state.get("sr_extraction_validation"):
-            _exval = st.session_state["sr_extraction_validation"]
-            if _exval.get("valid"):
-                st.success(f"All {_exval.get('rows_checked', 0)} extraction row(s) passed validation.")
-            else:
-                st.error(f"{len(_exval.get('errors', []))} issue(s) found in extraction rows.")
-                for _err in _exval.get("errors", []):
-                    st.write(f"• {_err}")
-            with st.expander("Full validation report", expanded=False):
-                st.json(_exval)
-    with back_navigation.expander(st, "5. PRISMA-style flow reconciliation", "sr_panel_prisma"):
-        cols=st.columns(3)
-        identified=cols[0].number_input("Records identified",min_value=0,step=1,key="prisma_identified")
-        duplicates=cols[1].number_input("Duplicates removed",min_value=0,step=1,key="prisma_duplicates")
-        screened=cols[2].number_input("Records screened",min_value=0,step=1,key="prisma_screened")
-        cols=st.columns(3)
-        excluded=cols[0].number_input("Records excluded",min_value=0,step=1,key="prisma_excluded")
-        sought=cols[1].number_input("Reports sought",min_value=0,step=1,key="prisma_sought")
-        not_retrieved=cols[2].number_input("Reports not retrieved",min_value=0,step=1,key="prisma_not_retrieved")
-        cols=st.columns(3)
-        assessed=cols[0].number_input("Reports assessed",min_value=0,step=1,key="prisma_assessed")
-        full_excluded=cols[1].number_input("Full-text reports excluded",min_value=0,step=1,key="prisma_full_excluded")
-        included=cols[2].number_input("Studies included",min_value=0,step=1,key="prisma_included")
-        if st.button("Check PRISMA-style arithmetic",key="prisma_check"):
-            result=prisma_flow(identified=int(identified),duplicates_removed=int(duplicates),records_screened=int(screened),
-                records_excluded=int(excluded),reports_sought=int(sought),reports_not_retrieved=int(not_retrieved),
-                reports_assessed=int(assessed),reports_excluded=int(full_excluded),studies_included=int(included))
-            st.session_state["prisma_result"]=result
-            if sr_pid: STORE.add_artifact(sr_pid,"prisma_flow_audit","PRISMA-style flow audit",result)
-        if st.session_state.get("prisma_result"):
-            result=st.session_state["prisma_result"]
-            if result["valid"]: st.success("All arithmetic reconciles.")
-            else: st.error("Flow does not reconcile: "+" ".join(result["errors"]))
-            st.caption(result["assumption"])
 
 elif page=="Projects":
     page_heading("Projects"); st.caption("A project is the persistent memory for a research effort: searches, PRI, saved papers and roadmap context.")
@@ -2165,11 +1914,6 @@ elif page=="Projects":
             _proj_progress=layout.project_progress(p,research_map_count(p["id"]))
             left.caption(layout.progress_line(_proj_progress)+f" · Suggested next: {layout.label_for(_proj_progress['suggested_next'])}. {_proj_progress['suggestion']}")
             if right.button("Open",key="open_"+p["id"]): st.session_state.active_project=p["id"]; st.session_state.open_project=p["id"]; st.rerun()
-            if p.get("saved_items") and "Systematic Review" in NAV:
-                from sycophancy_search.ui_panels import evidence_actions as ev
-                right.button("Systematic review", key="review_"+p["id"], help="Send every saved paper in this project to a systematic review",
-                    on_click=lambda papers=p["saved_items"], pid=p["id"], name=p["name"]: (
-                        st.session_state.update(active_project=pid), ev.open_step(st, papers, "Systematic Review", "project "+name)))
             if st.session_state.get("open_project")==p["id"]:
                 st.markdown("**Project activity**")
                 for s in reversed(p.get("searches",[]) [-10:]): st.write("•",s.get("query"),"—",s.get("created_at",""))

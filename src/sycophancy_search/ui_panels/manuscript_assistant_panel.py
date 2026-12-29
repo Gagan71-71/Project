@@ -7,12 +7,10 @@ import streamlit as st
 
 from .. import draft_autosave
 from .. import manuscript_assistant as ma
-from .. import manuscript_tools as mt
 from ..data_skew import profile_skew
 from ..dataset_upload import DatasetUploadError, process_upload_table
 from ..local_chat_client import DEFAULT_MODEL
 from ..research_sessions import load_draft
-from . import evidence_actions as ev
 
 READING_LABEL = {
     "direct_causal_assertion": "causal claim", "causal_evidence": "causal evidence",
@@ -155,15 +153,6 @@ def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: 
             st.markdown(f"**Datasets in this project:** {len(data['records'])}")
             for row in data["records"]:
                 st.caption(f"{row.get('file') or row['id']} · validation: {row.get('validation') or 'not validated'}")
-    used = {p["paper_id"] for p in turn.get("papers", [])}
-    papers = [x for x in saved_items if ma.paper_ref(x) in used]
-    if "systematic_review" in tools:
-        papers = mt.scope(turn["question"], saved_items, papers)
-    if papers:
-        with st.popover("Open these papers in…"):
-            for step, label, _ in ev.STEPS:
-                st.button(label, key=f"assistant_open_{step}_{key}", on_click=ev.open_step,
-                          args=(st, papers, step, "Manuscript assistant"))
 
 
 def _read_table(upload) -> dict[str, Any]:

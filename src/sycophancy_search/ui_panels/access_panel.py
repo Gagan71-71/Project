@@ -8,9 +8,8 @@ from ..licence_lookup import (enrich, has_full_text, library_url, load_cache, pa
                               request_text, save_cache)
 from ..licensing.licence_model import read_statement
 from ..local_chat_client import from_env
-from ..pdf_collect import collect_pdf
 from ..safe_links import safe_external_url
-from .evidence_actions import open_step, paper_key
+from .evidence_actions import paper_key
 
 CACHE_KEY = "licence_lookup_cache"
 
@@ -60,7 +59,7 @@ def looked_up(st, store, papers: list[dict], *, key: str, by_title: bool = False
     return remembered(papers, cache, by_title=by_title)
 
 
-def ways_to_get(st, paper: dict[str, Any], *, key_prefix: str, origin: str) -> None:
+def ways_to_get(st, paper: dict[str, Any], *, key_prefix: str, upload_for: str | None = None) -> None:
     """Shown when no free full copy is known."""
     if has_full_text(paper):
         return
@@ -75,8 +74,12 @@ def ways_to_get(st, paper: dict[str, Any], *, key_prefix: str, origin: str) -> N
     if publisher:
         second.link_button("2. Buy or view at publisher", publisher,
                            help="Reuse permissions are usually linked from this page too")
-    third.button("3. Upload your PDF", key=f"upload_{key_prefix}_{paper_key(paper)}",
-                 on_click=open_step, args=(st, [paper], "Access & Evidence", origin))
+    if upload_for:
+        # Opens the upload box that Analyse full paper shows below.
+        third.button("3. Upload your PDF", key=f"upload_{key_prefix}_{paper_key(paper)}",
+                     on_click=st.session_state.__setitem__, args=("need_pdf_" + upload_for, True))
+    else:
+        third.caption("3. Have the PDF? Save this paper, then upload it from Saved Papers.")
     st.caption("4. Request a copy from the author. Use the contact details published with the paper:")
     st.code(request_text(paper), language=None)
 
@@ -95,15 +98,3 @@ def statement_checker(st, *, client=None) -> None:
             st.text(result["quote"])
         if result["note"]:
             st.caption(result["note"])
-
-
-def collect_button(st, store, project_id: str | None, papers: list[dict]) -> None:
-    """Download the free PDFs of every paper sent to Find & collect."""
-    if not papers:
-        return
-    if st.button(f"Collect free PDFs ({len(papers)})", key="collect_pdfs", disabled=not project_id,
-                 help="Saves arXiv copies to the active project" if project_id else "Choose a project first"):
-        for paper in _check(st, store, papers, by_title=True):
-            outcome = collect_pdf(store, project_id, paper)
-            show = {"saved": st.success, "manual": st.info, "failed": st.error}[outcome["status"]]
-            show(f"{paper.get('title') or 'Untitled'}: {outcome['message']}")

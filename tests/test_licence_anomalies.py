@@ -5,6 +5,8 @@ from streamlit.testing.v1 import AppTest
 
 from sycophancy_search.licensing.licence_model import read_statement
 
+from sycophancy_search.workspace_store import WorkspaceStore
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 import reuse_licence_synthetic as synthetic  # noqa: E402
@@ -55,12 +57,15 @@ def test_model_off_or_failing_leaves_the_rule_verdict():
         assert (out["code"], out["suggestion"]) == ("READ_TERMS", None) and out["note"]
 
 
-def test_access_page_checks_a_pasted_statement(tmp_path, monkeypatch):
+def test_saved_papers_checks_a_pasted_statement(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DISABLE_EMBEDDINGS", "1")
     monkeypatch.setenv("DISABLE_RERANKER", "1")
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    at.session_state["page"] = "Access & Evidence"
+    store = WorkspaceStore()
+    at.session_state["active_project"] = store.create_project("p")["id"]
+    store.save_item(at.session_state["active_project"], {"title": "A Study"})
+    at.session_state["page"] = "Saved Papers"
     at.run()
     at.text_area(key="licence_statement").input("All rights reserved").run()
     at.button(key="check_licence_statement").click().run()

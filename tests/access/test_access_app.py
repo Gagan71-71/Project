@@ -15,8 +15,8 @@ from sycophancy_search.access_control import AccessStore, find_secret_leaks
 PASS = "correct horse battery staple"
 ROOT = Path(__file__).resolve().parents[2]
 # Page ids in grouped navigation order (Start, Evidence & Analysis, Plan & Write, Workspace).
-ALL_PAGES = ("Projects", "New Research", "Research Facets", "Access & Evidence", "Evidence Lab",
-             "Systematic Review", "Research Map", "Write", "Settings", "Access Admin")
+ALL_PAGES = ("Projects", "New Research", "Research Facets", "Evidence Lab",
+             "Research Map", "Write", "Settings", "Access Admin")
 SECRETS = {"RESEARCH_LLM_API_KEY": "sk-test-app-secret-abcdefghijklmnop",
            "RESEARCH_LLM_ENDPOINT": "https://gateway.internal-lab.example/v1",
            "PUBLIC_EGRESS_PROXY": "http://squid.internal-lab.example:3128",
@@ -111,15 +111,13 @@ def test_navigation_is_filtered_by_role(app_env, role, expected):
 
 
 @pytest.mark.parametrize("role,allowed", [
-    ("tester", {"Research Facets", "Access & Evidence", "Systematic Review", "Research Map", "Write"}),
-    ("researcher", {"Research Facets", "Access & Evidence", "Evidence Lab",
-                    "Systematic Review", "Research Map", "Write"}),
+    ("tester", {"Research Facets", "Research Map", "Write"}),
+    ("researcher", {"Research Facets", "Evidence Lab", "Research Map", "Write"}),
 ])
 def test_pages_reached_from_the_work_follow_role_permissions(app_env, role, allowed):
     app_copy, _ = app_env
     app = _sign_in(_run(app_copy), f"{role}@alpha.example")
-    for page in ("Research Facets", "Access & Evidence", "Evidence Lab",
-                 "Systematic Review", "Research Map", "Write"):
+    for page in ("Research Facets", "Evidence Lab", "Research Map", "Write"):
         app.session_state["page"] = page
         app.run(timeout=60)
         assert not app.exception, (role, page)

@@ -4,13 +4,10 @@ import ast
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def test_app_registers_access_evidence_page_and_its_workflows():
+def test_access_page_is_gone_and_its_engines_are_kept():
     source=(ROOT/'app.py').read_text(encoding='utf-8')
-    tree=ast.parse(source)
-    assert 'Access & Evidence' in source
-    assert 'resolve_paper_access' in source
-    assert 'map_reduce_documents' in source
-    assert 'synthesize_evidence_with_model' in source
+    ast.parse(source)
+    assert 'Access & Evidence' not in source  # the page was removed (user request)
     assert 'check_paper_currency' in source
     assert 'FULL_TEXT_LOCATION_FOUND' in (ROOT/'src/sycophancy_search/access_resolver.py').read_text()
 

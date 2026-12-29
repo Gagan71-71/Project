@@ -37,7 +37,7 @@ READINESS = {
 GROUP_ORDER = ("Start", "Evidence workflow", "Plan & Write", "Workspace")
 GROUP_HELP = {
     "Start": "Set up a project and find papers.",
-    "Evidence workflow": "What do the studies say, and how strong is the evidence? Opened from each paper.",
+    "Evidence workflow": "What do the studies say, and how strong is the evidence?",
     "Plan & Write": "What connects to my question, what should I investigate next, and how do I write it up?",
     "Workspace": "Manage the workspace.",
 }
@@ -57,20 +57,11 @@ PAGES: tuple[WorkspacePage, ...] = (
                   "What other kinds of sources exist for this topic?",
                   "Results depend on what each provider returns.",
                   needs=("internet sources",), former_name="Research Facets"),
-    WorkspacePage("Access & Evidence", "Find & Collect Sources", "Evidence workflow",
-                  "Check whether full text is lawfully available and bring PDFs into the project.",
-                  "Do I have the full paper, or only its abstract and metadata?",
-                  "A listed access location is not proof that the full PDF was read or may be redistributed.",
-                  needs=("internet sources for access checks",), former_name="Access & Evidence"),
     WorkspacePage("Evidence Lab", "Extract & Examine Evidence", "Evidence workflow",
                   "Pull study details, claims and page-linked quotations out of PDFs and test a claim against them.",
                   "What do these papers actually say, and does a passage support my claim?",
                   "An extracted passage still has to be checked against the original PDF.",
                   needs=("a configured AI model for extraction",), former_name="Evidence Lab"),
-    WorkspacePage("Systematic Review", "Systematic Review", "Evidence workflow",
-                  "Run a protocol-driven review for a project: deduplicate, screen, extract and account for every record.",
-                  "Which studies belong in my review, and why were others excluded?",
-                  "Eligibility decisions stay with human reviewers."),
     WorkspacePage("Saved Papers", "Saved Papers", "Workspace",
                   "Open saved source records and their linked evidence, causal and quality analyses.",
                   "What have I saved, what does each paper report, and what analysis is attached?",
@@ -112,7 +103,7 @@ PAGE_BY_ID = {page.page_id: page for page in PAGES}
 # open from each paper (search results and Saved Papers); Research Map and the
 # Manuscript Workspace open as the two views of "Plan & Write". They stay routable
 # page ids, so links, permissions and the guided flow keep working.
-EVIDENCE_WORKFLOW: tuple[str, ...] = ("Access & Evidence", "Evidence Lab", "Systematic Review")
+EVIDENCE_WORKFLOW: tuple[str, ...] = ("Evidence Lab",)
 PLAN_WRITE_VIEWS: tuple[str, ...] = ("Research Map", "Write")
 SIDEBAR_HIDDEN = frozenset(EVIDENCE_WORKFLOW + PLAN_WRITE_VIEWS + ("Research Facets",))
 
@@ -129,8 +120,7 @@ def sidebar_navigation(visible: Iterable[str]) -> list[tuple[str, list[str]]]:
     return grouped_navigation(shown)
 
 # The guided research flow, in order. Settings and admin sit outside it.
-FLOW: tuple[str, ...] = ("Projects", "New Research", "Access & Evidence",
-                         "Systematic Review", "Research Map", "Write")
+FLOW: tuple[str, ...] = ("Projects", "New Research", "Saved Papers", "Research Map", "Write")
 
 # All pages in navigation order (Access Admin is appended by the access layer).
 NAV_ORDER: tuple[str, ...] = tuple(page.page_id for page in PAGES if page.page_id != "Access Admin")
@@ -246,8 +236,6 @@ def project_progress(project: dict[str, Any] | None, research_map_count: int = 0
     }
     if not counts["searches"] and not counts["saved_papers"]:
         nxt, why = "New Research", "Search for papers and save the relevant ones."
-    elif not counts["source_documents"]:
-        nxt, why = "Access & Evidence", "Check access and bring full-text PDFs into the project."
     elif not counts["evidence_records"] and not any(
             row.get("kind") == "Full paper analysis" and row.get("status") != "failed"
             for item in project.get("saved_items", []) for row in item.get("history") or []):

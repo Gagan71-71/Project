@@ -10,7 +10,7 @@ from __future__ import annotations
 import inspect
 from typing import Any, Iterable
 
-from .ui_panels.evidence_actions import FOCUS_KEY, SELECTION_KEY
+from .ui_panels.evidence_actions import SELECTION_KEY
 
 HISTORY_KEY = "nav_history"
 CURRENT_KEY = "nav_current"
@@ -27,19 +27,12 @@ PROJECT_KEY = "nav_project"
 # nor are passphrases or delete confirmations. A widget with a starting value must use
 # prefilled() instead of value=, or keeping it would raise a Streamlit warning.
 KEPT_WIDGETS = (
-    "access_title", "access_doi", "access_abstract", "access_email",
-    "hierarchical_query", "hierarchical_ocr", "figure_pages", "evidence_lab_saved_documents",
+    "figure_pages", "evidence_lab_saved_documents",
     "causal_graph_start", "causal_graph_end", "causal_graph_hops",
     "scientific_correction_field", "scientific_correction_original",
     "scientific_correction_value", "scientific_correction_note",
     "research_claim", "claim_evidence_json", "context_paper_text", "context_claim",
     "study_appraisal_question_type",
-    "sr_protocol_question", "sr_protocol_databases", "sr_protocol_date", "sr_protocol_strategy",
-    "sr_protocol_inclusion", "sr_protocol_exclusion", "sr_protocol_study_types", "sr_protocol_outcomes",
-    "sr_protocol_screening", "sr_protocol_extraction", "sr_protocol_freeze",
-    "sr_extraction_rows", "sr_allowed_fields",
-    "prisma_identified", "prisma_duplicates", "prisma_screened", "prisma_excluded", "prisma_sought",
-    "prisma_not_retrieved", "prisma_assessed", "prisma_full_excluded", "prisma_included",
     "plan_write_view", "research_map_import_json", "research_map_new_title", "research_map_new_description",
     "results_sort", "results_full_text_only",
     "visual_query_source", "visual_top_k", "visual_first_frame", "visual_index_path",
@@ -55,7 +48,8 @@ STUDY_PREFIXES = (
     "study_outcome_", "study_timeframe_", "study_analysis_method_",
 )
 KEPT_PREFIXES = STUDY_PREFIXES + ("causal_pdf_doi_", "pa_question_", "fix_title_", "fix_year_", "fix_doi_", "note_",
-                                 "focus_question_", "focus_points_", "focus_careful_", "focus_uses_", "assistant_attach_")
+                                 "focus_question_", "focus_points_", "focus_careful_", "focus_uses_",
+                                 "focus_decision_", "focus_reason_", "assistant_attach_")
 PAPER_TICK_PREFIX = "sel_"  # the "Select" checkbox beside each listed paper
 # Choices that only make sense in the project they were made in.
 PROJECT_CHOICES = ("evidence_lab_saved_documents",)
@@ -85,7 +79,6 @@ def claim(state: Any, owner: str) -> None:
         for key in list(state.keys()):
             if _is_kept(str(key), state) or str(key).startswith("nav_"):
                 state.pop(key, None)
-        state.pop(FOCUS_KEY, None)
         state.pop(SELECTION_KEY, None)
     state[OWNER_KEY] = owner
 
@@ -169,7 +162,7 @@ def record(state: Any) -> None:
     current = state.get(CURRENT_KEY)
     if current and current["page"] != page:
         state[HISTORY_KEY] = [*state.get(HISTORY_KEY, []), current][-MAX_HISTORY:]
-    state[CURRENT_KEY] = {"page": page, "focus": state.get(FOCUS_KEY)}
+    state[CURRENT_KEY] = {"page": page}
 
 
 def go_back(state: Any, allowed: Iterable[str]) -> None:
@@ -181,10 +174,6 @@ def go_back(state: Any, allowed: Iterable[str]) -> None:
         if entry["page"] not in allowed or entry["page"] == state.get("page"):
             continue
         state["page"] = entry["page"]
-        if entry["focus"]:
-            state[FOCUS_KEY] = entry["focus"]
-        else:
-            state.pop(FOCUS_KEY, None)
         state[CURRENT_KEY] = entry  # arriving by Back must not add to the history
         break
     state[HISTORY_KEY] = history
