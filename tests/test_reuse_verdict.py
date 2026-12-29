@@ -2,8 +2,6 @@ import pytest
 
 from sycophancy_search.access_resolver import resolve_paper_access
 from sycophancy_search.licensing.reuse_verdict import reuse_verdict
-from sycophancy_search.ui_panels.evidence_actions import remember_licences
-from sycophancy_search.workspace_store import WorkspaceStore
 
 
 @pytest.mark.parametrize("licence,code,label", [
@@ -73,14 +71,3 @@ def test_title_search_never_borrows_another_papers_licence():
     assert reuse_verdict(wrong)["code"] == "ASK_FIRST" and wrong["doi"] is None
     right = resolve_paper_access({"title": "Real-time steganography"}, session=_Session("Real-Time Steganography."))
     assert reuse_verdict(right)["code"] == "YES"
-
-
-def test_found_licences_are_kept_on_the_saved_paper(tmp_path):
-    store = WorkspaceStore(tmp_path)
-    pid = store.create_project("P")["id"]
-    store.save_item(pid, {"title": "A paper", "doi": "10.1234/a"})
-    found = {"licence_records": [{"source": "Crossref", "licence": "cc-by", "url": None}]}
-    assert not remember_licences(store, pid, {"title": "A paper", "doi": "10.1234/b"}, found)
-    assert remember_licences(store, pid, {"title": "A paper", "doi": "10.1234/a"}, found)
-    items = store.get_project(pid)["saved_items"]
-    assert len(items) == 1 and reuse_verdict(items[0])["code"] == "YES"

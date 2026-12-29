@@ -13,6 +13,7 @@ from typing import Any, Iterable, Mapping
 from . import paper_checks as pc
 
 USES = ("Supports my argument", "Challenges my argument", "Method to reuse", "Background", "Dataset to reuse")
+DECISIONS = ("Include in my study", "Exclude from my study")
 MAX_CHARS = 6000  # keeps the record well inside the local model's 8192-token window
 MODEL_READING = "model reading, draft, not reviewed"
 MODEL_READING_FINAL = "model reading, saved as final by the researcher"
@@ -31,7 +32,18 @@ def focus_of(item: Mapping[str, Any]) -> dict[str, Any]:
     uses = [u for u in saved.get("uses") or [] if u in USES]
     if uses:
         out["uses"] = uses
+    if saved.get("decision") in DECISIONS:
+        out["decision"] = saved["decision"]
+        if str(saved.get("reason") or "").strip():
+            out["reason"] = _clip(saved["reason"], 400)
     return out
+
+
+def decision_counts(items: list[Mapping[str, Any]]) -> dict[str, int]:
+    """How many saved papers the researcher included, excluded, or has not decided on."""
+    made = [focus_of(item).get("decision") for item in items]
+    include, exclude = (made.count(choice) for choice in DECISIONS)
+    return {"include": include, "exclude": exclude, "undecided": len(made) - include - exclude}
 
 
 def _analysis(item: Mapping[str, Any]) -> dict[str, Any]:

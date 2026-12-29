@@ -44,15 +44,24 @@ def test_saved_paper_answers_a_question_and_keeps_the_answer(page):  # noqa: F81
     assert saved["history"][-1]["kind"] == "NeuroSync"
 
 
-def test_whole_project_goes_to_systematic_review(page):  # noqa: F811
+def test_include_and_exclude_are_saved_and_counted(page):  # noqa: F811
     app, _ = page
     store, pid = _saved_papers(app, [{"title": f"Paper number {n} about anticoagulation", "doi": f"10.1/{n}"}
-                                     for n in (1, 2)])
-    app.button(key="saved_review_project").click().run()
+                                     for n in (1, 2, 3)])
+    ids = [item["id"] for item in store.get_project(pid)["saved_items"]]
+    assert any(c.value.startswith("Your decisions: 0 included · 0 excluded · 3 not decided") for c in app.caption)
+    app.radio(key=f"focus_decision_{ids[0]}").set_value("Include in my study").run()
+    app.button(key=f"save_focus_{ids[0]}").click().run()
+    app.radio(key=f"focus_decision_{ids[1]}").set_value("Exclude from my study").run()
+    app.text_input(key=f"focus_reason_{ids[1]}").input("No test results").run()
+    app.button(key=f"save_focus_{ids[1]}").click().run()
     assert not app.exception
-    assert app.session_state["page"] == "Systematic Review"
-    assert len(app.session_state["workflow_focus"]["papers"]) == 2
-    app.session_state["page"] = "Projects"
-    app.run()
-    app.button(key="review_" + pid).click().run()
-    assert not app.exception and app.session_state["page"] == "Systematic Review"
+    saved = {item["id"]: item.get("focus") or {} for item in store.get_project(pid)["saved_items"]}
+    assert saved[ids[0]] == {"decision": "Include in my study"}
+    assert saved[ids[1]] == {"decision": "Exclude from my study", "reason": "No test results"}
+    assert any(c.value.startswith("Your decisions: 1 included · 1 excluded · 1 not decided") for c in app.caption)
+    # A reason belongs to a decision: undoing the decision drops both.
+    app.radio(key=f"focus_decision_{ids[1]}").set_value("Not decided").run()
+    app.button(key=f"save_focus_{ids[1]}").click().run()
+    assert not {item["id"]: item.get("focus") for item in store.get_project(pid)["saved_items"]}[ids[1]]
+    assert not [b for b in app.button if str(b.key).startswith(("saved_review_project", "review_"))]

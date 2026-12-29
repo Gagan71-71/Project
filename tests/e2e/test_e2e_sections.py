@@ -14,8 +14,8 @@ import zipfile
 
 from e2e_support import (
     open_claim_check,
-    LABELS, SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, expand, go,
-    load_projects, open_app, open_project_and_export, selected_value, set_checkbox, sha256_file, timed, upload, wait_idle, write_pdf,
+    LABELS, SECTIONS, active_section, alert, enter_text, assert_no_app_exception, click, create_project, download, go,
+    load_projects, open_app, open_project_and_export, selected_value, timed, wait_idle,
 )
 
 
@@ -69,39 +69,6 @@ def test_projects_create_validate_reject_duplicates_and_export_empty_project(pag
     assert selected_value(page, "Active project") == "Empty E2E Project"
 
 
-def test_access_and_evidence_multi_document_analysis_persists_documents(page, server, tmp_path):
-    pdf_a = write_pdf(tmp_path / "study-a.pdf", title="Study A", pages=2)
-    pdf_b = write_pdf(tmp_path / "study-b.pdf", title="Study B", pages=1,
-                      passage="An unrelated passage about volcanic soil chemistry.")
-    open_app(page, server.base_url)
-    create_project(page, "Collection Project")
-    go(page, "Access & Evidence")
-    page.get_by_role("tab", name="Multi-document evidence extraction").click()
-    wait_idle(page)
-    upload(page, "Upload research PDFs", pdf_a, pdf_b)
-    enter_text(page, "What should be found across these documents?", "sycophancy measurement result")
-    set_checkbox(page, "Attempt OCR on sparse scanned pages", False)
-    click(page, "Analyse document collection")
-    alert(page, "success", "Saved 2 source PDFs and the evidence report to the selected project.")
-    metrics = page.get_by_test_id("stMetric")
-    assert metrics.filter(has_text="Documents").get_by_test_id("stMetricValue").inner_text() == "2"
-    assert int(metrics.filter(has_text="Candidate passages").get_by_test_id("stMetricValue").inner_text()) >= 3
-
-    report_path = download(page, "Download evidence register and coverage report", tmp_path / "report.json")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["documents_processed"] == 2
-    assert {d["sha256"] for d in report["documents"]} == {sha256_file(pdf_a), sha256_file(pdf_b)}
-    assert all(c["page"] >= 1 for d in report["documents"] for c in d["candidate_passages"])
-
-    project = load_projects(server.workspace)[0]
-    stored = {a["payload"]["sha256"] for a in project["artifacts"] if a["type"] == "source_document"}
-    assert stored == {sha256_file(pdf_a), sha256_file(pdf_b)}
-    for artifact in project["artifacts"]:
-        if artifact["type"] == "source_document":
-            on_disk = server.workspace / artifact["payload"]["stored_path"]
-            assert sha256_file(on_disk) == artifact["payload"]["sha256"]
-    assert any(a["type"] == "multi_document_evidence_report" for a in project["artifacts"])
-
 
 def test_evidence_lab_claim_assessment_abstains_without_a_model(page, server, tmp_path):
     open_app(page, server.base_url)
@@ -137,37 +104,6 @@ def test_evidence_lab_rejects_malformed_evidence_json(page, server):
     enter_text(page, "Evidence passages as JSON", "[not json")
     click(page, "Assess claim")
     alert(page, "error", "JSONDecodeError")
-
-
-def test_systematic_review_deduplication_and_prisma_reconciliation(page, server, tmp_path):
-    records = tmp_path / "records.csv"
-    records.write_text("title,doi\nPaper One,10.1234/one\nPaper One,https://doi.org/10.1234/ONE\n"
-                       "Paper Two,10.1234/two\n", encoding="utf-8")
-    open_app(page, server.base_url)
-    create_project(page, "Review Project")
-    go(page, "Systematic Review")
-    expand(page, "2. Import records and deduplicate")
-    upload(page, "Records CSV (title, DOI and metadata columns)", records)
-    click(page, "Deduplicate records")
-    page.get_by_text("Identified 3 · unique 2 · duplicates removed 1").wait_for()
-
-    expand(page, "5. PRISMA-style flow reconciliation")
-    for label, value in (("Records identified", 10), ("Duplicates removed", 2), ("Records screened", 8),
-                         ("Records excluded", 5), ("Reports sought", 3), ("Reports not retrieved", 0),
-                         ("Reports assessed", 3), ("Full-text reports excluded", 1), ("Studies included", 2)):
-        field = page.get_by_label(label, exact=True)
-        field.fill(str(value)); field.press("Enter"); wait_idle(page)
-    click(page, "Check PRISMA-style arithmetic")
-    alert(page, "success", "All arithmetic reconciles.")
-
-    field = page.get_by_label("Studies included", exact=True)
-    field.fill("5"); field.press("Enter"); wait_idle(page)
-    click(page, "Check PRISMA-style arithmetic")
-    alert(page, "error", "Flow does not reconcile")
-
-    kinds = [a["type"] for a in load_projects(server.workspace)[0]["artifacts"]]
-    assert kinds.count("systematic_review_deduplication") == 1
-    assert kinds.count("prisma_flow_audit") == 2
 
 
 def test_research_map_create_edit_export_and_persist_inside_workspace(context, server, tmp_path):

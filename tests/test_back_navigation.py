@@ -6,6 +6,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from sycophancy_search import back_navigation as nav
+from sycophancy_search.workspace_store import WorkspaceStore
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -29,43 +30,28 @@ def _back(at):
 def test_back_is_disabled_until_there_is_somewhere_to_return_to(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch)
     assert _back(at).disabled
-    _go(at, "Access & Evidence")
+    _go(at, "Evidence Lab")
     assert not _back(at).disabled
 
 
 def test_back_retraces_pages_and_keeps_typed_text(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch)
-    _go(at, "Access & Evidence")
-    at.text_input(key="access_title").input("My paper").run()
+    _go(at, "Research Facets")
+    at.text_input(key="facet_query").input("My query").run()
     _go(at, "Evidence Lab")
     at.text_area(key="research_claim").input("A claim").run()
-    _go(at, "Systematic Review")
+    _go(at, "Plugins")
 
     _back(at).click().run()
     assert at.session_state["page"] == "Evidence Lab"
     assert at.text_area(key="research_claim").value == "A claim"
     _back(at).click().run()
-    assert at.session_state["page"] == "Access & Evidence"
-    assert at.text_input(key="access_title").value == "My paper"
+    assert at.session_state["page"] == "Research Facets"
+    assert at.text_input(key="facet_query").value == "My query"
     _back(at).click().run()
     assert at.session_state["page"] == "New Research"
     assert _back(at).disabled
     assert not at.exception
-
-
-def test_back_restores_the_papers_that_were_on_the_page():
-    first = {"step": "Access & Evidence", "papers": [{"title": "One"}]}
-    state = {"page": "Access & Evidence", "workflow_focus": first}
-    nav.record(state)
-    state.update(page="Evidence Lab", workflow_focus={"step": "Evidence Lab", "papers": [{"title": "One"}]})
-    nav.record(state)
-
-    nav.go_back(state, ["Access & Evidence", "Evidence Lab"])
-
-    assert state["page"] == "Access & Evidence"
-    assert state["workflow_focus"] == first
-    nav.record(state)
-    assert state["nav_history"] == []  # going back is not a new visit
 
 
 def test_back_skips_a_page_the_user_may_no_longer_open():
@@ -81,32 +67,20 @@ def test_back_skips_a_page_the_user_may_no_longer_open():
 
 def test_prefilled_fields_keep_edits_on_another_page(tmp_path, monkeypatch):
     at = _app(tmp_path, monkeypatch)
-    _go(at, "Systematic Review")
-    at.text_area(key="sr_protocol_question").input("my question").run()
-    _go(at, "Access & Evidence")
-    at.checkbox(key="hierarchical_ocr").uncheck().run()
+    store = WorkspaceStore()
+    pid = store.create_project("p")["id"]
+    store.save_item(pid, {"title": "A Study", "abstract": "x"})
+    key = store.get_project(pid)["saved_items"][0]["id"]
+    at.session_state["active_project"] = pid
+    _go(at, "Saved Papers")
+    at.radio(key=f"focus_decision_{key}").set_value("Exclude from my study").run()
+    at.text_input(key=f"focus_reason_{key}").input("off topic").run()
     _go(at, "Evidence Lab")
 
     _back(at).click().run()
-    assert at.checkbox(key="hierarchical_ocr").value is False
-    _back(at).click().run()
-    assert at.text_area(key="sr_protocol_question").value == "my question"
+    assert at.radio(key=f"focus_decision_{key}").value == "Exclude from my study"
+    assert at.text_input(key=f"focus_reason_{key}").value == "off topic"
     assert not at.exception and not [w for w in at.warning if "default value" in w.value]
-
-
-def test_unsubmitted_protocol_is_kept_and_can_then_be_saved(tmp_path, monkeypatch):
-    at = _app(tmp_path, monkeypatch)
-    _go(at, "Systematic Review")
-    at.text_area(key="sr_protocol_question").input("Does X change Y?").run()
-    at.text_area(key="sr_protocol_extraction").input("Two reviewers").run()
-    _go(at, "Access & Evidence")
-
-    _back(at).click().run()
-    assert at.text_area(key="sr_protocol_question").value == "Does X change Y?"
-    assert at.text_area(key="sr_protocol_extraction").value == "Two reviewers"
-    at.button(key="sr_protocol_save").click().run()
-    assert not at.exception
-    assert "extraction_plan" not in " ".join(w.value for w in at.warning)
 
 
 def test_prefilled_follows_a_new_starting_value_but_not_a_mere_revisit():

@@ -27,7 +27,7 @@ def test_streamlit_navigation_sections_render_without_app_errors(tmp_path, monke
     app.button(key="nav_New Research").click().run(timeout=30)
     app.button(key="open_source_tools").click().run(timeout=30)
     assert not app.exception and app.session_state["page"]=="Research Facets"
-    for section in ("Access & Evidence","Evidence Lab","Systematic Review","Research Map","Write"):
+    for section in ("Evidence Lab","Saved Papers","Research Map","Write"):
         app.session_state["page"]=section; app.run(timeout=30)
         assert not app.exception, f"section {section} raised an app exception"
         assert app.session_state["page"]==section

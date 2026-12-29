@@ -135,6 +135,12 @@ def focus(st, store, pid, item) -> None:
               for name, label in FOCUS_FIELDS}
     values["uses"] = st.multiselect("How will you use it?", list(ac.USES), key=back_navigation.prefilled(
         st.session_state, f"focus_uses_{key}", saved.get("uses", [])))
+    choices = ["Not decided", *ac.DECISIONS]
+    decision = st.radio("Is this paper part of your study?", choices, horizontal=True, key=back_navigation.prefilled(
+        st.session_state, f"focus_decision_{key}", saved.get("decision", choices[0])))
+    values["decision"] = decision
+    values["reason"] = st.text_input("Reason (optional)", key=back_navigation.prefilled(
+        st.session_state, f"focus_reason_{key}", saved.get("reason", "")))
     if st.button("Save focus", key="save_focus_" + key, type="primary"):
         new = ac.focus_of({"focus": values})
         if new == saved:

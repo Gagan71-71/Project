@@ -142,8 +142,6 @@ def authorize_route(role: str | None, method: str, path: str) -> None:
 APP_PAGE_PERMISSIONS: dict[str, str] = {
     "New Research": "search.run",
     "Research Facets": "search.run",  # "Source Tools", opened from New Research
-    "Access & Evidence": "evidence.run",
-    "Systematic Review": "project.write",
     "Projects": "project.read",
     "Chats": "chat.use",
     "Saved Papers": "project.read",
