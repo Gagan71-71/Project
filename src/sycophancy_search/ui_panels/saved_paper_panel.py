@@ -315,8 +315,9 @@ def paper_section(st, item, name, *, uploader) -> None:
         st.caption(f"{result['sections_rejected']} finding(s) across these three tabs were left out because "
                    "they could not be matched to the paper's text.")
     pages = sorted({r["page"] for r in rows if r["page"] is not None})
+    applies = len(fields) - len(sa.strengths_and_gaps(name, rows, result)["not_applicable"])
     covered = [f for f in fields if any(r["field"] == f for r in rows)]
-    st.caption(f"Found {len(covered)} of {len(fields)} items."
+    st.caption(f"Found {len(covered)} of {applies} items that apply."
                + (f" Discussed on page(s) {', '.join(map(str, pages))}." if pages else ""))
     _fit(st, rows, fields)
     _strengths_and_gaps(st, name, rows, fields, result)
@@ -337,6 +338,7 @@ def paper_section(st, item, name, *, uploader) -> None:
                 st.caption(f"Page {row['page']}, with the text either side of the quote")
                 st.text(f"…{row['before']}»» {row['quote']} «« {row['after']}…")
     _coverage(st, item, name, result)
+    _summary(st, name, rows, fields, result)
 
 
 def _fit(st, rows, fields) -> None:
@@ -353,29 +355,47 @@ def _fit(st, rows, fields) -> None:
 
 
 def _strengths_and_gaps(st, name, rows, fields, result) -> None:
-    report = sa.strengths_and_gaps(name, rows, result.get("sections_unread_pages") or [])
-    strong, gaps = st.columns(2)
-    strong.markdown("#### Strong points")
-    for field, why in report["strengths"]:
-        strong.markdown(f"- **{fields[field]}** is reported, so {why}.")
-    if not report["strengths"]:
-        strong.caption("None found.")
-    gaps.markdown("#### Gaps")
+    report = sa.strengths_and_gaps(name, rows, result)
+    if not report["judged"]:
+        st.caption("This analysis is older and has no judged strengths or weaknesses. "
+                   "Use Analyse full paper again to add them.")
+    else:
+        strong, weak = st.columns(2)
+        for column, title, key in ((strong, "Strengths", "strengths"), (weak, "Weaknesses", "weaknesses")):
+            column.markdown(f"#### {title}")
+            for note in report[key]:
+                column.markdown(f"**{fields[note['field']]}**")
+                column.text(f"{note['reason']}\nPage {note['page']}: “{note['quote']}”")
+            if not report[key]:
+                column.caption("None identified.")
+        st.caption("Strengths and weaknesses are Claude's judgement. Each quote was found in the paper.")
+    st.markdown("#### Gaps")
     for field, why in report["gaps"]:
-        gaps.markdown(f"- **{fields[field]}** not found. It is needed so that {why}.")
+        st.markdown(f"- **{fields[field]}** not found. It is needed so that {why}.")
     if not report["gaps"]:
-        gaps.caption("Every item was found.")
+        st.caption("Nothing that applies is missing.")
     if report["gaps"]:
         st.caption(("Every page was read. " if report["complete_read"] else "Some pages were not read. ")
-                   + "Check the paper before concluding it leaves these out. "
-                     "A review or theory paper may have no use for some of them.")
+                   + "Check the paper before concluding it leaves these out.")
+    if report["not_applicable"]:
+        st.markdown("#### Not applicable to this paper")
+        for field, why in report["not_applicable"]:
+            st.text(f"{fields[field]}: {why}")
+
+
+def _summary(st, name, rows, fields, result) -> None:
+    """The bottom line of the tab: a synopsis and one table row per item."""
+    st.markdown("#### In short")
+    table = sa.summary_table(name, fields, rows, result)
+    st.text(sa.synopsis(table, not result.get("sections_unread_pages")))
+    st.dataframe(table, hide_index=True)
 
 
 def _balance(st, name, result) -> None:
     if name == "methodology":
         return
     st.markdown("#### Data skew" if name == "dataset" else "#### Balance between groups")
-    counts = [b for b in result.get("breakdowns") or [] if b["section"] == name]
+    counts = sa.sample_counts(result, name)
     if not counts:
         st.caption("Cannot be assessed: no group counts were found with a quote that prints all of them. "
                    "This does not mean the data are balanced.")
@@ -590,7 +610,8 @@ def finalise(store, pid, item, row):
         store.add_artifact(pid, "scientific_extraction", title,
                            {"history_id": row["id"], "claims": result.get("claims", []), "study": result.get("study", {}),
                             "figures": result.get("figures", []),
-                            **{k: result[k] for k in ("sections", "breakdowns", "section_context") if k in result}}, refs)
+                            **{k: result[k] for k in ("sections", "breakdowns", "section_context", "assessments",
+                                                     "not_applicable") if k in result}}, refs)
     if result.get("causal"):
         store.add_artifact(pid, "causal_evidence_extraction", title,
                            {"history_id": row["id"], "causal_propositions": result["causal"]}, refs)

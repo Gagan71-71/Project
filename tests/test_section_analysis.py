@@ -95,8 +95,8 @@ def test_the_tab_and_the_comparison_render(monkeypatch, tmp_path):
     at.toggle(key="data_skew_" + store.get_project(pid)["saved_items"][0]["id"]).set_value(True).run()
     assert not at.exception and any("not saved" in c.value for c in at.caption)
     headings = [m.value for m in at.markdown]
-    for wanted in ("#### Where it fits", "#### Strong points", "#### Gaps", "#### Data skew",
-                   "#### Authenticity report", "#### Coverage check"):
+    for wanted in ("#### Where it fits", "#### Strengths", "#### Weaknesses", "#### Gaps", "#### Data skew",
+                   "#### Authenticity report", "#### Coverage check", "#### In short"):
         assert wanted in headings, wanted
     at.toggle(key="show_compare_studies").set_value(True).run()
     at.toggle(key="show_section_compare").set_value(True).run()
@@ -172,3 +172,48 @@ def test_the_live_check_report_lists_quotes_counts_and_what_was_missed():
     spec.loader.exec_module(script)
     text = script.report(read())
     assert "p2 3.1 Datasets" in text and "cat=900, dog=100" in text and "Mentions not quoted: 1 of 2" in text
+
+
+# The shape of a real report that went wrong: six demo images, file sizes read as class counts.
+IMAGES = ("Table 3 lists six representative images. Size in Kbytes: Peppers 768 Baboon 768 Diamond 65. "
+          "No model is trained.")
+
+
+class Images:
+    def complete_json(self, system, payload):
+        eid = payload["pages"][0]["evidence_id"]
+        at = {"section": "dataset", "evidence_id": eid, "quote": "Table 3 lists six representative images."}
+        return {"items": [{**at, "field": "name", "summary": "Six example images"},
+                          {**at, "field": "size", "summary": "Six images"}],
+                "breakdowns": [{**at, "quote": IMAGES, "group_by": "image (size in Kbytes as printed)",
+                                "groups": [{"label": "Peppers", "count": 768}, {"label": "Diamond", "count": 65}]}],
+                "assessments": [{**at, "field": "size", "verdict": "weakness",
+                                 "reason": "Six hand-picked images; nothing general follows."},
+                                {**at, "field": "name", "verdict": "strength", "reason": "no quote", "quote": "absent"}],
+                "not_applicable": [{"section": "dataset", "field": "split", "why": "No model is trained."},
+                                   {"section": "dataset", "field": "name", "why": "found, so it applies"}]}
+
+
+def test_measurements_are_not_skew_and_reporting_something_is_not_a_strength():
+    result = ps.read_sections(Images(), {"pages": [{"page": 17, "text": IMAGES}]}, "p")
+    assert result["breakdowns"] == []
+    rows = result["sections"]["dataset"]
+    report = sa.strengths_and_gaps("dataset", rows, result)
+    assert report["strengths"] == [] and [w["field"] for w in report["weaknesses"]] == ["size"]
+    assert [f for f, _ in report["not_applicable"]] == ["split"]
+    assert not {"split", "name", "size"} & {f for f, _ in report["gaps"]}
+    fields = ps.SECTIONS["dataset"][1]
+    table = sa.summary_table("dataset", fields, rows, result)
+    status = {row["Item"]: row["Status"] for row in table}
+    assert (status["Size"], status["Datasets used"], status["How it was split"]) \
+        == ("⚠️ Weak", "Reported", "Not applicable")
+    assert sa.synopsis(table, True).startswith("The paper reports 2 of the 7 items that apply to it. Weak: Size.")
+
+
+def test_bad_counts_saved_by_an_older_analysis_are_not_shown():
+    saved = {"breakdowns": [{"section": "dataset", "group_by": "image (LSB embedding capacity as printed)"},
+                            {"section": "dataset", "group_by": "sample size by arm"},
+                            {"section": "dataset", "group_by": "class"}]}
+    assert [b["group_by"] for b in sa.sample_counts(saved, "dataset")] == ["sample size by arm", "class"]
+    old = sa.strengths_and_gaps("dataset", [{"field": "size"}], {})
+    assert not old["judged"] and old["strengths"] == []

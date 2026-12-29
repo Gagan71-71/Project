@@ -79,7 +79,7 @@ def seal(entry: Mapping[str, Any]) -> dict[str, Any]:
     """Tie the receipt to the exact findings the reader approved."""
     result = entry.get("result") or {}
     approved = {k: result.get(k) for k in ("claims", "causal", "study", "figures")}
-    for key in ("sections", "breakdowns", "section_context"):
+    for key in ("sections", "breakdowns", "section_context", "assessments", "not_applicable"):
         if key in result:
             approved[key] = result[key]
     approved["receipt"] = (entry.get("receipt") or {}).get("manifest_sha256")
@@ -91,7 +91,8 @@ def receipt_file(entry: Mapping[str, Any]) -> dict[str, Any]:
     return {"receipt": entry.get("receipt"), "pdf": entry.get("provenance"), "seal": entry.get("seal"),
             "status": entry.get("status"), "analysed_at": entry.get("at"),
             "findings": {k: result.get(k) for k in ("claims", "causal", "study", "figures",
-                                                    *[k for k in ("sections", "breakdowns", "section_context") if k in result])}}
+                                                    *[k for k in ("sections", "breakdowns", "section_context", "assessments",
+                                                                  "not_applicable") if k in result])}}
 
 
 # --------------------------------------------------------------------------- health report
