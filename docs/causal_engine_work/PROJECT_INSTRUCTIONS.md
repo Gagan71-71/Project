@@ -5,6 +5,8 @@ weaken evidence or abstention safeguards to make tests pass.
 Goal: a fine-tuned Mistral model running in Ollama that works inside the engine's rules and guardrails, compared
 honestly against Claude, rules alone, and the current local model.
 
+Start from STARTING_SETUP.md: model answer, rules cross-check, batch gate. Every later arm is compared with it.
+
 Order of work: synthetic tests first. Real energy papers only after the synthetic gate in GUARDRAILS.md passes and
 I say yes.
 

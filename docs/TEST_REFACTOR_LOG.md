@@ -70,3 +70,6 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 
 ## 2026-12-29 Causal Engine Work setup
 Added scripts/causal_batch_gate.py with tests/test_causal_batch_gate.py and docs/causal_engine_work/. No engine code changed.
+
+## 2026-12-29 Causal starting setup
+Added scripts/causal_start_setup.py, scripts/causal_energy_cases.py and tests/test_causal_start_setup.py. No engine code or existing test changed.
