@@ -56,10 +56,10 @@ def _place(text: str, quote: str) -> tuple[str, str, str] | None:
 
 
 def read_sections(client: Any, extraction: Mapping[str, Any], paper_id: str,
-                  *, progress=None) -> dict[str, Any]:
+                  *, progress=None, bookmarks=()) -> dict[str, Any]:
     """Return the findings, verified group counts and where they sit in the paper."""
     pages = assign_source_evidence_ids(extraction.get("pages") or [], paper_id)
-    outline = sa.headings(pages)
+    outline = sa.headings(pages, bookmarks)
     spans: dict[str, list[tuple[Any, int, int]]] = {name: [] for name in SECTIONS}
     breakdowns: list[dict[str, Any]] = []
     found: dict[str, list[dict[str, Any]]] = {name: [] for name in SECTIONS}

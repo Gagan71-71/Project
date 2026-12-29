@@ -57,17 +57,102 @@ WHY = {
 }
 
 
-def headings(pages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The paper's section headings in reading order, with where each starts."""
-    out = []
+def pdf_bookmarks(content: bytes) -> list[tuple[str, int]]:
+    """(title, page) from the PDF's own bookmarks, which many papers carry; empty when there are none."""
+    try:
+        import fitz
+        with fitz.open(stream=content, filetype="pdf") as document:
+            return [(str(title), int(page)) for _, title, page, *_ in document.get_toc() if page > 0]
+    except Exception:
+        return []
+
+
+_NUMBER = re.compile(r"(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(.*)", re.DOTALL)
+_UNNUMBERED_IN_NUMBERED = re.compile(r"(?i)abstract|acknowledge?ments?|references|bibliography|appendix")
+
+
+def _follows(before: tuple[int, ...], after: tuple[int, ...]) -> bool:
+    """True when section number ``after`` can come next, allowing for one heading missed."""
+    for depth, value in enumerate(after):
+        step = value - (before[depth] if depth < len(before) else 0)
+        if step:
+            return 1 <= step <= (3 if depth else 2) and all(1 <= rest <= 2 for rest in after[depth + 1:])
+    return False
+
+
+def _longest_run(numbers: Sequence[tuple[int, ...]]) -> set[int]:
+    """Positions of the longest run of section numbers that follow one another."""
+    runs: list[list[int]] = []
+    for i, number in enumerate(numbers):
+        best = max((runs[j] for j in range(i) if _follows(numbers[j], number)), key=len, default=[])
+        start = number[0] <= 2 and all(1 <= part <= 2 for part in number[1:])
+        runs.append(best + [i] if best or start else [])
+    return set(max(runs, key=len, default=[]))
+
+
+def _text_headings(pages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Headings read from the text. Table rows and chart labels look like numbered headings, so a
+    numbered line counts only as part of one run of section numbers in order."""
+    named, numbered = [], {}
     for page in pages:
         for match in _HEADING.finditer(str(page.get("text") or "")):
-            words = [w for w in re.findall(r"[A-Za-z]+", match.group(1)) if len(w) > 4]
-            if match.group(1)[0].isdigit() and sum(w[0].isupper() for w in words) * 2 < len(words):
-                continue  # a numbered sentence or list entry, not a title
-            out.append({"title": " ".join(match.group(1).split()).rstrip(" :"),
-                        "page": page.get("page"), "start": match.start()})
-    return out
+            title = " ".join(match.group(1).split()).rstrip(" :")
+            row = {"title": title, "page": page.get("page"), "start": match.start()}
+            parts = _NUMBER.match(title)
+            if parts and any(n.startswith("0") for n in parts.group(1).split(".")):
+                continue  # 6.01 is a figure's value, not a section
+            if not parts:
+                if title[:1].isupper():
+                    named.append(row)
+                continue
+            words = [w for w in re.findall(r"[A-Za-z]+", parts.group(2)) if len(w) > 4]
+            if sum(w[0].isupper() for w in words) * 2 < len(words) and not parts.group(2).istitle():
+                if not re.fullmatch(rf"(?i:{_KNOWN_HEADINGS}|.*work)", parts.group(2)):
+                    continue  # a numbered sentence or list entry, not a title
+            key = (tuple(int(n) for n in parts.group(1).split(".")), parts.group(2).casefold())
+            numbered.pop(key, None)  # a contents page lists it first; keep where it really starts
+            numbered[key] = row
+    keys = list(numbered)
+    # One or two numbered lines cannot form a run, and are too few to be a table's rows.
+    keep = set(range(len(keys))) if len(keys) <= 2 else _longest_run([key[0] for key in keys])
+    if len(keys) > 2 and len(keep) < 3:  # not a paper with numbered sections
+        return _after_references(pages, named)
+    rows = [numbered[keys[i]] for i in sorted(keep)]
+    rows += [r for r in named if _UNNUMBERED_IN_NUMBERED.match(r["title"])]
+    return _after_references(pages, sorted(rows, key=lambda r: (r["page"] or 0, r["start"])))
+
+
+def _after_references(pages: Sequence[Mapping[str, Any]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Appendices with unrecognised headings must not count as references: a later page with hardly
+    any publication years on it is no longer the reference list."""
+    refs = next((r for r in reversed(rows) if _REFERENCES.match(r["title"])), None)
+    if refs is None or any((r["page"] or 0) > (refs["page"] or 0) for r in rows):
+        return rows
+    for page in pages:
+        if (page.get("page") or 0) > (refs["page"] or 0) \
+                and len(re.findall(r"\b(?:19|20)\d\d[a-z]?\b", str(page.get("text") or ""))) < 5:
+            return rows + [{"title": "After the references", "page": page.get("page"), "start": 0}]
+    return rows
+
+
+def headings(pages: Sequence[Mapping[str, Any]], bookmarks: Sequence[tuple[str, int]] = ()) -> list[dict[str, Any]]:
+    """The paper's section headings in reading order: its bookmarks when it has them, else from the text."""
+    read = _text_headings(pages)
+    if len(bookmarks) < 3:
+        return read
+    texts = {p.get("page"): str(p.get("text") or "") for p in pages}
+    out = []
+    for title, page in bookmarks:
+        words = [re.escape(w) for w in title.split()]
+        if not words:
+            continue
+        match = re.search(r"(?im)^[ \t]*(?:[\dA-Z]{1,2}(?:\.\d{1,2})*\.?\s+)?" + r"\s+".join(words),
+                          texts.get(page, ""))
+        shown = " ".join((match.group(0) if match else title).split())
+        out.append({"title": shown, "page": page, "start": match.start() if match else 0})
+    have = " ".join(r["title"] for r in out).casefold()
+    out += [r for r in read if _UNNUMBERED_IN_NUMBERED.fullmatch(r["title"]) and r["title"].casefold() not in have]
+    return sorted(out, key=lambda r: (r["page"] or 0, r["start"]))
 
 
 def heading_at(outline: Sequence[Mapping[str, Any]], page: Any, position: int) -> str:
