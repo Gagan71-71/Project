@@ -81,7 +81,7 @@ class Judge:
 
     def complete_json(self, system, payload):
         self.sent.append(payload)
-        return self.reply
+        return {"results": [{"id": s["id"], **self.reply} for s in payload["sentences"]]}
 
 
 def judged(sentence, judge):
@@ -124,9 +124,8 @@ def test_wording_rules_ask_for_a_second_look(source, sentence):
 
 
 def test_partly_read_paper_is_named_and_claude_runs_only_on_request(tmp_path, monkeypatch):
-    from sycophancy_search import full_paper_analysis as fpa
     judge = Judge("contradicted", "Accuracy was 62 percent in the test set.")
-    monkeypatch.setattr(fpa, "model_client", lambda: judge)
+    monkeypatch.setattr(sc, "model_client", lambda: judge)
     monkeypatch.chdir(tmp_path)
     store = WorkspaceStore()
     pid = store.create_project("p")["id"]
@@ -146,3 +145,35 @@ def test_partly_read_paper_is_named_and_claude_runs_only_on_request(tmp_path, mo
     assert not at.exception
     assert len(judge.sent) == 1
     assert any("Doesn't match source" in m.value for m in at.markdown)
+
+
+def test_one_call_per_paper_carries_the_whole_source_and_offers_a_rewrite():
+    far = SOURCE + " filler." * 3000 + " The result held only for short messages."
+    paper, judge = {**PAPER, "abstract": far}, Judge("overstated")
+    judge.reply["suggestion"] = "Accuracy was 62 percent for short messages."
+    readings, draft = {}, f"Accuracy was 62 percent in the test set. {TAG} The filter did not detect messages. {TAG}"
+    assert sc.ask_model(draft, [paper], {}, judge, readings) == 2
+    assert len(judge.sent) == 1 and "only for short messages" in judge.sent[0]["source_text"]
+    first = sc.check_draft(draft, [paper], {}, readings=readings)[0]
+    assert first["suggestion"].endswith("short messages.")
+
+
+@pytest.mark.parametrize("source,sentence,status", [
+    # only the narrow wording rule flags this one, so a supported reading may clear it
+    ("The filter blocked the hidden messages.", "The filter always blocked the hidden messages.", sc.MATCH),
+    # a shared claim check flags this one, so it stays flagged
+    (SOURCE, "Accuracy was 82 percent in the test set.", sc.REVIEW),
+])
+def test_only_wording_rule_flags_can_be_cleared(source, sentence, status):
+    paper, draft, readings = {**PAPER, "abstract": source}, f"{sentence} {TAG}", {}
+    sc.ask_model(draft, [paper], {}, Judge("supported", source.split(".")[0]), readings)
+    assert sc.check_draft(draft, [paper], {}, readings=readings)[0]["status"] == status
+
+
+def test_the_strong_model_is_the_default(monkeypatch):
+    from sycophancy_search import claude_code_client as cc
+    seen = {}
+    monkeypatch.setattr(cc, "ClaudeCodeClient", lambda **kw: seen.update(kw))
+    monkeypatch.delenv("SOURCE_CHECK_CLAUDE_MODEL", raising=False)
+    sc.model_client()
+    assert seen["model"] == "opus"
