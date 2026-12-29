@@ -2,10 +2,13 @@
 """Keep or reject one change by comparing two scored runs on the SAME cases.
 
 Each input is JSONL with one object per case:
-    {"case_id": "E-001", "family": "did_clean", "correct": true, "critical": []}
+    {"case_id": "E-001", "family": "did_clean", "domain": "energy", "correct": true, "critical": []}
+
+"domain" names the stream (energy, ai, medicine, other) and may be left out. Each stream is checked on its own,
+so a gain in one cannot hide a loss in another.
 
 Verdicts
-    REJECT     a new critical error, or fewer cases correct overall
+    REJECT     a new critical error, or fewer cases correct overall or in any one stream
     KEEP       more correct, no new critical error, and the gain is unlikely to be luck (exact McNemar p < 0.05)
     PROMISING  more correct and no new critical error, but the set is too small to rule out luck
     NO_CHANGE  same number correct and no new critical error
@@ -54,8 +57,17 @@ def compare(old: dict[str, dict], new: dict[str, dict], alpha: float = 0.05) -> 
             (fixed if after["correct"] else broken).append(cid)
             families[before.get("family", "unknown")][0 if after["correct"] else 1] += 1
     gain = len(fixed) - len(broken)
+    streams: dict[str, dict] = {}
+    for cid, before in old.items():
+        s = streams.setdefault(before.get("domain", "unknown"), {"cases": 0, "fixed": 0, "broken": 0})
+        s["cases"] += 1
+        s["fixed"] += cid in fixed
+        s["broken"] += cid in broken
+    for s in streams.values():
+        s["gain_points"] = round(100 * (s["fixed"] - s["broken"]) / s["cases"], 2)
+    lost = sorted(name for name, s in streams.items() if s["broken"] > s["fixed"])
     p = mcnemar_p(len(fixed), len(broken))
-    if added or gain < 0:
+    if added or gain < 0 or lost:
         verdict = "REJECT"
     elif gain == 0:
         verdict = "NO_CHANGE"
@@ -64,6 +76,7 @@ def compare(old: dict[str, dict], new: dict[str, dict], alpha: float = 0.05) -> 
     return {
         "verdict": verdict, "cases": len(old), "gain_points": round(100 * gain / len(old), 2),
         "p_value": round(p, 4), "fixed": sorted(fixed), "broken": sorted(broken), "new_critical_errors": added,
+        "streams": streams, "streams_regressed": lost,
         "families_improved": sorted(f for f, (a, b) in families.items() if a > b),
         "families_regressed": sorted(f for f, (a, b) in families.items() if b > a),
     }

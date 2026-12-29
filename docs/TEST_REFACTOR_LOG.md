@@ -73,3 +73,8 @@ Added scripts/causal_batch_gate.py with tests/test_causal_batch_gate.py and docs
 
 ## 2026-12-29 Causal starting setup
 Added scripts/causal_start_setup.py, scripts/causal_energy_cases.py and tests/test_causal_start_setup.py. No engine code or existing test changed.
+
+## 2026-12-29: causal engine streams (energy, AI, medicine, other)
+- Added `scripts/causal_stream_cases.py`, per-stream gate reporting and two tests plus one gate test.
+- `test_missing_answer_counts_as_wrong`: the result row now carries `domain`; the exact-match assertion includes it.
+- Added STREAMS.md and COMPETITORS.md. No app code changed. Full suite not run.

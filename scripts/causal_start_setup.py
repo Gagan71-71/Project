@@ -39,7 +39,7 @@ def cross_check(case: Mapping[str, Any], answer: Mapping[str, Any]) -> dict[str,
 
 def row(case: Mapping[str, Any], answer: Mapping[str, Any] | None) -> dict[str, Any]:
     """One line in the gate's format. A missing or unreadable answer counts as wrong."""
-    base = {"case_id": case["case_id"], "family": case["family"]}
+    base = {"case_id": case["case_id"], "family": case["family"], "domain": case.get("domain", "unknown")}
     if not answer:
         return {**base, "correct": False, "critical": [], "answered": False}
     errors = ac.key_errors(case, answer, ac.provenance_check(case, answer))

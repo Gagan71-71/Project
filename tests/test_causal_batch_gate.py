@@ -36,3 +36,15 @@ def test_loss_rejects_and_equal_is_no_change():
 def test_different_case_sets_are_refused():
     with pytest.raises(ValueError):
         gate.compare(run(10, 5), run(11, 5))
+
+
+def test_loss_in_one_stream_rejects_even_when_the_total_rises():
+    def rows(energy_right, other_right):
+        flags = [i < energy_right for i in range(10)] + [i < other_right for i in range(100)]
+        return {str(i): {"case_id": str(i), "family": "f", "domain": "energy" if i < 10 else "other",
+                         "correct": ok, "critical": []} for i, ok in enumerate(flags)}
+
+    out = gate.compare(rows(8, 50), rows(7, 80))
+    assert out["gain_points"] > 0 and out["verdict"] == "REJECT"
+    assert out["streams_regressed"] == ["energy"]
+    assert out["streams"]["other"]["gain_points"] == 30.0

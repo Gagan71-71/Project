@@ -1,5 +1,7 @@
 # Causal Engine Work: Claude Project setup
 
+**Streams and competitors:** see STREAMS.md (energy, AI, medicine, other) and COMPETITORS.md.
+
 ## 1. Set up (about 10 minutes)
 1. Go to claude.ai/projects, choose **+ New Project**, name it **Causal Engine Work**.
    If you see **Project coordinator**, turning it off makes a classic project (the steps below assume classic).

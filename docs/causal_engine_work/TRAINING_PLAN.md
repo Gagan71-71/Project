@@ -28,6 +28,9 @@ Score each on: correct status, direction, critical errors, abstention rate, seco
 | 6 | New families from failures; fresh holdout; more rounds | GUARDRAILS section D |
 | 7 | Real open-licence energy papers (**needs your approval**) | Human-checked labels |
 
+Every batch now scores four streams (STREAMS.md); a loss in any stream rejects the change. Retrieval ideas from
+COMPETITORS.md are queued after Batch 1 and need their own retrieval tests.
+
 ## Fine-tuning
 - Start: Mistral 7B Instruct v0.3 (Apache 2.0). Before Batch 5, check whether a newer small Mistral is supported.
 - Train on the engine's own tasks with its own system prompts and JSON answers: proposition extraction, query

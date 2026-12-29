@@ -21,11 +21,11 @@ TOPICS = [
 # family -> (design, text, expected status, expected direction, borderline)
 FAMILIES = {
     "rct_clean": ("randomised controlled trial",
-                  "We randomly assigned {n} {unit} to {x} or {c} using a central random list. Metered {y} was analysed "
+                  "We randomly assigned {n} {unit} to {x} or {c} using a central random list. {measured} {y} was analysed "
                   "by assigned group. {X} reduced {y} by 6.0% compared with {c} (95% CI 4.5 to 7.5).",
                   "SUPPORTED", "decrease", False),
     "rct_opposite": ("randomised controlled trial",
-                     "We randomly assigned {n} {unit} to {x} or {c} using a central random list. Metered {y} was "
+                     "We randomly assigned {n} {unit} to {x} or {c} using a central random list. {measured} {y} was "
                      "analysed by assigned group. {X} increased {y} by 6.0% compared with {c} (95% CI 4.5 to 7.5).",
                      "REFUTED", "increase", False),
     "rct_imprecise_null": ("randomised controlled trial",
@@ -61,21 +61,25 @@ FAMILIES = {
                       "We randomly assigned {n} {unit} to {x} or {c}. Satisfaction scores rose by 6.0% "
                       "(95% CI 4.0 to 8.0). {Y} was not measured.", "INSUFFICIENT_EVIDENCE", "unclear", False),
     "context_subgroups": ("randomised controlled trial",
-                          "We randomly assigned {n} {unit} to {x} or {c}, stratified by climate. In hot regions {x} "
-                          "reduced {y} by 8.0% (95% CI 6.0 to 10.0). In cold regions it increased {y} by 5.0% "
+                          "We randomly assigned {n} {unit} to {x} or {c}, stratified by {strata}. In {g1} {x} "
+                          "reduced {y} by 8.0% (95% CI 6.0 to 10.0). In {g2} it increased {y} by 5.0% "
                           "(95% CI 3.0 to 7.0). The interaction was prespecified and significant.",
                           "CONTEXT_DEPENDENT", "unclear", False),
 }
 
 
-def cases() -> list[dict]:
+ENERGY_WORDS = {"measured": "Metered", "strata": "climate", "g1": "hot regions", "g2": "cold regions"}
+
+
+def cases(domain: str = "energy", prefix: str = "EN", topics=TOPICS, extra=ENERGY_WORDS) -> list[dict]:
+    """The 12 families over one domain's topics. ``causal_stream_cases`` supplies the non-energy domains."""
     out = []
     for family, (design, template, status, direction, borderline) in FAMILIES.items():
-        for i, (x, c, y, population, unit) in enumerate(TOPICS, 1):
-            words = dict(x=x, X=x.capitalize(), c=c, y=y, Y=y.capitalize(), unit=unit, n=1800 + 700 * i)
+        for i, (x, c, y, population, unit) in enumerate(topics, 1):
+            words = dict(x=x, X=x.capitalize(), c=c, y=y, Y=y.capitalize(), unit=unit, n=1800 + 700 * i, **extra)
             out.append({
-                "case_id": f"EN-{family}-{i}", "track": "causal", "family": family,
-                "origin": "synthetic_controlled", "split": "development", "dataset_version": "energy-dev-1",
+                "case_id": f"{prefix}-{family}-{i}", "track": "causal", "family": family, "domain": domain,
+                "origin": "synthetic_controlled", "split": "development", "dataset_version": f"{domain}-dev-1",
                 "question": f"Does {x} reduce {y} among {population}?",
                 "proposition": {"population": population, "exposure": x, "comparator": c, "outcome": y,
                                 "direction": "decrease"},

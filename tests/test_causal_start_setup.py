@@ -36,7 +36,7 @@ def test_cross_check_never_raises_a_verdict():
 
 def test_missing_answer_counts_as_wrong():
     assert start.row(case("cohort"), None) == {"case_id": case("cohort")["case_id"], "family": "cohort",
-                                               "correct": False, "critical": [], "answered": False}
+                                               "domain": "energy", "correct": False, "critical": [], "answered": False}
 
 
 def test_local_model_answers_are_parsed_without_a_server():
