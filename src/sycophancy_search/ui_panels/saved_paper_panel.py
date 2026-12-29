@@ -7,6 +7,8 @@ import json
 from .. import accuracy_log, draft_autosave, figure_reading as fr, full_paper_analysis as fpa, paper_checks as pc, paper_records as records
 from .. import link_validation, paper_sections as ps, section_analysis as sa
 from ..causal_graph import build_causal_graph, find_causal_paths
+from ..data_skew import profile_skew
+from ..dataset_upload import DatasetUploadError, process_upload_table
 from . import evidence_actions as ev
 from .. import back_navigation
 
@@ -135,7 +137,7 @@ def check_again(store, pid, item):
         summary=pc.status_line(current))
 
 
-def _run(st, store, pid, item, extraction, why, source, document_id, content):
+def _run(st, store, pid, item, extraction, why, source, document_id, content, *, rerun=True):
     """Analyse and keep a draft in Review history from the first batch onwards."""
     bar = st.progress(0.0, text="Reading the paper…")
     try:
@@ -166,7 +168,8 @@ def _run(st, store, pid, item, extraction, why, source, document_id, content):
         except Exception as exc:  # the text claims are kept even if figures cannot be read
             result["figure_errors"] = [f"{type(exc).__name__}: {exc}"]
         try:
-            result.update(ps.read_sections(client, extraction, str(item.get("doi") or item["id"]), progress=lambda share: bar.progress(
+            result.update(ps.read_sections(client, extraction, str(item.get("doi") or item["id"]),
+                                           bookmarks=sa.pdf_bookmarks(content), progress=lambda share: bar.progress(
                 share, text="Reading the datasets, methodology and experiments…")))
         except Exception as exc:  # the claims are kept even if these tabs cannot be filled
             result["sections_errors"] = [f"{type(exc).__name__}: {exc}"]
@@ -182,7 +185,52 @@ def _run(st, store, pid, item, extraction, why, source, document_id, content):
     save(result, 1.0, summary=f"{len(result['claims'])} evidence claims and {len(result['causal'])} causal claims "
                               f"and {len(result.get('figures', []))} figures from {result['pages_total']} pages.{unread}")
     accuracy_log.start(store.root, pid, item, result["causal"])
-    st.rerun()
+    if rerun:
+        st.rerun()
+
+
+def section_analysis_entry(item):
+    """The analysis the section tabs show: one with placement and checks beats an older one without,
+    even if the older one was saved as final."""
+    for needed in ("section_context", "sections"):
+        entry = latest_analysis({"history": [h for h in item.get("history") or []
+                                             if needed in (h.get("result") or {})]})
+        if entry:
+            return entry
+    return None
+
+
+def outdated(items):
+    """Analysed papers whose analysis predates placement, gaps and checks."""
+    return [x for x in items if latest_analysis(x)
+            and "section_context" not in (section_analysis_entry(x) or {}).get("result", {})]
+
+
+def update_outdated(st, store, pid, items, *, allowed) -> None:
+    """One button that runs the full analysis again on every older one with a stored PDF."""
+    old = outdated(items)
+    if not old or not st.button(f"Update {len(old)} older analysis(es)", key="update_outdated",
+                                help="Runs Analyse full paper again on each, which uses model calls"):
+        return
+    if not allowed():
+        return
+    skipped = []
+    for item in old:
+        try:
+            document = fpa.saved_document(store.get_project(pid), item)
+            if document is None:
+                skipped.append(item.get("title") or "Untitled paper")
+                continue
+            name, content = store.read_document_bytes(pid, document["id"])
+            st.caption(f"Updating {item.get('title') or 'Untitled paper'}")
+            _run(st, store, pid, item, fpa.extract_bytes(content, store.root.parent / "extraction_cache"),
+                 latest_analysis(item).get("why", ""), {"file_name": name, "origin": "PDF already saved in this project",
+                 "sha256": hashlib.sha256(content).hexdigest()}, document["id"], content, rerun=False)
+        except Exception as exc:
+            st.error(f"Could not update {item.get('title') or 'a paper'}: {type(exc).__name__}: {exc}")
+    if skipped:
+        st.warning("No saved PDF, so use Analyse full paper on each of these: " + "; ".join(skipped))
+    st.caption("Updated analyses are drafts. Earlier ones stay in Review history.")
 
 
 def analyse_button(st, store, pid, item, *, draft_scope, uploader, allowed):
@@ -243,14 +291,13 @@ def latest_analysis(item):
     return max(rows, key=lambda h: (h.get("status") == "final", h.get("at", ""))) if rows else None
 
 
-def paper_section(st, item, name) -> None:
+def paper_section(st, item, name, *, uploader) -> None:
     """The Dataset analysis, Methodology or Experiments tab: findings, fit, gaps, balance and checks."""
     title, fields = ps.SECTIONS[name]
     if name == "dataset":
         title = "Dataset analysis"
     # A final analysis made before these tabs existed must not hide a newer one that has them.
-    entry = latest_analysis({"history": [h for h in item.get("history") or []
-                                         if "sections" in (h.get("result") or {})]})
+    entry = section_analysis_entry(item)
     if not entry:
         previous = latest_analysis(item)
         errors = (previous or {}).get("result", {}).get("sections_errors")
@@ -274,6 +321,8 @@ def paper_section(st, item, name) -> None:
     _fit(st, rows, fields)
     _strengths_and_gaps(st, name, rows, fields, result)
     _balance(st, name, result)
+    if name == "dataset":
+        _data_file_skew(st, item, uploader)
     _authenticity(st, item, name, result)
     if rows:
         st.markdown("#### Findings")
@@ -336,6 +385,25 @@ def _balance(st, name, result) -> None:
         st.dataframe([{"Group": g["label"], "Count": g["count"], "Share %": g["share_percent"]}
                       for g in row["groups"]], hide_index=True)
         st.text(f"“{row['quote']}”")
+
+
+def _data_file_skew(st, item, uploader) -> None:
+    """Skew measured from the data itself, for papers that print no group counts."""
+    if not st.toggle("Measure skew from the data file", key="data_skew_" + item["id"]):
+        return
+    upload = uploader("The paper's data file", type=["csv", "tsv", "json", "jsonl", "xlsx", "parquet"],
+                              key="data_file_" + item["id"])
+    st.caption("Read for this view only and not saved. The app cannot tell whether it is the file the paper used.")
+    if upload is None:
+        return
+    try:
+        table = process_upload_table(upload.getvalue(), upload.name)
+    except DatasetUploadError as exc:
+        st.error(str(exc))
+        return
+    st.caption(f"{len(table['rows']):,} rows read" + (" (the file was cut off at the limit)."
+               if table["profile"]["truncated"] else "."))
+    st.dataframe(profile_skew(table["columns"], table["rows"]), hide_index=True)
 
 
 def _authenticity(st, item, name, result) -> None:

@@ -1,7 +1,11 @@
 """Dataset analysis, its methodology and experiment counterparts, and the comparison."""
+import importlib.util
+from pathlib import Path
+
 from test_paper_record_tabs import saved_page
 
 from sycophancy_search import paper_sections as ps, section_analysis as sa
+from sycophancy_search.ui_panels import saved_paper_panel as spp
 
 TEXT = ("1 Introduction\nWe study noise in images.\n3.1 Datasets\n"
         "We use ImageNet with 900 cat and 100 dog images, 1,000 in total.\n"
@@ -88,6 +92,8 @@ def test_the_tab_and_the_comparison_render(monkeypatch, tmp_path):
         store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "final", "result": read()})
     at.run()
     assert not at.exception
+    at.toggle(key="data_skew_" + store.get_project(pid)["saved_items"][0]["id"]).set_value(True).run()
+    assert not at.exception and any("not saved" in c.value for c in at.caption)
     headings = [m.value for m in at.markdown]
     for wanted in ("#### Where it fits", "#### Strong points", "#### Gaps", "#### Data skew",
                    "#### Authenticity report", "#### Coverage check"):
@@ -109,3 +115,60 @@ def test_a_link_broken_over_two_lines_is_rejoined_and_a_bare_site_is_ignored():
     text = "Code is available at https://github.com/\ntensorflow/tensor2tensor. Data: https://kaggle.com/"
     assert [x["value"] for x in sa.identifiers([{"page": 1, "text": text}], [])] == [
         "https://github.com/tensorflow/tensor2tensor"]
+
+
+def pages(*texts):
+    return [{"page": n, "text": text} for n, text in enumerate(texts, 1)]
+
+
+def test_table_rows_and_chart_labels_are_not_headings():
+    found = sa.headings(pages("1 Introduction\n71.0 OpenAI GPT\n2 Method\n0 ImageNet\n6.01 PPO\n",
+                              "data\n2.1 Training Data\n6 Likert Score\n3 Results\n0.43 Wikipedia\n"))
+    assert [h["title"] for h in found] == ["1 Introduction", "2 Method", "2.1 Training Data", "3 Results"]
+
+
+def test_an_appendix_after_the_references_is_still_searched():
+    years = "Author 2019. Author 2020. Author 2021. Author 2018. Author 2017."
+    paper = pages("Abstract\n", "References\n" + years, years,
+                  "A Extra details\nThe corpus was cleaned by hand before use.")
+    outline = sa.headings(paper)
+    assert outline[-1] == {"title": "After the references", "page": 4, "start": 0}
+    assert sa.uncovered_mentions(paper, outline, {})["dataset"]["total"] == 1
+
+
+def test_bookmarks_are_used_when_the_pdf_has_them():
+    paper = pages("Abstract\n3 Our Approach\nText.", "Data we used\nMore.\nLimits\n")
+    marks = [("Our Approach", 1), ("Data we used", 2), ("Limits", 2)]
+    assert [h["title"] for h in sa.headings(paper, marks)] == ["Abstract", "3 Our Approach", "Data we used", "Limits"]
+
+
+def test_one_click_updates_an_old_analysis_even_when_it_was_saved_as_final(monkeypatch, tmp_path):
+    at, store, pid = saved_page(monkeypatch, tmp_path)
+    [saved] = store.get_project(pid)["saved_items"]
+    old = {name: [] for name in ps.SECTIONS}
+    store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "final",
+                                           "result": {"claims": [], "sections": old}})
+    item = store.get_project(pid)["saved_items"][0]
+    assert spp.outdated([item]) == [item]
+    store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "draft", "result": read()})
+    item = store.get_project(pid)["saved_items"][0]
+    assert spp.outdated([item]) == [] and "section_context" in spp.section_analysis_entry(item)["result"]
+
+
+def test_the_update_button_appears_and_names_papers_without_a_pdf(monkeypatch, tmp_path):
+    at, store, pid = saved_page(monkeypatch, tmp_path)
+    [saved] = store.get_project(pid)["saved_items"]
+    store.record_history(pid, saved["id"], {"kind": "Full paper analysis", "status": "final",
+                                           "result": {"claims": []}})
+    at.run()
+    at.button(key="update_outdated").click().run()
+    assert not at.exception and any("No saved PDF" in w.value and "A Study" in w.value for w in at.warning)
+
+
+def test_the_live_check_report_lists_quotes_counts_and_what_was_missed():
+    spec = importlib.util.spec_from_file_location(
+        "check_paper_analysis", Path(__file__).resolve().parents[1] / "scripts" / "check_paper_analysis.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    text = script.report(read())
+    assert "p2 3.1 Datasets" in text and "cat=900, dog=100" in text and "Mentions not quoted: 1 of 2" in text
