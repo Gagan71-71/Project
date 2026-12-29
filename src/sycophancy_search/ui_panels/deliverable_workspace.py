@@ -8,7 +8,6 @@ import streamlit as st
 
 from .. import deliverables as dv
 from .. import draft_autosave
-from .. import full_paper_analysis as fpa
 from .. import llm_markdown
 from .. import manuscript_assistant as ma
 from .. import source_check as sc
@@ -388,7 +387,7 @@ def _ask_claude(page: _Page, draft: str) -> None:
     project = page.project()
     try:
         with st.spinner("Claude is reading the cited passages…"):
-            sc.ask_model(draft, list(project.get("saved_items", [])), project, fpa.model_client(),
+            sc.ask_model(draft, list(project.get("saved_items", [])), project, sc.model_client(),
                          st.session_state.setdefault("write_source_check_readings", {}),
                          spoken=dv.kind(page.name) == "audio")
     except Exception as exc:  # no login, usage limit or a bad reply must not lose the page
@@ -410,7 +409,8 @@ def _partly_read(page: _Page, titles: set[str]) -> list[str]:
 def render_source_check(page: _Page, draft: str, part_id: str, allowed: Callable[[], bool]) -> None:
     """One row per sentence: the finding, why, and the passage it was compared with."""
     if st.button("Check meaning with Claude", key=f"write_source_claude_{page.pid}_{part_id}",
-                 help="Sends your cited sentences and nearby source text to Claude through your Claude login.") \
+                 help="Sends your cited sentences and the cited paper's text to a strong Claude model "
+                      "through your Claude login. Uses more of your plan than other checks.") \
             and allowed():
         _ask_claude(page, draft)
     results = _source_check(page, draft)
@@ -428,6 +428,9 @@ def render_source_check(page: _Page, draft: str, part_id: str, allowed: Callable
             text.text(result["sentence"])
             for reason in result["reasons"]:
                 text.caption(reason)
+            if result.get("suggestion"):
+                text.caption("Suggested wording (check it yourself):")
+                text.text(result["suggestion"])
             if result["passage"]:
                 label = f"p. {result['page']}" if result["page"] else (
                     "Abstract" if result["basis"] == "ABSTRACT_ONLY" else "Source")
