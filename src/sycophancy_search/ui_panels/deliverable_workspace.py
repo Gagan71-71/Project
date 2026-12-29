@@ -8,9 +8,11 @@ import streamlit as st
 
 from .. import deliverables as dv
 from .. import draft_autosave
+from .. import llm_markdown
 from .. import manuscript_assistant as ma
 from .. import source_check as sc
 from .. import workspace_layout as layout
+from .saved_paper_panel import latest_analysis
 from ..local_chat_client import DEFAULT_MODEL
 from ..local_claim_verifier import local_verifier_status
 from ..research_sessions import load_draft, save_draft
@@ -151,7 +153,8 @@ class _Page:
             return
         plan = self.plan()
         values = self.values()
-        items = list(self.project().get("saved_items", []))
+        items = [{**x, "researcher_note": values.get(f"note:{x.get('id')}", "")}
+                 for x in self.project().get("saved_items", [])]
         brief = {x: values.get(f"brief:{self.name}:{x}", "") for x in ("who", "size", "msg")}
         draftable = [x for x in plan["parts"] if dv.can_draft(x)]
         words = dv.target_words(self.name, brief["size"], len(draftable))
@@ -272,28 +275,34 @@ def render_brief(page: _Page, values: dict[str, Any]) -> None:
     shape = dv.kind(page.name)
     keys = {x: f"write_brief_{page.pid}_{page.name}_{x}" for x in ("who", "size", "msg")}
     size_label = {"write": "Target length (words)", "audio": "Running time (minutes)",
-                  "slides": "Talk length (minutes)"}[shape]
+                  "slides": "Talk length (minutes)", "llm": ""}[shape]
     summary = [str(values.get(f"brief:{page.name}:{x}") or "").strip() for x in ("who", "size", "msg")]
     if summary[1]:
         summary[1] += " words" if shape == "write" else " minutes"
+    if shape == "llm":
+        summary[1] = ""
     binding = draft_autosave.restore(page.store, page.scope, page.pid, SLOT,
                                      {keys[x]: f"brief:{page.name}:{x}" for x in keys}, name="brief")
     with st.expander("Brief", expanded=False):
         left, right = st.columns(2)
         left.text_input("Listener" if shape == "audio" else "Audience", key=keys["who"])
-        right.text_input(size_label, key=keys["size"])
+        if shape == "llm":
+            right.caption("Length: always under 250 words.")
+        else:
+            right.text_input(size_label, key=keys["size"])
         st.text_input("Main question or message", key=keys["msg"])
         draft_autosave.indicator(page.store, page.scope, binding, list(keys.values()))
     st.caption(" · ".join(x for x in summary if x) or "Audience, length and main message are not set.")
 
 
 def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
-                selected: dict[str, Any] | None, can_generate: bool) -> None:
+                selected: dict[str, Any] | None, can_generate: bool,
+                allowed: Callable[[], bool]) -> None:
     shape, unit = dv.kind(page.name), dv.unit(page.name)
     titles = {x.get("id"): x.get("title") or "Untitled paper" for x in items}
     if part.get("purpose"):
         st.caption(part["purpose"])
-    if page.can_edit:
+    if page.can_edit and shape != "llm":
         name_key = f"write_name_{page.pid}_{page.name}_{part['id']}"
         st.text_input(f"{unit} name", value=part["title"], key=name_key,
                       on_change=page.rename, args=(part["id"], name_key))
@@ -307,17 +316,33 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
     keys = {x: page.widget(part, x) for x in boxes}
     binding = draft_autosave.restore(page.store, page.scope, page.pid, SLOT,
                                      {keys[x]: dv.field(page.name, part, x) for x in boxes}, name="part")
-    st.text_input("Key points", key=keys["points"], placeholder="What this part should cover")
+    if shape == "llm":
+        st.text_input("What should the other model do with it?", key=keys["points"],
+                      placeholder="Example: check my discussion section against these findings")
+    else:
+        st.text_input("Key points", key=keys["points"], placeholder="What this part should cover")
     if shape == "slides":
         st.text_input("Slide title", key=keys["title"])
-    heading = {"write": "Draft", "audio": "Narration script", "slides": "Slide bullets"}[shape]
+    heading = {"write": "Draft", "audio": "Narration script", "slides": "Slide bullets", "llm": "Markdown"}[shape]
     st.text_area(f"{heading}: {part['title']}", key=keys["draft"], height=300 if shape != "slides" else 140,
                  placeholder="Write here, or press Generate.")
     if shape == "slides":
         st.text_area(f"Speaker notes: {part['title']}", key=keys["notes"], height=140)
     draft_autosave.indicator(page.store, page.scope, binding, list(keys.values()))
+    if shape == "llm":
+        text = str(st.session_state.get(keys["draft"]) or "")
+        count = llm_markdown.word_count(text)
+        if count > llm_markdown.MAX_WORDS:
+            st.warning(f"{count} words. Cut at least {count - llm_markdown.MAX_WORDS} to stay under 250.")
+        elif count:
+            st.caption(f"{count} words (limit: under 250).")
+        if text.strip():
+            st.download_button("Download .md file", text.strip() + "\n", file_name="context.md",
+                               mime="text/markdown", key=f"write_llm_download_{page.pid}")
+            with st.expander("Preview"):
+                st.markdown(text)
     if st.session_state.get(f"write_source_check_{page.pid}") and dv.can_draft(part):
-        render_source_check(page, st.session_state.get(keys["draft"], ""))
+        render_source_check(page, st.session_state.get(keys["draft"], ""), part["id"], allowed)
 
     if dv.can_draft(part):
         st.button(f"Generate this {unit.lower()}", key=f"write_generate_{page.pid}_{part['id']}", type="primary",
@@ -333,11 +358,12 @@ def render_part(page: _Page, part: dict[str, Any], items: list[dict[str, Any]],
             a, b, c = st.columns(3)
             a.button("Replace my text", key=suggestion_key + "_replace", on_click=page.use_suggestion,
                      args=(part, suggestion_key, True))
-            b.button("Add below", key=suggestion_key + "_append", on_click=page.use_suggestion,
-                     args=(part, suggestion_key, False))
+            if shape != "llm":  # two files in one box would not be a clean file
+                b.button("Add below", key=suggestion_key + "_append", on_click=page.use_suggestion,
+                         args=(part, suggestion_key, False))
             c.button("Discard", key=suggestion_key + "_discard",
                      on_click=lambda: st.session_state.pop(suggestion_key, None))
-    if selected:
+    if selected and shape != "llm":
         def insert(key=keys["draft"], text=" " + dv.paper_tag(selected)) -> None:
             st.session_state[key] = st.session_state.get(key, "") + text
         st.button(f"Insert citation: {(selected.get('doi') or selected.get('title') or '')[:40]}",
@@ -353,17 +379,48 @@ def _source_check(page: _Page, draft: str) -> list[dict[str, Any]]:
     project = page.project()
     return sc.check_draft(draft, list(project.get("saved_items", [])), project,
                           verifier=local_verifier_status()[0], spoken=dv.kind(page.name) == "audio",
-                          cache=st.session_state.setdefault("write_source_check_cache", {}))
+                          cache=st.session_state.setdefault("write_source_check_cache", {}),
+                          readings=st.session_state.setdefault("write_source_check_readings", {}))
 
 
-def render_source_check(page: _Page, draft: str) -> None:
+def _ask_claude(page: _Page, draft: str) -> None:
+    project = page.project()
+    try:
+        with st.spinner("Claude is reading the cited passages…"):
+            sc.ask_model(draft, list(project.get("saved_items", [])), project, sc.model_client(),
+                         st.session_state.setdefault("write_source_check_readings", {}),
+                         spoken=dv.kind(page.name) == "audio")
+    except Exception as exc:  # no login, usage limit or a bad reply must not lose the page
+        st.error(f"Claude could not check: {type(exc).__name__}: {exc}")
+
+
+def _partly_read(page: _Page, titles: set[str]) -> list[str]:
+    """Cited papers whose full-paper analysis did not read every page."""
+    out = []
+    for item in page.project().get("saved_items", []):
+        title = item.get("title") or "Untitled paper"
+        info = (latest_analysis(item) or {}).get("provenance") or {}
+        read, total = info.get("pages_read"), info.get("pages_total")
+        if title in titles and isinstance(read, int) and isinstance(total, int) and read < total:
+            out.append(f"Only {read} of {total} pages were read in the analysis of: {title[:80]}")
+    return out
+
+
+def render_source_check(page: _Page, draft: str, part_id: str, allowed: Callable[[], bool]) -> None:
     """One row per sentence: the finding, why, and the passage it was compared with."""
+    if st.button("Check meaning with Claude", key=f"write_source_claude_{page.pid}_{part_id}",
+                 help="Sends your cited sentences and the cited paper's text to a strong Claude model "
+                      "through your Claude login. Uses more of your plan than other checks.") \
+            and allowed():
+        _ask_claude(page, draft)
     results = _source_check(page, draft)
     if not results:
         st.caption("Source check: nothing to check yet.")
         return
     count = sum(x["status"] in sc.NEEDS_ATTENTION for x in results)
     st.markdown(f"**Source check: {count} of {len(results)} sentences to look at**")
+    for message in _partly_read(page, {x["paper"] for x in results if x["paper"]}):
+        st.warning(message)
     for result in results:
         with st.container(border=True):
             text, chip = st.columns([0.8, 0.2])
@@ -371,6 +428,9 @@ def render_source_check(page: _Page, draft: str) -> None:
             text.text(result["sentence"])
             for reason in result["reasons"]:
                 text.caption(reason)
+            if result.get("suggestion"):
+                text.caption("Suggested wording (check it yourself):")
+                text.text(result["suggestion"])
             if result["passage"]:
                 label = f"p. {result['page']}" if result["page"] else (
                     "Abstract" if result["basis"] == "ABSTRACT_ONLY" else "Source")
@@ -446,13 +506,14 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
         if client is None:
             st.caption(f"Generate needs the local model. Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
         else:
-            st.caption("Drafts come from your local model, using paper abstracts only. Check every claim.")
+            st.caption("Drafts come from your local model, using paper abstracts and your focus notes. "
+                       "Check every claim.")
         for notice in st.session_state.get(page.notice_key, []):
             st.warning(notice)
         st.toggle("Source check", key=f"write_source_check_{page.pid}",
                   help="Flags sentences that may not say what their cited source says. Read the source yourself.")
         if st.session_state.get(f"write_source_check_{page.pid}") and local_verifier_status()[0] is None:
-            st.caption("Running rules only (no local verifier). They miss reworded and subtle errors.")
+            st.caption("Rules run as you write and miss reworded errors. Use Check meaning with Claude as well.")
         render_brief(page, values)
         opened = page.open_part(plan)
         for number, part in enumerate(plan["parts"], 1):
@@ -463,15 +524,15 @@ def render(store, project: dict[str, Any], name: str, *, draft_scope: str = "loc
                 row[0].button(f"{'▾' if is_open else '▸'} {unit} {number}: {part['title']}{status}",
                               key=f"write_part_{page.pid}_{part['id']}", type="tertiary",
                               on_click=page.toggle, args=(part["id"], is_open))
-                if can_edit:
+                if can_edit and dv.kind(name) != "llm":
                     row[1].button("", icon=":material/arrow_upward:", type="tertiary", key=f"write_up_{page.pid}_{part['id']}", disabled=number == 1,
                                   help="Move up", on_click=page.move_up, args=(part["id"],))
                     row[2].button("", icon=":material/close:", type="tertiary", key=f"write_remove_{page.pid}_{part['id']}",
                                   help="Remove from the outline. Its text is kept and it can be restored.",
                                   on_click=page.remove_part, args=(part["id"],))
                 if is_open:
-                    render_part(page, part, items, selected, client is not None)
-        if can_edit:
+                    render_part(page, part, items, selected, client is not None, allowed)
+        if can_edit and dv.kind(name) != "llm":
             st.button(f"+ Add {unit.lower()}", key=f"write_add_part_{page.pid}", on_click=page.add_part,
                       use_container_width=True)
             if plan["removed"]:

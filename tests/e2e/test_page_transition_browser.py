@@ -18,7 +18,7 @@ WATCH = """(marker) => {
       .some(e => shown(e) && !e.closest('[data-stale="true"]') && e.innerText.includes(marker));
     if (!fresh) return;
     const stale = [...main.querySelectorAll('[data-testid="stElementContainer"][data-stale="true"]')]
-      .filter(e => shown(e) && !e.closest('.st-key-nav_back'));  // Back stays put
+      .filter(e => shown(e) && !e.closest('.st-key-nav_back, .st-key-assistant_dock'));  // Back and the assistant stay put
     if (stale.length) window.__leftovers.push(stale[0].innerText.slice(0, 80));
   });
   window.__watch.observe(document.body, {subtree: true, childList: true, attributes: true});
@@ -35,7 +35,7 @@ def leftovers(page, action, marker):
 # Tag what the view shows now. A view drawn over the old one reuses these elements, so any
 # tag left afterwards is a piece of the old view that stayed up while the new one loaded.
 TAG = """() => document.querySelectorAll('[data-testid="stMain"] [data-testid="stElementContainer"]').forEach(e => {
-  if (e.innerText.trim() && !e.closest('.st-key-nav_back')) e.dataset.oldView = '1';
+  if (e.innerText.trim() && !e.closest('.st-key-nav_back, .st-key-assistant_dock')) e.dataset.oldView = '1';
 })"""
 
 

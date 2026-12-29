@@ -19,6 +19,8 @@ _DATA = re.compile(r"\bdata ?sets?\b", re.I)
 _CONTRADICTION = re.compile(r"\bcontradict\w*|\bdisagree\w*|\binconsisten\w*|\bconflict(?:s|ing)?\b(?! of interest)", re.I)
 _SKEW = re.compile(r"\bskew\w*|\bimbalanc\w*|\bclass balance\b", re.I)
 _SKEW_WITH_FILE = re.compile(r"\bdistribut\w*|\boutliers?\b|\bmissing (values|data)\b|\bbalanced?\b", re.I)
+_RECORD = re.compile(r"\bintent\b|\bapprais\w*|\bhuman review\b|\bwhat (did|have) i\b|"
+                     r"\bmy (review|focus|notes?|corrections?|ratings?)\b|\bearlier analys\w*", re.I)
 MAX_COMPARED_PAPERS = 12
 _WHOLE = re.compile(r"\b(whole|entire) project\b|\ball (my |the |saved )*(papers|studies)\b", re.I)
 MAX_NEUROSYNC_PAPERS = 20
@@ -27,7 +29,7 @@ MAX_NEUROSYNC_PAPERS = 20
 def wanted(question: str, *, has_table: bool = False) -> list[str]:
     q = question or ""
     names = [name for name, pattern in (("neurosync", _CAUSAL), ("contradiction", _CONTRADICTION),
-                                        ("systematic_review", _REVIEW), ("datasets", _DATA))
+                                        ("systematic_review", _REVIEW), ("datasets", _DATA), ("record", _RECORD))
              if pattern.search(q)]
     if _SKEW.search(q) or (has_table and (not q.strip() or _SKEW_WITH_FILE.search(q))):
         names.append("skew")
@@ -53,12 +55,15 @@ def scope(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]]
 
 def run(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]], *, client: Any,
         store_root: Any, project_id: str, project: Any = None,
-        table: dict[str, Any] | None = None) -> dict[str, Any]:
+        table: dict[str, Any] | None = None, context: Any = None) -> dict[str, Any]:
     results: dict[str, Any] = {}
     for name in wanted(question, has_table=table is not None):
         try:
             if name == "skew":
                 results[name] = table or {"error": "Attach a data file (CSV, TSV, XLSX or JSON) to check it for skew."}
+            elif name == "record":
+                from .assistant_context import listing
+                results[name] = {"lines": listing(context or {})}
             elif name == "contradiction":
                 # Compare across every saved paper unless the question already narrowed to two or more.
                 results[name] = _contradictions(question, used if len(used) >= 2 and not _WHOLE.search(question)
@@ -72,7 +77,10 @@ def run(question: str, saved: list[dict[str, Any]], used: list[dict[str, Any]], 
                 else:
                     from .causal_engine_service import answer_causal_question
                     out = answer_causal_question(question, papers=papers, client=client, verify_client=client,
-                                                 harms=0, use_registry=False, use_chembl=False)
+                                                 harms=0, use_registry=False, use_chembl=False,
+                                                 # The chat reads only what the workspace holds: no open-access
+                                                 # download (full_text) and no model download (matcher).
+                                                 full_text=None, matcher=None)
                     results[name] = {"summary": out.get("summary") or {}, "papers": len(papers),
                                      "error": out.get("error")}
             elif name == "systematic_review":

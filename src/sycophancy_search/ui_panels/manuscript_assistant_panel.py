@@ -11,6 +11,7 @@ from .. import manuscript_tools as mt
 from ..data_skew import profile_skew
 from ..dataset_upload import DatasetUploadError, process_upload_table
 from ..local_chat_client import DEFAULT_MODEL
+from ..research_sessions import load_draft
 from . import evidence_actions as ev
 
 READING_LABEL = {
@@ -33,6 +34,7 @@ MODE_LABEL = {
     "out_of_scope": "Outside this workspace's scope",
     "unavailable": "Scope check failed",
 }
+KIND_PREFIX = {"inference": "*Inference:* ", "gap": "*Gap:* ", "context": "*From your project record:* "}
 
 
 def _render_turn(turn: dict[str, Any], key: str) -> None:
@@ -41,7 +43,7 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
     with st.chat_message("assistant", avatar=":material/science:"):
         for s in turn["answer"]["statements"]:
             cites = " ".join(f"`{i}`" for i in s["evidence_ids"])
-            prefix = "*Inference:* " if s["kind"] == "inference" else ("*Gap:* " if s["kind"] == "gap" else "")
+            prefix = KIND_PREFIX.get(s["kind"], "")
             st.markdown(f"{prefix}{s['text']} {cites}")
             for flag in s.get("flags") or []:
                 st.caption(f"⚠ {FLAG_LABEL.get(flag, flag.replace('_', ' '))}")
@@ -59,7 +61,8 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
             return
         with st.expander(f"Evidence analysis · {len(turn['papers'])} paper(s)", expanded=False):
             for paper in turn["papers"]:
-                st.markdown(f"**{paper['title']}** ({paper.get('year') or 'year n/a'})")
+                st.markdown(f"**{paper['title']}** ({paper.get('year') or 'year n/a'})"
+                            + (f" · from {paper['from_project']}" if paper.get("from_project") else ""))
                 st.caption(f"Chosen: {paper['why_selected'].replace('_', ' ')} · Read: {paper['basis'].replace('_', ' ').lower()}"
                            + (f" from {paper['document']} (matched by {paper['document_matched_by']})" if paper.get("document") else "")
                            + f" · Design: {paper['study_design'].replace('_', ' ')} · Role: {paper['evidence_role']}"
@@ -99,6 +102,17 @@ def _render_turn(turn: dict[str, Any], key: str) -> None:
 
 def _render_tools(turn: dict[str, Any], saved_items: list[dict[str, Any]], key: str) -> None:
     tools = turn.get("tools") or {}
+    if turn.get("left_out_attachments"):
+        st.caption(f"{turn['left_out_attachments']} attached paper(s) were not analysed: "
+                   f"one answer reads at most {ma.MAX_ATTACHED}.")
+    record = tools.get("record")
+    if record:
+        if record.get("lines"):
+            with st.expander("From your project record", expanded=not turn.get("model", {}).get("used")):
+                for line in record["lines"]:
+                    st.text(line)
+        else:
+            st.caption("No focus, review or earlier analysis is saved for these papers yet.")
     neuro = tools.get("neurosync")
     if neuro:
         if neuro.get("error"):
@@ -194,43 +208,55 @@ def render_research_chat(store, project_id: str | None, result: dict[str, Any] |
 def render_assistant(store, project: dict[str, Any], saved_items: list[dict[str, Any]],
                      selected_paper: dict[str, Any] | None, *, draft_scope: str = "local",
                      intro: str = "How can I help? Ask a question, or attach a data file.",
-                     height: int = 560, composer: str = "assistant_input") -> None:
+                     height: int = 560, composer: str = "assistant_input",
+                     attached: list[tuple[dict[str, Any], dict[str, Any]]] | None = None) -> None:
     pid = project["id"]
     history_key, data_key = f"assistant_history_{pid}", f"assistant_data_{pid}"
     history: list[dict[str, Any]] = st.session_state.setdefault(history_key, [])
-    head = st.columns([0.72, 0.28], vertical_alignment="center")
-    head[0].markdown("#### Chat")
-    if history and head[1].button("Clear", key=f"assistant_clear_{pid}", type="tertiary", icon=":material/delete_sweep:"):
+
+    def clear() -> None:
         st.session_state[history_key] = []
         st.session_state.pop(data_key, None)
-        st.rerun()
+
+    if attached is None:  # the floating drawer has its own title
+        st.markdown("#### Chat")
     client = ma.default_client(getattr(store, "root", None))
     if client is None:
-        st.caption(f"Local model not running. Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
-    with st.container(height=height, border=False):
-        if not history:
-            st.caption(intro)
-        for i, turn in enumerate(history):
-            _render_turn(turn, f"{pid}_{i}")
-            _render_tools(turn, saved_items, f"{pid}_{i}")
-    composer_key = f"{composer}_{pid}"  # one box per page; both share the saved draft
+        st.caption(f"Local model not running, so answers are quotes and computed results only. "
+                   f"Install Ollama, then run `ollama pull {DEFAULT_MODEL}`.")
+    # The message list is drawn above the box but filled after it, so a new turn needs no rerun.
+    log = st.container(height=height, border=False)
+    composer_key = f"{composer}_{pid}"
     binding = draft_autosave.restore(store, draft_scope, pid, "assistant", {composer_key: "composer"},
                                      name="assistant", committed=False)
     sent = st.chat_input("Ask anything…", key=composer_key, accept_file=True,
                          file_type=["csv", "tsv", "xlsx", "json", "jsonl"])
-    draft_autosave.indicator(store, draft_scope, binding, [composer_key])
+    status = st.container()  # the save status, filled after a sent message so it is up to date
     if sent:
         question = sent if isinstance(sent, str) else sent.text
         files = [] if isinstance(sent, str) else sent.files
-        with st.spinner("Thinking…"):
+        with log, st.spinner("Thinking…"):
             table = st.session_state.get(data_key)
             if files:
                 table = st.session_state[data_key] = _read_table(files[0])
                 if not question.strip():
                     question = f"Check {files[0].name} for data skew."
+            written = load_draft(store, draft_scope, pid, "manuscript")
+            notes = {key[5:]: value for key, value in written.items() if key.startswith("note:")}
             turn = ma.chat_turn(question, saved_items, project, client=client, history=history,
                                 selected_id=(selected_paper or {}).get("id"),
-                                store_root=getattr(store, "root", None), project_id=pid, table=table)
+                                store_root=getattr(store, "root", None), project_id=pid, table=table,
+                                attached=attached or (), notes=notes)
         history.append(turn)
         draft_autosave.clear(store, draft_scope, binding, "composer")
-        st.rerun()
+    with status:
+        draft_autosave.indicator(store, draft_scope, binding, [composer_key])
+    with log:
+        if not history:
+            st.caption(intro)
+        for i, turn in enumerate(history):
+            _render_turn(turn, f"{pid}_{i}")
+            _render_tools(turn, saved_items, f"{pid}_{i}")
+    if history:
+        st.button("Clear chat", key=f"assistant_clear_{pid}", type="tertiary", icon=":material/delete_sweep:",
+                  on_click=clear)
