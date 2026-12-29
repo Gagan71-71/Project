@@ -1,0 +1,79 @@
+name: Source check evaluation (real Claude)
+
+# Manual only, main only. Runs scripts/eval_source_check.py with the repository's Claude
+# subscription token. The script sends only its own made-up sentences, never user data.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-check-eval
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    name: Score Source check with real Claude
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the package, Claude Code and Squid
+        run: |
+          set -euo pipefail
+          python -m pip install -e .
+          npm install -g @anthropic-ai/claude-code@2.1.358
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq squid
+          sudo systemctl stop squid || true
+
+      - name: Start a local proxy that allows only api.anthropic.com
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/squid"
+          mkdir -p "$dir"
+          printf '%s\n' \
+            "http_port 127.0.0.1:3128" \
+            "pid_filename $dir/squid.pid" \
+            "cache_log $dir/cache.log" \
+            "access_log none" \
+            "cache deny all" \
+            "coredump_dir $dir" \
+            "acl CONNECT method CONNECT" \
+            "acl claude_api dstdomain api.anthropic.com" \
+            "acl tls port 443" \
+            "http_access allow CONNECT claude_api tls" \
+            "http_access deny all" > "$dir/squid.conf"
+          /usr/sbin/squid -f "$dir/squid.conf"
+          for _ in $(seq 1 20); do
+            ss -Hltn 'sport = :3128' | grep -q 127.0.0.1 && exit 0
+            sleep 1
+          done
+          echo "::error::the local proxy did not start"; exit 1
+
+      - name: Run the evaluation
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PUBLIC_EGRESS_PROXY: http://127.0.0.1:3128
+        run: |
+          set -euo pipefail
+          status=0
+          python scripts/eval_source_check.py > result.txt 2>&1 || status=$?
+          cat result.txt
+          { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # An annotation too, so the result can be read without opening the log.
+          text="$(tail -c 3000 result.txt | sed -e 's/%/%25/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')"
+          echo "::notice title=Source check evaluation::$text"
+          exit "$status"
