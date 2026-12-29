@@ -28,5 +28,11 @@ python scripts/causal_energy_cases.py energy.jsonl
 python scripts/causal_start_setup.py --cases energy.jsonl --ollama qwen2.5:7b-instruct --out runs/energy_qwen
 python scripts/causal_batch_gate.py runs/energy_qwen/model_alone.jsonl runs/energy_qwen/paired.jsonl
 ```
-For Claude, export prompts per case, save the answers as candidate records, then pass `--answers`.
-`adjudication_run.py export --candidate claude` does this; see `--help`.
+For Claude, use the benchmark's export and import steps, then score the saved answers:
+```bash
+A="--cases energy.jsonl --manifest runs/energy/manifest.json --run runs/energy"
+python benchmark/adjudication_run.py $A freeze --name energy-dev-1
+python benchmark/adjudication_run.py $A export --candidate claude     # one new conversation per prompt
+python benchmark/adjudication_run.py $A import --candidate claude --answers answers.jsonl   # {"case_id","raw_output"}
+python scripts/causal_start_setup.py --cases energy.jsonl --answers runs/energy/candidates/claude.jsonl --out runs/energy
+```
