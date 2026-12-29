@@ -67,3 +67,6 @@ Follow the module order in `TEST_AUDIT.md`, starting with whatever the current t
 | 2026-12-28 | Added AI study appraisal draft pass (`ai_appraisal.py`), synthetic cases and scorer; not wired into the app (user request) | New `test_ai_appraisal.py`; it and `test_study_appraisal.py` pass locally (11). Stand-in model only; full suite left to CI |
 | 2026-12-28 | Dataset tab renamed Dataset analysis; it, Methodology and Experiments now show placement, strengths, gaps, group balance, checks and uncovered mentions; section comparison in Compare studies (user request) | New `test_section_analysis.py`. Contract change requested by the user: the tab name in two tab-list assertions. Full local suite excluding e2e before and after: only the 3 root-user failures |
 | 2026-12-28 | Section headings use PDF bookmarks and require numbered text headings to run in order; appendices are searched; an older final analysis no longer hides a re-run; one-click update of old analyses; skew from an attached data file; live check script (user request) | New cases in `test_section_analysis.py`; no existing assertion changed |
+
+## 2026-12-29 Causal Engine Work setup
+Added scripts/causal_batch_gate.py with tests/test_causal_batch_gate.py and docs/causal_engine_work/. No engine code changed.
