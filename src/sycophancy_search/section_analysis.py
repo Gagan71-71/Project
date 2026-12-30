@@ -221,8 +221,25 @@ def _count(value: Any) -> int | None:
     return int(text) if re.fullmatch(r"\d{1,12}", text) else None
 
 
+# A table of file sizes or capacities is not a count of examples per group, so it says nothing about skew.
+_MEASUREMENT = re.compile(r"(?i)\b(?:(?:[kmgt]i?)?bytes?|[kmg]b|capacity|dimensions?|resolution|pixels?|"
+                          r"(?:file|image) sizes?|size in|latency|accuracy|scores?|duration|seconds|cost|price)\b")
+
+
+def is_sample_count(group_by: Any) -> bool:
+    return not _MEASUREMENT.search(str(group_by or ""))
+
+
+def sample_counts(result: Mapping[str, Any], name: str | None = None) -> list[dict[str, Any]]:
+    """The breakdowns that count examples. Also applied to analyses saved before this check existed."""
+    return [b for b in result.get("breakdowns") or []
+            if (name is None or b["section"] == name) and is_sample_count(b.get("group_by"))]
+
+
 def breakdown(raw: Mapping[str, Any], quote: str) -> dict[str, Any] | None:
     """Shares and imbalance for one set of group counts, or None unless every count is in the quote."""
+    if not is_sample_count(raw.get("group_by")):
+        return None
     groups = []
     for group in raw.get("groups") if isinstance(raw.get("groups"), list) else []:
         group = group if isinstance(group, Mapping) else {}
@@ -248,12 +265,62 @@ def breakdown(raw: Mapping[str, Any], quote: str) -> dict[str, Any] | None:
             "level": "high" if ratio is None or ratio >= 10 else "moderate" if ratio >= 3 else "low"}
 
 
-def strengths_and_gaps(name: str, rows: Sequence[Mapping[str, Any]], unread: Sequence[Any]) -> dict[str, list]:
-    """What the paper reports (a strength) and what was not found (a gap), field by field."""
+def strengths_and_gaps(name: str, rows: Sequence[Mapping[str, Any]], result: Mapping[str, Any]) -> dict[str, Any]:
+    """Judged strengths and weaknesses, what was not found, and what does not apply to this paper.
+
+    Finding that a paper reports something is not a strength: strengths and weaknesses come only from
+    judgements tied to a quote. ``judged`` is False for analyses made before those were asked for.
+    """
     present = {r["field"] for r in rows}
-    return {"strengths": [(f, why) for f, why in WHY[name].items() if f in present and f != "limits"],
-            "gaps": [(f, why) for f, why in WHY[name].items() if f not in present],
-            "complete_read": not unread}
+    skipped = {x["field"]: x["why"] for x in result.get("not_applicable") or []
+               if x["section"] == name and x["field"] not in present}
+    notes = [a for a in result.get("assessments") or [] if a["section"] == name]
+    return {"judged": "assessments" in result,
+            "strengths": [a for a in notes if a["verdict"] == "strength"],
+            "weaknesses": [a for a in notes if a["verdict"] == "weakness"],
+            "gaps": [(f, why) for f, why in WHY[name].items() if f not in present and f not in skipped],
+            "not_applicable": [(f, skipped[f]) for f in WHY[name] if f in skipped],
+            "complete_read": not result.get("sections_unread_pages")}
+
+
+def summary_table(name: str, fields: Mapping[str, str], rows: Sequence[Mapping[str, Any]],
+                  result: Mapping[str, Any]) -> list[dict[str, str]]:
+    """One line per item in plain words. A weakness outranks "reported"."""
+    report = strengths_and_gaps(name, rows, result)
+    weak = {a["field"]: a["reason"] for a in report["weaknesses"]}
+    strong = {a["field"]: a["reason"] for a in report["strengths"]}
+    skipped = dict(report["not_applicable"])
+    out = []
+    for field, label in fields.items():
+        found = next((r["summary"] for r in rows if r["field"] == field), None)
+        if field in weak:
+            status, words = "⚠️ Weak", weak[field]
+        elif field in strong:
+            status, words = "✅ Strong", strong[field]
+        elif found:
+            status, words = "Reported", found
+        elif field in skipped:
+            status, words = "Not applicable", skipped[field]
+        else:
+            status, words = "➖ Not found", "Not found in the pages read."
+        out.append({"Item": label, "Status": status, "In plain words": words})
+    return out
+
+
+def synopsis(table: Sequence[Mapping[str, str]], complete_read: bool) -> str:
+    """One or two sentences that say the same as the table."""
+    def named(*statuses):
+        return [row["Item"] for row in table if row["Status"] in statuses]
+    applies = [row for row in table if row["Status"] != "Not applicable"]
+    missing, weak = named("➖ Not found"), named("⚠️ Weak")
+    text = f"The paper reports {len(applies) - len(missing)} of the {len(applies)} items that apply to it."
+    if weak:
+        text += f" Weak: {', '.join(weak)}."
+    if missing:
+        text += f" Not found: {', '.join(missing)}."
+    if not complete_read:
+        text += " Some pages were not read."
+    return text
 
 
 def authenticity(name: str, result: Mapping[str, Any], paper_check: Mapping[str, Any] | None) -> list[dict[str, str]]:
@@ -282,7 +349,7 @@ def authenticity(name: str, result: Mapping[str, Any], paper_check: Mapping[str,
               "experiments": ("uncertainty", "Repeats or statistical tests reported")}[name]
     found = any(r["field"] == wanted[0] for r in rows)
     add(wanted[1], "ok" if found else "unknown", "Stated in the paper." if found else "Not found in the pages read.")
-    counts = [b for b in result.get("breakdowns") or [] if b["section"] == name]
+    counts = sample_counts(result, name)
     checked = [b for b in counts if b["stated_total"] is not None]
     wrong = [b for b in checked if b["sum"] != b["stated_total"]]
     if wrong:

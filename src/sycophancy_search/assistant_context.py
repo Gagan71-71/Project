@@ -11,6 +11,7 @@ import re
 from typing import Any, Iterable, Mapping
 
 from . import paper_checks as pc
+from . import section_analysis as sa
 
 USES = ("Supports my argument", "Challenges my argument", "Method to reuse", "Background", "Dataset to reuse")
 DECISIONS = ("Include in my study", "Exclude from my study")
@@ -62,7 +63,7 @@ def _analysis(item: Mapping[str, Any]) -> dict[str, Any]:
                 for name, found in (result.get("sections") or {}).items() for row in found or []]
     counts = [{"about": b.get("section"), "by": _clip(b.get("group_by"), 80), "imbalance": b.get("level"),
                "counts": _clip(", ".join(f"{g['label']} {g['count']}" for g in b.get("groups") or []), 160),
-               "page": b.get("page")} for b in result.get("breakdowns") or []]
+               "page": b.get("page")} for b in sa.sample_counts(result)]
     out.update({k: v[:8] for k, v in (("group_counts", counts), ("claims", claims), ("causal_claims", causal),
                                       ("methods_and_data", sections)) if v})
     study = {k: v for k, v in (result.get("study") or {}).items() if v not in (None, "")}

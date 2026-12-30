@@ -38,9 +38,20 @@ _PROMPT = (
     "say nothing about. When the text describes another authors' work, say so in the summary. "
     "Also list every place the text prints counts for two or more groups (classes, splits, arms, sources), with "
     "section, group_by, the counts as printed, the printed total if there is one, and a quote holding all of them. "
+    "A count is a number of examples, samples or participants; never list measurements such as file sizes, "
+    "capacities, dimensions, times or scores as counts. The dataset section covers only data the study itself "
+    "used, not counts from its literature review. "
     "Do not calculate any number. "
+    "In assessments, judge what the pages show where the judgement matters: a strength or a weakness of this "
+    "study for that field, with a one-sentence reason in plain words and the exact quote it rests on. Reporting "
+    "something is not by itself a strength; for example, a handful of hand-picked examples is a weakness because "
+    "nothing general follows from them. "
+    "In not_applicable, list fields that make no sense for this kind of study, such as a train/test split when "
+    "no model is trained, with a short why. A field the authors simply left out is not in this list. "
     "Return JSON: items:[{section,field,summary,used_for,evidence_id,quote}], "
     "breakdowns:[{section,group_by,groups:[{label,count}],total,evidence_id,quote}], "
+    "assessments:[{section,field,verdict:strength|weakness,reason,evidence_id,quote}], "
+    "not_applicable:[{section,field,why}], "
     "where section and field are one of: "
     + "; ".join(f"{name}: {', '.join(fields)}" for name, (_, fields) in SECTIONS.items()) + ".")
 
@@ -57,13 +68,15 @@ def _place(text: str, quote: str) -> tuple[str, str, str] | None:
 
 def read_sections(client: Any, extraction: Mapping[str, Any], paper_id: str,
                   *, progress=None, bookmarks=()) -> dict[str, Any]:
-    """Return the findings, verified group counts and where they sit in the paper."""
+    """Return the findings, judgements, verified group counts and where they sit in the paper."""
     pages = assign_source_evidence_ids(extraction.get("pages") or [], paper_id)
     outline = sa.headings(pages, bookmarks)
     spans: dict[str, list[tuple[Any, int, int]]] = {name: [] for name in SECTIONS}
     breakdowns: list[dict[str, Any]] = []
     found: dict[str, list[dict[str, Any]]] = {name: [] for name in SECTIONS}
     unread, errors, seen, rejected = [], [], set(), 0
+    assessments: list[dict[str, Any]] = []
+    skipped: list[dict[tuple[str, str], str]] = []  # one mapping per batch that was read
     batches = list(_batches(pages))
     for number, batch in enumerate(batches, 1):
         by_id = {str(p["evidence_id"]): p for p in batch}
@@ -73,12 +86,28 @@ def read_sections(client: Any, extraction: Mapping[str, Any], paper_id: str,
             items = answer.get("items")
             if not isinstance(items, list):
                 raise ValueError("the reply had no list of items")
-            counted = answer.get("breakdowns") if isinstance(answer.get("breakdowns"), list) else []
+            counted, judged, apart = (answer.get(k) if isinstance(answer.get(k), list) else []
+                                      for k in ("breakdowns", "assessments", "not_applicable"))
+            skipped.append({(str(x.get("section")), str(x.get("field"))): str(x.get("why") or "").strip()
+                            for x in apart if isinstance(x, Mapping)})
         except Exception as exc:
             numbers = [p.get("page") for p in batch]
             unread.extend(numbers)
             errors.append(f"Pages {numbers}: {type(exc).__name__}: {exc}")
-            items, counted = [], []
+            items, counted, judged = [], [], []
+        for raw in judged:
+            raw = raw if isinstance(raw, Mapping) else {}
+            name, field = str(raw.get("section")), str(raw.get("field"))
+            verdict, reason = str(raw.get("verdict")), str(raw.get("reason") or "").strip()
+            page = by_id.get(str(raw.get("evidence_id")))
+            placed = _place(page["text"], str(raw.get("quote") or "")) if page else None
+            if name not in SECTIONS or field not in SECTIONS[name][1] or verdict not in ("strength", "weakness") \
+                    or not reason or not placed:
+                rejected += 1
+                continue
+            if not any((name, field, verdict) == (a["section"], a["field"], a["verdict"]) for a in assessments):
+                assessments.append({"section": name, "field": field, "verdict": verdict, "reason": reason,
+                                    "page": page.get("page"), "quote": placed[1]})
         for raw in counted:
             raw = raw if isinstance(raw, Mapping) else {}
             name = str(raw.get("section"))
@@ -112,9 +141,15 @@ def read_sections(client: Any, extraction: Mapping[str, Any], paper_id: str,
                                 "used_for": str(item.get("used_for") or "").strip()})
         if progress:
             progress(number / len(batches))
+    # A batch sees only some pages, so a field is set aside only when every batch that was read says so.
+    not_applicable = [{"section": name, "field": field, "why": why}
+                      for (name, field), why in (skipped[0] if skipped else {}).items()
+                      if name in SECTIONS and field in SECTIONS[name][1] and why
+                      and all((name, field) in other for other in skipped)]
     read = [p for p in pages if p.get("page") not in set(unread)]
     return {"sections": found, "sections_unread_pages": unread, "sections_errors": errors,
             "sections_rejected": rejected, "breakdowns": breakdowns,
+            "assessments": assessments, "not_applicable": not_applicable,
             "section_context": {"headings": [h["title"] for h in outline],
                                 "mentions": sa.uncovered_mentions(read, outline, spans),
                                 "identifiers": sa.identifiers(pages, outline, paper_id if paper_id.startswith("10.") else "")}}
