@@ -84,19 +84,8 @@ def test_provider_query_prefers_the_question_and_never_sends_excluded_terms():
 
 
 # --------------------------------------------------------------------------- evidence actions (pure)
-def test_focus_deduplicates_papers_and_rejects_unknown_steps():
-    focus = ev.build_focus([BP, dict(BP), AVM], "Access & Evidence", "Search results")
-    assert [p["title"] for p in focus["papers"]] == [BP["title"], AVM["title"]]
-    with pytest.raises(ValueError):
-        ev.build_focus([BP], "Settings", "x")
-    assert ev.next_step("Access & Evidence") == "Systematic Review"
-    assert ev.next_step("Systematic Review") is None
-
-
-def test_prefill_and_review_rows_use_only_what_the_record_supplies():
-    assert ev.access_prefill({"title": "T", "doi": "https://doi.org/10.1/x"}) == \
-        {"access_title": "T", "access_doi": "10.1/x", "access_abstract": ""}
-    rows = ev.review_records(ev.build_focus([BP, NOYEAR], "Systematic Review", "Saved Papers"))
+def test_review_rows_and_badges_use_only_what_the_record_supplies():
+    rows = ev.review_records({"papers": [BP, NOYEAR]})
     assert rows[0]["authors"] == "Smith J; Lee K" and rows[1]["doi"] == "" and rows[1]["year"] == ""
     assert ev.access_badge("paywalled") == "Purchase required"
     assert ev.access_badge("institution_or_login_restricted") == "License required"
@@ -176,35 +165,37 @@ def test_results_show_pri_suggestions_and_worth_looking_without_step_menus(tmp_p
     assert not [b for b in app.button if str(b.key).startswith(("ev_", "bulk_results"))]
 
 
-def test_saved_paper_menu_opens_find_and_collect_then_review(tmp_path, monkeypatch):
+def test_saved_papers_has_no_step_menu_and_offers_upload_in_place(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _saved_project(app, tmp_path)
     app.run(timeout=30)
-    # The per-paper menu opens Find & collect with this paper filled in.
-    app.button(key=f"ev_Access & Evidence_saved_{ev.paper_key(RESTRICTED)}").click().run(timeout=30)
     assert not app.exception
-    assert app.session_state["page"] == "Access & Evidence"
-    assert app.text_input(key="access_title").value == RESTRICTED["title"]
-    assert app.text_input(key="access_doi").value == "10.1/restricted"
-    assert any("1 paper sent from Saved Papers" in m.value for m in app.markdown)
-    app.button(key="focus_next_Access & Evidence").click().run(timeout=30)
-    assert app.session_state["page"] == "Systematic Review"
-    assert any("1 paper sent from Saved Papers" in m.value for m in app.markdown)
+    assert not [b for b in app.button if str(b.key).startswith(("ev_", "focus_next", "saved_review"))]
+    assert [b.key for b in app.button if str(b.key).startswith("bulk_saved_")] == ["bulk_saved_compare"]
 
 
-def test_selected_papers_go_to_a_systematic_review_and_are_deduplicated(tmp_path, monkeypatch):
+def test_upload_your_pdf_opens_the_upload_box_on_the_same_paper(tmp_path, monkeypatch):
     app = _app(tmp_path, monkeypatch)
     _saved_project(app, tmp_path)
     app.run(timeout=30)
+    uploads = [b for b in app.button if str(b.key).startswith("upload_saved_")]
+    if not uploads:  # the free-copy panel waits for the licence check
+        app.button(key="run_licence_check_saved").click().run(timeout=30)
+        uploads = [b for b in app.button if str(b.key).startswith("upload_saved_")]
+    uploads[0].click().run(timeout=30)
+    assert not app.exception and app.session_state["page"] == "Saved Papers"
+    assert any("Upload a PDF you are allowed to use" in i.value for i in app.info)
+
+
+def test_compare_needs_two_ticked_papers(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    _saved_project(app, tmp_path)
+    app.run(timeout=30)
+    assert app.button(key="bulk_saved_compare").disabled
     app.checkbox(key=f"sel_saved_{ev.paper_key(OPEN)}").check().run(timeout=30)
     app.checkbox(key=f"sel_saved_{ev.paper_key(RESTRICTED)}").check().run(timeout=30)
     assert any(m.value == "**2 selected**" for m in app.markdown)
-    app.button(key="bulk_saved_Systematic Review").click().run(timeout=30)
-    assert not app.exception and app.session_state["page"] == "Systematic Review"
-    app.button(key="sr_dedup_focus").click().run(timeout=30)
-    assert not app.exception
-    result = app.session_state["sr_dedup_result"]
-    assert result["identified"] == 2 and result["unique_records"] == 2
+    assert not app.button(key="bulk_saved_compare").disabled
 
 
 def test_saved_papers_holds_deliverables_and_evidence_actions(tmp_path, monkeypatch):
@@ -228,7 +219,7 @@ def test_saved_papers_holds_deliverables_and_evidence_actions(tmp_path, monkeypa
     assert [m.value for m in app.markdown if m.value in ("**Paper A**", "**Paper B**")] == ["**Paper A**", "**Paper B**"]
     assert not any("Deliverables:" in c.value for c in app.caption)
     assert not any(b.label in ("Assign", "Assign selected") for b in app.button)
-    app.button(key=f"ev_Access & Evidence_saved_{ev.paper_key(item_a)}")  # More menu on the paper
+    assert not [b for b in app.button if str(b.key).startswith("ev_")]  # no More menu on the paper
     # The assignment made earlier is kept in the project.
     assert store.get_project(pid)["saved_items"][0]["deliverables"] == ["Article"]
 

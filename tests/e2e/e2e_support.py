@@ -37,8 +37,7 @@ SECTION_PAGES = (
     ("Projects", "Projects", "Projects"),
     ("New Research", "New Research", "New Research"),
     ("Research Facets", None, "Source Tools"),
-    ("Access & Evidence", None, "Find & Collect Sources"),
-    ("Systematic Review", None, "Systematic Review"),
+    ("Saved Papers", None, "Saved Papers"),
     ("Research Map", None, "Plan & Write"),
     ("Write", None, "Plan & Write"),
     ("Plan & Write", "Plan & Write", "Plan & Write"),
@@ -47,10 +46,8 @@ SECTION_PAGES = (
 SECTIONS = tuple((page_id, heading) for page_id, _, heading in SECTION_PAGES)
 LABELS = {page_id: label for page_id, label, _ in SECTION_PAGES}
 HEADINGS = dict(SECTIONS)
-# Evidence tools: opened from papers, or along the workflow with the next-step button.
-EVIDENCE_FLOW = ("Access & Evidence", "Systematic Review")
-FLOW_LABELS = {"Access & Evidence": "Find & Collect Sources",
-               "Systematic Review": "Systematic Review"}
+# Not in the sidebar list: walked to with New Research's next-step button.
+NEXT_STEP_PAGES = ("Saved Papers",)
 PLAN_WRITE_VIEWS = {"Research Map": "Research Map", "Write": "Write"}
 
 DEFAULT_TIMEOUT_MS = int(os.environ.get("SYCO_E2E_TIMEOUT_MS", "30000"))
@@ -270,7 +267,7 @@ def go(page, section: str) -> None:
 
     Sidebar sections are clicked in the sidebar. Research Map and the Write
     view are the two views of Plan & Write. Source Tools opens from New
-    Research. The evidence tools are walked to with each page's next-step button.
+    Research. Saved Papers is walked to with the next-step button.
     """
     if section in PLAN_WRITE_VIEWS:
         _sidebar(page, "Plan & Write")
@@ -284,12 +281,11 @@ def go(page, section: str) -> None:
         page.get_by_role("heading", name=HEADINGS[section], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
         wait_idle(page)
         return
-    if section in EVIDENCE_FLOW:
+    if section in NEXT_STEP_PAGES:
         _sidebar(page, "New Research")
-        for step in EVIDENCE_FLOW[:EVIDENCE_FLOW.index(section) + 1]:
-            page.get_by_role("button", name=f"Go to {FLOW_LABELS[step]}", exact=True).click()
-            page.get_by_role("heading", name=FLOW_LABELS[step], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
-            wait_idle(page)
+        page.get_by_role("button", name=f"Go to {HEADINGS[section]}", exact=True).click()
+        page.get_by_role("heading", name=HEADINGS[section], exact=True).wait_for(timeout=DEFAULT_TIMEOUT_MS)
+        wait_idle(page)
         return
     _sidebar(page, section)
 
@@ -300,8 +296,8 @@ def switch_on(page, label: str) -> None:
 
 
 def open_pdf_tools(page) -> None:
-    """The single-paper PDF tools, on Find & Collect Sources."""
-    go(page, "Access & Evidence")
+    """The single-paper PDF tools, on Saved Papers (they also work without a project)."""
+    go(page, "Saved Papers")
     switch_on(page, "Work with a PDF step by step")
 
 
